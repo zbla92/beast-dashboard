@@ -39,12 +39,19 @@
     return runs.length;
   }
 
+  function renderSecrets() {
+    if (!IBX.secrets) return 0;
+    const cards = FEAT.secret ? FEAT.secret.inboxCards() : [];
+    if (cards.length !== IBX.secrets.children.length || cards.some((el, i) => el !== IBX.secrets.children[i])) IBX.secrets.replaceChildren(...cards);
+    return cards.length;
+  }
+
   // does the inbox still own #modal? (another dialog may have replaced its content, or the modal got hidden)
   const owns = () => { const m = $('#modal'); return !!(IBX.modal && m && m.firstChild === IBX.modal && !m.classList.contains('hidden')); };
   const markOpen = on => { document.body.classList.toggle('ibx-open', on); markTab(); };
   function release() {
     markOpen(false);
-    IBX.open = false; IBX.rows.clear(); IBX.modal = null; IBX.list = null; IBX.runs = null; IBX.runsKey = '';
+    IBX.open = false; IBX.rows.clear(); IBX.modal = null; IBX.list = null; IBX.runs = null; IBX.runsKey = ''; IBX.secrets = null;
     if (IBX.esc) { document.removeEventListener('keydown', IBX.esc, true); IBX.esc = null; }
     if (IBX.mo) { IBX.mo.disconnect(); IBX.mo = null; }
   }
@@ -140,9 +147,9 @@
     if (cur.length !== order.length || order.some((e, i) => e !== cur[i])) IBX.list.replaceChildren(...order);
     for (const row of IBX.rows.values()) if (!row.grown && row.el.isConnected) { row.grown = true; row.grow(); }
     const empty = IBX.list.parentNode.querySelector('.ibx-empty');
-    const nruns = renderRuns();
-    empty.classList.toggle('hidden', order.length > 0 || nruns > 0);
-    const total = items.length + nruns;
+    const nruns = renderRuns(), nsecrets = renderSecrets();
+    empty.classList.toggle('hidden', order.length > 0 || nruns > 0 || nsecrets > 0);
+    const total = items.length + nruns + nsecrets;
     IBX.count.textContent = total ? total + ' waiting' : '';
   }
 
@@ -153,11 +160,12 @@
     document.addEventListener('keydown', IBX.esc, true);
     IBX.list = h('div', { class: 'ibx-list' });
     IBX.runs = h('div', { class: 'ibx-list ibx-runs' });
+    IBX.secrets = h('div', { class: 'ibx-list ibx-secrets' });
     IBX.runsKey = '';
     IBX.count = h('span', { class: 'dim', style: 'font-size:13px' });
     const box = h('div', { class: 'box ibx', onmousedown: e => { if (e.target.closest('button')) e.preventDefault(); } },
       h('div', { class: 'sh' }, h('h3', null, 'Inbox'), typeof helpTip === 'function' ? helpTip('inbox') : null, IBX.count, h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost icon', title: 'close (Esc)', onclick: close }, ico('x', 15))),
-      h('div', { class: 'ibx-body' }, IBX.list, IBX.runs, h('div', { class: 'ibx-empty hidden' }, 'Nothing is waiting for you.')));
+      h('div', { class: 'ibx-body' }, IBX.secrets, IBX.list, IBX.runs, h('div', { class: 'ibx-empty hidden' }, 'Nothing is waiting for you.')));
     IBX.modal = box; m.replaceChildren(box); m.onclick = e => { if (e.target === m && owns()) close(); };
     try { IBX.mo = new MutationObserver(() => alive()); IBX.mo.observe(m, { childList: true, attributes: true, attributeFilter: ['class'] }); } catch {}
     render();
@@ -166,7 +174,7 @@
   FEAT.inbox = {
     open: openInbox,
     close,
-    count: () => waiting().length + specRuns().length,   // app.js: tab title, Inbox badge, phone tab bar
+    count: () => waiting().length + specRuns().length + (FEAT.secret ? FEAT.secret.count() : 0),   // app.js: tab title, Inbox badge, phone tab bar
     // Home hero (app.js puts data-slot="hero" tiles above the agents): who waits for you, one line each; a row opens
     // that session, the button opens the Inbox with a reply box per session. Same node every time — only its rows change.
     homeTiles() {

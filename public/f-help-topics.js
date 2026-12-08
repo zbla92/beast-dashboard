@@ -535,6 +535,26 @@ const HELP = [
     ],
   },
   {
+    id: 'secrets',
+    title: 'Secrets and sudo',
+    icon: 'lock',
+    short: 'When an agent needs an API key or a root command, it asks on a card instead of in the chat. The value never enters the conversation.',
+    docs: 'docs/guide/secrets.md',
+    sections: [
+      {
+        h: 'How it works',
+        md: [
+          'An agent runs `bd-secret NAME` or `bd-sudo <command>`. A card appears in that chat and in the **Inbox** with what is asked, why, and where it goes: the file the key is written to, or the folder the command runs in.',
+          '',
+          '- Type the value in the masked box (**Show** reveals it) and press **Save** (or **Send** for sudo). **Decline** tells the agent no.',
+          '- A key is written into the project\'s `.env` (or the file the agent named) with mode 0600. The sudo password goes straight to `sudo`.',
+          '- The box clears the moment you send. The value is never shown again, stored in the browser or logged.',
+          '- A card you do not answer expires after 10 minutes.',
+        ].join('\n'),
+      },
+    ],
+  },
+  {
     id: 'push',
     title: 'Push notifications',
     icon: 'bellOff',
