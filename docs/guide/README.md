@@ -9,6 +9,7 @@
 - [Plans](plans.md) — plans outside repos: the `plan` command, the file format, the hook and the API
 - [Session waste report](cost-report.md) — `bin/cost-report`: where transcripts spent tokens that a cheaper model, a fresh start or a smaller read would have saved
 - [Bots](bots.md) — standing agents with their own chat, memory, credentials and calls: the model, the icon rule, teaching and the API (formerly Specialists)
+- [Secrets and sudo](secrets.md) — `bd-secret` and `bd-sudo`: a chat asks for a key or the sudo password on a card, and the value never enters the conversation
 - [Agent rules](agent-rules.md) — a ready `CLAUDE.md` block: uploads, models, plans, when to stop and ask
 - [How it fits together](architecture.md) — the code layout
 - [What's new](whats-new.md) — the changes by version and the upgrade note

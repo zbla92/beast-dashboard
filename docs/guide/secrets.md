@@ -1,0 +1,188 @@
+# Secrets and sudo from a chat
+
+An agent sometimes needs an API key or a root command. Asking for it in the chat puts the value in the transcript,
+where every later turn, every summary and every subagent can read it. `bd-secret` and `bd-sudo` ask you on a card in
+the dashboard instead. The value goes from your browser to the server and from there into a file or to `sudo`, and
+never into the conversation.
+
+```bash
+bd-secret STRIPE_KEY --note "for the payment tests"           # writes STRIPE_KEY=... into ./.env
+bd-secret DATABASE_URL --file config/local.env
+bd-sudo apt-get install -y jq
+bd-sudo --note "the service file changed" systemctl restart nginx
+```
+
+Both block until you answer, for at most 10 minutes. Give the Bash call a timeout of 600000 ms so it is not cut
+off earlier. `./install.sh` links both commands into `~/.local/bin` next to `bd-chat`.
+
+This page is the contract between the server (`lib/secrets.js`, the routes in `server.js`), the two commands and
+the card in the UI. Change it only on purpose, and all of them together.
+
+## Who may ask
+
+Only a process that runs inside a chat the dashboard runs. The server does not believe anything the caller says
+about itself. For every ask it:
+
+1. takes the TCP connection's own address pair (`req.socket`), which must be loopback;
+2. finds the process that owns the other end with `ss -tnpH state established src <client> dst <server>`;
+3. walks that process's parents through `/proc/<pid>/stat` (at most 64 steps) until one is the first process of a
+   tmux pane (`tmux list-panes -a -F '#{pane_pid} #{session_name}'`);
+4. accepts the ask only if that tmux session is a chat the dashboard knows (`mode: "chat"`, not gone) with a
+   folder, and every process on the socket leads to the same chat.
+
+Anything else is refused with 403: a request over the tailnet, a process outside tmux, a process that left its
+session (double fork, reparented to init), a terminal session, an unknown session, a socket that several chats
+share, macOS (no `/proc`; the commands say so).
+
+Why not the way `bd-ask` and the hooks do it: they send the tmux session name (`$TMUX`, `x-tmux-session`) and the
+server trusts it, so any local process can claim any session. That is fine for a "who asked" label, not for a card
+that collects a secret and writes it into that session's folder. The parent chain can't be faked by a process
+outside the chat: its parents are what the kernel says they are. A process inside the chat can of course ask; that
+is the point. Terminal sessions are refused because their folder comes from hook posts, which are not bound to the
+caller.
+
+## Where it lives
+
+Pending asks live in the server's memory only: never in `state/`, never on disk. A restart drops them; the
+waiting commands see the connection close and exit 1.
+
+## CLI side
+
+`POST /api/secret/ask` on `127.0.0.1:<port>` (port: `BEAST_DASH_PORT`, then `state/settings.json`, then 8787, as
+`bd-ask`). JSON body:
+
+| kind | fields |
+|---|---|
+| `secret` | `name` (env var name: `^[A-Za-z_][A-Za-z0-9_]{0,127}$`), `file` (absolute path), `note` (optional, up to 500 characters) |
+| `sudo` | `argv` (1-64 strings, each up to 4096 characters, no NUL), `cwd` (absolute; the chat's folder when it is not a directory), `note` (optional) |
+
+A refused ask gets plain JSON with a status code and creates no card: 400 bad input, 403 caller not in a chat,
+404 unknown route, 405 not POST. `{ "ok": false, "error": "<text>" }`.
+
+An accepted ask gets `200`, `content-type: application/x-ndjson`, and the connection stays open. One JSON object per
+line:
+
+| line | when |
+|---|---|
+| `{"state":"pending","id":"<id>"}` | first, right away: the card is shown |
+| `{"state":"saved","file":"<abs path>"}` | secret written (last line) |
+| `{"state":"running"}` | sudo: the password was typed, the command starts |
+| `{"out":"<text>"}` / `{"err":"<text>"}` | sudo: the command's stdout / stderr as it comes |
+| `{"state":"exit","code":<int or null>,"signal":"<name or null>"}` | sudo: the command ended (last line) |
+| `{"state":"declined"}` | you said no (last line) |
+| `{"state":"timeout"}` | no answer in 10 minutes (last line) |
+| `{"state":"error","error":"<text>"}` | the write or the start of sudo failed (last line) |
+
+If the command goes away (Ctrl-C, Bash timeout) while the card waits, the card is removed. If it goes away while
+sudo runs, the server sends `SIGTERM` to `sudo`, which passes it on to the command (the server cannot signal a root
+process itself).
+
+### Exit codes
+
+| | `bd-secret` | `bd-sudo` |
+|---|---|---|
+| saved / ran | 0, prints `saved NAME to <file>` | the command's exit code (128 + signal number when killed) |
+| declined | 5, prints `declined` | 5, prints `declined` |
+| refused or failed | 1 | 1 |
+| usage | 2 | 2 |
+| dashboard unreachable | 3 | 3 |
+| no answer in 10 minutes | 4 | 4 |
+
+`bd-sudo`'s own codes can collide with the command's; its stderr line (`bd-sudo: ...`) says which it was.
+
+## Browser side
+
+### The pending cards
+
+`state.secrets` in `/api/state` and in the `state` / `patch` events of `/api/events`: an array, oldest first, of
+
+```json
+{
+  "id": "Xb3k9QmT2vLp0aZr",
+  "kind": "secret",
+  "session": "claude-chat-261208-1530",
+  "name": "STRIPE_KEY",
+  "file": "/home/me/dev/shop/.env",
+  "note": "for the payment tests",
+  "command": null,
+  "cwd": null,
+  "at": 1765207800000,
+  "expiresAt": 1765208400000
+}
+```
+
+| field | secret | sudo |
+|---|---|---|
+| `id` | 16 characters `[A-Za-z0-9_-]` | same |
+| `kind` | `"secret"` | `"sudo"` |
+| `session` | tmux name of the chat that asked | same |
+| `name` | the variable | `null` |
+| `file` | absolute real path that will be written | `null` |
+| `note` | the agent's reason or `null` | same |
+| `command` | `null` | the command, shell-quoted for display; an argument with a line break, another control character or a bidi mark is shown as bash `$'…'` with escapes (`\n`, `\t`, `\x1b`, `\u202e`), so the text is one line and reads as what runs |
+| `cwd` | `null` | where it runs |
+| `at`, `expiresAt` | ms since epoch; `expiresAt` = `at` + 10 minutes | same |
+
+A card leaves the list the moment it is answered, declined, timed out or its command went away. A sudo card leaves
+when the password is accepted for the run, not when the command ends.
+
+When a card appears the server also sends the `ding` event (`{ tmux, state: "permission", title }`) and a push
+(`kind: "secret"`, tag `secret-<id>`, link `/?term=<session>`) whose text holds the chat, the variable name and file
+name or the command, never a value. The push follows the same switches as permission pushes (Settings → notify,
+muted chats, quiet hours).
+
+### Answering
+
+Both are same-origin `POST`s with a JSON body; the guards in `server.js` (Host allow-list, Origin check,
+`Sec-Fetch-Site`) apply as to every `/api` route.
+
+`POST /api/secret/<id>/answer` with `{ "value": "<text>" }`
+
+| status | body | |
+|---|---|---|
+| 200 | `{"ok":true,"state":"saved","file":"<abs path>"}` | secret written |
+| 200 | `{"ok":true,"state":"running"}` | sudo started |
+| 400 | `{"ok":false,"error":"..."}` | bad body, empty value, a newline or NUL in it, too long (secret 64 KiB, password 1 KiB) |
+| 403 | `{"ok":false,"error":"..."}` | the request comes from a process inside a dashboard session: agents can't answer cards. The check (the same `ss` and parent walk as for an ask) runs for every connection from one of the host's own addresses: loopback, and every address of its network interfaces, so going through the LAN or tailnet address doesn't skip it. When `ss` fails for such a connection the answer is refused too |
+| 404 | `{"ok":false,"error":"..."}` | no such card (answered, declined, timed out, gone) |
+| 500 | `{"ok":false,"error":"..."}` | the file could not be written; the card is gone and the command gets `error` |
+
+`POST /api/secret/<id>/decline` with `{}`: 200 `{"ok":true,"state":"declined"}`, 403 and 404 as above.
+
+The value is never echoed in a response, never in an error message (a body that is not JSON gets a fixed
+`bad request body`, not the parser's message, which quotes the input), never logged, never in a push, never in
+`state`. After the write, or after it went to `sudo`'s stdin, the server drops its reference.
+
+## Writing the secret
+
+At ask time the server resolves the folder of `file` with `realpath` and requires it to be the chat's folder (also
+resolved) or inside it. The file itself must be a regular file or not exist yet; a symlink is refused. The file that
+is written is `<real folder>/<base name>`, so a symlink higher up that points out of the project fails the check
+rather than being followed. Folders are never created. The same check runs again when the answer arrives: if the
+path no longer resolves to the same file (a folder on the way was swapped for a symlink), nothing is written, the
+answer gets 500 and the command `error`.
+
+On save, the existing file is read without following links (`O_NOFOLLOW`, at most 1 MiB). Every line that sets the
+name (`NAME=` or `export NAME=`) is dropped and one `NAME=value` line takes the place of the first of them, or is
+added at the end. The value is written as typed, without quotes. The new text goes to a temporary file in the same
+folder created with mode 0600, then replaces the target by rename, so the result is always mode 0600.
+
+## Running sudo
+
+`/usr/bin/sudo -k -S -p <marker> -- <argv...>` in `cwd` (by full path, not through the dashboard's `PATH`), with the dashboard's environment. `-k` makes sudo ask for the
+password even when it has a cached login and leaves no cached login behind. The prompt is a random marker, not
+`''`: the server writes the password (and closes stdin) only when the marker shows up on stderr, which means sudo
+itself is reading it. When no prompt comes (a `NOPASSWD` rule), stdin is closed without the password as soon as the
+command prints anything or after 5 seconds, so the password never reaches the command. A wrong password makes sudo
+prompt again; it reads end-of-file and fails, and its message reaches the command's stderr. The marker is removed
+from the output.
+
+The command gets no stdin of its own. The 10-minute limit covers waiting for you, not the run.
+
+## Limits
+
+- The answer check follows the process tree. A process that leaves its chat's tree (`setsid`, `systemd-run --user`,
+  a double fork reparented to init) can't be traced back to the chat and can answer a card. The check stops an
+  agent's plain `curl`, not one that sets out to get around it.
+- It does not protect against a process of the same user that changes the user's own files (the dashboard's code,
+  the shell profile, the `.env` itself).

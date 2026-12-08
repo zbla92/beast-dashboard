@@ -216,6 +216,11 @@ const authLogin = require('./lib/authlogin').createAuthLogin({
   onChange: () => setTimeout(() => pushState(false), 0),
 });
 headless.onEvent((name, o) => authLogin.onEvent(name, o));
+const secrets = require('./lib/secrets').createSecrets({
+  sessionOf: name => isChat(name) && !claude.get(name).gone ? claude.get(name) : null,
+  onChange: () => pushState(true),
+  onAsk: card => secretAsked(card),
+});
 headless.onEvent(() => { if (!chatPushTimer) chatPushTimer = setTimeout(() => { chatPushTimer = null; tick(); }, 150); });
 
 const PUBLIC = path.join(__dirname, 'public');
@@ -232,7 +237,7 @@ let lastStateJson = '';
 function stateObj() {
   icons.poll(projects);
   const s = settings.get();
-  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual() }, settings: s, host: { nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', terminalPort: 7681, hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), tasks: tasks.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), stats: sys.latest(), statsHistory: sys.history() };
+  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual() }, settings: s, host: { nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', terminalPort: 7681, hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), tasks: tasks.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), stats: sys.latest(), statsHistory: sys.history() };
 }
 let ACCTS = null, acctsAt = 0;
 function accounts() { if (!ACCTS || Date.now() - acctsAt > 30000) { acctsAt = Date.now(); ACCTS = ['personal', ...(fs.existsSync(require('./lib/accounts').companyDir()) ? ['company'] : [])]; } return ACCTS; }
@@ -566,6 +571,13 @@ function chatAskPush(name, req) {
   if (!pushGate.blocked(name, 'permission', now) && pushAllowed('permission', name)) pushOrHold(name, { who, session: name, kind: 'permission', gate: 'permission', push: { title, body, url: `/?term=${encodeURIComponent(name)}`, tag: name, session: name, kind: question ? 'question' : 'permission', since: req.at }, check: { type: 'ask', session: name, rid: req.rid, at: req.at } });
   broadcast('ding', { tmux: name, state: 'permission', title });
 }
+function secretAsked(card) {
+  const who = whoOf({ ...(claude.get(card.session) || {}), tmux: card.session });
+  const title = card.kind === 'sudo' ? `${who} · needs your sudo password` : `${who} · needs a secret`;
+  const body = oneLine(card.kind === 'sudo' ? card.command : `${card.name} for ${path.basename(card.file)}`, 80);
+  if (pushAllowed('permission', card.session)) deliverPush({ title, body, url: `/?term=${encodeURIComponent(card.session)}`, tag: 'secret-' + card.id, session: card.session, kind: 'secret' }, []);
+  broadcast('ding', { tmux: card.session, state: 'permission', title });
+}
 headless.onEvent((name, o) => { if (o.ev === 'pending') chatAskPush(name, o.req); });
 claude.onChange(checkpoints.onChange);
 claude.onChange((ev, r) => { if (settle.onChange(ev, r)) pushState(true); });
@@ -828,6 +840,7 @@ async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean).slice(1); // after 'api'
   const m = req.method;
   if (await specialistApi.handle(req, res, parts, url, json)) return;
+  if (await secrets.handle(req, res, parts, json)) return;
   if (m === 'GET' && parts[0] === 'state') return json(res, 200, stateObj());
   if (m === 'GET' && parts[0] === 'events') {
     if (!base) pushState(true);

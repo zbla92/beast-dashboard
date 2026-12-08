@@ -35,6 +35,7 @@ then offers to replace your version on each run; answer no to keep it.
 - **Plans:** turn on ⚙ Settings → Plans. That links the `plan` command and adds the hook that tells a session about its
   plan. See [Plans](plans.md).
 - **New sessions:** `./install.sh` links the `bd-chat`, `bd-bot`, `bd-ask` and `bd-wait` commands. See [From an agent or a script](claude-code.md#from-an-agent-or-a-script).
+- **Secrets and sudo:** `./install.sh` also links `bd-secret` and `bd-sudo`. See [Secrets and sudo](secrets.md).
 - **Models:** nothing enforces the table. It is guidance the agent follows.
 
 ## The block
@@ -88,6 +89,10 @@ Use a plan for work with more than about 3 tasks or with parallel agents. If the
 - `skill` or `both`: load its skill, `specialist-<name>`, and do the work in this session, following the profile it points to. You keep the whole conversation and the files, so nothing gets lost in a summary. Read only the profile paths the skill names and never change the profile.
 - `agent`, or `both` when the work needs the bot's own credentials or tools, another provider or an independent view: run `bd-bot <name> "<task>"`. Pass the original material, not your summary of it: the text verbatim (`-` reads the task from stdin, `--source <file>` adds a file's text) and every file it needs with `--file`. It prints only the bot's answer; pass it on and paste back only what is needed.
 - Corrections or follow-ups to that answer go to the same call with `bd-bot --continue <runId> "<text>"`, never a fresh call. `bd-bot --help` shows the rest (`bd-ask` is the same command).
+
+### Secrets and sudo
+- Never ask for a key, token or password in the chat. `bd-secret <NAME> [--file <path>] [--note "<why>"]` asks the user on a card in the dashboard and writes `NAME=<value>` into the file (default `.env` here, inside the project); you only see where it was saved. `bd-sudo [--note "<why>"] <command> [<arg>...]` asks for the sudo password the same way and runs the command with it.
+- Both wait up to 10 minutes for the answer: give the Bash call a timeout of 600000 ms. Exit code 5 means the user declined; don't ask again unless they tell you to.
 
 ### Before calling work done
 - The project's checks pass.
