@@ -1845,7 +1845,7 @@ function toolRow(t, ctx) {
   const sum = h('button', { class: 'tr-sum', title: L.title || '', onclick: () => { const o = !row.classList.contains('open'); row.classList.toggle('open', o); if (o) { CHAT.open.add(key); load(); } else CHAT.open.delete(key); } },
     h('span', { class: 'ti' }, gico(L.icon, 14)), h('span', { class: 'tl2' }, h('span', { class: 'tlab' }, L.label), L.sub ? h('span', { class: 'tsub mono' }, L.sub) : null),
     L.diff ? diffMeta(L.diff) : null, L.meta ? h('span', { class: 'tmeta' }, L.meta) : null, st, h('span', { class: 'tcar' }, '›'));
-  row.append(sum, ...feat('toolOpen', t, ctx), body); if (open) load();
+  row.append(sum, ...feat('toolOpen', t, ctx), ...feat('toolImage', t), body); if (open) load();
   return row;
 }
 // inline, never folded: what Claude asked you and what you answered; its to-do list

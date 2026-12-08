@@ -283,6 +283,25 @@ const HELP = [
     ],
   },
   {
+    id: 'images',
+    title: 'Images Claude opens',
+    icon: 'image',
+    short: 'When Claude reads an image file, its tool row shows a small thumbnail. Click it to see the image, then step through every image of the chat with the arrow keys.',
+    sections: [
+      {
+        h: 'What you see',
+        md: [
+          '- A thumbnail appears under a read of a PNG, JPG, GIF or WebP file. It loads only when it scrolls into view.',
+          '- Click it to open the file preview. **←** and **→** move to the previous and next image of the chat.',
+        ].join('\n'),
+      },
+      {
+        h: 'Good to know',
+        md: '- Only files inside a project, Downloads or uploads can be shown, the same as for any file link.',
+      },
+    ],
+  },
+  {
     id: 'preview',
     title: 'File preview',
     icon: 'fileText',

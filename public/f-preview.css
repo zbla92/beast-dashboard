@@ -21,6 +21,9 @@
 .fpv-md { flex: 1; min-height: 0; padding: 16px 20px; overflow: auto; }
 .fpv-line { background: color-mix(in srgb, var(--amber) 16%, transparent); }
 .fpv-close { display: none; }
+.timg { display: block; width: 96px; height: 64px; margin: 2px 0 6px 26px; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--chat-pill); cursor: pointer; }
+.timg img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.trow:has(> .tr-open) > .timg { grid-column: 1 / -1; }
 
 @media (max-width: 900px) {
   .modal .box.fpv { position: relative; background: var(--glass-solid); backdrop-filter: none; -webkit-backdrop-filter: none; }

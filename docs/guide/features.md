@@ -104,6 +104,7 @@ While you scroll through a long reply, the question it answers stays pinned at t
 **Ctrl+F** (Cmd+F) or **Find in chat** in the Options menu opens a find bar over the chat: it searches the conversation, loads older turns as needed and steps through the matches with Enter and Shift+Enter.
 In the message box, **↑** on the first line brings back what you sent before (also from before a /clear), **↓** goes forward again.
 A thin line marks where the model changed between turns (*Sonnet 5.5 → Opus 5.5*); a turn that ended in an error or a usage limit shows its failure line with the tool calls it finished folded into one closed row above it.
+When Claude reads an image file (PNG, JPG, GIF, WebP), its tool row shows a small thumbnail that loads when it scrolls into view; a click opens the file preview, and the left and right arrow keys step through every image of the chat.
 Open it to see exactly what Claude changed: the Edit / Write diffs and the Bash commands with their results.
 
 ![A turn with its tool calls opened: Edit diffs in red and green, the new file, the test command](../screenshots/chat-tools.png)

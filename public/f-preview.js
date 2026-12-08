@@ -46,7 +46,7 @@ FEAT.preview = (() => {
 
   const current = { request: 0, close: null };
 
-  async function open(abs, line) {
+  async function open(abs, line, gallery = []) {
     const request = ++current.request;
     const where = await api('locate-file?p=' + encodeURIComponent(abs)).catch(e => { toast(e.message, 'err'); return null; });
     if (!where || request !== current.request) return;
@@ -56,7 +56,12 @@ FEAT.preview = (() => {
     const close = () => { stopListening(); m.replaceChildren(); m.classList.add('hidden'); };
     const onKey = e => {
       if (!box.isConnected || m.classList.contains('hidden')) { stopListening(); return; }
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      const at = gallery.indexOf(abs);
+      if (!step || at < 0 || gallery.length < 2 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest?.('video, iframe')) return;
+      e.preventDefault(); e.stopPropagation();
+      open(gallery[(at + step + gallery.length) % gallery.length], 0, gallery);
     };
     document.addEventListener('keydown', onKey, true);
     current.close = close;
@@ -85,7 +90,26 @@ FEAT.preview = (() => {
     const hit = ev.target.closest?.('.mcopy, .mpath'); if (!hit) return;
     ev.preventDefault(); ev.stopPropagation();
     if (hit.classList.contains('mcopy')) { copyBlock(hit); return; }
-    open(hit.dataset.path, +hit.dataset.line || 0);
+    open(hit.dataset.path, +hit.dataset.line || 0, imagesOf(hit));
   }, true);
+
+  const isPicture = path => /\.(png|jpe?g|gif|webp)$/i.test(path);
+  const imagesOf = hit => hit.classList.contains('timg') ? [...new Set([...(hit.closest('.conv') || document).querySelectorAll('.timg')].map(x => x.dataset.path))] : [];
+  const thumbs = new IntersectionObserver(entries => {
+    for (const en of entries) {
+      if (!en.isIntersecting) continue;
+      thumbs.unobserve(en.target);
+      api('locate-file?p=' + encodeURIComponent(en.target.dataset.path)).then(where => { en.target.append(h('img', { src: rawUrl(where, true), alt: where.name, loading: 'lazy' })); }).catch(() => en.target.remove());
+    }
+  }, { rootMargin: '200px' });
+
+  function toolImage(t) {
+    if (t.name !== 'Read' || !t.file || !t.done || t.error || !isPicture(t.file)) return null;
+    const thumb = h('button', { class: 'timg mpath', 'data-path': t.file, title: 'open ' + t.file.split('/').pop() });
+    thumbs.observe(thumb);
+    return thumb;
+  }
+
+  return { toolImage };
 
 })();
