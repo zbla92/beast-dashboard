@@ -1657,6 +1657,7 @@ function chatOffline(box, on) {
   if (bar) bar.prepend(h('span', { class: 'coff' }, 'offline — retrying…')); else { box.innerHTML = ''; box.append(h('div', { class: 'dim coff', style: 'padding:20px' }, 'offline — retrying…')); }
 }
 const hhmm = ts => ts ? h('span', { class: 'dim mono' }, ' ' + new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : null;
+const modelMark = (from, to) => h('div', { class: 'tmodel' }, h('span', null, modelName(from) + ' → ' + modelName(to)));
 const userBody = text => h('div', { class: 'ttext', html: mdLite(text) });
 function convTurn(turn, name) {
     // not something you typed: a background agent finished, you interrupted, … -> one quiet line between the turns
@@ -1695,7 +1696,9 @@ function renderConversation(box, name, t, o) {
   const inbox = lv && !lv.stale ? lv.inbox || [] : [];
   const starts = m => !turnAt(lv) || m.at <= turnAt(lv) + 1500;
   const shownTurns = lv && lv.turn ? t.turns.filter(x => !(x.role === 'assistant' && (x.ts || 0) >= lv.turn.startedAt - 3000)) : t.turns;
-  for (const turn of shownTurns) { let el = turn.h && old.get(turn.h); if (!el) { el = convTurn(turn, name); if (turn.h) el.dataset.h = turn.h; } el._turn = turn; items.push(el); }
+  const withModel = shownTurns.filter(x => x.model);
+  const switched = new Map(withModel.slice(1).map((x, i) => [x, withModel[i].model]).filter(([x, from]) => modelName(x.model) !== modelName(from)));
+  for (const turn of shownTurns) { if (switched.has(turn)) items.push(modelMark(switched.get(turn), turn.model)); let el = turn.h && old.get(turn.h); if (!el) { el = convTurn(turn, name); if (turn.h) el.dataset.h = turn.h; } el._turn = turn; items.push(el); }
   if (!t.turns.length && !(PENDING[name] || []).length) items.push(h('div', { class: 'dim', style: 'padding:24px 4px' }, 'New conversation — nothing said yet. Type your first message below.'));
   const cl = claudeOf(name) || {};
   // busy: hooks / pane say so, or the transcript ends in a tool call that hasn't returned yet (Claude is running it)
@@ -1853,20 +1856,21 @@ function inlineTool(t) {
 }
 function assistantTurn(turn, ctx) {
   const el = h('div', { class: 'turn assistant' }, h('div', { class: 'who' }, gl('✦ claude'), turn.ts ? h('span', { class: 'dim mono' }, ' ' + new Date(turn.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : null));
-  const steps = turn.steps || []; let run = [];
+  const steps = turn.steps || []; let run = []; const failed = steps.some(st => st.failed);
   const flush = () => {
     if (!run.length) return; const tools = run; run = [];
-    if (tools.length === 1) { el.append(toolRow(tools[0], ctx)); return; }
+    if (tools.length === 1 && !failed) { el.append(toolRow(tools[0], ctx)); return; }
     const key = 'g:' + tools[0].id; const live = tools.some(t => !t.done && !t.stale); if (tools.some(t => CHAT.open.has(t.id))) CHAT.open.add(key); const open = CHAT.open.has(key);
     const g = h('div', { class: 'tgroup' + (open ? ' open' : '') + (live ? ' trun' : '') });
     const body = h('div', { class: 'tg-body' }, tools.map(t => toolRow(t, ctx)));
     const cur = live ? tools.filter(t => !t.done && !t.stale).pop() : null;
     g.append(h('button', { class: 'tg-sum', onclick: () => { const o = !g.classList.contains('open'); g.classList.toggle('open', o); o ? CHAT.open.add(key) : CHAT.open.delete(key); } },
       h('span', { class: 'ti' }, ico('layers', 14)), h('span', { class: 'tl2' }, h('span', { class: 'tlab' }, groupSummary(tools)), cur ? h('span', { class: 'tsub' }, toolLook(cur).label) : null),
-      h('span', { class: 'tmeta' }, tools.length + ' steps'), tools.some(t => t.error) ? h('span', { class: 'terrx' }, ico('x', 13)) : null, live ? h('span', { class: 'spin' }) : null, h('span', { class: 'tcar' }, '›')), body);
+      h('span', { class: 'tmeta' }, plural(tools.length, 'step')), tools.some(t => t.error) ? h('span', { class: 'terrx' }, ico('x', 13)) : null, live ? h('span', { class: 'spin' }) : null, h('span', { class: 'tcar' }, '›')), body);
     el.append(g);
   };
   for (const st of steps) {
+    if (st.failed) { flush(); el.append(h('div', { class: 'tfail' }, ico('alert', 14), h('span', null, st.text))); continue; }
     if (st.k === 'text') { flush(); el.append(h('div', { class: 'ttext', html: mdLite(st.text) })); continue; }
     const inl = inlineTool(st); if (inl) { flush(); el.append(inl); continue; }
     run.push(st);

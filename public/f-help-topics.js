@@ -261,6 +261,28 @@ const HELP = [
     ],
   },
   {
+    id: 'turn-marks',
+    title: 'Model changes and failed turns',
+    icon: 'swap',
+    short: 'A thin line in the conversation shows where the model changed, and a turn that ended in an error keeps its tool calls folded above the failure.',
+    sections: [
+      {
+        h: 'What you see',
+        md: [
+          '- When the model changes between two of Claude\'s turns, a divider reads, for example, **Sonnet 5.5 → Opus 5.5**.',
+          '- A turn that ended in an error or a usage limit shows the failure line in red. The tool calls it finished before that sit in one folded row above it; open the row to see them.',
+        ].join('\n'),
+      },
+      {
+        h: 'Good to know',
+        md: [
+          '- Markers are drawn from the conversation file, so they cover the turns that are loaded. Older turns get theirs when you load them.',
+          '- Only the model is marked. The conversation file does not record the effort level.',
+        ].join('\n'),
+      },
+    ],
+  },
+  {
     id: 'preview',
     title: 'File preview',
     icon: 'fileText',

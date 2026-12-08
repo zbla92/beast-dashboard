@@ -182,6 +182,26 @@ test('prompts lists only what you typed, newest first, across transcripts', () =
   assert.deepStrictEqual(prompts([current, older], 2), ['second', 'steer this']);
 });
 
+test('each assistant turn carries the model of its first real answer', () => {
+  const as = (rec, model) => ({ ...rec, message: { ...rec.message, model } });
+  const t = tail(file([
+    user('u1', null, 'one', 0), as(said('a1', 'u1', 'hi', 1), 'claude-sonnet-5-5'), done('d1', 'a1', 1000, 2),
+    user('u2', 'd1', 'two', 3), as(said('a2', 'u2', 'hello', 4), 'claude-opus-5-5'), done('d2', 'a2', 1000, 5),
+  ]));
+  assert.deepStrictEqual(t.turns.filter(x => x.role === 'assistant').map(x => x.model), ['claude-sonnet-5-5', 'claude-opus-5-5']);
+});
+
+test('a turn that ended in an API error keeps its tool calls and a separate failure step', () => {
+  const failure = { ...said('a3', 'r1', "You've hit your 5-hour limit", 3), isApiErrorMessage: true, error: 'rate_limit' };
+  failure.message.model = '<synthetic>';
+  const t = tail(file([
+    user('u1', null, 'go', 0), toolUse('a1', 'u1', 't1', 1), toolResult('r1', 'a1', 't1', 2), failure,
+  ]));
+  const turn = t.turns.find(x => x.role === 'assistant');
+  assert.equal(turn.model, undefined);
+  assert.deepStrictEqual(turn.steps.map(x => x.k + (x.failed ? ':failed' : '')), ['tool', 'text:failed']);
+});
+
 test('prompts of a missing transcript is empty', () => {
   assert.deepStrictEqual(prompts(['/nonexistent/s.jsonl']), []);
 });
