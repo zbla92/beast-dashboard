@@ -1062,6 +1062,10 @@ async function api(req, res, url) {
     const r = claude.get(sess); if (!r) return json(res, 200, { ...transcript.tail('', 1), touched: [], cwd: null, sessionId: null, noHooks: true });
     return json(res, 200, { ...transcript.tail(r.transcriptPath || '', Math.min(200, +url.searchParams.get('n') || 40)), touched: r.touched || [], cwd: r.cwd, sessionId: r.sessionId });
   }
+  if (m === 'GET' && parts[0] === 'prompts' && parts[1]) {
+    const sess = decodeSeg(parts[1]); if (sess === null) return json(res, 400, { error: 'bad name' });
+    return json(res, 200, { prompts: transcript.prompts(claude.transcriptsOf(sess), Math.min(200, +url.searchParams.get('n') || 100)) });
+  }
   if (m === 'GET' && parts[0] === 'transcript') { // any past conversation by transcript file (from search)
     const file = url.searchParams.get('file') || ''; if (!search.isTranscript(file)) return json(res, 400, { error: 'not a transcript' });
     return json(res, 200, { ...transcript.tail(file, Math.min(200, +url.searchParams.get('n') || 40)), touched: [], file });

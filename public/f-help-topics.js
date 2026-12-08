@@ -238,6 +238,29 @@ const HELP = [
     ],
   },
   {
+    id: 'recall',
+    title: 'Earlier prompts',
+    icon: 'prompt',
+    short: 'Press ↑ in the message box to bring back what you sent before, newest first, and ↓ to go forward again.',
+    sections: [
+      {
+        h: 'Using it',
+        md: [
+          '- With the box empty, or the cursor on its first line, **↑** fills the box with your previous message in this chat. Press it again for the one before.',
+          '- **↓**, with the cursor on the last line, goes forward again. Past the newest, the box holds what you were typing before you started.',
+          '- Edit the recalled text and send it, or just start typing to leave the list.',
+        ].join('\n'),
+      },
+      {
+        h: 'Good to know',
+        md: [
+          '- The prompts come from the chat\'s conversation file: your own messages only, also those from before a /clear, up to the last 100.',
+          '- It works with a keyboard that has arrow keys. Nothing changes while a menu is open or when Shift, Alt, Ctrl or Cmd is held.',
+        ].join('\n'),
+      },
+    ],
+  },
+  {
     id: 'preview',
     title: 'File preview',
     icon: 'fileText',

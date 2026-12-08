@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { tail } = require('../lib/transcript');
+const { tail, prompts } = require('../lib/transcript');
 
 const T0 = Date.parse('2026-10-29T10:00:00Z');
 const at = s => new Date(T0 + s * 1000).toISOString();
@@ -169,4 +169,19 @@ test('a rewound prompt that carried bash blocks is still recognised as a prompt'
   ]));
   assert.deepStrictEqual(users(t), ['new question']);
   assert.ok(!t.turns.some(x => x.role === 'shell'));
+});
+
+test('prompts lists only what you typed, newest first, across transcripts', () => {
+  const older = file([user('u1', null, 'before the clear', 0), said('a1', 'u1', 'hi', 1)]);
+  const current = file([
+    user('u2', null, 'first', 0), toolUse('a2', 'u2', 't1', 1), toolResult('r1', 'a2', 't1', 2),
+    queued('q1', 'r1', 'steer this', 'human', 3), queued('q2', 'q1', 'done', 'task-notification', 4),
+    user('u3', 'q2', 'second', 5), user('u4', 'u3', 'second', 6),
+  ]);
+  assert.deepStrictEqual(prompts([current, older]), ['second', 'steer this', 'first', 'before the clear']);
+  assert.deepStrictEqual(prompts([current, older], 2), ['second', 'steer this']);
+});
+
+test('prompts of a missing transcript is empty', () => {
+  assert.deepStrictEqual(prompts(['/nonexistent/s.jsonl']), []);
 });

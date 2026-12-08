@@ -102,6 +102,7 @@ output, an agent with its prompt and answer. Questions Claude asked you (and you
 to-do list stay inline. **Focus**, in the chat's Options menu, hides the tool rows and leaves the conversation.
 While you scroll through a long reply, the question it answers stays pinned at the top of the chat; tap it to get back to its start.
 **Ctrl+F** (Cmd+F) or **Find in chat** in the Options menu opens a find bar over the chat: it searches the conversation, loads older turns as needed and steps through the matches with Enter and Shift+Enter.
+In the message box, **↑** on the first line brings back what you sent before (also from before a /clear), **↓** goes forward again.
 Open it to see exactly what Claude changed: the Edit / Write diffs and the Bash commands with their results.
 
 ![A turn with its tool calls opened: Edit diffs in red and green, the new file, the test command](../screenshots/chat-tools.png)
