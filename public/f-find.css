@@ -1,0 +1,11 @@
+.fnd { position: absolute; top: var(--chat-inset, 0px); right: max(12px, 3vw); z-index: 2; display: flex; align-items: center; gap: var(--sp-1); width: min(440px, calc(100% - 24px)); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--line); border-radius: var(--r); background: var(--panel2); box-shadow: var(--shadow); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.fnd-in { flex: 1; min-width: 0; min-height: 32px; }
+.fnd-n { flex: none; min-width: 3.5em; text-align: right; font-size: var(--fs-sm); white-space: nowrap; }
+.fnd-tools[aria-pressed="true"] { background: var(--fill2); color: var(--text); }
+@media (max-width: 900px) {
+  .fnd { left: 12px; right: 12px; width: auto; }
+  .fnd .btn.sm { height: 36px; }
+  .fnd .btn.sm.icon { width: 36px; }
+}
+::highlight(bd-find) { background-color: rgba(230, 190, 80, .35); }
+::highlight(bd-find-on) { background-color: rgba(240, 150, 40, .85); color: #0c0d12; }

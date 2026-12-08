@@ -1717,7 +1717,7 @@ function renderConversation(box, name, t, o) {
   if (ask) items.push(askCard(box, name, ask, () => { for (const ms of [300, 1200]) setTimeout(o.refresh, ms); }));
   items.push(...feat('convTail', name, lv));
   syncChildren(conv, items);
-  feat('conversation', name, conv, box);
+  feat('conversation', name, conv, box, o, t);
   if (same) scroller.firstElementChild.replaceWith(bar);
   else { scroller.append(bar, conv); dropZone(box, scroller); }
   if (!keptComp) box.append(scroller, C.el);

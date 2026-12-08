@@ -214,6 +214,30 @@ const HELP = [
     ],
   },
   {
+    id: 'find',
+    title: 'Find in chat',
+    icon: 'search',
+    short: 'Ctrl+F (Cmd+F on a Mac) searches the whole conversation and jumps between matches, also in turns that are not loaded yet.',
+    sections: [
+      {
+        h: 'Using it',
+        md: [
+          '- Press **Ctrl+F** or **Cmd+F** with a chat open, or choose **Find in chat** in the chat\'s Options menu (the way on a phone). A search bar appears over the chat.',
+          '- Type to see **3 / 17**. **Enter** and **Shift+Enter**, or the arrow buttons, jump to the next and previous match. Matches are highlighted and the current one is stronger.',
+          '- **Esc** or × closes the bar. If a menu or dialog is open on top, Esc closes that first.',
+        ].join('\n'),
+      },
+      {
+        h: 'Good to know',
+        md: [
+          '- Older turns are loaded while you search, up to the last 200 turns.',
+          '- Only your messages and Claude\'s replies are searched. Turn on **Tools** to search tool calls too; a match inside a folded tool row opens it.',
+          '- Search ignores upper and lower case. A phrase that is split by formatting, such as half of it in bold, is not found.',
+        ].join('\n'),
+      },
+    ],
+  },
+  {
     id: 'preview',
     title: 'File preview',
     icon: 'fileText',
