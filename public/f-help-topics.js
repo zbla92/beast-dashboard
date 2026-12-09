@@ -577,6 +577,31 @@ const HELP = [
     ],
   },
   {
+    id: 'ci-watch',
+    title: 'CI after a push',
+    icon: 'checkSquare',
+    short: 'After a chat pushes, Beast Dash follows the GitHub Actions runs for that commit and shows running, passed or failed in the chat.',
+    sections: [
+      {
+        h: 'How it works',
+        md: [
+          'When a chat runs a successful `git push`, or you push from the Code view, the server asks the GitHub CLI for the runs of the pushed commit every minute (slower the longer it takes) and stops after an hour.',
+          '',
+          '- The chat shows a pill: running, passed, or failed with the failing job. The job name links to it on GitHub.',
+          '- A failed run sends a push. **Send to session** puts the job name and the last 40 lines of its failed log into the chat.',
+          '- Nothing is polled while no run is pending. If the command is missing, the repo has no GitHub remote or no workflows, it stops quietly.',
+        ].join('\n'),
+      },
+      {
+        h: 'Settings',
+        md: [
+          '- **Settings → CI → After a push**: **Off**, **Tell me** (pill and push), or **Tell me and the session** (the failure is also sent to the chat by itself).',
+          '- **GitHub CLI** is `gh` by default. Set the path of a wrapper script to use another login or token.',
+        ].join('\n'),
+      },
+    ],
+  },
+  {
     id: 'push',
     title: 'Push notifications',
     icon: 'bellOff',

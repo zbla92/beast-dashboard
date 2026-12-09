@@ -7,6 +7,7 @@ const { spawn } = require('child_process');
 const { randomUUID } = require('crypto');
 const { describeTool } = require('../lib/tooldesc');
 const { fromToolUse } = require('../lib/awaited');
+const { pushCommand, pushLanded, textOf, MAX_OUT: PUSH_OUT } = require('../lib/pushed');
 
 const arg = name => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : undefined; };
 const SOCK = arg('sock'), CWD = arg('cwd') || process.cwd(), SID = arg('session-id'), ACCOUNT = arg('account') || 'personal';
@@ -215,6 +216,7 @@ function onChildLine(l, old) {
     const used = u ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0) : 0;
     if (used) setCtx({ used });
     for (const b of (o.message && o.message.content) || []) if (b && b.type === 'tool_use' && typeof b.id === 'string') keep(toolNames, b.id, b.name);
+    for (const b of (o.message && o.message.content) || []) if (b && b.type === 'tool_use' && b.name === 'Bash' && typeof b.id === 'string' && pushCommand(b.input && b.input.command)) keep(pushTools, b.id, true);
     if (Array.isArray(o.message && o.message.content)) markAwaited(o.message.content.flatMap(fromToolUse));
     for (const b of (o.message && o.message.content) || []) {
       if (b.type !== 'tool_use' || !S.turn || S.turn.tools.some(t => t.id === b.id)) continue;
@@ -231,6 +233,7 @@ function onChildLine(l, old) {
       const t = S.turn && S.turn.tools.find(x => x.id === b.tool_use_id);
       if (t) t.done = true;
       emit({ ev: 'tool-done', id: b.tool_use_id, error: !!b.is_error });
+      if (pushTools.delete(b.tool_use_id) && !b.is_error && pushLanded(textOf(b.content))) emit({ ev: 'pushed', out: textOf(b.content).slice(-PUSH_OUT) });
     }
     return;
   }
@@ -293,7 +296,7 @@ function onChildLine(l, old) {
 
 const OWED_MS = +process.env.BD_HL_OWED_MS || 10000, ID_KEEP = 64;
 const OUTCOMES = new Map([['completed', 'completed'], ['failed', 'failed'], ['error', 'failed'], ['stopped', 'cancelled'], ['killed', 'cancelled'], ['cancelled', 'cancelled']]);
-const roster = new Map(), toolNames = new Map(), taskTools = new Map(), expired = new Map(), marked = new Map();
+const roster = new Map(), toolNames = new Map(), pushTools = new Map(), taskTools = new Map(), expired = new Map(), marked = new Map();
 const bg = { interrupted: false, wakeSince: null, sent: '[]' };
 const cap = (s, n) => typeof s === 'string' ? s.trim().slice(0, n) : '';
 const keep = (m, k, v) => { m.delete(k); m.set(k, v); if (m.size > ID_KEEP) m.delete(m.keys().next().value); };

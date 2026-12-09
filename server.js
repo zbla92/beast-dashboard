@@ -222,6 +222,15 @@ const secrets = require('./lib/secrets').createSecrets({
   onChange: () => pushState(true),
   onAsk: card => secretAsked(card),
 });
+const pushed = require('./lib/pushed');
+const ci = require('./lib/ciwatch').createCiWatch({
+  mode: () => TEST ? 'off' : settings.get().ciWatch,
+  command: () => settings.get().ciCommand,
+  send: (session, text) => sessionSend(session, text),
+  onChange: () => pushState(false),
+  onFail: r => ciFailed(r),
+});
+headless.onEvent((name, o) => { if (o.ev === 'pushed' && isChat(name) && claude.get(name).cwd) ci.watch({ session: name, dir: claude.get(name).cwd, out: o.out }); });
 headless.onEvent(() => { if (!chatPushTimer) chatPushTimer = setTimeout(() => { chatPushTimer = null; tick(); }, 150); });
 
 const PUBLIC = path.join(__dirname, 'public');
@@ -238,7 +247,7 @@ let lastStateJson = '';
 function stateObj() {
   icons.poll(projects);
   const s = settings.get();
-  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual() }, settings: s, host: { nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', terminalPort: 7681, hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), tasks: tasks.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), stats: sys.latest(), statsHistory: sys.history() };
+  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual() }, settings: s, host: { nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', terminalPort: 7681, hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), tasks: tasks.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), ci: ci.list(), stats: sys.latest(), statsHistory: sys.history() };
 }
 let ACCTS = null, acctsAt = 0;
 function accounts() { if (!ACCTS || Date.now() - acctsAt > 30000) { acctsAt = Date.now(); ACCTS = ['personal', ...(fs.existsSync(require('./lib/accounts').companyDir()) ? ['company'] : [])]; } return ACCTS; }
@@ -592,6 +601,10 @@ function secretAsked(card) {
   if (pushAllowed('permission', card.session)) deliverPush({ title, body, url: `/?term=${encodeURIComponent(card.session)}`, tag: 'secret-' + card.id, session: card.session, kind: 'secret' }, []);
   broadcast('ding', { tmux: card.session, state: 'permission', title });
 }
+function ciFailed(r) {
+  const who = r.session ? whoOf({ ...(claude.get(r.session) || {}), tmux: r.session }) : 'CI';
+  if (pushAllowed('error', r.session)) deliverPush({ title: `${who} · CI failed`, body: oneLine(r.job || r.workflow || r.sha, 80), url: r.session ? `/?term=${encodeURIComponent(r.session)}` : '/', tag: 'ci-' + r.id, session: r.session || undefined, kind: 'error' }, []);
+}
 headless.onEvent((name, o) => { if (o.ev === 'pending') chatAskPush(name, o.req); });
 claude.onChange(checkpoints.onChange);
 claude.onChange((ev, r) => { if (settle.onChange(ev, r)) pushState(true); });
@@ -926,9 +939,12 @@ async function api(req, res, url) {
     req.on('close', () => child.kill());
     return;
   }
+  if (m === 'POST' && parts[0] === 'ci' && parts[1] && parts[2] === 'send' && parts.length === 3) { const r = await ci.send(parts[1]); return json(res, r.ok ? 200 : r.status || 500, r); }
   if (m === 'POST' && parts[0] === 'git' && parts[1] && parts[2] === 'op' && parts.length === 3) {
-    const r = await gitops.op(parts[1], await body(req, 1e6));
+    const b = await body(req, 1e6);
+    const r = await gitops.op(parts[1], b);
     if (r.status === 200) { await refreshGitOne(parts[1]).catch(() => {}); pushState(true); }
+    if (r.status === 200 && b.op === 'push' && pushed.pushLanded(r.body.out)) { const dir = await gitops.rootDir(parts[1]); const chats = Object.values(claude.all()).filter(c => c.mode === 'chat' && !c.gone && !c.side && !isBotSession(c.tmux) && c.cwd === dir); if (dir) ci.watch({ session: chats.length === 1 ? chats[0].tmux : null, dir, out: r.body.out }); }
     return json(res, r.status, r.body);
   }
   if (m === 'GET' && parts[0] === 'git' && parts[1] && parts[2] === 'log') {
