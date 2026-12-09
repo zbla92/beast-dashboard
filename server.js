@@ -52,6 +52,7 @@ const edits = require('./lib/edits');
 const wip = require('./lib/wip');
 const checkpoints = require('./lib/checkpoints');
 const settle = require('./lib/settle');
+const side = require('./lib/side');
 const subagents = require('./lib/subagents');
 const emulator = require('./lib/emulator');
 // BD_TEST=1: a test copy (own state/, own port) — loopback only, no Anthropic limits polling, no push, no scheduler, no auto-expose
@@ -344,7 +345,9 @@ async function tickBody() {
     if (!TEST && await expose.reconcile(snap, settings.get().autoExpose, settings.get().exposeDeny)) snap = { ...snap, exposures: await rt.exposures() };
     settle.expire(Date.now(), snap.sessions.length ? new Set(snap.sessions.map(s => s.name)) : null);
     await decorateClaude(snap);
+    snap = side.hide(snap, claude.get);
     checkpoints.sweep(n => claude.get(n)?.state);
+    await dropAbandonedSides();
     snapshot = snap; snapshotReady = true;
     await probeHealth();
     detectCrashes();
@@ -358,6 +361,9 @@ async function tickBody() {
   } catch (e) { console.error('tick failed', e); }
 }
 // Port health for every chip the UI shows (dev servers, external processes, running containers on the host).
+async function dropAbandonedSides() {
+  for (const name of side.abandoned(claude.all())) { await actions.stop(name); claude.forget(name); }
+}
 async function probeHealth() {
   const ports = [];
   for (const s of snapshot.sessions) for (const p of s.ports) if (!p.ephemeral) ports.push({ port: p.port, addr: p.addr });
@@ -549,6 +555,7 @@ const terminalRoster = r => { if (!r || r.mode === 'chat' || !r.transcriptPath) 
 function pushAllowed(kind, tmux) {
   const n = settings.get().notify || {}; if (n[kind] === false) return false;
   if (tmux && (settings.get().muted || []).includes(tmux)) return false;
+  if (tmux && claude.get(tmux)?.side) return false;
   if (tmux && kind === 'done' && settle.quiet(tmux)) return false;
   if (n.quietFrom && n.quietTo) { const d = new Date(); const cur = d.getHours() * 60 + d.getMinutes(); const [f, t] = [n.quietFrom, n.quietTo].map(x => { const [hh, mm] = x.split(':').map(Number); return hh * 60 + (mm || 0); });
     const quiet = f <= t ? (cur >= f && cur < t) : (cur >= f || cur < t); if (quiet) return false; }
@@ -663,6 +670,7 @@ headless.onEvent((name, o) => {
 });
 claude.onChange((ev, r, prev) => {
   if (r.state !== 'needs-you') donePush.cancel(r.tmux);
+  if (r.side) return;
   if (r.state === 'limit') limits.refresh().then(() => { if (isChat(r.tmux)) planResume(r.tmux); pushState(false); });   // the plan numbers just changed: show the fresh reset time right away
   if (!['needs-you', 'permission', 'error', 'limit'].includes(r.state)) return;
   if (r.state === 'needs-you' && prev.state !== 'working' && prev.state !== 'background') return;
@@ -1332,6 +1340,17 @@ async function api(req, res, url) {
         const label = (base.length > 52 ? base.slice(0, 51) + '…' : base) + ' (fork)';
         claude.setLabel(r.name, label); history.setLabel(r.sessionId, label); r.label = label;
       }
+      setTimeout(tick, 300);
+      return json(res, r.ok ? 200 : 400, r);
+    }
+    case 'side-open': {
+      const name = String(b.session || ''); const src = claude.get(name);
+      if (!src || src.side) return json(res, 404, { ok: false, error: 'unknown session' });
+      if (isBotSession(name)) return json(res, 409, { ok: false, error: BOT_STAYS });
+      const open = Object.values(claude.all()).find(r => r.side === name && !r.gone);
+      if (open) return json(res, 200, { ok: true, name: open.tmux, existed: true });
+      const r = await headless.forkChat(src, { side: name, runner: { permissionMode: 'plan' } });
+      if (r.ok) { claude.setLabel(r.name, 'Side chat'); history.hide(r.sessionId); }
       setTimeout(tick, 300);
       return json(res, r.ok ? 200 : 400, r);
     }

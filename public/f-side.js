@@ -1,0 +1,254 @@
+'use strict';
+FEAT.side = (() => {
+  const SHOWN_KEY = 'bd.side.shown';
+  const POP_ROOM = 48;
+  const readShown = () => {
+    try {
+      const v = JSON.parse(localStorage.getItem(SHOWN_KEY) || '{}');
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    } catch { return {}; }
+  };
+  const SHOWN = readShown();
+  const ST = { parent: null, name: null, es: null, turns: [], text: '', busy: false, asked: '', queued: '', confirm: false, put: new Set(), sig: '', view: null, composer: null, pop: null, seq: 0 };
+
+  const isPhone = () => matchMedia('(max-width: 900px)').matches;
+  const sideOf = parent => ((S.runtime && S.runtime.sides) || {})[parent] || null;
+  const persist = () => { try { localStorage.setItem(SHOWN_KEY, JSON.stringify(SHOWN)); } catch {} };
+  const answerText = turn => (turn.steps || []).filter(st => st.k === 'text').map(st => st.text).join('\n\n');
+  const panelEl = () => document.getElementById('side-panel');
+
+  function closeStream() {
+    if (ST.es) ST.es.close();
+    Object.assign(ST, { es: null, name: null, turns: [], text: '', busy: false, asked: '', confirm: false });
+    ST.put.clear();
+  }
+
+  async function refresh() {
+    const name = ST.name; const at = sideOf(ST.parent)?.at || 0;
+    try {
+      const t = await api(`transcript/${encodeURIComponent(name)}?n=40`);
+      if (ST.name !== name) return;
+      ST.turns = t.turns.filter(x => (x.ts || 0) >= at);
+      if (ST.turns.some(x => x.role === 'user' && x.text.trim() === ST.asked.trim())) ST.asked = '';
+      paint();
+    } catch {}
+  }
+
+  function stream(name) {
+    closeStream();
+    ST.name = name;
+    const es = ST.es = new EventSource('/api/hl-live/' + encodeURIComponent(name));
+    const on = (ev, fn) => es.addEventListener(ev, e => { if (ST.es !== es) return; let o; try { o = JSON.parse(e.data); } catch { return; } fn(o); });
+    const idle = () => { ST.busy = false; ST.text = ''; refresh(); };
+    on('snapshot', o => { ST.busy = o.state === 'working'; ST.text = o.turn ? o.turn.text : ''; refresh(); });
+    on('delta', o => { ST.text += o.text; paint(); });
+    on('block', () => { if (ST.text) ST.text += '\n\n'; });
+    on('state', o => { if (o.state === 'working') { ST.busy = true; paint(); } else idle(); });
+    on('result', idle);
+  }
+
+  async function ask(text) {
+    const parent = ST.parent;
+    ST.asked = text;
+    paint();
+    try {
+      if (sideOf(parent)) await api('send', { session: sideOf(parent).name, text });
+      else { await api('side-open', { session: parent }); ST.queued = text; }
+    } catch (e) { ST.asked = ''; ST.queued = ''; toast(e.message, 'err'); paint(); }
+  }
+
+  async function discard() {
+    const name = ST.name; const parent = ST.parent;
+    closeStream();
+    delete SHOWN[parent];
+    persist();
+    try { await api('stop', { session: name }); } catch (e) { toast('Discard failed: ' + e.message, 'err'); }
+    sync(true);
+  }
+
+  function hide() {
+    SHOWN[ST.parent] = false;
+    persist();
+    sync(true);
+  }
+
+  function putInto(text, key) {
+    FEAT.quotes.add(ST.parent, text);
+    if (key) ST.put.add(key);
+    toast('Added to the message box', 'ok');
+    if (isPhone()) hide(); else paint();
+  }
+
+  const copy = text => navigator.clipboard.writeText(text).then(() => toast('Copied', 'ok'), () => toast('Copy is blocked here', 'err'));
+
+  function answerBlock(turn) {
+    const text = answerText(turn);
+    const done = ST.put.has(turn.ts);
+    return h('div', { class: 'side-ans' }, convTurn(turn, ST.name),
+      h('div', { class: 'side-acts' },
+        done ? h('button', { class: 'btn sm done', disabled: true }, ico('check', 15), 'Added to message')
+          : h('button', { class: 'btn sm primary', onclick: () => putInto(text, turn.ts) }, ico('plus', 15), 'Put into chat'),
+        h('button', { class: 'btn sm', onclick: () => copy(text) }, ico('copy', 15), 'Copy'),
+        h('span', { class: 'dim side-hint' }, 'whole answer · select text to put a part')));
+  }
+
+  function bodyItems() {
+    const items = ST.turns.map((t, i) => t.role === 'assistant' && !(ST.busy && i === ST.turns.length - 1) ? answerBlock(t) : convTurn(t, ST.name));
+    if (ST.asked) items.push(h('div', { class: 'turn user' }, h('div', { class: 'ttext', html: mdLite(ST.asked) })));
+    if (ST.text) items.push(h('div', { class: 'turn assistant' }, h('div', { class: 'ttext', html: mdLite(ST.text) })));
+    if (ST.busy || ST.asked) items.push(h('div', { class: 'side-meta' }, h('span', { class: 'spin' }), 'Answering…'));
+    if (!items.length) items.push(h('div', { class: 'dim side-empty' }, 'Ask a quick question. It runs in a copy of this chat and nothing is written back to it.'));
+    return items;
+  }
+
+  function confirmCard() {
+    return h('div', { class: 'side-confirm' }, h('div', { class: 'side-card' },
+      h('h4', null, 'Discard this side chat?'),
+      h('p', null, 'The question and the answer are deleted. Nothing from it was added to the main chat.'),
+      h('div', { class: 'side-row' },
+        h('button', { class: 'btn sm', onclick: () => { ST.confirm = false; paint(); } }, 'Keep'),
+        h('button', { class: 'btn sm red', onclick: discard }, ico('trash', 14), 'Discard'))));
+  }
+
+  function paint() {
+    const view = ST.view; if (!view) return;
+    const prev = view.querySelector('.side-body');
+    const atBottom = !prev || prev.scrollHeight - prev.scrollTop - prev.clientHeight < 60;
+    const top = prev ? prev.scrollTop : 0;
+    const body = h('div', { class: 'side-body' }, ...bodyItems());
+    const busy = isBusy(claudeOf(ST.parent));
+    const parts = [
+      h('div', { class: 'side-head' }, ico('fork', 16), h('b', null, 'Side chat'), h('span', { class: 'side-badge' }, 'not saved to chat'), h('span', { style: 'flex:1' }),
+        ST.name ? h('button', { class: 'side-tx danger', title: 'Delete this side chat', onclick: () => { ST.confirm = true; paint(); } }, ico('trash', 15), h('span', { class: 'side-lbl' }, 'Discard')) : null,
+        h('button', { class: 'side-x', 'aria-label': 'hide side chat', title: 'Hide, keeps the side chat', onclick: hide }, ico('x', 16))),
+      isPhone() ? busy && h('div', { class: 'side-main' }, h('i'), 'Main chat is working')
+        : h('div', { class: 'side-sub' }, h('span', null, 'Fork of this chat · writes nothing back'), h('span', { style: 'flex:1' }), busy && h('span', { class: 'side-live' }, h('i'), 'Main chat still working')),
+      body,
+      ST.confirm && confirmCard()];
+    view.replaceChildren(...parts.filter(Boolean));
+    body.scrollTop = atBottom ? body.scrollHeight : top;
+    if (ST.composer) ST.composer.querySelector('.side-send').classList.toggle('stop', ST.busy);
+  }
+
+  function composer() {
+    const ta = h('textarea', { class: 'side-ta', rows: 1, placeholder: 'Ask a side question…', enterkeyhint: 'send' });
+    const send = () => {
+      const text = ta.value.trim();
+      if (!text || ST.busy || ST.asked) return;
+      ta.value = '';
+      ask(text);
+    };
+    ta.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); send(); } });
+    const button = h('button', { class: 'csend primary side-send', 'aria-label': 'send', onclick: () => { if (ST.busy) api('key', { session: ST.name, key: 'esc' }).catch(e => toast(e.message, 'err')); else send(); } }, ico('send', 16), h('i'));
+    return h('div', { class: 'side-comp' }, ta, button);
+  }
+
+  function selectionText() {
+    const sel = getSelection();
+    const body = ST.view && ST.view.querySelector('.side-body');
+    if (!sel || sel.isCollapsed || !body || !body.contains(sel.anchorNode) || !body.contains(sel.focusNode)) return null;
+    return sel;
+  }
+
+  function onSelect() {
+    const pop = ST.pop; const panel = panelEl();
+    if (!pop || !panel) return;
+    const sel = selectionText();
+    if (!sel || !sel.toString().trim()) { pop.classList.add('hidden'); return; }
+    const r = sel.getRangeAt(0).getBoundingClientRect(); const pr = panel.getBoundingClientRect();
+    pop.classList.remove('hidden');
+    const above = r.top - pr.top - POP_ROOM;
+    pop.style.top = (above >= 0 ? above : r.bottom - pr.top + 8) + 'px';
+    pop.style.left = Math.max(8, Math.min(r.left - pr.left, pr.width - pop.offsetWidth - 8)) + 'px';
+  }
+
+  function popover() {
+    const keep = ev => ev.preventDefault();
+    const take = fn => () => { const sel = selectionText(); if (sel) fn(sel.toString().trim()); getSelection().removeAllRanges(); ST.pop.classList.add('hidden'); };
+    return h('div', { class: 'side-pop hidden' },
+      h('button', { class: 'pri', onmousedown: keep, onclick: take(text => putInto(text)) }, ico('plus', 14), 'Put selection into chat'),
+      h('button', { onmousedown: keep, onclick: take(copy) }, ico('copy', 14), 'Copy'));
+  }
+
+  function build() {
+    ST.view = h('div', { class: 'side-view' });
+    ST.composer = composer();
+    ST.pop = popover();
+    return h('div', { id: 'side-panel', class: 'side-panel' + (isPhone() ? ' sheet' : '') }, ST.view, ST.composer, ST.pop);
+  }
+
+  function teardown() {
+    const el = panelEl();
+    if (el) el.remove();
+    const main = $('.termmain');
+    if (main) main.classList.remove('side-open');
+    closeStream();
+    Object.assign(ST, { parent: null, view: null, composer: null, pop: null, sig: '' });
+  }
+
+  function sync(force) {
+    const main = $('.termmain');
+    const parent = TERM.active;
+    const wanted = !!(main && TERM.open && parent && chatMode(parent) && SHOWN[parent]);
+    if (!wanted) { if (panelEl()) teardown(); return; }
+    const side = sideOf(parent);
+    if (ST.queued && side) { const text = ST.queued; ST.queued = ''; api('send', { session: side.name, text }).catch(e => { ST.asked = ''; toast(e.message, 'err'); paint(); }); }
+    const phone = isPhone();
+    const sig = JSON.stringify([parent, side && side.name, phone, isBusy(claudeOf(parent))]);
+    if (sig === ST.sig && !force && panelEl()) return;
+    ST.sig = sig;
+    if (ST.parent !== parent) { teardown(); ST.parent = parent; }
+    if (side && ST.name !== side.name) stream(side.name);
+    if (!side && ST.name) closeStream();
+    const old = panelEl();
+    if (!old || old.classList.contains('sheet') !== phone) {
+      if (old) old.remove();
+      const el = build();
+      if (phone) document.body.append(el); else main.append(el);
+    }
+    const bar = $('#term-bar');
+    if (bar && !phone) main.style.setProperty('--side-top', (bar.offsetTop + bar.offsetHeight) + 'px');
+    main.classList.toggle('side-open', !phone);
+    paint();
+    window.dispatchEvent(new Event('resize'));
+  }
+
+  function open(parent = TERM.active) {
+    if (!parent) return;
+    SHOWN[parent] = true;
+    persist();
+    if (!isPhone()) feat('rightOpen', 'side');
+    sync(true);
+  }
+
+  function toggle() {
+    const parent = TERM.active; if (!parent) return;
+    if (SHOWN[parent]) { SHOWN[parent] = false; persist(); sync(true); } else open();
+  }
+
+  function sessMenu(name, sess, cl) {
+    if (!cl || !cl.sessionId || cl.mode !== 'chat') return null;
+    return [{ label: sideOf(name) ? 'Show side chat' : 'Side chat', sub: 'ask a quick question in a copy of this chat', icon: ico('fork', 15), onclick: () => open(name) }];
+  }
+
+  function termBar(name) {
+    const cl = claudeOf(name);
+    if (!cl || cl.mode !== 'chat' || !cl.sessionId) return null;
+    const side = sideOf(name); const on = !!SHOWN[name];
+    return h('button', { class: 'btn sm ghost side-btn' + (on ? ' on' : ''), title: 'Side chat — ask a quick question in a copy of this chat', 'aria-pressed': on ? 'true' : 'false', onclick: toggle },
+      ico('fork', 15), side ? h('i', { class: 'side-dot' + (isBusy(claudeOf(side.name)) ? ' work' : '') }) : null);
+  }
+
+  const termBarKey = () => { const name = TERM.active; return [name && !!SHOWN[name], name && sideOf(name)?.name || '']; };
+  const rightOpen = which => { if (which !== 'side' && ST.parent && !isPhone() && SHOWN[ST.parent]) { SHOWN[ST.parent] = false; persist(); sync(true); } };
+
+  document.addEventListener('selectionchange', onSelect);
+  document.addEventListener('keydown', ev => {
+    if (ev.key.toLowerCase() !== 'l' || !ev.shiftKey || !(ev.metaKey || ev.ctrlKey) || ev.altKey || ev.isComposing) return;
+    if (!TERM.open || !TERM.active || !chatMode(TERM.active)) return;
+    ev.preventDefault();
+    toggle();
+  }, true);
+
+  return { sessMenu, termBar, termBarKey, termShown: () => sync(), onState: () => sync(), rightOpen, open, toggle };
+})();

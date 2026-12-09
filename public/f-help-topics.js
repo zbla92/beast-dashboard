@@ -555,6 +555,26 @@ const HELP = [
     ],
   },
   {
+    id: 'side',
+    title: 'Side chat',
+    icon: 'fork',
+    short: 'Ask a quick question in a copy of the current chat without touching the main conversation, even while the main chat is working.',
+    sections: [
+      {
+        h: 'How it works',
+        md: [
+          'Open it from the chat menu (**Side chat**), the **Side** button in the chat bar, or **Ctrl/Cmd + Shift + L**. On a desktop it is a panel beside the chat; on a phone it is a full-screen sheet.',
+          '',
+          '- Your question runs in a fork of the session, in plan mode, so it reads and answers but does not change files. Nothing is written back to the main chat.',
+          '- **Put into chat** adds the whole answer to the main message box as a quote. Select text in the answer and **Put selection into chat** adds only that part.',
+          '- **X** hides the side chat and keeps it; opening it again shows the same conversation. **Discard** deletes it after you confirm.',
+          '- A side chat never appears in the chat list, Inbox or push notifications. Its cost still counts in usage.',
+          '- It is removed on its own when the main chat is gone, or after six idle hours.',
+        ].join('\n'),
+      },
+    ],
+  },
+  {
     id: 'push',
     title: 'Push notifications',
     icon: 'bellOff',
