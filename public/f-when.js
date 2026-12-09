@@ -59,5 +59,33 @@ FEAT.when = (() => {
     return { field, pop, set, close: () => toggle(false) };
   }
 
-  return { picker };
+  const KINDS = [['', 'Never'], ['daily', 'Every day'], ['weekdays', 'Weekdays'], ['weekly', 'Every week']];
+  const DAYS = [['1', 'Monday'], ['2', 'Tuesday'], ['3', 'Wednesday'], ['4', 'Thursday'], ['5', 'Friday'], ['6', 'Saturday'], ['0', 'Sunday']];
+  const MODELS = [['', 'Default model'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku'], ['fable', 'Fable']];
+  const EFFORTS = [['', 'Default effort'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra high'], ['max', 'Max']];
+  const select = list => h('select', { class: 'txt' }, list.map(([v, l]) => h('option', { value: v }, l)));
+
+  function repeatFields(getAt) {
+    const kind = select(KINDS), day = select(DAYS), mode = select([['continue', 'Continue this chat'], ['fresh', 'Start a fresh chat in the project']]), model = select(MODELS), effort = select(EFFORTS);
+    let touched = false;
+    const row = h('div', { class: 'srep-run' }, mode, model, effort);
+    const sync = () => {
+      if (kind.value === 'weekly' && !touched) day.value = String(new Date(getAt()).getDay());
+      day.classList.toggle('hidden', kind.value !== 'weekly');
+      row.classList.toggle('hidden', !kind.value);
+      model.classList.toggle('hidden', mode.value !== 'fresh'); effort.classList.toggle('hidden', mode.value !== 'fresh');
+    };
+    day.addEventListener('change', () => { touched = true; });
+    kind.addEventListener('change', sync); mode.addEventListener('change', sync);
+    sync();
+    const el = h('div', { class: 'sg' }, h('div', { class: 'sg-t' }, 'Repeat'), h('div', { class: 'srep' }, kind, day), row,
+      h('div', { class: 'hint' }, 'Repeats at the time chosen above, in the server\'s local time. A run that is due while the chat is busy waits until it is free, and runs missed while the dashboard was down happen once.'));
+    const value = () => ({ repeat: kind.value ? { kind: kind.value, dow: +day.value } : null, fresh: kind.value && mode.value === 'fresh' ? { model: model.value, effort: effort.value } : null });
+    return { el, value };
+  }
+
+  const repeatLabel = j => j.repeat.kind === 'weekly' ? 'Every ' + DAYS.find(d => +d[0] === j.repeat.dow)[1] : KINDS.find(k => k[0] === j.repeat.kind)[1];
+  const lastResult = j => !j.lastResult ? 'not run yet' : (j.lastResult.ok ? 'last run ok, ' : 'last run failed' + (j.lastResult.error ? ' (' + j.lastResult.error + ')' : '') + ', ') + new Date(j.lastResult.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+
+  return { picker, repeatFields, repeatLabel, lastResult };
 })();

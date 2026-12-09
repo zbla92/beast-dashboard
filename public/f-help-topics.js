@@ -135,6 +135,8 @@ const HELP = [
           '- Extra messages are follow-ups. They go out one by one, each after Claude has finished the previous one.',
           '- If the chat is busy at the set time, the message waits until it is idle.',
           '- A time in the past is refused.',
+          '- **Repeat** sends the message every day, on weekdays or once a week at that time (the server\'s local time). Each run can continue the same chat or start a fresh chat in the project with its own model and effort.',
+          '- A repeating message shows on the home screen with its next time and last result; **Pause** keeps it without running, **Resume** picks it up at the next slot. A run missed while the dashboard was down happens once.',
           '- Scheduled messages of a chat show above the box.',
           '- **Settings → Sessions → Continue after a usage limit** sends a "continue" a minute after the limit resets, if nothing was sent since.',
         ].join('\n'),

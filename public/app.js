@@ -2152,16 +2152,17 @@ function scheduleDialog(name, draft) {
     const w = h('div', { class: 'smsg' }, h('div', { class: 'smsg-n' }, h('span', { class: 'n' }, String(msgs.children.length + 1)), msgs.children.length ? h('button', { class: 'x', title: 'remove this message', onclick: () => { w.remove(); renum(); } }, ico('x', 13)) : null), ta); msgs.append(w); ta.addEventListener('keydown', ev => { if (ev.key !== 'Escape') ev.stopPropagation(); }); return ta; };   // Esc still closes the dialog
   const renum = () => { [...msgs.children].forEach((w, i) => { w.querySelector('.n').textContent = String(i + 1); }); };
   const first = addMsg(draft);
+  const rf = FEAT.when ? FEAT.when.repeatFields(() => at) : null;
   const box = h('div', { class: 'box settings sched' },
     h('div', { class: 'sh' }, h('h3', null, 'Schedule a message'), typeof helpTip === 'function' ? helpTip('queue') : null, h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost icon', onclick: () => m.classList.add('hidden') }, ico('x', 15))),
     h('div', { class: 'sbody' },
       h('div', { class: 'sto' }, avatar(sess?.project, 'sm'), h('b', null, cl.label || (sess?.project && byId()[sess.project]?.name) || name), h('span', { class: 'badge tag acc ' + (cl.account || '') }, acct(cl.account)), cl.state ? h('span', { class: 'cst mini ' + stCss(displayState(cl)) }, gico(STATE_ICON[displayState(cl)], 10), ' ', stateLabel(cl)) : null),
       h('div', { class: 'sg' }, h('div', { class: 'sg-t' }, 'When'), chips, h('div', { class: 'swhen' }, wp ? wp.field : when, rel), wp ? wp.pop : null),
-      h('div', { class: 'sg' }, h('div', { class: 'sg-t' }, 'Message'), msgs, h('button', { class: 'btn sm ghost', onclick: () => addMsg('').focus() }, ico('plus', 13), 'Add a follow-up message'), h('div', { class: 'hint' }, 'Follow-ups go out one by one, each after Claude finishes the previous one. If the session is busy at the time, the message waits for it to become idle.'))),
+      h('div', { class: 'sg' }, h('div', { class: 'sg-t' }, 'Message'), msgs, h('button', { class: 'btn sm ghost', onclick: () => addMsg('').focus() }, ico('plus', 13), 'Add a follow-up message'), h('div', { class: 'hint' }, 'Follow-ups go out one by one, each after Claude finishes the previous one. If the session is busy at the time, the message waits for it to become idle.'), rf ? rf.el : null)),
     h('div', { class: 'foot' }, h('button', { class: 'btn ghost', onclick: () => m.classList.add('hidden') }, 'Cancel'),
       h('button', { class: 'btn primary', onclick: async () => { const prompts = [...msgs.querySelectorAll('textarea')].map(t => t.value.trim()).filter(Boolean); if (!prompts.length) { first.focus(); return; }
         if (at < Date.now() - 60e3) { toast('that time is in the past', 'err'); return; }
-        await act('Scheduled ' + new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), api('schedule', { session: name, at, prompts })); m.classList.add('hidden'); }, }, ico('clock', 15), 'Schedule')));
+        await act('Scheduled ' + new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), api('schedule', { session: name, at, prompts, ...(rf ? rf.value() : {}) })); m.classList.add('hidden'); }, }, ico('clock', 15), 'Schedule')));
   m.replaceChildren(box); m.onclick = e => { if (e.target === m) m.classList.add('hidden'); };
   setAt(at); setTimeout(() => first.focus(), 50);
 }
@@ -2227,11 +2228,12 @@ function scheduledStrip() {
   if (!jobs.length) return null;
   return h('div', { class: 'sched' }, h('div', { class: 'sched-h' }, ico('clock', 14), 'Scheduled', h('span', { class: 'n' }, jobs.length)),
     h('div', { class: 'sched-l' }, jobs.map(j => { const sess = S.runtime.sessions.find(x => x.name === j.session); const cl = sess?.claude || {}; const d = j.at - Date.now();
-      const whenTxt = j.state === 'running' || j.state === 'sent' ? `sending ${j.idx}/${j.prompts.length}` : d < 0 ? 'waiting for the session to go idle' : (d < 86400e3 ? new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date(j.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })) + ' · in ' + inStr(j.at);
+      const whenTxt = j.paused ? 'paused' : j.state === 'running' || j.state === 'sent' ? `sending ${j.idx}/${j.prompts.length}` : d < 0 ? 'waiting for the session to go idle' : (d < 86400e3 ? new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date(j.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })) + ' · in ' + inStr(j.at);
       return h('div', { class: 'sjrow' + (sess ? '' : ' gone'), title: j.prompts.join('\n\n') },
-        avatar(sess?.project, 'sm'), h('div', { class: 'sj-who' }, h('b', null, cl.label || (sess?.project && byId()[sess.project]?.name) || j.session.replace(/^claude-/, '')), h('span', { class: 'sj-when' }, whenTxt)),
-        h('div', { class: 'sj-txt' }, j.prompts[0], j.prompts.length > 1 ? h('span', { class: 'grp' }, ` +${j.prompts.length - 1} more`) : null),
-        j.resume && j.state !== 'waiting' ? null : h('button', { class: 'x', title: 'cancel', onclick: ev => { ev.stopPropagation(); if (confirm('Cancel this scheduled message?')) api('schedule-remove', { id: j.id }); } }, ico('x', 14))); })));
+        avatar(sess?.project, 'sm'), h('div', { class: 'sj-who' }, h('b', null, cl.label || (sess?.project && byId()[sess.project]?.name) || j.session.replace(/^claude-/, '')), h('span', { class: 'sj-when' }, whenTxt, j.repeat && FEAT.when ? h('span', { class: 'sj-rep' }, FEAT.when.repeatLabel(j) + (j.fresh ? ' · fresh chat' : '')) : null)),
+        h('div', { class: 'sj-txt' }, j.prompts[0], j.prompts.length > 1 ? h('span', { class: 'grp' }, ` +${j.prompts.length - 1} more`) : null, j.repeat && FEAT.when ? h('span', { class: 'grp' }, ' · ' + FEAT.when.lastResult(j)) : null),
+        j.repeat && j.state === 'waiting' ? h('button', { class: 'btn sm ghost sj-pause', onclick: ev => { ev.stopPropagation(); api('schedule-pause', { id: j.id, paused: !j.paused }).catch(e => toast(e.message, 'err')); } }, j.paused ? 'Resume' : 'Pause') : null,
+        j.resume && j.state !== 'waiting' ? null : h('button', { class: 'x', title: j.repeat ? 'delete' : 'cancel', onclick: ev => { ev.stopPropagation(); if (confirm(j.repeat ? 'Delete this repeating schedule?' : 'Cancel this scheduled message?')) api('schedule-remove', { id: j.id }); } }, ico('x', 14))); })));
 }
 function chatFilePath(raw) {
   const home = S.host?.home, dev = S.host?.devRoot; if (!home || !dev) return null;
