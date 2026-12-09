@@ -46,6 +46,17 @@ FEAT.preview = (() => {
 
   const current = { request: 0, close: null };
 
+  async function drawOn(where) {
+    const blob = await FEAT.draw.edit(rawUrl(where, true));
+    if (!blob) return;
+    const name = where.name.replace(/\.\w+$/, '') + '-drawn.png';
+    const composer = [...document.querySelectorAll('.cbox2')].find(el => el._c && el.getClientRects().length)?._c;
+    if (composer) { composer.attachFiles([new File([blob], name, { type: 'image/png' })]); return; }
+    const link = h('a', { href: URL.createObjectURL(blob), download: name });
+    link.click(); URL.revokeObjectURL(link.href);
+    toast('no chat is open — downloaded the drawing instead', 'ok');
+  }
+
   async function open(abs, line, gallery = []) {
     const request = ++current.request;
     const where = await api('locate-file?p=' + encodeURIComponent(abs)).catch(e => { toast(e.message, 'err'); return null; });
@@ -56,6 +67,7 @@ FEAT.preview = (() => {
     const close = () => { stopListening(); m.replaceChildren(); m.classList.add('hidden'); };
     const onKey = e => {
       if (!box.isConnected || m.classList.contains('hidden')) { stopListening(); return; }
+      if (document.querySelector('.drawx')) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
       const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
       const at = gallery.indexOf(abs);
@@ -70,11 +82,13 @@ FEAT.preview = (() => {
       copyBtn.classList.remove('hidden');
       copyBtn.onclick = async () => { const ok = await copyText(text); toast(ok ? 'copied' : 'copy failed', ok ? 'ok' : 'err'); };
     };
+    const drawBtn = FEAT.draw && isPicture(where.name) ? h('button', { class: 'btn sm ghost icon', title: 'draw on this image and attach it to the chat', 'aria-label': 'draw on this image', onclick: () => drawOn(where) }, ico('pencil', 15)) : null;
     const body = h('div', { class: 'fpv-body' });
     const box = h('div', { class: 'box dlx fpv' },
       h('div', { class: 'sh' },
         fileIcon(where.name),
         h('div', { class: 'fpv-title' }, h('b', { title: where.name }, where.name), h('span', { class: 'dim', title: abs }, shortPath(abs) + ' · ' + fmtB(where.size))),
+        drawBtn,
         copyBtn,
         navigator.standalone ? null : h('a', { class: 'btn sm ghost icon', href: rawUrl(where, true), target: '_blank', rel: 'noopener', title: 'open in a new tab', 'aria-label': 'open in a new tab' }, gico('↗', 15)),
         h('a', { class: 'btn sm ghost icon', href: rawUrl(where, false), download: where.name, title: 'download', 'aria-label': 'download' }, ico('download', 15)),

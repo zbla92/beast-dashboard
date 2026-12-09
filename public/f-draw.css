@@ -1,0 +1,18 @@
+.modal.drawx { z-index: 90; }
+.modal .box.drawx-box { width: min(1100px, 96vw); height: min(820px, 94vh); display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.drawx-box > .sh { flex: none; padding: var(--sp-2) var(--sp-3); }
+.drawx-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: var(--sp-3); background: var(--code-bg); }
+.drawx-canvas { display: block; max-width: 100%; max-height: 100%; background: #fff; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
+.drawx-text { position: absolute; min-width: 80px; padding: 0 2px; border: 1px dashed currentColor; background: transparent; font-family: inherit; font-weight: 600; line-height: 1; outline: 0; }
+.drawx-bar { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--line); }
+.drawx-bar .sp { flex: 1; }
+.drawx-colors { display: flex; gap: var(--sp-2); }
+.drawx-sw { width: 26px; height: 26px; padding: 0; border: 2px solid var(--line2); border-radius: 50%; cursor: pointer; }
+.drawx-sw.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
+
+@media (max-width: 900px) {
+  .modal .box.drawx-box { width: 100vw; height: 100vh; height: 100dvh; border: 0; border-radius: 0; }
+  .drawx-stage { padding: var(--sp-1); }
+  .drawx-bar { padding-bottom: calc(var(--sp-2) + env(safe-area-inset-bottom, 0px)); }
+  .drawx-sw { width: 32px; height: 32px; }
+}

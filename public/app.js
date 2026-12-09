@@ -1770,8 +1770,17 @@ function composer(box, name, cl, conv, scroller, o, busy, justSent, jobs, prevDr
   syncAct = () => { if (shBar) el.classList.toggle('shellmode', shBar.sync(ta.value)); if (!stopBtn) return; const empty = !ta.value.trim() && !FEAT.quotes?.has(name); stopBtn.classList.toggle('hidden', !empty); sendBtn.classList.toggle('hidden', empty); };
   // 📎 attach: any file (photo / screenshot downscaled, everything else as-is) -> ~/dev/.pasted -> its path goes into the message (Claude reads it)
   const fileIn = h('input', { type: 'file', multiple: true, style: 'display:none' });
+  const drawable = new Map();
+  const drawBtn = FEAT.draw ? h('button', { class: 'btn sm ghost qk hidden', title: 'draw on the attached image — circle, arrow or label what matters', onclick: () => drawOnAttached() }, ico('pencil', 15)) : null;
+  const syncDraw = () => drawBtn?.classList.toggle('hidden', ![...drawable.keys()].some(p => ta.value.includes(p)));
+  const drawOnAttached = async () => {
+    const [path, file] = [...drawable].filter(([p]) => ta.value.includes(p)).pop();
+    const blob = await FEAT.draw.edit(file); if (!blob) return;
+    try { const p = await uploadFile(new File([blob], 'drawn.png', { type: 'image/png' }), { session: name }); ta.value = ta.value.replace(path, p); drawable.delete(path); drawable.set(p, blob); grow(); syncDraw(); ta.focus(); toast('drawing attached', 'ok'); } catch (e) { toast('upload failed: ' + e.message, 'err'); }
+  };
+  ta.addEventListener('input', syncDraw);
   const attachFiles = async files => { files = [...files].filter(Boolean); if (!files.length) return;
-    for (const f of files) { if (files.length > 1 || f.size > 2e6) toast('uploading ' + (f.name || 'image') + '…'); try { const p = await uploadFile(f, { session: name }); ta.value = (ta.value ? ta.value.replace(/\s*$/, ' ') : '') + p + ' '; grow(); } catch (e) { toast('upload failed: ' + e.message, 'err'); } }
+    for (const f of files) { if (files.length > 1 || f.size > 2e6) toast('uploading ' + (f.name || 'image') + '…'); try { const p = await uploadFile(f, { session: name }); ta.value = (ta.value ? ta.value.replace(/\s*$/, ' ') : '') + p + ' '; if (/^image\/(png|jpeg|gif|webp)$/.test(f.type)) drawable.set(p, f); grow(); syncDraw(); } catch (e) { toast('upload failed: ' + e.message, 'err'); } }
     ta.focus(); toast(files.length > 1 ? `${files.length} files attached — describe what to do with them and send` : 'attached — describe what to do with it and send', 'ok'); };
   fileIn.addEventListener('change', () => { const fs = [...fileIn.files]; fileIn.value = ''; attachFiles(fs); });
   ta.addEventListener('paste', ev => { const dt = ev.clipboardData; if (!dt) return; const txt = dt.getData('text/plain'); if (txt.length >= PASTE_AS_FILE) { ev.preventDefault(); attachFiles([new File([txt], `paste-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}.txt`, { type: 'text/plain' })]); return; } if (txt) return; const fs = [...(dt.files || [])]; if (fs.length) { ev.preventDefault(); attachFiles(fs); } });
@@ -1780,7 +1789,7 @@ function composer(box, name, cl, conv, scroller, o, busy, justSent, jobs, prevDr
   const mic = voiceButton(ta, name);
   const clock = h('button', { class: 'btn sm ghost qk csched', title: 'schedule this message for later (or a chain of messages)', onclick: () => scheduleDialog(name, ta.value) }, ico('sched', 15));
   conv.classList.toggle('focus', CHAT.focus && !box.closest('#drawer'));
-  const keys = h('div', { class: 'ckeys' }, attach, fileIn);
+  const keys = h('div', { class: 'ckeys' }, attach, drawBtn, fileIn);
   const sjobs = sj.length ? h('span', { class: 'sjobs' }, sj.map(j => j.resume ? j.state !== 'waiting' ? null : h('span', { class: 'sjob resume', title: 'sends "continue" when the usage limit resets, if nothing was sent before that' }, ico('clock', 12), ' Resumes at ' + (j.at - Date.now() < 86400e3 ? new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date(j.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })), h('button', { class: 'x', title: 'cancel the auto-resume', onclick: () => api('schedule-remove', { id: j.id }).catch(e => toast(e.message, 'err')) }, 'Cancel')) : h('span', { class: 'sjob', title: j.prompts.join('\n\n') }, ico('clock', 12), ' ', j.whenFree ? 'when free' : new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), j.prompts.length > 1 ? ` ×${j.prompts.length}` : '', j.state === 'running' || j.state === 'sent' ? ' · ' + j.state : '', h('button', { class: 'x', title: 'remove', onclick: () => api('schedule-remove', { id: j.id }) }, ico('x', 11))))) : null;
   const acctTag = cl.account && multiAcct() ? h('span', { class: 'tacc ' + cl.account, title: 'Claude Code account: ' + acct(cl.account) }, acct(cl.account)) : null;
   const el = h('div', { class: 'cbox2', 'data-k': compKey }, h('div', { class: 'cfield', onclick: ev => { if (ev.target === ev.currentTarget || ev.target.classList.contains('cline') || ev.target.classList.contains('cfoot')) ta.focus(); } }, shBar && shBar.el,
