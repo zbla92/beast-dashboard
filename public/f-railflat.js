@@ -16,7 +16,7 @@
     const cl = it.claude;
     const raw = isNewChat(it.name) ? chatTitle(cl) : (cl?.label || withoutLeadingPaths(cl?.title) || '');
     const title = strip(project, raw);
-    if (project && !tuck) return { name: project, line: title || (cl?.lastPrompt ? shortPrompt(withoutLeadingPaths(cl.lastPrompt)) : '') };
+    if (project && !tuck) return { name: project, line: title || (cl?.lastPrompt ? shortPrompt(withoutLeadingPaths(FEAT.problems.previewOf(cl.lastPrompt))) : '') };
     if (tuck) return { name: title || plain, line: '' };
     return { name: title || fallback, line: '' };
   }

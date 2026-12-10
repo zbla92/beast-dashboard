@@ -139,6 +139,11 @@ r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: appli
 [ "$r" = 400 ] && ok "POST emu-input bad serial -> 400" || fail "POST emu-input bad serial -> $r"
 r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{"session":"claude-gate-nope","target":{"kind":"root"}}' "$B/api/chat-move")"
 [ "$r" = 404 ] && ok "POST chat-move unknown session -> 404" || fail "POST chat-move unknown session -> $r"
+json /api/problems
+r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{"text":"x","kind":"gate-nope"}' "$B/api/problem") $(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' "$B/api/problem/gate-nope/seen")"
+{ [ "$r" = "400 404" ] || [ "$r" = "400 403" ]; } && ok "POST problem bad kind -> 400, seen unknown report -> 404, or 403 from inside a chat" || fail "POST problem / seen -> $r"
+out="$(BEAST_DASH_PORT="$PORT" "$TMP/bin/bd-report" --list 2>&1)"; rc=$?
+[ $rc = 0 ] && [ "$out" = "no reports" ] && ok "bd-report --list on a fresh state -> no reports" || fail "bd-report --list -> rc=$rc $out"
 r=""; for d in '{"text":"x","cwd":"/etc"}' '{"text":"x","cwd":"relative/dir"}' '{"text":"x","cwd":"/nope/gate-gone"}' '{"empty":true,"cwd":7}'; do r="$r $(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d "$d" "$B/api/chat-new")"; done
 [ "$r" = " 400 400 400 400" ] && ok "POST chat-new with a cwd outside the dev folder -> 400" || fail "POST chat-new bad cwd ->$r"
 out="$(cd / && BEAST_DASH_PORT="$PORT" "$TMP/bin/bd-chat" new --cwd /etc 'gate' 2>&1)"; rc=$?

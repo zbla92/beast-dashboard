@@ -71,6 +71,8 @@ const inputs = () => lines(FAKE_INPUT);
 const until = async (fn, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) throw new Error('timeout'); await new Promise(r => setTimeout(r, 30)); } };
 const gitIn = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' } });
 const flagOf = (argv, f) => argv.includes(f) ? argv[argv.indexOf(f) + 1] : null;
+const settingsOf = argv => { const { hooks, ...own } = JSON.parse(flagOf(argv, '--settings')); assert.match(hooks.PostToolUse.at(-1).hooks[0].command, /run-clock\.sh' /); return own; };
+const ownSettings = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 
 const training = createTraining({ store, headless, tmuxHas, claudeGet: claude.get, goneMs: 50 });
 const runs = createRuns({ store, headless, tmuxHas, claudeGet: claude.get, setRunner: claude.setRunner, training, goneMs: 50 });
@@ -153,7 +155,7 @@ test('a call runs with --settings call-settings.json next to --accesses under by
   const [, run] = await call('GET', `/api/specialist/run/${asked.runId}?wait=1&timeoutSec=10`);
   assert.strictEqual(run.state, 'done');
   const a = fakeArgs().slice(n0).find(x => x.cwd === p.dir);
-  assert.strictEqual(flagOf(a.argv, '--settings'), path.join(p.dir, '.bd', 'call-settings.json'));
+  assert.deepStrictEqual(settingsOf(a.argv), ownSettings(path.join(p.dir, '.bd', 'call-settings.json')));
   assert.ok(a.argv.includes('--dangerously-skip-permissions'));
   assert.strictEqual(a.env.DB_URL, SECRET);
   assert.ok(!a.argv.join('\n').includes(SECRET));
@@ -164,7 +166,7 @@ test('a call runs with --settings call-settings.json next to --accesses under by
   assert.strictEqual(c2, 200);
   const again = fakeArgs().slice(n0).filter(x => x.cwd === p.dir);
   assert.ok(again.length >= 2);
-  assert.strictEqual(flagOf(again[again.length - 1].argv, '--settings'), path.join(p.dir, '.bd', 'call-settings.json'));
+  assert.deepStrictEqual(settingsOf(again[again.length - 1].argv), ownSettings(path.join(p.dir, '.bd', 'call-settings.json')));
 });
 
 test('the own chat runs with --settings settings.json and keeps it through an in-runner restart and a respawn', async () => {
@@ -175,7 +177,7 @@ test('the own chat runs with --settings settings.json and keeps it through an in
   const tmux = store.threadName(p.name, 'personal');
   const chatFile = path.join(p.dir, '.bd', 'settings.json');
   const first = await until(() => fakeArgs().slice(n0).find(x => x.cwd === p.dir));
-  assert.strictEqual(flagOf(first.argv, '--settings'), chatFile);
+  assert.deepStrictEqual(settingsOf(first.argv), ownSettings(chatFile));
   assert.strictEqual(flagOf(first.argv, '--permission-mode'), 'acceptEdits');
   assert.strictEqual(first.env.DB_URL, SECRET);
   assert.strictEqual(opened.thread.tmux || tmux, tmux);
@@ -186,7 +188,7 @@ test('the own chat runs with --settings settings.json and keeps it through an in
   const n1 = fakeArgs().length;
   assert.strictEqual((await headless.restartChat(tmux, claude.get(tmux))).ok, true);
   const restarted = await until(() => fakeArgs().slice(n1).find(x => x.cwd === p.dir));
-  assert.strictEqual(flagOf(restarted.argv, '--settings'), chatFile);
+  assert.deepStrictEqual(settingsOf(restarted.argv), ownSettings(chatFile));
   assert.strictEqual(restarted.env.DB_URL, SECRET);
 
   process.kill(pidOf(tmux), 'SIGKILL');
@@ -195,7 +197,7 @@ test('the own chat runs with --settings settings.json and keeps it through an in
   const r = await headless.restartChat(tmux, claude.get(tmux));
   assert.strictEqual(r.ok, true, r.error);
   const respawned = await until(() => fakeArgs().slice(n2).find(x => x.cwd === p.dir));
-  assert.strictEqual(flagOf(respawned.argv, '--settings'), chatFile);
+  assert.deepStrictEqual(settingsOf(respawned.argv), ownSettings(chatFile));
   assert.strictEqual(claude.get(tmux).runner.settings, chatFile);
 });
 
@@ -307,12 +309,12 @@ test('adopting a live own chat that started without --settings updates its recor
 
 test('a run answer holding a stored value is kept with the access name in its place', async () => {
   const p = withAccess();
-  const PHRASE = 'Echo: check the ledger';
+  const PHRASE = 'Echo: [unattended run]';
   accesses.set(p.dir, { name: 'PHRASE', value: PHRASE });
   const [s, asked] = await call('POST', `/api/specialist/${p.name}/ask`, { text: 'check the ledger', wait: true, timeoutSec: 10 });
   assert.strictEqual(s, 200, asked.error);
-  assert.deepStrictEqual([asked.state, asked.text], ['done', '[PHRASE]']);
-  assert.strictEqual(store.getRun(asked.runId).text, '[PHRASE]');
+  assert.deepStrictEqual([asked.state, asked.text.startsWith('[PHRASE] started ')], ['done', true]);
+  assert.strictEqual(store.getRun(asked.runId).text, asked.text);
   assert.ok(!JSON.stringify(store.listRuns(p.name)).includes(PHRASE));
   assert.strictEqual(accesses.mask(accesses.values(p.dir), `failed: ${PHRASE} with ${SECRET}, ${SECRET.slice(0, -1)}`), `failed: [PHRASE] with [DB_URL], ${SECRET.slice(0, -1)}`);
 });

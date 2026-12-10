@@ -779,7 +779,7 @@ function renderTermPanel(force) {
     const line2 = cl ? [statePill(cl, it.name, true) || (displayState(cl) === 'idle' ? null : h('span', { class: 'cst mini ' + stCss(displayState(cl)) }, gico(STATE_ICON[displayState(cl)] || '·', 10), ' ', stateLabel(cl))), cl.model ? h('span', { class: 'mdl' }, modelName(cl.model)) : null, !sub && i && i.n ? h('span', { class: 'grp' }, '#' + i.n) : null, acctTag]
       : [h('span', { class: 'grp' }, [it.group, it.org].filter(Boolean).join(' · ') || home(it.cwd)), h('span', { class: 'grp' }, `${ago(it.started)} · ${(it.cpu || 0).toFixed(0)}% · ${fmtB(it.mem || 0)}`)];
     const others = cl && isNewChat(it.name) ? (cl.projects || []).filter(x => x !== it.pid).slice(0, 2).map(x => h('span', { class: 'grp pchip' }, byId()[x]?.name || x)) : [];
-    const line3 = cl ? [where, ...others, isNewChat(it.name) && !sub ? (it.pid ? null : h('span', { class: 'grp' }, home(it.cwd))) : cl.title ? h('span', { class: 'ttl', title: cl.title }, cl.title) : cl.lastPrompt ? h('span', { class: 'ttl dim', title: cl.lastPrompt }, ico('prompt', 12), ' ' + cl.lastPrompt) : null] : null;
+    const line3 = cl ? [where, ...others, isNewChat(it.name) && !sub ? (it.pid ? null : h('span', { class: 'grp' }, home(it.cwd))) : cl.title ? h('span', { class: 'ttl', title: cl.title }, cl.title) : cl.lastPrompt ? h('span', { class: 'ttl dim', title: FEAT.problems.previewOf(cl.lastPrompt) }, ico('prompt', 12), ' ' + FEAT.problems.previewOf(cl.lastPrompt)) : null] : null;
     return h('div', { class: 'titem ' + kind + (sub ? ' sub' : '') + (isActive ? ' on' : '') + (opened ? ' opened' : '') + (cl ? ' st-' + stCss(displayState(cl)) : ''), style: `--org:${orgColor(it.org)}`, onclick: () => openTerm(it.name), title: it.name },
       kind === 'claude' && !sub ? avatar(it.pid) : h('span', { class: 'dot' }),
       h('div', { class: 'tt' },
@@ -1658,7 +1658,7 @@ function chatOffline(box, on) {
 }
 const hhmm = ts => ts ? h('span', { class: 'dim mono' }, ' ' + new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : null;
 const modelMark = (from, to) => h('div', { class: 'tmodel' }, h('span', null, modelName(from) + ' → ' + modelName(to)));
-const userBody = text => h('div', { class: 'ttext', html: mdLite(text) });
+const userBody = text => FEAT.problems.userBody(text) || h('div', { class: 'ttext', html: mdLite(text) });
 function convTurn(turn, name) {
     // not something you typed: a background agent finished, you interrupted, … -> one quiet line between the turns
     if (turn.role === 'event') return h('div', { class: 'tevent' + (turn.status === 'failed' || turn.status === 'killed' ? ' bad' : '') }, h('span', { class: 'ic' }, ico(turn.status === 'interrupted' ? 'stop' : turn.status === 'compacted' ? 'shrink' : turn.status === 'completed' ? 'check' : turn.status === 'failed' || turn.status === 'killed' ? 'x' : 'gear', 13)), h('span', { class: 'tx' }, turn.status === 'interrupted' ? 'interrupted' : turn.text), turn.ts ? h('span', { class: 'dim mono' }, new Date(turn.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : null);
@@ -2162,16 +2162,17 @@ function scheduleDialog(name, draft) {
   const renum = () => { [...msgs.children].forEach((w, i) => { w.querySelector('.n').textContent = String(i + 1); }); };
   const first = addMsg(draft);
   const rf = FEAT.when ? FEAT.when.repeatFields(() => at) : null;
+  const bf = FEAT.when ? FEAT.when.budgetField() : null;
   const box = h('div', { class: 'box settings sched' },
     h('div', { class: 'sh' }, h('h3', null, 'Schedule a message'), typeof helpTip === 'function' ? helpTip('queue') : null, h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost icon', onclick: () => m.classList.add('hidden') }, ico('x', 15))),
     h('div', { class: 'sbody' },
       h('div', { class: 'sto' }, avatar(sess?.project, 'sm'), h('b', null, cl.label || (sess?.project && byId()[sess.project]?.name) || name), h('span', { class: 'badge tag acc ' + (cl.account || '') }, acct(cl.account)), cl.state ? h('span', { class: 'cst mini ' + stCss(displayState(cl)) }, gico(STATE_ICON[displayState(cl)], 10), ' ', stateLabel(cl)) : null),
       h('div', { class: 'sg' }, h('div', { class: 'sg-t' }, 'When'), chips, h('div', { class: 'swhen' }, wp ? wp.field : when, rel), wp ? wp.pop : null),
-      h('div', { class: 'sg' }, h('div', { class: 'sg-t' }, 'Message'), msgs, h('button', { class: 'btn sm ghost', onclick: () => addMsg('').focus() }, ico('plus', 13), 'Add a follow-up message'), h('div', { class: 'hint' }, 'Follow-ups go out one by one, each after Claude finishes the previous one. If the session is busy at the time, the message waits for it to become idle.'), rf ? rf.el : null)),
+      h('div', { class: 'sg' }, h('div', { class: 'sg-t' }, 'Message'), msgs, h('button', { class: 'btn sm ghost', onclick: () => addMsg('').focus() }, ico('plus', 13), 'Add a follow-up message'), h('div', { class: 'hint' }, 'Follow-ups go out one by one, each after Claude finishes the previous one. If the session is busy at the time, the message waits for it to become idle.'), rf ? rf.el : null, bf ? bf.el : null)),
     h('div', { class: 'foot' }, h('button', { class: 'btn ghost', onclick: () => m.classList.add('hidden') }, 'Cancel'),
       h('button', { class: 'btn primary', onclick: async () => { const prompts = [...msgs.querySelectorAll('textarea')].map(t => t.value.trim()).filter(Boolean); if (!prompts.length) { first.focus(); return; }
         if (at < Date.now() - 60e3) { toast('that time is in the past', 'err'); return; }
-        await act('Scheduled ' + new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), api('schedule', { session: name, at, prompts, ...(rf ? rf.value() : {}) })); m.classList.add('hidden'); }, }, ico('clock', 15), 'Schedule')));
+        await act('Scheduled ' + new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), api('schedule', { session: name, at, prompts, ...(rf ? rf.value() : {}), ...(bf ? bf.value() : {}) })); m.classList.add('hidden'); }, }, ico('clock', 15), 'Schedule')));
   m.replaceChildren(box); m.onclick = e => { if (e.target === m) m.classList.add('hidden'); };
   setAt(at); setTimeout(() => first.focus(), 50);
 }
@@ -2240,7 +2241,7 @@ function scheduledStrip() {
       const whenTxt = j.paused ? 'paused' : j.state === 'running' || j.state === 'sent' ? `sending ${j.idx}/${j.prompts.length}` : d < 0 ? 'waiting for the session to go idle' : (d < 86400e3 ? new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date(j.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })) + ' · in ' + inStr(j.at);
       return h('div', { class: 'sjrow' + (sess ? '' : ' gone'), title: j.prompts.join('\n\n') },
         avatar(sess?.project, 'sm'), h('div', { class: 'sj-who' }, h('b', null, cl.label || (sess?.project && byId()[sess.project]?.name) || j.session.replace(/^claude-/, '')), h('span', { class: 'sj-when' }, whenTxt, j.repeat && FEAT.when ? h('span', { class: 'sj-rep' }, FEAT.when.repeatLabel(j) + (j.fresh ? ' · fresh chat' : '')) : null)),
-        h('div', { class: 'sj-txt' }, j.prompts[0], j.prompts.length > 1 ? h('span', { class: 'grp' }, ` +${j.prompts.length - 1} more`) : null, j.repeat && FEAT.when ? h('span', { class: 'grp' }, ' · ' + FEAT.when.lastResult(j)) : null),
+        h('div', { class: 'sj-txt' }, j.prompts[0], j.prompts.length > 1 ? h('span', { class: 'grp' }, ` +${j.prompts.length - 1} more`) : null, !j.whenFree && !j.resume && FEAT.when ? h('span', { class: 'grp' }, ' · ' + FEAT.when.budgetLabel(j)) : null, j.repeat && FEAT.when ? h('span', { class: 'grp' }, ' · ' + FEAT.when.lastResult(j)) : null),
         j.repeat && j.state === 'waiting' ? h('button', { class: 'btn sm ghost sj-pause', onclick: ev => { ev.stopPropagation(); api('schedule-pause', { id: j.id, paused: !j.paused }).catch(e => toast(e.message, 'err')); } }, j.paused ? 'Resume' : 'Pause') : null,
         j.resume && j.state !== 'waiting' ? null : h('button', { class: 'x', title: j.repeat ? 'delete' : 'cancel', onclick: ev => { ev.stopPropagation(); if (confirm(j.repeat ? 'Delete this repeating schedule?' : 'Cancel this scheduled message?')) api('schedule-remove', { id: j.id }); } }, ico('x', 14))); })));
 }
@@ -3143,7 +3144,7 @@ function renderLiveDot() {
 function liveUp() { LIVE.lastMsg = Date.now(); if (LIVE.connected) return; LIVE.connected = true; feat('live'); LIVE.retry = 0; LIVE.offlineSince = 0; if (LIVE.base) renderHeader(); else renderLiveDot(); }
 function liveDown() { feat('liveDown'); LIVE.connected = false; if (!LIVE.offlineSince) LIVE.offlineSince = Date.now(); renderLiveDot(); }
 function retryLive() { if (LIVE.timer) return; const ms = LIVE_BACKOFF[Math.min(LIVE.retry++, LIVE_BACKOFF.length - 1)]; LIVE.timer = setTimeout(() => { LIVE.timer = null; reconnect(); }, ms); }
-function applyState(d, cached) { if (!cached && d.host && d.host.build) { if (!S.build) S.build = d.host.build; else if (S.build !== d.host.build) { S.build = d.host.build; newBuild(); } } Object.assign(S, { projects: d.projects, wip: d.wip || S.wip, runtime: d.runtime, settings: d.settings, host: d.host, claude: d.claude || S.claude, health: d.health || S.health || {}, crashes: d.crashes || [], secrets: d.secrets || [], ci: d.ci || [] }); render(); }
+function applyState(d, cached) { if (!cached && d.host && d.host.build) { if (!S.build) S.build = d.host.build; else if (S.build !== d.host.build) { S.build = d.host.build; newBuild(); } } Object.assign(S, { projects: d.projects, wip: d.wip || S.wip, runtime: d.runtime, settings: d.settings, host: d.host, claude: d.claude || S.claude, health: d.health || S.health || {}, crashes: d.crashes || [], secrets: d.secrets || [], problems: d.problems || [], ci: d.ci || [] }); render(); }
 function applyOps(root, ops) {
   for (const [p, ...val] of ops) {
     if (p.includes('__proto__')) throw new Error('unsafe path');

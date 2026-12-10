@@ -18,7 +18,7 @@ FEAT.recall = (() => {
       st.busy = true;
       try {
         const r = await api(`prompts/${encodeURIComponent(name)}?n=${LIMIT}`);
-        st.list = [...(PENDING[name] || []).map(p => p.text).reverse(), ...r.prompts].filter((t, i, all) => t !== all[i - 1]);
+        st.list = [...(PENDING[name] || []).map(p => FEAT.problems.bodyOf(p.text)).reverse(), ...r.prompts.map(FEAT.problems.bodyOf).filter(Boolean)].filter((t, i, all) => t !== all[i - 1]);
       } catch { return; } finally { st.busy = false; }
       if (ta.value !== draft) return;
       st.draft = draft;

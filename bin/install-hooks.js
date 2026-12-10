@@ -105,6 +105,7 @@ function run(opts = {}) {
   const waitBin = path.join(root, 'bin', 'bd-wait');
   const secretBin = path.join(root, 'bin', 'bd-secret');
   const sudoBin = path.join(root, 'bin', 'bd-sudo');
+  const reportBin = path.join(root, 'bin', 'bd-report');
   const planCmd = /\s/.test(planBin) ? `"${planBin}" context` : `${planBin} context`;
   const guard = !remove && opts.pastedGuard !== false;
   const guardBin = path.join(root, 'bin', 'pasted-guard.sh');
@@ -149,6 +150,7 @@ function run(opts = {}) {
   if (!planOnly) try { linkBin(binDir, 'bd-wait', waitBin, !remove, log); } catch (e) { log(`warning: could not update the bd-wait command link: ${e.message}`); }
   if (!planOnly) try { linkBin(binDir, 'bd-secret', secretBin, !remove, log); } catch (e) { log(`warning: could not update the bd-secret command link: ${e.message}`); }
   if (!planOnly) try { linkBin(binDir, 'bd-sudo', sudoBin, !remove, log); } catch (e) { log(`warning: could not update the bd-sudo command link: ${e.message}`); }
+  if (!planOnly) try { linkBin(binDir, 'bd-report', reportBin, !remove, log); } catch (e) { log(`warning: could not update the bd-report command link: ${e.message}`); }
 }
 
 function syncPlans(before, after, opts = {}) {

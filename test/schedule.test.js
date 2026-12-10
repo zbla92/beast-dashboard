@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const schedule = require('../lib/schedule');
+const unattended = require('../lib/unattended');
 
 schedule.useFile(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-sched-')), 'schedule.json'));
 
@@ -40,7 +41,8 @@ test('a send refused for a credential value fails the job and leaves nothing wai
 
 const at = (y, m, d, hh, mm) => new Date(y, m, d, hh, mm).getTime();
 const sent = [];
-const record = async (session, text) => { sent.push([session, text]); return { ok: true }; };
+const asked = text => text.startsWith(unattended.TAG) ? text.slice(text.indexOf('\n\n') + 2) : text;
+const record = async (session, text) => { sent.push([session, asked(text)]); return { ok: true }; };
 const starter = async (fresh, text) => { sent.push(['fresh:' + fresh.cwd, text, fresh.model, fresh.effort]); return { ok: true, name: 'claude-chat-new' }; };
 
 test('next slot of a daily repeat is today when still ahead, otherwise tomorrow, never the same instant', () => {

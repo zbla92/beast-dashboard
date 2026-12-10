@@ -16,7 +16,7 @@ acct=personal; case "${CLAUDE_CONFIG_DIR%/}" in ""|*/.claude) ;; *) acct=company
 ts=$(date +%s%3N)
 # Big tool inputs (a Write of a whole file) are useless to the dashboard: clip every string to 400 chars.
 if command -v jq >/dev/null 2>&1; then
-  payload=$(jq -c 'walk(if type=="string" and length>400 then .[0:400]+"…" else . end)' 2>/dev/null)
+  payload=$(jq -c '.prompt as $p | walk(if type=="string" and length>400 then .[0:400]+"…" else . end) | if ($p|type)=="string" then .prompt = $p[0:4000] else . end' 2>/dev/null)
   [ -n "$payload" ] || payload='{}'
 else
   payload=$(head -c 200000)

@@ -54,7 +54,7 @@ test('asking posts text, absolute files and wait, then prints only the text', as
   assert.equal(d.seen.length, 1);
   assert.equal(d.seen[0].method, 'POST');
   assert.equal(d.seen[0].url, '/api/specialist/writer/ask');
-  assert.deepEqual(d.seen[0].body, { text: 'Reply to Ana', wait: true, timeoutSec: 300, files: [path.resolve('/work/repo', 'a.txt'), '/abs/b.txt'] });
+  assert.deepEqual(d.seen[0].body, { text: 'Reply to Ana', wait: true, timeoutSec: 300, budgetSec: 900, files: [path.resolve('/work/repo', 'a.txt'), '/abs/b.txt'] });
   assert.deepEqual(o.outs, ['Hi there']);
   assert.deepEqual(o.errs, []);
 });
@@ -129,7 +129,7 @@ test('--continue sends the follow-up to the run and waits', async t => {
   const o = io();
   assert.equal(await main(['--continue', ID, 'Shorter'], envOf(d), o), 0);
   assert.equal(d.seen[0].url, `/api/specialist/run/${ID}/send`);
-  assert.deepEqual(d.seen[0].body, { text: 'Shorter', wait: true, timeoutSec: 300 });
+  assert.deepEqual(d.seen[0].body, { text: 'Shorter', wait: true, timeoutSec: 300, budgetSec: 900 });
   assert.deepEqual(o.outs, ['shorter']);
 });
 

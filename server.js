@@ -78,10 +78,10 @@ edits.init({ entries: history.entries, live: liveOf, label: history.labelOf });
 wip.init({ projects: () => projects, sessions: () => Object.values(claude.all()), onChange: () => { gitStatus = { ...gitStatus, ...wip.gitStatus() }; pushState(false); } });
 claude.setLive(headless.live);
 const isChat = name => typeof name === 'string' && claude.get(name)?.mode === 'chat';
-const sessionSend = (name, text) => {
+const sessionSend = (name, text, deadline) => {
   const held = credentialRefusal(name, [text]);
   if (held) return { ok: false, refused: true, status: held.status, error: held.error };
-  return isChat(name) ? chatSend(name, text) : { ok: false, error: 'not a chat session' };
+  return isChat(name) ? chatSend(name, text, deadline) : { ok: false, error: 'not a chat session' };
 };
 async function uploadCwd(params) {
   const session = params.get('session');
@@ -183,10 +183,10 @@ const SWITCHING = new Set();
 const pathVersion = () => claudever.status().current || CLAUDE_VERSION;
 const chatBinFor = () => { const st = claudever.status(); return st.using && path.isAbsolute(st.bin || '') ? st.bin : null; };
 const isBotChat = name => !!specialists.botOfThread(name);
-const chatSend = async (name, text) => {
+const chatSend = async (name, text, deadline) => {
   const held = credentialRefusal(name, [text]);
   if (held) return { ok: false, refused: true, status: held.status, error: held.error };
-  return isBotChat(name) ? training.chatTurn(name, text) : headless.send(name, text);
+  return isBotChat(name) ? training.chatTurn(name, text) : headless.send(name, text, undefined, deadline);
 };
 const isBotSession = name => { const rec = claude.get(name); return !!((rec && rec.specialist) || specialists.specialistOfTmux(name)); };
 const BOT_STAYS = specialists.BOT_STAYS;
@@ -222,6 +222,13 @@ const secrets = require('./lib/secrets').createSecrets({
   onChange: () => pushState(true),
   onAsk: card => secretAsked(card),
 });
+const problems = require('./lib/problems').createProblems({
+  file: path.join(STATE, 'problems.json'),
+  caller: req => secrets.caller(req),
+  fromChat: req => secrets.fromChat(req),
+  onChange: () => pushState(true),
+  onReport: p => problemReported(p),
+});
 const pushed = require('./lib/pushed');
 const ci = require('./lib/ciwatch').createCiWatch({
   mode: () => TEST ? 'off' : settings.get().ciWatch,
@@ -247,7 +254,7 @@ let lastStateJson = '';
 function stateObj() {
   icons.poll(projects);
   const s = settings.get();
-  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual() }, settings: s, host: { nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', terminalPort: 7681, hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), tasks: tasks.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), ci: ci.list(), stats: sys.latest(), statsHistory: sys.history() };
+  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual() }, settings: s, host: { nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', terminalPort: 7681, hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), tasks: tasks.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), problems: problems.unseen(), ci: ci.list(), stats: sys.latest(), statsHistory: sys.history() };
 }
 let ACCTS = null, acctsAt = 0;
 function accounts() { if (!ACCTS || Date.now() - acctsAt > 30000) { acctsAt = Date.now(); ACCTS = ['personal', ...(fs.existsSync(require('./lib/accounts').companyDir()) ? ['company'] : [])]; } return ACCTS; }
@@ -429,10 +436,12 @@ function freshChat(b) {
 async function runSchedule() {
   // busy = hooks + pane merged (so "waiting on background agents" counts as busy); exists = ask tmux directly
   const busy = name => { const st = claude.info(name).state; return st === 'working' || st === 'background' || st === 'permission'; };
+  const working = name => headless.live(name)?.state === 'working';
   const exists = name => actions.sessionExists(name);
   const allow = j => !j.resume || autoresume.shouldFire({ enabled: !!settings.get().autoResume, job: j, rec: resumeRec(j.session), jobs: schedule.all() });
-  const startFresh = async (f, text) => { const r = await headless.startChat(f.cwd, f.account, text, { model: f.model, effort: f.effort }); setTimeout(tick, 300); return { ok: r.ok && r.sent, name: r.name, error: r.error }; };
-  const done = await schedule.run(busy, sessionSend, exists, allow, startFresh);
+  const startFresh = async (f, text, timed) => { const r = await headless.startChat(f.cwd, f.account, text, { model: f.model, effort: f.effort }, timed); setTimeout(tick, 300); return { ok: r.ok && r.sent, name: r.name, error: r.error }; };
+  const stop = name => headless.interrupt(name);
+  const done = await schedule.run(busy, sessionSend, exists, allow, startFresh, stop, working);
   for (const j of done) {
     if ((j.whenFree || j.resume) && j.state === 'done') continue;   // the session's own "done" push already covers it
     // a task rode on this job: attach Claude's closing message and tell the phone about the TASK, not the job
@@ -600,6 +609,10 @@ function secretAsked(card) {
   const body = oneLine(card.kind === 'sudo' ? card.command : `${card.name} for ${path.basename(card.file)}`, 80);
   if (pushAllowed('permission', card.session)) deliverPush({ title, body, url: `/?term=${encodeURIComponent(card.session)}`, tag: 'secret-' + card.id, session: card.session, kind: 'secret' }, []);
   broadcast('ding', { tmux: card.session, state: 'permission', title });
+}
+function problemReported(p) {
+  const who = whoOf({ ...(claude.get(p.session) || {}), tmux: p.session });
+  if (!pushGate.blocked(p.session, 'problem', Date.now()) && pushAllowed('problem', p.session)) pushOrHold('problem-' + p.id, { who, session: p.session, kind: 'problem', gate: 'problem', push: { title: `${who} · reported a problem`, body: oneLine(p.text.split('\n')[0], 80), url: `/?term=${encodeURIComponent(p.session)}`, tag: 'problem-' + p.id, session: p.session, kind: 'problem' }, check: { type: 'seen', session: p.session, at: p.at } });
 }
 function ciFailed(r) {
   const who = r.session ? whoOf({ ...(claude.get(r.session) || {}), tmux: r.session }) : 'CI';
@@ -869,6 +882,7 @@ async function api(req, res, url) {
   const m = req.method;
   if (await specialistApi.handle(req, res, parts, url, json)) return;
   if (await secrets.handle(req, res, parts, json)) return;
+  if (await problems.handle(req, res, parts, json)) return;
   if (m === 'GET' && parts[0] === 'state') return json(res, 200, stateObj());
   if (m === 'GET' && parts[0] === 'events') {
     if (!base) pushState(true);
@@ -1301,15 +1315,15 @@ async function api(req, res, url) {
       const at = Date.now() + (snapshot.sessions.some(s => s.name === name) ? 0 : 8000);
       // one job per task, all on the same session, in order: the scheduler sends the next one only when the session is idle again
       const list = Array.isArray(b.ids) && b.ids.length ? b.ids.map(i => tasks.all().find(x => x.id === String(i))).filter(x => x && x.status !== 'done' && x.project === p.id) : [t];
-      let last = null; for (const tk of list) { const r = schedule.add(name, at, [tasks.prompt(tk, p.name)]); if (!r.ok) return json(res, 500, r); tasks.noteRun(tk.id, name, r.job.id); last = r.job.id; }
+      let last = null; for (const tk of list) { const r = schedule.add(name, at, [tasks.prompt(tk, p.name)], { untimed: true }); if (!r.ok) return json(res, 500, r); tasks.noteRun(tk.id, name, r.job.id); last = r.job.id; }
       pushState(true); return json(res, 200, { ok: true, session: name, job: last, count: list.length });
     }
-    case 'schedule': { const held = credentialRefusal(String(b.session || ''), [].concat(b.prompts || b.prompt)); if (held) return json(res, held.status, { ok: false, error: held.error }); const fresh = b.repeat && b.fresh ? freshChat(b) : null; if (fresh && fresh.error) return json(res, fresh.status, { ok: false, error: fresh.error }); const r = schedule.add(b.session, +b.at, b.prompts || b.prompt, { whenFree: !!b.whenFree, repeat: b.repeat, fresh }); pushState(true); setTimeout(() => runSchedule().catch(() => {}), 300); return json(res, r.ok ? 200 : 400, r); }
+    case 'schedule': { const held = credentialRefusal(String(b.session || ''), [].concat(b.prompts || b.prompt)); if (held) return json(res, held.status, { ok: false, error: held.error }); const fresh = b.repeat && b.fresh ? freshChat(b) : null; if (fresh && fresh.error) return json(res, fresh.status, { ok: false, error: fresh.error }); const r = schedule.add(b.session, +b.at, b.prompts || b.prompt, { whenFree: !!b.whenFree, repeat: b.repeat, fresh, budgetMin: b.budgetMin }); pushState(true); setTimeout(() => runSchedule().catch(() => {}), 300); return json(res, r.ok ? 200 : 400, r); }
     case 'schedule-now': { // "send now" on a queued message: drop it from the queue and type it in
       const t = schedule.take(String(b.id || '')); if (!t.ok) return json(res, t.status, { error: t.error });
       const j = t.job; const rest = j.prompts.slice(j.idx), text = rest.join('\n\n');
       const r = await sessionSend(j.session, text);
-      if (!r.ok && !r.refused) schedule.add(j.session, j.at, rest, { whenFree: j.whenFree });
+      if (!r.ok && !r.refused) schedule.add(j.session, j.at, rest, { whenFree: j.whenFree, budgetMin: j.budgetMin });
       pushState(true); return json(res, r.ok ? 200 : r.status || 500, r);
     }
     case 'schedule-pause': { const r = schedule.setPaused(String(b.id || ''), b.paused !== false); pushState(true); return json(res, r.ok ? 200 : r.status, r); }

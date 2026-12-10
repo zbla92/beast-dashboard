@@ -35,6 +35,7 @@ if (!SOCK || !/^[0-9a-f-]{36}$/.test(SID || '') || !['new', 'resume', 'fork'].in
 }
 
 const MAX_LINE = 4 * 1024 * 1024, MAX_TEXT = 200 * 1024, MAX_SEND = 100000;
+const CLOCK = path.join(path.dirname(SOCK), path.basename(SOCK, '.sock') + '.clock'), CLOCK_HOOK = path.join(__dirname, 'run-clock.sh');
 const INHERITED = ['CLAUDECODE', 'CLAUDE_EFFORT', 'CLAUDE_PID'];
 const KEEP = ['CLAUDE_CODE_AUTO_COMPACT_WINDOW'];
 
@@ -100,8 +101,18 @@ function accessesForRun() {
   try { return { ...require('../lib/accesses').forRun(ACCESSES), error: null }; } catch (e) { return { env: {}, prompt: null, error: `accesses were not loaded: ${e.message}` }; }
 }
 
+const quoted = p => `'${p.replace(/'/g, `'\\''`)}'`;
+function runSettings() {
+  const base = SETTINGS ? (() => { try { return JSON.parse(fs.readFileSync(SETTINGS, 'utf8')); } catch { return null; } })() : {};
+  if (!base) return SETTINGS;
+  const hooks = base.hooks || {};
+  return JSON.stringify({ ...base, hooks: { ...hooks, PostToolUse: [...(hooks.PostToolUse || []), { hooks: [{ type: 'command', command: `${quoted(CLOCK_HOOK)} ${quoted(CLOCK)}`, timeout: 5 }] }] } });
+}
+function clockOn(deadline) { try { fs.writeFileSync(CLOCK, `${Math.floor(Date.now() / 1000)} ${Math.floor(deadline / 1000)}\n`, { mode: 0o600 }); } catch {} }
+function clockOff() { try { fs.unlinkSync(CLOCK); } catch {} }
+
 function permissionArgs() {
-  return ['--permission-prompt-tool', 'stdio', ...(PERMISSION === 'bypassPermissions' ? ['--dangerously-skip-permissions'] : ['--permission-mode', PERMISSION]), ...(SETTINGS ? ['--settings', SETTINGS] : [])];
+  return ['--permission-prompt-tool', 'stdio', ...(PERMISSION === 'bypassPermissions' ? ['--dangerously-skip-permissions'] : ['--permission-mode', PERMISSION]), '--settings', runSettings()];
 }
 
 function startChild() {
@@ -176,7 +187,7 @@ function ended(p, reason) {
 
 function endTurn(subtype, reason) {
   if (S.turn) emitResult({ ev: 'result', subtype, reason, ms: Date.now() - S.turn.startedAt, end: 'turn', interrupted: bg.interrupted, wake: null });
-  S.turn = null; bg.interrupted = false; bg.wakeSince = null;
+  S.turn = null; bg.interrupted = false; bg.wakeSince = null; clockOff();
   for (const rid of pending.keys()) emit({ ev: 'resolved', rid });
   pending.clear();
 }
@@ -251,7 +262,7 @@ function onChildLine(l, old) {
     const wakeEnd = !!(o.origin && o.origin.kind === 'task-notification');
     const text = typeof o.result === 'string' ? o.result : null;
     if (wakeEnd && o.num_turns === 0 && !(text && text.trim())) return;
-    follow(o.session_id);
+    follow(o.session_id); clockOff();
     const mu = o.modelUsage || {}; const m = mu[S.model] || Object.values(mu).sort((a, b) => (b.contextWindow || 0) - (a.contextWindow || 0))[0];
     if (m && m.contextWindow) setCtx({ window: m.contextWindow });
     const ms = S.turn ? Date.now() - S.turn.startedAt : o.duration_ms || 0;
@@ -514,12 +525,13 @@ function sweep() {
   dropUntaken('no echo from claude', stale);
 }
 
-function send(text) {
+function send(text, deadline) {
   const done = text.startsWith('/') ? [] : shells.filter(e => e.state !== 'running');
   const m = { id: `m-${++msgSeq}`, uuid: randomUUID(), text, at: Date.now(), ...(done.length ? { blocks: done.slice(-SHELL_KEEP).flatMap(shellBlocks) } : {}) };
   mine.add(m.uuid);
   if (done.length) { for (const e of done) shells.splice(shells.indexOf(e), 1); emit({ ev: 'shells', shells: shellList() }); }
   inbox.push(m); emitInbox();
+  if (deadline) clockOn(deadline);
   deliver(m, false);
   return m.id;
 }
@@ -686,7 +698,8 @@ function onClientOp(c, m) {
       if (stopping) return fail('runner is stopping');
       const text = typeof m.text === 'string' ? m.text : '';
       if (!text.trim() || text.length > MAX_SEND) return fail(`text must be 1..${MAX_SEND} chars`);
-      return c.write(JSON.stringify({ ev: 'ack', cid: m.cid, id: send(text) }) + '\n');
+      if (m.deadline !== undefined && !(Number.isFinite(m.deadline) && m.deadline > Date.now())) return fail('deadline must be a future time in ms');
+      return c.write(JSON.stringify({ ev: 'ack', cid: m.cid, id: send(text, m.deadline) }) + '\n');
     }
     case 'interrupt': interrupt(); return ack();
     case 'shell': {
@@ -797,7 +810,7 @@ function keepSocket() {
 }
 setInterval(keepSocket, 1000);
 
-function finish() { try { if (fs.statSync(SOCK).ino === sockIno) fs.unlinkSync(SOCK); } catch {} process.exit(0); }
+function finish() { clockOff(); try { if (fs.statSync(SOCK).ino === sockIno) fs.unlinkSync(SOCK); } catch {} process.exit(0); }
 function shutdown() {
   if (stopping) return;
   stopping = true;
@@ -822,5 +835,6 @@ function readOnlyPane() {
 
 line(dim(`beast-dash chat session ${NAME}  — type in the dashboard chat, this pane only shows a log`));
 readOnlyPane();
+clockOff();
 serve();
 startChild();

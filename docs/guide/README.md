@@ -10,6 +10,8 @@
 - [Session waste report](cost-report.md) — `bin/cost-report`: where transcripts spent tokens that a cheaper model, a fresh start or a smaller read would have saved
 - [Bots](bots.md) — standing agents with their own chat, memory, credentials and calls: the model, the icon rule, teaching and the API (formerly Specialists)
 - [Secrets and sudo](secrets.md) — `bd-secret` and `bd-sudo`: a chat asks for a key or the sudo password on a card, and the value never enters the conversation
+- [Problem reports](problems.md) — `bd-report`: a chat, often a run nobody watches, reports a missing file, a failing credential or a broken tool to the dashboard and carries on
+- [Unattended runs](unattended.md) — scheduled runs and bot calls: the note in front of the prompt, the clock hook and the time budget
 - [Agent rules](agent-rules.md) — a ready `CLAUDE.md` block: uploads, models, plans, when to stop and ask
 - [How it fits together](architecture.md) — the code layout
 - [What's new](whats-new.md) — the changes by version and the upgrade note

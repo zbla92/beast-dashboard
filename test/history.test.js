@@ -183,3 +183,13 @@ test('latestFor: a conversation written after the index was built is found at on
   const after = await h.latestFor(shop, 'personal');
   assert.strictEqual(after.id, ID(2));
 });
+
+test('the unattended note is left out of the first and last prompt', async t => {
+  const e = setup(t);
+  const note = '[unattended run] started 2026-04-09 14:05, budget 60 min, finish by 2026-04-09 15:05 (local time)\nNobody is watching this run.\n\n';
+  e.write('personal', 'x', ID(1), [user(note + 'fix the build', 1000, { cwd: e.dev }), user(note + 'then deploy', 2000, { cwd: e.dev })]);
+  e.start();
+  const [it] = (await h.query({})).items;
+  assert.strictEqual(it.firstPrompt, 'fix the build');
+  assert.strictEqual(it.lastPrompt, 'then deploy');
+});

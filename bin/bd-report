@@ -1,0 +1,73 @@
+#!/usr/bin/env node
+'use strict';
+const { dashPort, call } = require('./bd-ask');
+
+const USAGE = `usage: bd-report "<what is wrong>" [--kind missing-file|credential|tool|task|other]
+       bd-report --list
+
+Tells the user, on the dashboard and with a push, that something about your task or its environment is broken:
+a missing file, a credential that fails, a tool that fails without an error, a task that can't be done as written.
+It returns at once; carry on with what you can.
+
+  --kind   what kind of problem (default other)
+  --list   print every kept report, newest first
+
+Exit codes: 0 reported (prints "reported") or listed, 1 refused or failed, 2 usage, 3 dashboard unreachable.
+
+Works only from a chat the dashboard runs, on Linux. The dashboard port comes from BEAST_DASH_PORT,
+then state/settings.json, then 8787.`;
+
+const KINDS = ['missing-file', 'credential', 'tool', 'task', 'other'];
+const LIMIT_MS = 30000;
+
+function parse(argv) {
+  const o = { args: [] };
+  const rest = [...argv];
+  while (rest.length) {
+    const a = rest.shift();
+    const at = a.indexOf('=');
+    const flag = a.startsWith('--') && at > 0 ? a.slice(0, at) : a;
+    if (flag === '--kind') {
+      const value = flag !== a ? a.slice(at + 1) : rest.shift();
+      if (value === undefined || value === '') throw new Error('--kind needs a value');
+      o.kind = value;
+    } else if (a === '--list') o.list = true;
+    else if (a === '-h' || a === '--help') o.help = true;
+    else if (a.startsWith('--')) throw new Error(`unknown flag ${a}`);
+    else o.args.push(a);
+  }
+  return o;
+}
+
+const pad = n => String(n).padStart(2, '0');
+const stamp = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const indented = text => String(text).split('\n').map(l => '  ' + l).join('\n');
+
+async function main(argv, env, io) {
+  const parsed = (() => { try { return parse(argv); } catch (e) { return e; } })();
+  if (parsed instanceof Error) { io.err(`bd-report: ${parsed.message}\n${USAGE}`); return 2; }
+  const o = parsed;
+  if (o.help) { io.out(USAGE); return 0; }
+  if (o.list ? o.args.length || o.kind !== undefined : o.args.length !== 1) { io.err(`bd-report: ${o.list ? '--list takes nothing else' : 'give one quoted text that says what is wrong'}\n${USAGE}`); return 2; }
+  if (!o.list && !o.args[0].trim()) { io.err('bd-report: the report is empty'); return 2; }
+  if (o.kind !== undefined && !KINDS.includes(o.kind)) { io.err(`bd-report: --kind is one of ${KINDS.join(', ')}`); return 2; }
+
+  const port = dashPort(env);
+  const body = { text: o.args[0], kind: o.kind || 'other' };
+  const r = await (o.list ? call(port, 'GET', '/api/problems', undefined, LIMIT_MS) : call(port, 'POST', '/api/problem', body, LIMIT_MS)).catch(e => e);
+  if (r instanceof Error) { io.err(`bd-report: ${r.late ? r.message : `cannot reach the dashboard on 127.0.0.1:${port}: ${r.message}`}`); return 3; }
+  const b = r.body || {};
+  if (r.status !== 200 || !b.ok) { io.err(`bd-report: ${b.error || `HTTP ${r.status}`}`); return 1; }
+  if (!o.list) { io.out('reported'); return 0; }
+  const items = b.problems || [];
+  if (!items.length) { io.out('no reports'); return 0; }
+  for (const p of items) io.out(`${stamp(p.at)}\t${p.kind}\t${p.session}\t${p.seen ? 'seen' : 'unseen'}\n${indented(p.text)}`);
+  return 0;
+}
+
+module.exports = { main, parse };
+
+if (require.main === module) {
+  const io = { out: s => console.log(s), err: s => console.error(s) };
+  main(process.argv.slice(2), process.env, io).then(code => { process.exitCode = code; }, e => { console.error(`bd-report: ${e.message}`); process.exitCode = 1; });
+}

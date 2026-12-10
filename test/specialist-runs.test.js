@@ -54,6 +54,7 @@ headless.init({ port: PORT, test: true, claudeBin: FAKE });
 const alive = name => { try { process.kill(+fs.readFileSync(path.join(procs, name + '.pid'), 'utf8'), 0); return true; } catch { return false; } };
 const tmuxHas = async name => alive(name);
 const fakeArgs = () => fs.existsSync(FAKE_ARGS) ? fs.readFileSync(FAKE_ARGS, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(a => a.argv) : [];
+const unnoted = text => text.replace(/^Echo: \[unattended run\][^]*?\n\n/, 'Echo: ');
 const until = async (fn, ms = 6000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) throw new Error('timeout'); await new Promise(r => setTimeout(r, 30)); } };
 const status = code => e => e instanceof store.SpecialistError && e.status === code;
 
@@ -189,7 +190,8 @@ test('run mode end to end: ask waits for the full text, the runner ends itself, 
   const file = path.join(tmp, 'brief.md'); fs.writeFileSync(file, 'brief');
   const r = await runsReal.ask(p.name, { text: 'hi there', files: [file], wait: true, timeoutSec: 10 });
   assert.strictEqual(r.state, 'done');
-  assert.strictEqual(r.text, `Echo: hi there\n\nFiles for this task:\n- ${file}`);
+  assert.match(r.text, /^Echo: \[unattended run\] started .+, budget 1 min, finish by .+ \(local time\)\n/);
+  assert.strictEqual(unnoted(r.text), `Echo: hi there\n\nFiles for this task:\n- ${file}`);
   assert.strictEqual(r.mode, 'run');
   assert.match(r.runId, new RegExp(`^claude-spec-${p.name}-\\d{6}-\\d{4}$`));
   assert.strictEqual(r.tmux, r.runId);
@@ -205,9 +207,11 @@ test('run mode end to end: ask waits for the full text, the runner ends itself, 
   await until(() => !alive(r.tmux));
   assert.strictEqual(store.getRun(r.runId).state, 'done');
   await assert.rejects(runsReal.send(r.runId, { text: 'x', bogus: 1 }), status(400));
-  const again = await runsReal.send(r.runId, { text: 'and again', wait: true, timeoutSec: 10 });
+  await assert.rejects(runsReal.send(r.runId, { text: 'x', budgetSec: 0 }), status(400));
+  const again = await runsReal.send(r.runId, { text: 'and again', wait: true, timeoutSec: 10, budgetSec: 900 });
   assert.strictEqual(again.state, 'done');
-  assert.strictEqual(again.text, 'Echo: and again');
+  assert.match(again.text, /, budget 15 min, /);
+  assert.strictEqual(unnoted(again.text), 'Echo: and again');
   assert.strictEqual(again.turns, 2);
   assert.strictEqual(again.runId, r.runId);
   const resumed = fakeArgs().filter(a => a.cwd === p.dir).pop().argv;
@@ -216,14 +220,14 @@ test('run mode end to end: ask waits for the full text, the runner ends itself, 
   const listed = await runsReal.list();
   const mine = listed.find(s => s.name === p.name);
   assert.strictEqual(mine.active, 0);
-  assert.strictEqual(mine.lastRun.preview, 'Echo: and again');
+  assert.match(mine.lastRun.preview, /^Echo: \[unattended run\] /);
   assert.strictEqual(mine.lastRun.text, undefined);
   assert.strictEqual(mine.thread, null);
 });
 
 test('send into a run that is still live goes to the same runner; a final run is required', async () => {
   const p = fresh();
-  const r = await runsReal.ask(p.name, { text: 'hang' });
+  const r = await runsReal.ask(p.name, { text: 'hang turn' });
   assert.ok(['starting', 'working'].includes(r.state));
   await assert.rejects(runsReal.send(r.runId, { text: 'more' }), status(409));
   const waited = await runsReal.get(r.runId, { wait: true, timeoutSec: 1 });
@@ -253,7 +257,7 @@ test('own chat: opened once and resumed when gone, fresh starts a new conversati
   assert.strictEqual((await runs.chat(p.name, {})).started, false);
   assert.strictEqual(launches().length, 1);
   const call = await runs.ask(p.name, { text: 'one', wait: true, timeoutSec: 10 });
-  assert.deepStrictEqual([call.mode, call.text, call.caller], ['run', 'Echo: one', null]);
+  assert.deepStrictEqual([call.mode, unnoted(call.text), call.caller], ['run', 'Echo: one', null]);
   assert.notStrictEqual(call.tmux, tmux);
   await until(() => !alive(call.tmux));
   assert.ok(alive(tmux));
@@ -311,6 +315,15 @@ function fakeHeadless() {
   };
   return h;
 }
+
+test('fake runner: a call that does not wait gets 30 minutes unless the caller says how long', async () => {
+  const h = fakeHeadless();
+  const runs = createRuns({ store, headless: h, tmuxHas: async name => h.up.has(name), goneMs: 10 });
+  const p = fresh();
+  await runs.ask(p.name, { text: 'go' });
+  await runs.ask(p.name, { text: 'go', wait: true, timeoutSec: 1, budgetSec: 120 });
+  assert.deepStrictEqual(h.sent.map(m => /budget (\d+) min/.exec(m.text)[1]), ['30', '2']);
+});
 
 test('fake runner: permission prompts move the run to waiting and back; a runner gone without result is stopped with the transcript text', async () => {
   const h = fakeHeadless();

@@ -63,6 +63,7 @@ FEAT.when = (() => {
   const DAYS = [['1', 'Monday'], ['2', 'Tuesday'], ['3', 'Wednesday'], ['4', 'Thursday'], ['5', 'Friday'], ['6', 'Saturday'], ['0', 'Sunday']];
   const MODELS = [['', 'Default model'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku'], ['fable', 'Fable']];
   const EFFORTS = [['', 'Default effort'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra high'], ['max', 'Max']];
+  const BUDGETS = [[15, '15 min'], [30, '30 min'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours']];
   const select = list => h('select', { class: 'txt' }, list.map(([v, l]) => h('option', { value: v }, l)));
 
   function repeatFields(getAt) {
@@ -84,8 +85,17 @@ FEAT.when = (() => {
     return { el, value };
   }
 
+  function budgetField() {
+    const budget = select(BUDGETS);
+    budget.value = '60';
+    const el = h('div', { class: 'sg' }, h('div', { class: 'sg-t' }, 'Time budget'), budget,
+      h('div', { class: 'hint' }, 'Claude is told the time and this budget and nobody is watching. A run still going well after it is stopped and shows as over time budget.'));
+    return { el, value: () => ({ budgetMin: +budget.value }) };
+  }
+
+  const budgetLabel = j => BUDGETS.find(b => b[0] === (j.budgetMin || 60))[1] + ' budget';
   const repeatLabel = j => j.repeat.kind === 'weekly' ? 'Every ' + DAYS.find(d => +d[0] === j.repeat.dow)[1] : KINDS.find(k => k[0] === j.repeat.kind)[1];
   const lastResult = j => !j.lastResult ? 'not run yet' : (j.lastResult.ok ? 'last run ok, ' : 'last run failed' + (j.lastResult.error ? ' (' + j.lastResult.error + ')' : '') + ', ') + new Date(j.lastResult.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 
-  return { picker, repeatFields, repeatLabel, lastResult };
+  return { picker, repeatFields, budgetField, budgetLabel, repeatLabel, lastResult };
 })();

@@ -168,7 +168,8 @@
       const pid = it.project || (it.projects || [])[0];
       const chips = (it.projects || []).slice(0, 3).map(id => h('span', { class: 'ns-pchip' }, projName(id)));
       const more = (it.projects || []).length > 3 ? h('span', { class: 'dim ns-more' }, '+' + ((it.projects || []).length - 3)) : null;
-      const sub = it.lastPrompt && it.lastPrompt !== it.firstPrompt ? [ico('prompt', 11), ' ' + it.lastPrompt] : tilde(it.cwd);
+      const last = it.lastPrompt && FEAT.problems.previewOf(it.lastPrompt);
+      const sub = last && last !== it.firstPrompt ? [ico('prompt', 11), ' ' + last] : tilde(it.cwd);
       return h('div', { class: 'ntrow ns-hrow', onclick: () => resume(it) },
         pid ? avatar(pid, 'sm') : rootTile(),
         h('div', { class: 'ntn' }, h('div', { class: 'ntt' }, h('span', { class: 'ns-ht' }, titleOf(it)), it.live ? h('span', { class: 'badge tag chat', title: 'running now: ' + it.live }, 'live') : null), h('div', { class: 'nts' }, sub), chips.length ? h('div', { class: 'ns-chips' }, chips, more) : null),

@@ -140,7 +140,7 @@ test('without an allow check every job runs as before', async () => {
   const { job } = schedule.add('claude-old', Date.now() - 1000, ['one']);
   const calls = [];
   await schedule.runOnce(idle, okSend(calls), exists);
-  assert.deepStrictEqual(calls, [['claude-old', 'one']]);
+  assert.deepStrictEqual(calls.map(([name, text]) => [name, text.split('\n\n').pop()]), [['claude-old', 'one']]);
   schedule.remove(job.id);
 });
 

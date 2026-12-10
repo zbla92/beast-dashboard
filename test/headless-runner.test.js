@@ -473,12 +473,33 @@ test('--start fork forks the old conversation into the new id once, then resumes
   await k.op({ op: 'send', text: 'crash' }); await k.until(e => e.ev === 'state' && e.state === 'exited');
   k.clear(); await k.op({ op: 'send', text: 'y' }); await k.until(e => e.ev === 'result');
   const a = fs.readFileSync(argsLog, 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(x => x.argv);
-  const tail = x => x.argv.slice(x.argv.indexOf('--dangerously-skip-permissions') + 1);
+  const tail = x => x.argv.slice(x.argv.indexOf('--settings') + 2);
   assert.deepStrictEqual(tail(a[0]), ['--resume', OLD, '--fork-session', '--session-id', SID]);
   assert.deepStrictEqual(tail(a[a.length - 1]), ['--resume', SID]);
 
   const bad = spawn(process.execPath, [RUNNER, '--sock', sock + 'b', '--cwd', dir, '--session-id', SID, '--start', 'fork', '--claude', FAKE], { stdio: 'ignore' });
   assert.strictEqual(await new Promise(r => bad.on('exit', r)), 2);
+});
+
+test('a send with a deadline keeps a clock file next to the socket until its result; a plain send makes none; the hook rides in --settings', async t => {
+  const r = runner(t); const k = await client(t, r.sock);
+  const clock = path.join(r.dir, 'run', 's.clock');
+  assert.strictEqual((await k.op({ op: 'send', text: 'x', deadline: 'soon' })).error, 'deadline must be a future time in ms');
+  assert.strictEqual((await k.op({ op: 'send', text: 'x', deadline: Date.now() - 1000 })).ev, 'error');
+  await k.op({ op: 'send', text: 'hi' }); await k.until(e => e.ev === 'result');
+  assert.ok(!fs.existsSync(clock));
+  const argv = r.args().find(x => x.argv).argv;
+  const hooks = JSON.parse(argv[argv.indexOf('--settings') + 1]).hooks.PostToolUse;
+  assert.deepStrictEqual(hooks, [{ hooks: [{ type: 'command', command: `'${path.join(__dirname, '..', 'bin', 'run-clock.sh')}' '${clock}'`, timeout: 5 }] }]);
+  k.clear();
+  const deadline = Date.now() + 3600e3;
+  assert.strictEqual((await k.op({ op: 'send', text: 'hang', deadline })).ev, 'ack');
+  const [start, end] = fs.readFileSync(clock, 'utf8').trim().split(' ').map(Number);
+  assert.ok(Math.abs(start - Date.now() / 1000) < 5);
+  assert.strictEqual(end, Math.floor(deadline / 1000));
+  await k.until(e => e.ev === 'state' && e.state === 'working');
+  await k.op({ op: 'interrupt' }); await k.until(e => e.ev === 'result');
+  assert.ok(!fs.existsSync(clock));
 });
 
 const logged = r => r.args().filter(x => x.argv).length;

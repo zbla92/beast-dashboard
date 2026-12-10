@@ -158,7 +158,7 @@ async function main(argv, env, io) {
 
   if (o.continue !== undefined) {
     state.runId = o.continue;
-    const r = await request('POST', `/api/specialist/run/${encodeURIComponent(o.continue)}/send`, { text, wait: true, timeoutSec: sec }, limit(sec));
+    const r = await request('POST', `/api/specialist/run/${encodeURIComponent(o.continue)}/send`, { text, wait: true, timeoutSec: sec, budgetSec: Math.ceil(timeout) }, limit(sec));
     if (r.fatal) { io.err(`${NAME}: ${r.message}`); return r.fatal; }
     return follow(r.run);
   }
@@ -169,7 +169,7 @@ async function main(argv, env, io) {
     try { material.push(fs.readFileSync(full, 'utf8')); } catch (e) { io.err(`${NAME}: cannot read --source ${f}: ${e.message}`); return 2; }
   }
   const asked = material.length ? `${text}\n\nOriginal material (verbatim):\n${material.join('\n\n')}` : text;
-  const body = { text: asked, wait: !o['no-wait'], timeoutSec: sec };
+  const body = { text: asked, wait: !o['no-wait'], timeoutSec: sec, budgetSec: Math.ceil(timeout) };
   if (o.files.length) body.files = o.files.map(f => path.resolve(io.cwd, f));
   const from = callerSession(env);
   if (from) body.from = from;
@@ -187,7 +187,7 @@ function callerSession(env) {
   } catch { return null; }
 }
 
-module.exports = { main, parse, dashPort };
+module.exports = { main, parse, dashPort, call };
 
 if (require.main === module) {
   const state = {};

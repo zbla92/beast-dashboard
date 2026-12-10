@@ -1,0 +1,9 @@
+.prcard { gap: 8px; border-color: color-mix(in srgb, var(--red) 40%, transparent); background: color-mix(in srgb, var(--red) 5%, var(--bg2)); }
+.prtext { font-size: var(--fs-md); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.prwhen { font-size: var(--fs-sm); white-space: nowrap; }
+.prmark { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, transparent); }
+.prdialog .sbody { padding: 14px; }
+.unnote { margin-bottom: 6px; font-size: var(--fs-sm); }
+.unnote summary { cursor: pointer; color: rgba(222,232,255,.78); font-weight: 600; min-height: 24px; }
+.unnote-t { margin-top: 6px; padding: 8px 10px; border-radius: var(--r-sm); background: rgba(9,10,12,.3); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.ibx-problems:not(:empty) { margin-bottom: 10px; }

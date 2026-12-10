@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'f-railflat.js'), 'utf8');
 
 const boot = () => {
-  const FEAT = {};
+  const FEAT = { problems: { previewOf: t => t } };
   vm.runInNewContext(src, {
     FEAT,
     isNewChat: name => /^claude-chat-/.test(name),
