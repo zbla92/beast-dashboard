@@ -2,6 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { main, parse, currentAccount } = require('../bin/bd-chat');
 
@@ -19,6 +21,13 @@ function fakeDash(t, reply) {
   });
   t.after(() => srv.close());
   return new Promise(resolve => srv.listen(0, '127.0.0.1', () => resolve({ port: srv.address().port, seen })));
+}
+
+function home(t, dirs) {
+  const h = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-chat-home-'));
+  t.after(() => fs.rmSync(h, { recursive: true, force: true }));
+  for (const d of dirs) fs.mkdirSync(path.join(h, d));
+  return h;
 }
 
 function io(extra = {}) {
@@ -43,13 +52,19 @@ test('bd-chat new posts the message, folder and account to /api/chat-new on the 
 
 test('bd-chat new - reads the message from stdin, --empty sends none, --account picks the login', async t => {
   const d = await fakeDash(t, b => [200, { ok: true, name: 'claude-chat-x', cwd: b.cwd, sent: true, empty: !!b.empty }]);
-  const env = { BEAST_DASH_PORT: String(d.port) };
+  const env = { BEAST_DASH_PORT: String(d.port), HOME: home(t, ['.claude-company']) };
   assert.equal(await main(['new', '-'], env, io()), 0);
   assert.equal(await main(['new', '--empty', '--account=company'], env, io()), 0);
   assert.deepEqual(d.seen.map(s => s.body), [
     { text: 'from stdin', account: 'personal', cwd: '/work/repo' },
     { empty: true, account: 'company', cwd: '/work/repo' },
   ]);
+});
+
+test('an --account that is not a present login exits 2 with the logins there are', async t => {
+  const o = io();
+  assert.equal(await main(['new', '--account', 'work', 'hi'], { BEAST_DASH_PORT: '1', HOME: home(t, []) }, o), 2);
+  assert.deepEqual(o.errs, ['bd-chat: --account is one of personal']);
 });
 
 test('the account defaults to the login this shell runs under', () => {
@@ -82,7 +97,7 @@ test('--json prints the answer as it came', async t => {
 
 test('bad usage exits 2 without calling the dashboard', async () => {
   const env = { BEAST_DASH_PORT: '1' };
-  for (const argv of [[], ['old', 'x'], ['new'], ['new', 'a', 'b'], ['new', '--empty', 'x'], ['new', '   '], ['new', '--account', 'other', 'x'], ['new', '--cwd'], ['new', '--nope', 'x']]) {
+  for (const argv of [[], ['old', 'x'], ['new'], ['new', 'a', 'b'], ['new', '--empty', 'x'], ['new', '   '], ['new', '--account', 'Bad Id', 'x'], ['new', '--cwd'], ['new', '--nope', 'x']]) {
     assert.equal(await main(argv, env, io()), 2, argv.join(' '));
   }
   assert.throws(() => parse(['--cwd']), /needs a value/);

@@ -342,3 +342,20 @@ test('CLAUDE.local.md is denied to Edit, Write and NotebookEdit in the own chat 
     assert.ok(!deny.includes(`Read(/${p.dir}/CLAUDE.local.md)`));
   }
 });
+
+test('a third login names runs and threads with its own suffix and parses back', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-work-'));
+  const settings = require('../lib/settings');
+  const get = settings.get;
+  settings.get = () => ({ ...get(), accounts: [{ id: 'work', dir }] });
+  t.after(() => { settings.get = get; fs.rmSync(dir, { recursive: true, force: true }); });
+  const d = new Date(2026, 10, 11, 9, 5);
+  assert.strictEqual(sp.runName('writer', 'work', d, 3), 'claude-spec-writer-261111-0905-3-work');
+  assert.strictEqual(sp.threadRunId('writer', 'work', 4), 'claude-spec-writer-work_4');
+  assert.deepStrictEqual(sp.parseRunId('claude-spec-code-review-261111-0905-work'), { name: 'code-review', mode: 'run', account: 'work', tmux: 'claude-spec-code-review-261111-0905-work' });
+  assert.strictEqual(sp.parseRunId('claude-spec-writer-work_4').account, 'work');
+  assert.strictEqual(sp.specialistOfTmux('claude-spec-writer-work'), 'writer');
+  assert.deepStrictEqual(sp.accountList(), ['personal', 'company', 'work']);
+  assert.match(sp.nameError('x-work'), /must not end with -work/);
+  assert.strictEqual(sp.parseRunId('claude-spec-writer-company_4').account, 'company');
+});

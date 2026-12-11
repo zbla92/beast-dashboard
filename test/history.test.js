@@ -25,7 +25,7 @@ function setup(t) {
     const f = path.join(d, id + '.jsonl'); fs.writeFileSync(f, lines.join('\n') + '\n'); return f;
   };
   const live = {};
-  const start = () => h.init({ roots, file: path.join(root, 'history.json'), labelsFile: path.join(root, 'labels.json'), projects: () => projects, live: id => live[id] || null, every: 60e3 });
+  const start = () => h.init({ roots: () => roots, file: path.join(root, 'history.json'), labelsFile: path.join(root, 'labels.json'), projects: () => projects, live: id => live[id] || null, every: 60e3 });
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   return { root, roots, dev, projects, write, live, start };
 }

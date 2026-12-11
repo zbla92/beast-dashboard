@@ -10,9 +10,9 @@ FEAT.wip = (() => {
     for (const s of S.runtime.sessions) {
       const cl = s.claude; if (!cl || !cl.account) continue;
       const org = P[s.project]?.org; if (!org) continue;
-      const v = votes[org] || (votes[org] = { personal: 0, company: 0 }); v[cl.account]++;
+      const v = votes[org] || (votes[org] = {}); v[cl.account] = (v[cl.account] || 0) + 1;
     }
-    return (org, fb = 'personal') => { const v = votes[org]; if (v && v.company !== v.personal) return v.company > v.personal ? 'company' : 'personal'; const set = (S.settings?.orgAccounts || {})[org]; return set === 'company' || set === 'personal' ? set : fb; };
+    return (org, fb = 'personal') => { const v = Object.entries(votes[org] || {}).sort((a, b) => b[1] - a[1]); if (v.length && (v.length === 1 || v[0][1] !== v[1][1])) return v[0][0]; const set = (S.settings?.orgAccounts || {})[org]; return acctIds().includes(set) ? set : fb; };
   }
 
   function insertDraft(name, text) {

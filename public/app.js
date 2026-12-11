@@ -12,7 +12,7 @@ const h = (tag, attrs = {}, ...kids) => {
   return el;
 };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const savedAcct = () => localStorage.getItem('bd.nt.acct') === 'company' ? 'company' : 'personal';
+const savedAcct = () => localStorage.getItem('bd.nt.acct') || 'personal';
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const fmtB = n => { if (n == null) return '–'; const u = ['B', 'K', 'M', 'G', 'T']; let i = 0; while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; } return (i >= 3 ? n.toFixed(1) : Math.round(n)) + u[i]; };
 const fmtRate = n => fmtB(n) + '/s';
@@ -619,18 +619,17 @@ function newTerminalModal() {
   const esc = e => { if (e.key === 'Escape' && !m.classList.contains('hidden')) { e.preventDefault(); e.stopPropagation(); close(); } };
   document.addEventListener('keydown', esc, true);
   NT.q = ''; const list = h('div', { class: 'ntlist' }); const opts = h('div', { class: 'ntopts' });
-  const seg = (items, cur, set) => h('span', { class: 'seg' }, items.map(([v, l]) => h('button', { class: 'segb' + (cur === v ? ' on' : ''), onclick: () => { set(v); renderOpts(); renderList(); } }, l)));
   const renderOpts = () => opts.replaceChildren(
-    h('span', { class: 'ntl' }, 'Account'), seg([['personal', acct('personal')], ['company', acct('company')]], NT.acct, v => { NT.acct = v; localStorage.setItem('bd.nt.acct', v); }),
+    h('span', { class: 'ntl' }, 'Account'), h('span', { class: 'seg' }, acctBtns(NT.acct, v => { NT.acct = v; localStorage.setItem('bd.nt.acct', v); renderOpts(); renderList(); })),
     h('span', { class: 'ntl' }, 'Session'), h('span', { class: 'dim', style: 'font-size:12px' }, 'new chat · headless claude -p'));
-  const runningOn = p => S.runtime.sessions.filter(x => x.project === p.id && x.claude?.mode === 'chat' && (x.claude.account || 'personal') === NT.acct);
-  const go = p => { close(); startClaude(p, NT.acct); };
+  const runningOn = p => S.runtime.sessions.filter(x => x.project === p.id && x.claude?.mode === 'chat' && (x.claude.account || 'personal') === (acctLock(p.path) || NT.acct));
+  const go = p => { close(); startClaude(p, acctLock(p.path) || NT.acct); };
   const shown = () => { const q = NT.q.trim().toLowerCase(); return S.projects.filter(p => !p.hidden && (NT.org === 'all' || p.org === NT.org) && (!q || [p.name, p.org, p.dirName, p.group].join(' ').toLowerCase().includes(q))); };
   const renderList = () => {
     const r = shown();
     const onRow = p => {
       const on = runningOn(p); if (!on.length) return null;
-      return h('span', { class: 'ntrun' }, h('span', { class: 'badge tag acc ' + NT.acct }, `${on.length} running · `, ico('plus', 11), ' new'), h('button', { class: 'btn sm ghost', title: 'open the running one instead: ' + on.map(x => x.name).join(', '), onclick: ev => { ev.stopPropagation(); close(); openTerm(on[0].name); } }, 'open'));
+      return h('span', { class: 'ntrun' }, h('span', { class: 'badge tag acc ' + (acctLock(p.path) || NT.acct) }, `${on.length} running · `, ico('plus', 11), ' new'), h('button', { class: 'btn sm ghost', title: 'open the running one instead: ' + on.map(x => x.name).join(', '), onclick: ev => { ev.stopPropagation(); close(); openTerm(on[0].name); } }, 'open'));
     };
     list.replaceChildren(...(r.length ? r.map(p => h('div', { class: 'ntrow', onclick: () => go(p) }, avatar(p.id, 'sm'), h('div', { class: 'ntn' }, h('div', { class: 'ntt' }, p.name), h('div', { class: 'nts' }, [p.org, p.group].filter(Boolean).join(' · '))), FEAT.worktrees?.pickerChip?.(p), onRow(p))) : [h('div', { class: 'tsempty' }, 'No project matches.')]));
   };
@@ -660,7 +659,7 @@ function termSessions(withRuns) {
   for (const s of S.runtime.sessions) {
     if (!withRuns && isSpecRun(s)) continue;
     const pr = P[s.project]; const item = { name: s.name, pid: s.project, project: pr?.name || s.cwd?.split('/').pop() || '?', org: pr?.org || '', group: pr?.group, cpu: s.cpu, mem: s.mem, started: s.startedAt, cwd: s.cwd, current: s.current, attached: s.attached, ports: (s.ports || []).filter(p => !p.ephemeral), managed: s.managed, rename: s.rename || null, claude: s.claude || null };
-    if (isClaudeSession(s)) out.claude.push({ ...item, account: s.claude?.account || (s.name.endsWith('-company') ? 'company' : 'personal') });
+    if (isClaudeSession(s)) out.claude.push({ ...item, account: s.claude?.account || acctOfName(s.name) });
     else if (s.managed) out.dev.push({ ...item, label: s.label });
     else out.other.push(item);
   }
@@ -724,7 +723,7 @@ function instOf(it) {
   const cl = it.claude || {};
   if (isNewChat(it.name)) return { wt: null, n: null, branch: cl.branch || null, label: chatTitle(cl) };
   const wt = cl.worktree || (it.name.match(/-wt-([^-]+)/) ? { name: it.name.match(/-wt-([^-]+)/)[1] } : null);
-  const n = it.name.match(/^claude-.*-(\d+)(-company)?$/);
+  const n = it.name.match(new RegExp('^claude-.*-(\\d+)' + acctSuffix() + '?$'));
   return { wt, n: n ? +n[1] : null, branch: cl.branch || null, label: wt ? '⎇ ' + wt.name : n ? '#' + n[1] : '#1' };
 }
 const instNum = (it, name) => instOf(it || { name: name || '' }).n;
@@ -739,7 +738,7 @@ function claudeGroups(list) {
 // "+" on a card / group: another instance or a worktree on that project (same menu as the ✦ Claude ▾ button)
 function plusClaude(ev, pid) { ev.stopPropagation(); const p = pid && byId()[pid]; if (!p) return toast('no project for this session', 'err'); claudeMenu(ev, p); }
 // branch / worktree tag: a worktree gets its own colour and the path on hover
-const nice = n => n.startsWith('claude-') ? n.replace(/^claude-/, '').replace(/-company$/, ' (' + acctL('company') + ')') : n.startsWith('bd_') ? n.replace(/^bd_/, '').replace('__', ' · ') : n === 'shell' ? 'bash' : n.startsWith('sh-') ? n : n;
+const nice = n => n.startsWith('claude-') ? n.replace(/^claude-/, '').replace(new RegExp(acctSuffix() + '$'), m => m ? ' (' + acctL(m.slice(1)) + ')' : m) : n.startsWith('bd_') ? n.replace(/^bd_/, '').replace('__', ' · ') : n === 'shell' ? 'bash' : n.startsWith('sh-') ? n : n;
 function renderTermPanel(force) {
   const el = $('#termpanel'); const live = sessCount(); $('#term-count').textContent = live;
   if (TERM.open && !document.body.classList.contains('term-open')) TERM.pageY = window.scrollY;   // body goes position:fixed -> remember where the page was
@@ -816,7 +815,8 @@ function renderTermPanel(force) {
   const bar = $('#term-bar'); bar.innerHTML = '';
   const barAdd = (...xs) => bar.append(...xs.filter(x => x != null && x !== false)); // Element.append() would render a literal "null" for sessions without a project
   const act = S.runtime.sessions.find(s => s.name === TERM.active); const cl = act && act.claude;
-  const actAcc = act && (cl || isClaudeSession(act)) ? (cl?.account || (act.name.endsWith('-company') ? 'company' : 'personal')) : null;
+  const actAcc = act && (cl || isClaudeSession(act)) ? (cl?.account || acctOfName(act.name)) : null;
+  const actLock = act && acctLock(act.cwd);
   const accTag = () => actAcc ? h('span', { class: 'tacc ' + actAcc, title: 'Claude Code account: ' + acct(actAcc) }, acct(actAcc)) : null;
   const mobName = act ? sessTitle(act) : (FEAT.specialists?.termTitle(TERM.active) || TERM.active || 'Sessions');
   const toList = () => { TERM.showList = true; renderTermPanel(true); retop(); };
@@ -836,7 +836,8 @@ function renderTermPanel(force) {
     cl && !IS_PHONE ? stateBadge(cl, false, TERM.active) : null,
     h('span', { class: 'sp' }),
     logOn ? h('button', { class: 'btn sm', title: 'you are looking at the runner log — back to the conversation', onclick: () => setMode('chat') }, ico('chat', 13), 'Back to chat') : null,
-    cl && cl.state === 'limit' && act ? h('button', { class: 'btn sm primary', title: 'start the other account in this folder with a summary of where this one stopped', onclick: () => handoff({ name: TERM.active, account: cl.account, project: act.project }) }, gl('⇄ Hand off')) : null,
+    cl && actLock && actAcc !== actLock ? h('button', { class: 'btn sm primary', title: `this folder always uses the ${acctL(actLock)} login — start it here with a summary of where this chat stopped`, onclick: () => handoffTo({ name: TERM.active, project: act.project }, actLock) }, gl('⇄ Hand off to ' + acct(actLock))) : null,
+    cl && cl.state === 'limit' && act && !actLock ? h('button', { class: 'btn sm primary', title: 'start another account in this folder with a summary of where this one stopped', onclick: ev => handoff(ev, { name: TERM.active, account: cl.account, project: act.project }) }, gl('⇄ Hand off')) : null,
     ...feat('termBar', TERM.active),
     cl && !chatMode(TERM.active) ? ctxMeter(TERM.active, cl) : null,
     h('button', { class: 'btn sm tmore', title: 'session options — model, folder, project, update, new chat, compact, rename, kill…', onclick: ev => sessMenu(ev, TERM.active) }, ico('sliders', 15), h('span', { class: 'desk' }, 'Options'), ico('chevronDown', 13), updatePending ? h('i', { class: 'tdot' }) : null));
@@ -858,7 +859,7 @@ async function startClaude(p, account, opts = {}, quiet) {
   catch (e) { toast('Chat failed: ' + e.message, 'err'); }
 }
 async function claudeMenu(ev, p) {
-  const anchor = ev.currentTarget; const two = multiAcct(); const accts = two ? ['personal', 'company'] : ['personal'];
+  const anchor = ev.currentTarget; const two = multiAcct(); const lock = acctLock(p.path); const accts = lock ? [lock] : acctIds();
   const mine = runtimeFor(p.id).sessions.filter(s => isClaudeSession(s) && s.claude?.mode === 'chat');
   const last = await api('history-last?id=' + encodeURIComponent(p.id)).catch(() => null);
   if (!anchor.isConnected) return;
@@ -942,7 +943,7 @@ function limitCol(account, L) {
       L.extra?.enabled ? h('div', { class: 'limrow' }, h('span', { class: 'll' }, 'extra'), h('span', { class: 'lb' }, h('b', { style: `width:${Math.min(100, L.extra.pct || 0)}%` })), h('span', { class: 'lp mono wide' }, `${usd(L.extra.used || 0)} / ${usd(L.extra.limit)}`)) : null));
 }
 function limitsTile(LM) {
-  const cols = ['personal', 'company'].filter(a => LM[a]); if (!cols.length) return null;
+  const cols = acctIds().filter(a => LM[a]); if (!cols.length) return null;
   return h('div', { class: 'tile w3', 'data-k': 'limits' }, h('div', { class: 'k' }, h('span', null, 'Claude usage limits'), h('span', { class: 'dim', style: 'font-size:10.5px', title: 'the same windows /usage shows inside Claude Code: 5-hour session, 7-day all models, 7-day per model, extra-usage credits' }, '/usage')),
     h('div', { class: 'limcols' }, cols.map(a => limitCol(a, LM[a]))));
 }
@@ -1030,7 +1031,7 @@ function renderStats() {
   const b = s.battery;   // only on a machine with one; low only counts while draining
   if (b) { const cls = !batDrain(b) ? '' : b.pct <= 10 ? 'hot' : b.pct <= 25 ? 'warn' : ''; tiles.push(tile('bat', 'Battery', b.pct, '%', batLine(b), cls, { right: batChip(b), body: h('div', { class: 'batbar' }, h('b', { style: `width:${b.pct}%` })) })); }
   const u = S.claude?.usage;
-  if (u) tiles.push(tile('claude', 'Claude today', usd(u.total.today), 'API-equiv.', `${acctL('personal')} ${usd(u.personal.today)} · ${acctL('company')} ${usd(u.company.today)} · yesterday ${usd(u.total.yesterday)} · 7d ${usd(u.total.week)}`, '', { right: h('span', { class: 'dim', style: 'font-size:10.5px', title: 'What these tokens would cost at API list price. On a subscription nothing is billed per token; this measures how much work the sessions did.' }, 'est.') }));
+  if (u) tiles.push(tile('claude', 'Claude today', usd(u.total.today), 'API-equiv.', `${acctIds().filter(a => u[a]).map(a => `${acctL(a)} ${usd(u[a].today)}`).join(' · ')} · yesterday ${usd(u.total.yesterday)} · 7d ${usd(u.total.week)}`, '', { right: h('span', { class: 'dim', style: 'font-size:10.5px', title: 'What these tokens would cost at API list price. On a subscription nothing is billed per token; this measures how much work the sessions did.' }, 'est.') }));
   const lt = limitsTile(S.claude?.limits || {}); if (lt) tiles.push(lt);
   const hs = $('#hogs'); if (hs) { const hg = hogsTile(s); hs.replaceChildren(...(hg ? [hg] : [])); }   // own section: on the phone it sits above the agents
   tiles.push(tile('up', 'Uptime', fmtUp(s.uptime), '', `${S.runtime.sessions.length} sessions · ${S.runtime.external.length} procs · ${S.runtime.containers.filter(c => c.state === 'running').length}/${S.runtime.containers.length} containers`));
@@ -1043,7 +1044,7 @@ function renderStats() {
 const RAIL_USAGE = { key: null, acct: localStorage.getItem('bd.usageAcct') };
 function renderRailUsage() {
   const el = $('#rail-usage'); if (!el) return;
-  const LM = S.claude?.limits || {}; const accts = ['personal', 'company'].filter(a => LM[a]);
+  const LM = S.claude?.limits || {}; const accts = acctIds().filter(a => LM[a]);
   const a = accts.includes(RAIL_USAGE.acct) ? RAIL_USAGE.acct : accts[0]; const L = a ? LM[a] : null;
   const key = JSON.stringify([a, Math.floor(Date.now() / 60000), accts.map(x => [x, LM[x].session, LM[x].weekly, LM[x].stale, LM[x].error])]);
   if (key === RAIL_USAGE.key) return; RAIL_USAGE.key = key;
@@ -1101,7 +1102,7 @@ function hogsTile(s) {
 function drawSparks() {
   const H = S.hist; const u = S.claude?.usage;
   const map = { cpu: [H.cpu, 'rgb(79,212,255)', Math.max(20, ...H.cpu.map(v => v * 1.2))], mem: [H.mem, 'rgb(183,148,255)', 100], gpu: [H.gpu, 'rgb(75,227,154)', Math.max(20, ...H.gpu.map(v => v * 1.2))], net: [H.net.map(x => x[0] + x[1]), 'rgb(255,160,90)', Math.max(1e5, ...H.net.map(x => x[0] + x[1]))] };
-  if (u) { const series = u.days.map((_, i) => u.personal.series[i] + u.company.series[i]); map.claude = [series, 'rgb(255,138,196)', Math.max(1, ...series), series.length]; }
+  if (u) { const series = u.days.map((_, i) => acctIds().reduce((n, a) => n + (u[a]?.series[i] || 0), 0)); map.claude = [series, 'rgb(255,138,196)', Math.max(1, ...series), series.length]; }
   for (const [k, [data, color, max, span]] of Object.entries(map)) { const c = $(`.tile[data-k="${k}"] canvas`); if (c) sparkline(c, data, color, max, true, span); }
 }
 
@@ -1244,11 +1245,16 @@ function sessMenu(ev, name) {
 const home = c => (c || '').replace(/^\/home\/[^/]+\//, '~/');
 // The command that attaches to a tmux session from another machine (needs the ssh alias from Settings).
 // Display name of a Claude account id ('personal' | 'company') — Settings → Accounts.
-const acct = a => (a && S.settings?.accountLabels?.[a]) || a || '';
+const acctIds = () => S.host?.accounts || ['personal', 'company'];
+const acct = a => (a && S.settings?.accountLabels?.[a]) || (a && a !== 'personal' && a !== 'company' ? a[0].toUpperCase() + a.slice(1) : a) || '';
 const acctL = a => acct(a).toLowerCase();
-const multiAcct = () => (S.host?.accounts?.length ?? 2) > 1;
+const multiAcct = () => acctIds().length > 1;
+const acctOfName = n => acctIds().find(a => a !== 'personal' && n.endsWith('-' + a)) || 'personal';
+const acctSuffix = () => '(?:' + (acctIds().filter(a => a !== 'personal').map(a => '-' + a).join('|') || '(?!)') + ')';
+const acctLock = cwd => { const ids = acctIds(); return (S.settings?.folderAccounts || []).filter(f => ids.includes(f.account)).map(f => ({ d: f.path.replace(/^~(?=\/|$)/, S.host?.home || '~').replace(/(.)\/+$/, '$1'), a: f.account })).filter(f => cwd === f.d || cwd?.startsWith(f.d + '/')).sort((x, y) => y.d.length - x.d.length)[0]?.a || null; };
+const acctBtns = (cur, set, lock) => (lock ? [lock] : acctIds()).map(v => h('button', { class: 'segb' + (lock || cur === v ? ' on' : ''), title: lock ? 'this folder always uses this login (Settings → Accounts)' : null, onclick: lock ? null : () => set(v) }, acct(v)));
 const attachCmd = name => `ssh ${S.settings?.sshHost || S.host?.hostname || 'server'} -t tmux attach -t ${name}`;
-const copyAttach = name => { const t = S.settings?.claudeAttach; const host = S.settings?.sshHost || S.host?.hostname || 'server'; if (t && name.startsWith('claude-')) return t.replace('{c}', name.endsWith('-company') ? '-c ' : '').replace('{name}', name.replace(/^claude-/, '').replace(/-company$/, '')); return S.settings?.attachVia === 'mosh' ? `mosh ${host} -- tmux attach -t ${name}` : attachCmd(name); };
+const copyAttach = name => { const t = S.settings?.claudeAttach; const host = S.settings?.sshHost || S.host?.hostname || 'server'; if (t && name.startsWith('claude-')) return t.replace('{c}', acctOfName(name) === 'company' ? '-c ' : '').replace('{name}', name.replace(/^claude-/, '').replace(new RegExp(acctSuffix() + '$'), '')); return S.settings?.attachVia === 'mosh' ? `mosh ${host} -- tmux attach -t ${name}` : attachCmd(name); };
 // health from the server probe: ok (2xx-4xx) · warn (5xx / no answer) · down (nothing accepts the connection) · tcp (up, not HTTP)
 function healthOf(port) { return (S.health || {})[port] || null; }
 function healthTitle(hh) { if (!hh) return ''; return hh.state === 'ok' ? `HTTP ${hh.status} · ${hh.ms} ms` : hh.state === 'warn' ? (hh.status ? `HTTP ${hh.status}` : hh.note || 'no answer') : hh.state === 'tcp' ? `accepts connections (not HTTP) · ${hh.ms} ms` : 'DOWN — nothing answers on this port'; }
@@ -1283,10 +1289,14 @@ async function restartChatNow(it) {
   try { const r = await api('claude-restart', { session: it.name }); toast(r.version ? 'Restarted on Claude Code ' + r.version : 'Restarted', 'ok'); }
   catch (e) { toast('Restart failed: ' + e.message, 'err'); }
 }
-async function handoff(it) {
-  const to = it.account === 'company' ? 'personal' : 'company';
-  if (!await confirmBox({ title: `Hand off to ${to}?`, who: sessWho(it.name), ok: 'Hand off', text: [`Starts a ${to} session in the same folder with a handoff summary (recent prompts, last reply, files edited).`, 'This session stays as it is.'] })) return;
-  act('Hand off ' + it.project, api('handoff', { session: it.name })).then(r => { if (r && r.name) setTimeout(() => openTerm(r.name, { chat: true }), 1500); });
+async function handoffTo(it, to) {
+  if (!await confirmBox({ title: `Hand off to ${acctL(to)}?`, who: sessWho(it.name), ok: 'Hand off', text: [`Starts a ${acctL(to)} session in the same folder with a handoff summary (recent prompts, last reply, files edited).`, 'This session stays as it is.'] })) return;
+  act('Hand off ' + it.project, api('handoff', { session: it.name, account: to })).then(r => { if (r && r.name) setTimeout(() => openTerm(r.name, { chat: true }), 1500); });
+}
+function handoff(ev, it) {
+  const others = acctIds().filter(a => a !== it.account);
+  if (others.length === 1) return handoffTo(it, others[0]);
+  openMenu(ev, [{ header: 'Hand off to' }, ...others.map(a => ({ label: acct(a), icon: '⇄', onclick: () => handoffTo(it, a) }))]);
 }
 function renderTermStrip() {
   const el = $('#termstrip'); if (!el) return;
@@ -1401,7 +1411,7 @@ function renderBanner() {
   if (rs.length) parts.push(h('div', { class: 'ban restore' },
     h('b', null, ico('sparkle', 14), ` ${rs.length} Claude session${rs.length > 1 ? 's' : ''} from before the restart`), h('span', { class: 'dim' }, ' — same folder, same conversation (claude --resume):'),
     h('span', { class: 'rlist' }, rs.map(r => h('span', { class: 'rchip', title: (r.title || '') + '\n' + r.cwd + '\ngone ' + ago(r.gone) + ' ago' },
-      h('button', { class: 'btn sm', onclick: () => restoreClaude(r.tmux) }, gl('↺ '), r.tmux.replace(/^claude-/, ''), r.account === 'company' ? h('span', { class: 'badge tag acc company' }, acct('company')) : null),
+      h('button', { class: 'btn sm', onclick: () => restoreClaude(r.tmux) }, gl('↺ '), r.tmux.replace(/^claude-/, ''), r.account && r.account !== 'personal' ? h('span', { class: 'badge tag acc ' + r.account }, acct(r.account)) : null),
       h('button', { class: 'x', title: 'forget this one', onclick: () => api('claude-forget', { tmux: r.tmux }) }, gl('✕'))))),
     h('span', { style: 'flex:1' }),
     h('button', { class: 'btn sm primary', onclick: () => restoreClaude() }, gl('↺ Restore all')),
@@ -1434,7 +1444,7 @@ function card(p) {
   const claudes = r.sessions.filter(s => isClaudeSession(s)); const devs = r.sessions.filter(s => !isClaudeSession(s)); const conts = r.containers.filter(c => c.state === 'running');
   // what is live, as small chips: Claude sessions (click -> terminal), dev servers with their port, containers
   const liveRow = claudes.length || devs.length || conts.length || r.external.length ? h('div', { class: 'live-row' },
-    ...claudes.map(s => h('button', { class: 'lchip cl st-' + stCss(displayState(s.claude)), title: `${s.name} · ${s.claude ? stateLabel(s.claude) : ''}${s.claude?.title ? ' — ' + s.claude.title : ''}`, onclick: () => openTerm(s.name) }, h('i', { class: 'd' }), 'Claude', multiAcct() ? h('span', { class: 'badge tag acc ' + (s.claude?.account || (s.name.endsWith('-company') ? 'company' : 'personal')) }, acct(s.claude?.account || (s.name.endsWith('-company') ? 'company' : 'personal'))) : null)),
+    ...claudes.map(s => h('button', { class: 'lchip cl st-' + stCss(displayState(s.claude)), title: `${s.name} · ${s.claude ? stateLabel(s.claude) : ''}${s.claude?.title ? ' — ' + s.claude.title : ''}`, onclick: () => openTerm(s.name) }, h('i', { class: 'd' }), 'Claude', multiAcct() ? h('span', { class: 'badge tag acc ' + (s.claude?.account || acctOfName(s.name)) }, acct(s.claude?.account || acctOfName(s.name))) : null)),
     ...devs.map(s => h('button', { class: 'lchip dev', title: (s.cmd || s.current || '') + ' · logs', onclick: () => openDrawer(p.id, 'logs', s.name) }, h('i', { class: 'd' }), s.label, ...(s.ports || []).filter(x => !x.ephemeral).slice(0, 2).map(x => portChip(x)))),
     ...r.external.map(e => h('span', { class: 'lchip ext', title: e.cmd }, h('i', { class: 'd' }), e.label || e.comm, ...(e.ports || []).filter(x => !x.ephemeral).slice(0, 2).map(x => portChip(x)))),
     conts.length ? h('button', { class: 'lchip dock', title: conts.map(c => c.service || c.name).join(', '), onclick: () => openDrawer(p.id, 'docker') }, h('i', { class: 'd' }), `${conts.length} container${conts.length > 1 ? 's' : ''}`) : null) : null;
@@ -1455,7 +1465,7 @@ function card(p) {
     gitLine, liveRow,
     (() => { const c = feat('cardChips', p); return c.length ? h('div', { class: 'feat-chips' }, c) : null; })(),
     h('div', { class: 'actions' },
-      h('button', { class: 'btn sm claude' + (claudes.length ? ' on' : ''), title: `Claude Code session (${acctL('personal')} / ${acctL('company')})`, onclick: ev => claudeMenu(ev, p) }, ico('chat', 14), 'Claude', h('span', { class: 'caret' }, ico('chevronDown', 12))),
+      h('button', { class: 'btn sm claude' + (claudes.length ? ' on' : ''), title: `Claude Code session (${acctIds().map(acctL).join(' / ')})`, onclick: ev => claudeMenu(ev, p) }, ico('chat', 14), 'Claude', h('span', { class: 'caret' }, ico('chevronDown', 12))),
       startBtn, h('span', { class: 'sp' }),
       h('button', { class: 'btn sm open', title: 'project details — changes, files, logs, branches, docker', onclick: () => openDrawer(p.id, 'overview') }, 'Open', ico('back', 13))));
 }
@@ -2883,6 +2893,11 @@ function settingsModal() {
   const ncb = (k, l, hint) => row(l, hint, sw(n[k] !== false && (k !== 'digest' || n.digest), { 'data-n': k }));
   const wsLast = r => !r ? '' : ' · last ' + new Date(r.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) + ' ' + (r.ok == null ? 'sending…' : r.ok ? 'ok' : 'failed' + (r.error ? ': ' + r.error : ''));
   const wsRow = a => { if (!(S.host.accounts || ['personal']).includes(a)) return null; const c = s.windowStart?.[a] || {}; return row('Start the 5-hour window', 'one tiny message at the start time if no window is running, then at every reset until the end time' + wsLast(S.claude?.windowStart?.[a]), h('span', { class: 'qh' }, sw(!!c.on, { 'data-ws': a }), h('input', { class: 'txt sm', type: 'time', value: c.start || '07:00', 'data-ws-start': a }), h('span', { class: 'dim' }, '–'), h('input', { class: 'txt sm', type: 'time', value: c.end || '22:00', 'data-ws-end': a }))); };
+  const removeBtn = () => h('button', { class: 'btn sm ghost icon', title: 'remove', onclick: ev => ev.currentTarget.closest('.accx').remove() }, ico('x', 13));
+  const accRow = (a = {}) => h('div', { class: 'sr accx', 'data-xacc': true }, h('input', { class: 'txt sm', placeholder: 'work', value: a.id || '', 'data-xid': true, autocapitalize: 'off', spellcheck: 'false' }), h('input', { class: 'txt', placeholder: '~/.claude-work', value: a.dir || '', 'data-xdir': true, autocapitalize: 'off', spellcheck: 'false' }), removeBtn());
+  const lockRow = (f = {}) => h('div', { class: 'sr accx', 'data-xlock': true }, h('input', { class: 'txt', placeholder: '~/dev/work', value: f.path || '', 'data-lpath': true, autocapitalize: 'off', spellcheck: 'false' }), h('select', { class: 'txt sm', 'data-lacct': true }, [...new Set([...acctIds(), f.account].filter(Boolean))].map(a => h('option', { value: a, selected: a === f.account }, acct(a)))), removeBtn());
+  const accList = h('div', null, (s.accounts || []).map(accRow));
+  const lockList = h('div', null, (s.folderAccounts || []).map(lockRow));
   const qf = h('input', { class: 'txt sm', type: 'time', value: n.quietFrom || '', 'data-q': 'quietFrom' }); const qt = h('input', { class: 'txt sm', type: 'time', value: n.quietTo || '', 'data-q': 'quietTo' });
   const panes = [
       sect('tools', 'Tools', 'hammer', 'var(--amber)',
@@ -2915,10 +2930,11 @@ function settingsModal() {
       sect('plans', 'Plans', 'checkSquare', 'var(--purple)',
         row('Plans', 'Agents keep plans outside repos; show them on sessions', sw(!!s.plans, { id: 'set-plans' }))),
       sect('accounts', 'Claude accounts', 'sparkle', 'var(--indigo)',
-        row(acct('personal') + ' (~/.claude)', 'name shown on cards and badges', h('input', { class: 'txt', value: s.accountLabels?.personal ?? 'Personal', 'data-acct': 'personal' })),
-        wsRow('personal'),
-        row(acct('company') + ' (~/.claude-company)', 'second login via CLAUDE_CONFIG_DIR — leave as is if you only use one', h('input', { class: 'txt', value: s.accountLabels?.company ?? 'Company', 'data-acct': 'company' })),
-        wsRow('company')),
+        ...[...new Set(['personal', 'company', ...acctIds()])].flatMap(a => [row(acct(a) + (a === 'personal' ? ' (~/.claude)' : a === 'company' ? ' (~/.claude-company)' : ''), a === 'personal' ? 'name shown on cards and badges' : a === 'company' ? 'second login via CLAUDE_CONFIG_DIR — leave as is if you only use one' : 'name shown on cards and badges', h('input', { class: 'txt', value: s.accountLabels?.[a] ?? acct(a), 'data-acct': a })), wsRow(a)]),
+        row('More logins', 'another Claude login: a short id (letters and digits) and its config folder, e.g. work and ~/.claude-work', h('button', { class: 'btn sm', onclick: () => accList.append(accRow()) }, 'Add')),
+        accList,
+        row('Folder logins', 'every session in this folder and below always uses that login; the longest matching folder wins', h('button', { class: 'btn sm', onclick: () => lockList.append(lockRow()) }, 'Add')),
+        lockList),
       sect('connection', 'Connection', 'link', 'var(--cyan)',
         row('SSH host alias', 'as in ~/.ssh/config on your laptop · used for VS Code links and copied ssh commands', txt('sshHost', { placeholder: 'myserver' })),
         row('SSH user', 'empty if the alias sets it', txt('sshUser')),
@@ -2942,7 +2958,7 @@ function settingsModal() {
   const box = h('div', { class: 'box settings setmodal' },
     h('div', { class: 'sh' }, back, title, h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost icon', title: 'close (Esc)', onclick: () => m.classList.add('hidden') }, ico('x', 15))),
     h('div', { class: 'sbody sm-wrap' }, h('nav', { class: 'sm-nav', 'aria-label': 'Settings sections' }, items), h('div', { class: 'sm-main' }, panes)),
-    h('div', { class: 'foot' }, h('button', { class: 'btn ghost', onclick: () => m.classList.add('hidden') }, 'Cancel'), h('button', { class: 'btn primary', onclick: async () => { const patch = { autoExpose: auto.checked, autoRestore: !!box.querySelector('#set-autorestore')?.checked, autoResume: !!box.querySelector('#set-autoresume')?.checked, chatAutoUpgrade: !!box.querySelector('#set-chatupgrade')?.checked, claudeAutoUpdate: !!box.querySelector('#set-claudeupdate')?.checked, plans: !!box.querySelector('#set-plans')?.checked, ciWatch: box.querySelector('.ci-mode .segb.on')?.dataset.v || 'off', notify: { ...(s.notify || {}) } }; for (const i of box.querySelectorAll('input[data-n]')) patch.notify[i.dataset.n] = i.checked; for (const i of box.querySelectorAll('input[data-q]')) patch.notify[i.dataset.q] = i.value; for (const i of box.querySelectorAll('input[data-k]')) patch[i.dataset.k] = i.type === 'number' ? +i.value : i.value.trim(); patch.accountLabels = { ...(s.accountLabels || {}) }; for (const i of box.querySelectorAll('input[data-acct]')) patch.accountLabels[i.dataset.acct] = i.value.trim() || i.dataset.acct; const ws = box.querySelectorAll('input[data-ws]'); if (ws.length) { patch.windowStart = { ...(s.windowStart || {}) }; for (const i of ws) { const a = i.dataset.ws; patch.windowStart[a] = { on: i.checked, start: box.querySelector(`input[data-ws-start="${a}"]`).value || '07:00', end: box.querySelector(`input[data-ws-end="${a}"]`).value || '22:00' }; } } await act('Settings saved', api('settings', patch)); m.classList.add('hidden'); } }, 'Save')));
+    h('div', { class: 'foot' }, h('button', { class: 'btn ghost', onclick: () => m.classList.add('hidden') }, 'Cancel'), h('button', { class: 'btn primary', onclick: async () => { const patch = { autoExpose: auto.checked, autoRestore: !!box.querySelector('#set-autorestore')?.checked, autoResume: !!box.querySelector('#set-autoresume')?.checked, chatAutoUpgrade: !!box.querySelector('#set-chatupgrade')?.checked, claudeAutoUpdate: !!box.querySelector('#set-claudeupdate')?.checked, plans: !!box.querySelector('#set-plans')?.checked, ciWatch: box.querySelector('.ci-mode .segb.on')?.dataset.v || 'off', notify: { ...(s.notify || {}) } }; for (const i of box.querySelectorAll('input[data-n]')) patch.notify[i.dataset.n] = i.checked; for (const i of box.querySelectorAll('input[data-q]')) patch.notify[i.dataset.q] = i.value; for (const i of box.querySelectorAll('input[data-k]')) patch[i.dataset.k] = i.type === 'number' ? +i.value : i.value.trim(); patch.accountLabels = { ...(s.accountLabels || {}) }; for (const i of box.querySelectorAll('input[data-acct]')) patch.accountLabels[i.dataset.acct] = i.value.trim() || i.dataset.acct; const ws = box.querySelectorAll('input[data-ws]'); if (ws.length) { patch.windowStart = { ...(s.windowStart || {}) }; for (const i of ws) { const a = i.dataset.ws; patch.windowStart[a] = { on: i.checked, start: box.querySelector(`input[data-ws-start="${a}"]`).value || '07:00', end: box.querySelector(`input[data-ws-end="${a}"]`).value || '22:00' }; } } patch.accounts = [...box.querySelectorAll('[data-xacc]')].map(r => ({ id: r.querySelector('[data-xid]').value.trim().toLowerCase(), dir: r.querySelector('[data-xdir]').value.trim() })).filter(a => a.id && a.dir); patch.folderAccounts = [...box.querySelectorAll('[data-xlock]')].map(r => ({ path: r.querySelector('[data-lpath]').value.trim(), account: r.querySelector('[data-lacct]').value })).filter(f => f.path); await act('Settings saved', api('settings', patch)); m.classList.add('hidden'); } }, 'Save')));
   m.replaceChildren(box);
   show((() => { try { return localStorage.getItem(KEY); } catch { return null; } })());
   m.onclick = e => { if (e.target === m) m.classList.add('hidden'); };
@@ -2986,12 +3002,11 @@ function runTaskMenu(ev, t) {
     { header: 'Send the task as a prompt to…' },
     ...live.map(s => ({ label: (s.claude.label || p.name) + (instOf(s).n ? ' #' + instOf(s).n : ''), sub: `${s.name} · ${stateLabel(s.claude)}${s.claude.state === 'working' ? ' — queued until it is idle' : ''}`, icon: '●', cur: true, onclick: () => go(s.claude.account, s.name) })),
     live.length ? 'sep' : null,
-    { label: `New ${acctL('personal')} chat`, sub: 'starts a chat in ' + home(p.path), icon: '＋', onclick: () => go('personal') },
-    { label: `New ${acctL('company')} chat`, sub: `starts a chat (${acctL('company')} account)`, icon: '＋', onclick: () => go('company') },
+    ...(acctLock(p.path) ? [acctLock(p.path)] : acctIds()).map(a => ({ label: `New ${acctL(a)} chat`, sub: a === 'personal' ? 'starts a chat in ' + home(p.path) : `starts a chat (${acctL(a)} account)`, icon: '＋', onclick: () => go(a) })),
     others.length ? 'sep' : null,
     others.length ? { header: `Chain: this + ${others.length} more open task${others.length > 1 ? 's' : ''} on ${p.name}, one after another` } : null,
     ...(others.length ? live.map(s => ({ label: 'Run all on ' + (s.claude.label || p.name) + (instOf(s).n ? ' #' + instOf(s).n : ''), sub: s.name, icon: '▶▶', onclick: () => go(s.claude.account, s.name, chain) })) : []),
-    others.length ? { label: `Run all in a new ${acctL('personal')} session`, icon: '▶▶', onclick: () => go('personal', null, chain) } : null,
+    others.length ? { label: `Run all in a new ${acctL(acctLock(p.path) || 'personal')} session`, icon: '▶▶', onclick: () => go(acctLock(p.path) || 'personal', null, chain) } : null,
   ].filter(Boolean));
 }
 // New / edit task: project picker, title, prompt-style body (paste or drop screenshots straight in), attachments kept forever
@@ -3278,7 +3293,7 @@ const PAL = { open: false, q: '', idx: 0 };
 function paletteItems() {
   const q = PAL.q.toLowerCase().trim(); const items = [];
   const S3 = termSessions();
-  for (const it of S3.claude) items.push({ kind: 'claude', label: isNewChat(it.name) ? chatTitle(it.claude) : it.project + (it.name.match(/-wt-([^-]+)/) ? ' · ' + it.name.match(/-wt-([^-]+)/)[1] : '') + (it.name.match(/^claude-.*-(\d+)(-company)?$/) ? ' #' + it.name.match(/-(\d+)(-company)?$/)[1] : ''), sub: (it.claude ? (STATE_LABEL[it.claude.state] || '') + (it.claude.title ? ' · ' + it.claude.title : '') : '') || it.name, tag: it.account, icon: STATE_ICON[it.claude?.state] || '✦', cls: 'st-' + (it.claude?.state || 'unknown'), hay: [it.project, it.name, it.claude?.label, it.claude?.title, it.claude?.firstPrompt, it.claude?.lastPrompt, it.account].join(' '), run: () => openTerm(it.name), rank: 1 });
+  for (const it of S3.claude) items.push({ kind: 'claude', label: isNewChat(it.name) ? chatTitle(it.claude) : it.project + (it.name.match(/-wt-([^-]+)/) ? ' · ' + it.name.match(/-wt-([^-]+)/)[1] : '') + (instNum(it) ? ' #' + instNum(it) : ''), sub: (it.claude ? (STATE_LABEL[it.claude.state] || '') + (it.claude.title ? ' · ' + it.claude.title : '') : '') || it.name, tag: it.account, icon: STATE_ICON[it.claude?.state] || '✦', cls: 'st-' + (it.claude?.state || 'unknown'), hay: [it.project, it.name, it.claude?.label, it.claude?.title, it.claude?.firstPrompt, it.claude?.lastPrompt, it.account].join(' '), run: () => openTerm(it.name), rank: 1 });
   for (const it of S3.dev) items.push({ kind: 'dev', label: (it.rename || it.project) + ' · ' + it.label, sub: it.ports.map(p => ':' + p.port).join(' ') || it.name, icon: '▶', hay: [it.rename, it.project, it.label, it.name].join(' '), run: () => openTerm(it.name), rank: 10 });
   for (const it of S3.other) items.push({ kind: 'other', label: it.rename || it.name, sub: it.rename ? it.name + ' · ' + it.cwd : it.cwd, icon: '⌨', hay: [it.rename, it.name, it.cwd].join(' '), run: () => openTerm(it.name), rank: 11 });
   for (const p of S.projects.filter(p => !p.hidden)) items.push({ kind: 'project', label: p.name, sub: [p.org, p.group, p.framework].filter(Boolean).join(' · '), icon: '▤', hay: [p.name, p.rel, p.org, p.framework].join(' '), run: () => openDrawer(p.id, 'overview'), rank: 20, more: [{ l: '✦', t: `Claude (${acctL('personal')})`, f: () => startClaude(p, 'personal') }, { l: '✦ c', t: `Claude (${acctL('company')})`, f: () => startClaude(p, 'company') }, { l: '±', t: 'changes', f: () => openDrawer(p.id, 'changes') }] });

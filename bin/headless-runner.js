@@ -30,7 +30,7 @@ if ((SETTINGS && !path.isAbsolute(SETTINGS)) || (ACCESSES && !path.isAbsolute(AC
   process.exit(2);
 }
 if (!SOCK || !/^[0-9a-f-]{36}$/.test(SID || '') || !['new', 'resume', 'fork'].includes(arg('start')) || (arg('start') === 'fork' && !/^[0-9a-f-]{36}$/.test(FORK || ''))) {
-  process.stderr.write('usage: headless-runner.js --sock <path> --cwd <dir> --session-id <uuid> --start new|resume|fork [--fork-from <uuid>] [--account personal|company] [--claude <bin>] [--name <tmux name>] [--permission-mode <mode>] [--add-dir <dir>]... [--model <model>] [--effort <level>] [--exit-after-result] [--settings <file>] [--accesses <profile>]\n');
+  process.stderr.write('usage: headless-runner.js --sock <path> --cwd <dir> --session-id <uuid> --start new|resume|fork [--fork-from <uuid>] [--account personal|company|<id>] [--claude <bin>] [--name <tmux name>] [--permission-mode <mode>] [--add-dir <dir>]... [--model <model>] [--effort <level>] [--exit-after-result] [--settings <file>] [--accesses <profile>]\n');
   process.exit(2);
 }
 
@@ -74,11 +74,11 @@ function setState(state) { if (S.state === state) return; S.state = state; S.sin
 function childEnv() {
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (INHERITED.includes(k) || (k.startsWith('CLAUDE_CODE_') && !KEEP.includes(k))) delete env[k];
-  if (ACCOUNT === 'company') env.CLAUDE_CONFIG_DIR = configDir(); else delete env.CLAUDE_CONFIG_DIR;
+  if (ACCOUNT !== 'personal') env.CLAUDE_CONFIG_DIR = configDir(); else delete env.CLAUDE_CONFIG_DIR;
   return env;
 }
 
-const configDir = () => ACCOUNT === 'company' ? arg('config-dir') || require('../lib/accounts').companyDir() : path.join(process.env.HOME || '', '.claude');
+const configDir = () => ACCOUNT === 'personal' ? path.join(process.env.HOME || '', '.claude') : arg('config-dir') || require('../lib/accounts').configDir(ACCOUNT);
 const forked = () => fs.existsSync(path.join(configDir(), 'projects', CWD.replace(/[^A-Za-z0-9]/g, '-'), SID + '.jsonl'));
 
 function binVersion(bin) {

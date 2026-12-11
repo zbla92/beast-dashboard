@@ -10,10 +10,10 @@ const RUNNER = path.join(__dirname, '..', 'bin', 'headless-runner.js');
 const FAKE = path.join(__dirname, 'fixtures', 'fake-claude.js');
 const SID = '11111111-2222-4333-8444-555555555555';
 
-function runner(t, start = 'new', extraEnv = {}) {
+function runner(t, start = 'new', extraEnv = {}, extraArgs = []) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-hl-'));
   const sock = path.join(dir, 'run', 's.sock'), argsLog = path.join(dir, 'args.jsonl');
-  const p = spawn(process.execPath, [RUNNER, '--sock', sock, '--cwd', dir, '--session-id', SID, '--start', start, '--claude', FAKE, '--name', 'claude-test'],
+  const p = spawn(process.execPath, [RUNNER, '--sock', sock, '--cwd', dir, '--session-id', SID, '--start', start, '--claude', FAKE, '--name', 'claude-test', ...extraArgs],
     { env: { ...process.env, FAKE_ARGS: argsLog, CLAUDE_CODE_CHILD_SESSION: '1', ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; p.stdout.on('data', d => { log += d; });
   t.after(() => { try { p.kill('SIGKILL'); } catch {} });
@@ -192,6 +192,15 @@ test('--start resume resumes, company account sets the config dir, unknown contr
   assert.ok(a.some(x => x.config && x.config.endsWith('.claude-company')));
   assert.ok(a.some(x => x.response && x.response.subtype === 'error' && x.response.request_id === 'h1'));
   assert.ok(k && r2);
+});
+
+test('an extra login runs claude with its own config dir', async t => {
+  const cfg = path.join(os.tmpdir(), 'bd-hl-work', '.claude-work');
+  const r = runner(t, 'new', {}, ['--account', 'work', '--config-dir', cfg]); const k = await client(t, r.sock);
+  await k.op({ op: 'send', text: 'hi' });
+  await k.until(e => e.ev === 'result');
+  assert.strictEqual(r.args()[0].config, cfg);
+  assert.match(r.log(), /\(work, /);
 });
 
 test('bad input is rejected without killing the runner; SIGTERM removes the socket and stops claude', async t => {
@@ -415,11 +424,12 @@ test('findTranscript: the known file wins, then a walk up from the folder, then 
   assert.strictEqual(findTranscript(sub, 'personal', 'not-a-uuid', known), null);
 });
 
-test('chat names: claude-chat-YYMMDD-HHMM, -n on collision, -company suffix', async () => {
+test('chat names: claude-chat-YYMMDD-HHMM, -n on collision, -<login> suffix', async () => {
   const { chatName } = require('../lib/headless');
   const d = new Date(2026, 9, 29, 9, 5);
   assert.strictEqual(await chatName(d, 'personal', async () => false), 'claude-chat-261029-0905');
   assert.strictEqual(await chatName(d, 'company', async () => false), 'claude-chat-261029-0905-company');
+  assert.strictEqual(await chatName(d, 'work', async n => n === 'claude-chat-261029-0905-work'), 'claude-chat-261029-0905-2-work');
   const taken = new Set(['claude-chat-261029-0905', 'claude-chat-261029-0905-2']);
   assert.strictEqual(await chatName(d, 'personal', async n => taken.has(n)), 'claude-chat-261029-0905-3');
 });

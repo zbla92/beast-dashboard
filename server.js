@@ -7,6 +7,7 @@ const { spawn } = require('child_process');
 const { run, readBody, corrupted, readJson, writeJson, STATE, ROOT } = require('./lib/util');
 const { createWhisper } = require('./lib/whisper');
 const settings = require('./lib/settings');
+const logins = require('./lib/accounts');
 const discovery = require('./lib/discovery');
 const newproject = require('./lib/newproject');
 const git = require('./lib/gitinfo');
@@ -107,7 +108,7 @@ function targetCwd(target) {
 async function resumeChat(cwd, acc, sessionId) {
   const liveName = sessionId ? liveOf(sessionId) : null;
   if (liveName) { claude.forgetGone(sessionId, liveName); return { ok: true, name: liveName, existed: true }; }
-  const base = headless.chatBase(path.basename(cwd)); const suffix = acc === 'company' ? '-company' : '';
+  const on = logins.pick(acc, cwd, settings.get()); const base = headless.chatBase(path.basename(cwd)); const suffix = on === 'personal' ? '' : '-' + on;
   let name = `claude-${base}${suffix}`; let n = 2; while (claude.get(name) || await actions.sessionExists(name)) name = `claude-${base}-${n++}${suffix}`;
   const r = await headless.launch(name, cwd, acc, sessionId ? { start: 'resume', sessionId } : { start: 'new' });
   if (r.ok && !r.existed && sessionId) claude.forgetGone(sessionId, r.name || name);
@@ -115,6 +116,7 @@ async function resumeChat(cwd, acc, sessionId) {
   return r;
 }
 async function resumeLastChat(cwd, acc) {
+  acc = logins.pick(acc, cwd, settings.get());
   const e = await history.latestFor(cwd, acc);
   if (!e) return { ok: false, error: 'no earlier conversation in this folder' };
   if (e.live) return { ok: true, name: e.live, existed: true };
@@ -257,7 +259,8 @@ function stateObj() {
   return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual() }, settings: s, host: { nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', terminalPort: 7681, hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), tasks: tasks.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), problems: problems.unseen(), ci: ci.list(), stats: sys.latest(), statsHistory: sys.history() };
 }
 let ACCTS = null, acctsAt = 0;
-function accounts() { if (!ACCTS || Date.now() - acctsAt > 30000) { acctsAt = Date.now(); ACCTS = ['personal', ...(fs.existsSync(require('./lib/accounts').companyDir()) ? ['company'] : [])]; } return ACCTS; }
+const nameSuffix = () => new RegExp('-(' + [...new Set([...accounts(), 'company'])].filter(a => a !== 'personal').join('|') + ')$');
+function accounts() { if (!ACCTS || Date.now() - acctsAt > 30000) { acctsAt = Date.now(); ACCTS = logins.ids(settings.get()); } return ACCTS; }
 let TS_IP = null, TS_INFO = null, LAST_RESUME = null, LAST_TICK = Date.now();
 // front-end build id = newest mtime of public/*: a client that sees it change reloads itself, so a PWA that sat open
 // on the phone for hours never runs yesterday's app.js against today's server
@@ -431,7 +434,7 @@ function freshChat(b) {
   const rec = claude.get(String(b.session || ''));
   if (!rec || rec.mode !== 'chat' || !rec.cwd) return { status: 400, error: 'a fresh chat each run needs a chat session to copy the project from' };
   if (botFolder(rec.cwd)) return { status: 409, error: BOT_STAYS };
-  return { cwd: rec.cwd, account: rec.account, model: b.fresh.model, effort: b.fresh.effort };
+  return { cwd: rec.cwd, account: logins.pick(rec.account, rec.cwd, settings.get()), model: b.fresh.model, effort: b.fresh.effort };
 }
 async function runSchedule() {
   // busy = hooks + pane merged (so "waiting on background agents" counts as busy); exists = ask tmux directly
@@ -447,7 +450,7 @@ async function runSchedule() {
     // a task rode on this job: attach Claude's closing message and tell the phone about the TASK, not the job
     const tk = tasks.noteResult(j.id, { ok: j.state === 'done', summary: claude.get(j.session)?.lastMessage, session: j.session, error: j.error });
     if (tk) { const at = tk.result.at; if (pushAllowed('done', j.session)) pushOrHold('task-' + tk.id, { who: tk.title.slice(0, 40), session: j.session, kind: 'done', push: { title: `${tk.title.slice(0, 60)} · ${j.state === 'done' ? 'Claude finished' : 'failed'}`, body: oneLine(tk.result.summary || tk.result.error || 'review it on the Tasks screen', 80), url: '/?view=tasks', tag: 'task-' + tk.id }, check: { type: 'task', id: tk.id, at } }); pushState(true); continue; }
-    const ok = j.state === 'done'; const who = j.session.replace(/^claude-/, '').replace(/-company$/, ''); const at = Date.now(); const opened = j.target || j.session;
+    const ok = j.state === 'done'; const who = j.session.replace(/^claude-/, '').replace(nameSuffix(), ''); const at = Date.now(); const opened = j.target || j.session;
     if (pushAllowed('done', j.session)) pushOrHold('sched-' + j.id, { who, session: j.session, kind: 'done', push: { title: `${who} · scheduled ${ok ? 'done' : 'failed'}`, body: oneLine(ok ? j.prompts[0] : (j.error || ''), 80), url: `/?term=${encodeURIComponent(opened)}`, tag: 'sched-' + j.id }, check: { type: 'seen', session: opened, at } }); }
   if (done.length) setTimeout(tick, 200);
 }
@@ -478,7 +481,7 @@ async function weeklyDigest() {
   if (!(settings.get().notify || {}).digest) return;
   const u = usage.summary(); const { commits, projectsTouched } = await myCommits(recap.dayWindow(7).start, Date.now());
   const sessions = Object.values(claude.all()).filter(r => Date.now() - (r.lastEventAt || 0) < 7 * 86400e3).length;
-  push.notify({ title: '📊 Beast weekly', body: `${sessions} Claude sessions · $${u.total.week.toFixed(0)} API-equiv (personal $${u.personal.week.toFixed(0)}, company $${u.company.week.toFixed(0)}) · ${commits} commits in ${projectsTouched} repos`, url: '/', tag: 'digest' }).catch(() => {});
+  push.notify({ title: '📊 Beast weekly', body: `${sessions} Claude sessions · $${u.total.week.toFixed(0)} API-equiv (${accounts().map(a => `${a} $${u[a].week.toFixed(0)}`).join(', ')}) · ${commits} commits in ${projectsTouched} repos`, url: '/', tag: 'digest' }).catch(() => {});
 }
 // Morning summary (08:00 local): what waits for you — tasks to review / open, sessions that need you, yesterday's spend + commits.
 let lastDailyDay = settings.get().lastDailyDay || '';
@@ -586,7 +589,7 @@ function pushAllowed(kind, tmux) {
     const quiet = f <= t ? (cur >= f && cur < t) : (cur >= f || cur < t); if (quiet) return false; }
   return true;
 }
-const projOf = tmux => tmux.replace(/^claude-/, '').replace(/-company$/, '').replace(/-wt-.*$/, '').replace(/-\d+$/, '');
+const projOf = tmux => tmux.replace(/^claude-/, '').replace(nameSuffix(), '').replace(/-wt-.*$/, '').replace(/-\d+$/, '');
 const chatTitle = r => r.label || r.title || (r.firstPrompt ? (r.firstPrompt.length > 40 ? r.firstPrompt.slice(0, 39) + '…' : r.firstPrompt) : 'New chat');
 function whoOf(r) {
   if (/^claude-chat-\d{6}-\d{4}/.test(r.tmux)) return chatTitle(r);
@@ -1144,7 +1147,7 @@ async function api(req, res, url) {
   if (m === 'GET' && parts[0] === 'history-last') {
     const p = proj(url.searchParams.get('id') || ''); if (!p) return json(res, 404, { error: 'no project' });
     const pick = e => e ? { id: e.id, title: e.label || e.title || e.firstPrompt || null, lastAt: e.lastAt, live: e.live } : null;
-    return json(res, 200, { personal: pick(await history.latestFor(p.path, 'personal')), company: pick(await history.latestFor(p.path, 'company')) });
+    return json(res, 200, Object.fromEntries(await Promise.all(accounts().map(async a => [a, pick(await history.latestFor(p.path, a))]))));
   }
   if (m === 'GET' && parts[0] === 'badge') { // tiny summary for the Mac menubar (xbar / SwiftBar plugin in mac/)
     const cl = snapshot.sessions.filter(x => x.claude); const need = cl.filter(x => x.claude.needsYou); const u = usage.summary();
@@ -1217,7 +1220,7 @@ async function api(req, res, url) {
     case 'claude': {
       const p = proj(b.id); if (!p) return json(res, 404, { error: 'no project' });
       if (botFolder(p.path)) return json(res, 409, { ok: false, error: BOT_STAYS });
-      const account = b.account === 'company' ? 'company' : 'personal';
+      const account = logins.pick(b.account, p.path, settings.get());
       let r;
       if (b.worktree) {
         const w = await worktrees.create(p.path, b.worktree); if (w.error) return json(res, 400, { ok: false, error: w.error });
@@ -1236,8 +1239,8 @@ async function api(req, res, url) {
       const { sessionId, cwd, account } = b;
       if (!/^[0-9a-f-]{36}$/.test(sessionId || '') && sessionId || typeof cwd !== 'string' || !path.isAbsolute(cwd) || !fs.existsSync(cwd)) return json(res, 400, { error: 'bad session / folder gone' });
       if (botFolder(cwd)) return json(res, 409, { ok: false, error: BOT_STAYS });
-      const r = await resumeChat(cwd, account === 'company' ? 'company' : 'personal', sessionId || null);
-      setTimeout(tick, 1000); setTimeout(tick, 3000); return json(res, r.ok ? 200 : 500, r);
+      const r = await resumeChat(cwd, account, sessionId || null);
+      setTimeout(tick, 1000); setTimeout(tick, 3000); return json(res, r.ok ? 200 : r.status || 500, r);
     }
     case 'claude-version': {
       if (b.op === 'recheck') { const st = await claudever.recheck(); pushState(false); return json(res, 200, { ok: true, ...st }); }
@@ -1270,7 +1273,8 @@ async function api(req, res, url) {
       if (botFolder(cwd)) return json(res, 409, { error: BOT_STAYS });
       if (path.resolve(cwd) === path.resolve(rec.cwd || '')) return json(res, 409, { error: 'already there' });
       if (SWITCHING.has(name)) return json(res, 409, { error: 'busy' });
-      const sid = rec.sessionId; const account = rec.account === 'company' ? 'company' : 'personal';
+      const sid = rec.sessionId; const account = headless.recordAccount(rec) || 'personal';
+      const lock = logins.lockedAccount(cwd, settings.get()); if (lock && lock !== account) return json(res, 409, { error: `that folder always uses the ${lock} login` });
       const tr = headless.findTranscript(rec.cwd, account, sid, rec.transcriptPath); if (!tr) return json(res, 409, { error: rec.firstPrompt ? 'conversation file not found' : 'send the first message before moving this chat' });
       SWITCHING.add(name);
       try {
@@ -1307,10 +1311,10 @@ async function api(req, res, url) {
       // through the scheduler so it waits until the session is idle (a freshly started Claude needs a few seconds)
       const t = tasks.all().find(x => x.id === String(b.id || '')); if (!t) return json(res, 404, { error: 'no such task' });
       const p = t.project ? proj(t.project) : null; if (!p) return json(res, 400, { error: 'task has no project — pick one first' });
-      const account = b.account === 'company' ? 'company' : 'personal';
+      const account = logins.pick(b.account, p.path, settings.get());
       if (b.session && !isChat(b.session)) return json(res, 400, { error: 'that session is not a chat — pick a chat or start a new one' });
       let name = b.session && snapshot.sessions.find(s => s.name === b.session) ? b.session : null;
-      if (!name) { const cands = snapshot.sessions.filter(s => s.claude && isChat(s.name) && s.project === p.id && (s.claude.account || (s.name.endsWith('-company') ? 'company' : 'personal')) === account); name = cands[0]?.name || null; }
+      if (!name) { const cands = snapshot.sessions.filter(s => s.claude && isChat(s.name) && s.project === p.id && (s.claude.account || headless.recordAccount({ tmux: s.name }) || 'personal') === account); name = cands[0]?.name || null; }
       if (!name) { const r = await headless.start(p, account); if (!r.ok) return json(res, 500, r); name = r.name; setTimeout(tick, 800); setTimeout(tick, 2500); }
       const at = Date.now() + (snapshot.sessions.some(s => s.name === name) ? 0 : 8000);
       // one job per task, all on the same session, in order: the scheduler sends the next one only when the session is idle again
@@ -1331,11 +1335,11 @@ async function api(req, res, url) {
     case 'handoff': { // usage limit on one account: start the other account in the same folder with a summary of where this one stopped
       const from = claude.get(String(b.session || '')); if (!from || !from.cwd) return json(res, 404, { error: 'unknown session' });
       if (isBotSession(String(b.session))) return json(res, 409, { error: BOT_STAYS });
-      const to = from.account === 'company' ? 'personal' : 'company';
+      const { to, lock, error } = headless.handoffTarget(from, b.account, accounts()); if (error) return json(res, 409, { error });
       const t = from.transcriptPath ? transcript.tail(from.transcriptPath, 12) : { turns: [] };
       const users = t.turns.filter(x => x.role === 'user').slice(-4).map(x => '- ' + x.text.replace(/\s+/g, ' ').slice(0, 300));
       const lastA = [...t.turns].reverse().find(x => x.role === 'assistant' && transcript.turnText(x)); const last = lastA && { text: transcript.turnText(lastA) }; const files = (from.touched || []).slice(0, 15).map(x => '- ' + x.path);
-      const prompt = [`Handoff from another Claude Code session in this same folder (it hit its usage limit). Continue its work.`, ``, `What I asked it recently:`, ...users, ``, last ? `Its last reply (may be incomplete):\n${last.text.slice(0, 1500)}` : '', files.length ? `\nFiles it edited in that session:\n${files.join('\n')}` : '', ``, `Start by running git status and git diff --stat here to see the uncommitted state, then continue from where it stopped. Ask me if the goal is unclear.`].filter(x => x !== null).join('\n');
+      const prompt = [`Handoff from another Claude Code session in this same folder (${lock ? 'this folder now uses this login' : 'it hit its usage limit'}). Continue its work.`, ``, `What I asked it recently:`, ...users, ``, last ? `Its last reply (may be incomplete):\n${last.text.slice(0, 1500)}` : '', files.length ? `\nFiles it edited in that session:\n${files.join('\n')}` : '', ``, `Start by running git status and git diff --stat here to see the uncommitted state, then continue from where it stopped. Ask me if the goal is unclear.`].filter(x => x !== null).join('\n');
       const r = await headless.startChat(from.cwd, to, prompt); if (r.ok && schedule.cancelResume(String(b.session))) pushState(true); setTimeout(tick, 1500); setTimeout(tick, 4000); return json(res, r.ok ? 200 : r.status || 500, { ...r, to });
     }
     case 'guess-project': return json(res, 200, guess.guess(String(b.text || '').slice(0, 20000), { projects, history: history.entries(), context: typeof b.context === 'string' ? b.context : null, devRoot: settings.get().devRoot }));
@@ -1526,7 +1530,7 @@ async function api(req, res, url) {
       await new Promise(r => setTimeout(r, 700)); await tick(); LAST_RESUME = null; pushState(true);
       return json(res, 200, { ok: true, tailscale: ts.ok ? 'ok' : (ts.stderr || 'unreachable').trim(), exposures: snapshot.exposures.length });
     }
-    case 'settings': { const plansBefore = !!settings.get().plans; const s = settings.update(b.windowStart ? { ...b, windowStart: windowstart.clean({ ...settings.get().windowStart, ...b.windowStart }, settings.get().windowStart) } : b); if (b.autoResume === false) schedule.cancelResume(); if (!TEST) { try { require('./bin/install-hooks').syncPlans(plansBefore, s.plans, { root: __dirname, log: msg => console.log('plans hook:', msg) }); } catch (e) { console.error('plans hook:', e.message); } } if (b.devRoot || b.scanDepth) await rescan(); pushState(true); return json(res, 200, s); }
+    case 'settings': { const plansBefore = !!settings.get().plans; const checked = settings.checkLogins(b, b.accounts ? specialists.list().filter(x => x.name.includes('-')).map(x => x.name.split('-').pop()) : []); if (checked.error) return json(res, 400, { error: checked.error }); const ids = ['personal', 'company', ...(checked.patch.accounts || settings.get().accounts || []).map(a => a.id)]; const s = settings.update(b.windowStart ? { ...checked.patch, windowStart: windowstart.clean({ ...settings.get().windowStart, ...b.windowStart }, settings.get().windowStart, ids) } : checked.patch); if (b.autoResume === false) schedule.cancelResume(); if (b.accounts) ACCTS = null; if (!TEST) { try { const hooks = require('./bin/install-hooks'); if (b.accounts) hooks.run({ root: __dirname, plans: !!s.plans, pastedGuard: s.pastedGuard, settings: s, log: msg => console.log('hooks:', msg) }); else hooks.syncPlans(plansBefore, s.plans, { root: __dirname, settings: s, log: msg => console.log('plans hook:', msg) }); } catch (e) { console.error('plans hook:', e.message); } } if (b.devRoot || b.scanDepth) await rescan(); pushState(true); return json(res, 200, s); }
     case 'project': { // per-project overrides: label, hidden, pin, commands
       if (!proj(b.id)) return json(res, 404, { error: 'no project' });
       const { id, ...patch } = b; settings.setProjectOverride(id, patch); await rescan(); pushState(true); return json(res, 200, { ok: true });
@@ -1536,12 +1540,12 @@ async function api(req, res, url) {
       if (!c.ok) return json(res, c.status, { ok: false, error: c.error });
       const r = await newproject.create(c);
       if (!r.ok) return json(res, r.status, { ok: false, error: r.error });
-      const oa = settings.get().orgAccounts || {};
-      if (c.newOrg && !Object.hasOwn(oa, c.org)) settings.update({ orgAccounts: { ...oa, [c.org]: c.account } });
+      const oa = settings.get().orgAccounts || {}; const account = logins.pick(b.account, c.target, s);
+      if (c.newOrg && !Object.hasOwn(oa, c.org)) settings.update({ orgAccounts: { ...oa, [c.org]: account } });
       for (let i = 0; scanning && i < 100; i++) await new Promise(ok => setTimeout(ok, 100));
       await rescan(); pushState(true);
       const p = projects.find(x => x.path === c.target);
-      return json(res, 200, { ok: true, id: p ? p.id : null, path: c.target, rel: c.rel.split(path.sep).join('/'), account: c.account });
+      return json(res, 200, { ok: true, id: p ? p.id : null, path: c.target, rel: c.rel.split(path.sep).join('/'), account });
     }
     case 'auth': { const r = await authLogin.api(parts[1], b); return json(res, r.status, r.body); }
     case 'rescan': { await rescan(); await tick(); pushState(true); return json(res, 200, { ok: true, count: projects.length }); }

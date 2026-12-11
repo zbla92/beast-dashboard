@@ -3,8 +3,8 @@
 // Adds the Beast Dash hook to Claude Code's settings, idempotently. Re-run any time.
 //   node bin/install-hooks.js            # install / update
 //   node bin/install-hooks.js --remove   # take it out again
-// Two accounts are supported: ~/.claude (the default) and ~/.claude-company (a second Claude Code login started
-// with CLAUDE_CONFIG_DIR=~/.claude-company). The second one is only touched if that folder already exists.
+// Every login is covered: ~/.claude (the default), ~/.claude-company and the logins in settings.accounts. All but
+// the default are only touched if their folder already exists.
 const fs = require('fs');
 const path = require('path');
 // SessionEnd is synchronous (an async hook is killed at teardown) with a short timeout; everything else is async.
@@ -83,10 +83,12 @@ function writeFileAtomic(f, text) {
   }
 }
 
-function accountDirs(home) {
+function accountDirs(home, settings) {
+  const { companyDirIn, list } = require('../lib/accounts');
   const dirs = [path.join(home, '.claude')];
-  const company = require('../lib/accounts').companyDirIn(home);
+  const company = companyDirIn(home);
   if (fs.existsSync(company)) dirs.push(company);
+  for (const a of list(settings, { HOME: home })) if (a.id !== 'personal' && a.id !== 'company' && !dirs.includes(a.dir)) dirs.push(a.dir);
   return dirs;
 }
 
@@ -110,7 +112,7 @@ function run(opts = {}) {
   const guard = !remove && opts.pastedGuard !== false;
   const guardBin = path.join(root, 'bin', 'pasted-guard.sh');
   const guardCmd = /\s/.test(guardBin) ? `"${guardBin}"` : guardBin;
-  const files = accountDirs(home).map(d => path.join(d, 'settings.json'));
+  const files = accountDirs(home, opts.settings).map(d => path.join(d, 'settings.json'));
   for (const f of files) {
     const loaded = readSettings(f);
     if (loaded.error) { log(`skip ${f}: ${loaded.error}`); continue; }
@@ -167,5 +169,5 @@ if (require.main === module) {
   const plans = argv.includes('--plans') ? true : argv.includes('--no-plans') ? false : !!settings.get().plans;
   if (argv.includes('--no-pasted-guard')) settings.update({ pastedGuard: false });
   if (argv.includes('--pasted-guard')) settings.update({ pastedGuard: true });
-  run({ remove: argv.includes('--remove'), plans, pastedGuard: settings.get().pastedGuard });
+  run({ remove: argv.includes('--remove'), plans, pastedGuard: settings.get().pastedGuard, settings: settings.get() });
 }

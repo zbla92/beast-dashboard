@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
 const src = appSrc.slice(appSrc.indexOf('function instOf(it)'), appSrc.indexOf('// Claude sessions grouped per project'));
 const boot = () => {
-  const ctx = { isNewChat: n => /^claude-chat-\d{6}-\d{4}/.test(n || ''), chatTitle: () => '' };
+  const ctx = { isNewChat: n => /^claude-chat-\d{6}-\d{4}/.test(n || ''), chatTitle: () => '', acctSuffix: () => '(?:-company)' };
   vm.runInNewContext(src + '; this.instNum = instNum;', ctx);
   return ctx;
 };

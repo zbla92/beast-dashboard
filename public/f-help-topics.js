@@ -709,23 +709,24 @@ const HELP = [
     id: 'accounts',
     title: 'Claude accounts',
     icon: 'layers',
-    short: 'Beast Dash can run chats on two Claude logins, for example personal and work. You name them; a badge shows which one a chat uses.',
+    short: 'Beast Dash can run chats on several Claude logins, for example personal and work. You name them; a badge shows which one a chat uses.',
     docs: 'docs/guide/claude-code.md#starting-one',
     sections: [
       {
-        h: 'Two logins',
+        h: 'Several logins',
         md: [
-          'The default login lives in `~/.claude`. A second one lives in `~/.claude-company`, or in the folder `BD_COMPANY_DIR` names. The second one is optional: without the folder, nothing mentions it.',
+          'The default login lives in `~/.claude`. A second one lives in `~/.claude-company`, or in the folder `BD_COMPANY_DIR` names. The second one is optional: without the folder, nothing mentions it. More logins are added in Settings with an id such as `work` and its config folder, for example `~/.claude-work`; chats on them are named with `-work` at the end.',
           '',
           '- **Settings → Claude accounts** sets the names shown on cards and badges, for example "Me" and "Work".',
-          '- Both logins get the hook that reports what Claude is doing. Re-run `node bin/install-hooks.js` after moving the second folder.',
+          '- **Folder logins** (same section) tie a folder to one login: every chat in it or below it uses that login, the dialogs show it without a choice, and the longest matching folder wins.',
+          '- Every login gets the hook that reports what Claude is doing. Re-run `node bin/install-hooks.js` after moving the second folder.',
         ].join('\n'),
       },
       {
         h: 'Which account a chat uses',
         md: [
           '- **New chat** guesses the project from your words and uses the account that project usually runs on. Change it in the dialog if needed.',
-          '- Resume lists past conversations of both accounts.',
+          '- Resume lists past conversations of the selected account.',
           '- Usage limits and the 5-hour window are shown per account.',
           '- **Start the 5-hour window** (per account, in the same section) sends one tiny message at a time you set, so the window is already running when your work starts.',
           '- Code filters: All, Personal, Company, Live.',
@@ -889,7 +890,7 @@ const HELP = [
       {
         h: 'What the hook does',
         md: [
-          '`bin/install-hooks.js` registers `bin/claude-hook.sh` in the Claude Code settings of both accounts for: SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest, Notification, Stop, StopFailure and SessionEnd.',
+          '`bin/install-hooks.js` registers `bin/claude-hook.sh` in the Claude Code settings of every account for: SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest, Notification, Stop, StopFailure and SessionEnd.',
           '',
           '- Each event is posted to `/api/hook` on the dashboard with the tmux session name and the account.',
           '- That is how a card knows its agent is running `npm test`, waiting for permission or done.',

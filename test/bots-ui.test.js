@@ -25,7 +25,7 @@ const build = (list, extra = {}) => {
     h: (tag, attrs, ...kids) => node(tag, attrs, kids),
     ico: n => ({ tag: 'svg', attrs: { n }, kids: [] }),
     $: s => els[s],
-    UI: { view: 'bots' }, S: { runtime: { sessions: [] } }, IS_PHONE: true, window: {},
+    acctIds: () => ['personal', 'company'], acctSuffix: () => '(?:-company)', acctOfName: n => n.endsWith('-company') ? 'company' : 'personal', acct: a => a, UI: { view: 'bots' }, S: { runtime: { sessions: [] } }, IS_PHONE: true, window: {},
     plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`,
     api: async (p, body) => {
       sandbox.calls.push([p, body]);

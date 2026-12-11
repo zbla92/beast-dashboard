@@ -1,7 +1,7 @@
 'use strict';
 FEAT.specialists = (() => {
-  const CALL_RE = /^claude-spec-([a-z0-9][a-z0-9-]{0,31}?)-\d{6}-\d{4}(?:-\d{1,2})?(?:-company)?$/;
-  const THREAD_RE = /^claude-spec-([a-z0-9][a-z0-9-]{0,31}?)(?:-company)?$/;
+  const callRe = () => new RegExp('^claude-spec-([a-z0-9][a-z0-9-]{0,31}?)-\\d{6}-\\d{4}(?:-\\d{1,2})?' + acctSuffix() + '?$');
+  const threadRe = () => new RegExp('^claude-spec-([a-z0-9][a-z0-9-]{0,31}?)' + acctSuffix() + '?$');
   const PROVIDERS = [['claude', 'Claude'], ['openai', 'OpenAI'], ['xai', 'xAI']];
   const MODEL_HINT = { openai: 'model id, e.g. gpt-5', xai: 'model id, e.g. grok-4' };
   const CALL_STATE = { starting: 'working', working: 'working', waiting: 'permission', done: 'idle', error: 'error', stopped: 'idle' };
@@ -47,8 +47,8 @@ FEAT.specialists = (() => {
 
   function kindOf(tmux) {
     const s = typeof tmux === 'string' ? tmux : '';
-    const call = CALL_RE.exec(s);
-    const name = (call || THREAD_RE.exec(s))?.[1];
+    const call = callRe().exec(s);
+    const name = (call || threadRe().exec(s))?.[1];
     const p = name && V.list.find(x => x.name === name && valid(x));
     return p ? { p, call: !!call } : null;
   }
@@ -267,7 +267,7 @@ FEAT.specialists = (() => {
 
   function phantom(tmux) {
     if (!kindOf(tmux)?.call) return null;
-    if (!PHANTOM.has(tmux)) PHANTOM.set(tmux, { mode: 'chat', account: tmux.endsWith('-company') ? 'company' : 'personal' });
+    if (!PHANTOM.has(tmux)) PHANTOM.set(tmux, { mode: 'chat', account: acctOfName(tmux) });
     return PHANTOM.get(tmux);
   }
 

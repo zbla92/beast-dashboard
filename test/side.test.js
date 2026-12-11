@@ -73,7 +73,7 @@ test('history hide: the side transcript stays out of past chats, survives a rest
   const dir = path.join(roots.personal, 'x'); fs.mkdirSync(dir, { recursive: true });
   const ids = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002'];
   ids.forEach((id, i) => fs.writeFileSync(path.join(dir, id + '.jsonl'), JSON.stringify({ parentUuid: null, isSidechain: false, promptId: 'p', type: 'user', message: { role: 'user', content: 'question ' + i }, timestamp: new Date(1000 + i).toISOString(), cwd: root }) + '\n'));
-  const start = () => history.init({ roots, file: path.join(root, 'history.json'), labelsFile: path.join(root, 'labels.json'), hiddenFile: path.join(root, 'hidden.json'), projects: () => [], live: () => null, every: 60e3 });
+  const start = () => history.init({ roots: () => roots, file: path.join(root, 'history.json'), labelsFile: path.join(root, 'labels.json'), hiddenFile: path.join(root, 'hidden.json'), projects: () => [], live: () => null, every: 60e3 });
   start();
   assert.strictEqual((await history.query({})).total, 2);
   assert.deepStrictEqual(history.hide(ids[1]), { ok: true });

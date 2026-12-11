@@ -1,9 +1,8 @@
 'use strict';
 FEAT.bots = (() => {
   const NAME_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
-  const NAME_BAD_RE = /-$|-company$|-\d{6}-\d{4}|^run$/;
+  const NAME_BAD_RE = /-$|-\d{6}-\d{4}|^run$/;
   const MODELS = [['', 'Default'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku'], ['fable', 'Fable']];
-  const ACCOUNTS = [['personal', 'Personal'], ['company', 'Company']];
   const USES = [['skill', 'Skill'], ['agent', 'Separate agent'], ['both', 'Both']];
   const PERMS = [['bypassPermissions', 'Bypass'], ['acceptEdits', 'Accept edits'], ['auto', 'Auto'], ['manual', 'Manual'], ['dontAsk', 'Do not ask'], ['plan', 'Plan']];
   const DEFAULTS = { account: 'personal', use: 'skill', permissionMode: 'bypassPermissions' };
@@ -17,7 +16,7 @@ FEAT.bots = (() => {
   const sorted = list => [...list].sort(byName);
   const sessionSig = () => S.runtime.sessions.filter(s => s.claude?.specialist).map(s => s.name + ':' + (s.claude?.state || '')).join(',');
   const normalName = v => v.trim().toLowerCase().replace(/\s+/g, '-');
-  const nameFits = v => NAME_RE.test(v) && !NAME_BAD_RE.test(v);
+  const nameFits = v => NAME_RE.test(v) && !NAME_BAD_RE.test(v) && !acctIds().some(a => a !== 'personal' && v.endsWith('-' + a));
 
   function stateOf(p) {
     if (p.error) return 'error';
@@ -109,7 +108,7 @@ FEAT.bots = (() => {
     const name = h('input', { class: 'txt', placeholder: 'name, e.g. writer', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', maxlength: 32 });
     const desc = h('input', { class: 'txt', placeholder: 'What it does, in one line', maxlength: 300 });
     const model = select(MODELS, '');
-    const account = select(ACCOUNTS, DEFAULTS.account);
+    const account = select(acctIds().map(a => [a, acct(a)]), DEFAULTS.account);
     const use = select(USES, DEFAULTS.use);
     const perm = select(PERMS, DEFAULTS.permissionMode);
     const go = h('button', { class: 'btn primary ns-send' }, 'Create');

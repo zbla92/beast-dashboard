@@ -1,5 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { view } = require('../lib/limits');
 
 test('a window whose reset has passed reads as reset at 0 %, not as the old number', () => {
@@ -16,4 +19,13 @@ test('stale when the last fetch failed or the data is older than two intervals',
   assert.strictEqual(view({ fetchedAt: now - 60e3, error: 'token expired' }, now).stale, true);
   assert.strictEqual(view({ fetchedAt: now - 31 * 60e3, error: null }, now).stale, true);
   assert.strictEqual(view({ fetchedAt: now - 29 * 60e3, error: null }, now).stale, false);
+});
+
+test('an extra login in settings is listed for polling', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-work-'));
+  const settings = require('../lib/settings');
+  const get = settings.get;
+  settings.get = () => ({ ...get(), accounts: [{ id: 'work', dir }] });
+  t.after(() => { settings.get = get; fs.rmSync(dir, { recursive: true, force: true }); });
+  assert.ok(require('../lib/accounts').list(settings.get()).some(a => a.id === 'work' && a.dir === dir));
 });

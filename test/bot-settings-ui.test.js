@@ -35,7 +35,7 @@ const build = (p, extra = {}) => {
     FEAT: {}, calls, modal, toasts: [], shown: null, TERM: {}, closeTermPanel() {},
     h: (tag, attrs, ...kids) => node(tag, attrs, kids),
     ico: n => ({ nodeType: 1, tag: 'svg', attrs: { n }, kids: [] }),
-    $: () => modal, acct: a => a, window: {},
+    acctIds: () => ['personal', 'company'], acctSuffix: () => '(?:-company)', acctOfName: n => n.endsWith('-company') ? 'company' : 'personal', $: () => modal, acct: a => a, window: {},
     toast(m, k) { sandbox.toasts.push([m, k]); },
     document: { addEventListener() {}, removeEventListener() {} },
     api: async (path, body) => {

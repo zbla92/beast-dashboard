@@ -186,3 +186,15 @@ test('send now refuses a repeat', () => {
   assert.strictEqual(schedule.take(job.id).status, 409);
   schedule.remove(job.id);
 });
+
+test('a fresh-chat repeat keeps a third login that is present', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-work-'));
+  const settings = require('../lib/settings');
+  const get = settings.get;
+  settings.get = () => ({ ...get(), accounts: [{ id: 'work', dir }] });
+  t.after(() => { settings.get = get; fs.rmSync(dir, { recursive: true, force: true }); });
+  const { job } = schedule.add('claude-rep-work', Date.now() + 3600e3, ['one'], { repeat: { kind: 'daily' }, fresh: { cwd: '/tmp/proj', account: 'work' } });
+  const other = schedule.add('claude-rep-gone', Date.now() + 3600e3, ['one'], { repeat: { kind: 'daily' }, fresh: { cwd: '/tmp/proj', account: 'gone' } });
+  assert.deepStrictEqual([job.fresh.account, other.job.fresh.account], ['work', 'personal']);
+  schedule.remove(job.id); schedule.remove(other.job.id);
+});

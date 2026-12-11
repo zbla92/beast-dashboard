@@ -105,6 +105,7 @@ kbd { font-family: var(--mono); font-size: var(--fs-2xs); border: 1px solid var(
 .racc { flex: none; font-size: var(--fs-2xs); font-weight: 600; line-height: 16px; padding: 0 6px; border-radius: var(--r-sm); white-space: nowrap; }
 .racc.personal, .tacc.personal { color: var(--green); background: color-mix(in srgb, var(--green) 13%, transparent); }
 .racc.company, .tacc.company { color: var(--blue); background: color-mix(in srgb, var(--blue) 15%, transparent); }
+.racc:not(.personal, .company), .tacc:not(.personal, .company) { color: var(--purple); background: color-mix(in srgb, var(--purple) 15%, transparent); }
 .rln2 .racc { margin-left: auto; }
 .tacc { flex: none; font-size: var(--fs-xs); font-weight: 600; line-height: 20px; padding: 0 8px; border-radius: var(--r-sm); white-space: nowrap; }
 .termbar .msess .tacc { font-size: var(--fs-2xs); line-height: 17px; padding: 0 6px; }
@@ -205,6 +206,7 @@ svg.ico { flex: none; vertical-align: -.17em; }
 .badge.tag { color: var(--muted); background: transparent; border-color: var(--line2); font-weight: 500; }
 .badge.acc { font-size: var(--fs-2xs); line-height: 16px; padding: 0 6px; }
 .badge.acc.company { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 35%, transparent); }
+.badge.acc:not(.personal, .company) { color: var(--purple); border-color: color-mix(in srgb, var(--purple) 35%, transparent); }
 .badge.acc.personal { color: var(--green); border-color: color-mix(in srgb, var(--green) 32%, transparent); }
 textarea, .txt { width: 100%; background: var(--bg); border: 1px solid var(--line2); border-radius: var(--r); color: var(--text); padding: 9px 11px; font: inherit; font-size: var(--fs-md); outline: 0; transition: border-color .15s, box-shadow .15s, background .15s; }
 textarea { font-family: var(--mono); font-size: var(--fs-sm); min-height: 120px; resize: vertical; }
@@ -858,6 +860,7 @@ main { padding: 8px 28px 60px; }
 .sr-l { flex: 1; min-width: 0; } .sr-k { font-size: var(--fs-md); font-weight: 500; } .sr-h { font-size: var(--fs-sm); color: var(--dim); margin-top: 1px; }
 .sr-c { flex: none; display: flex; align-items: center; gap: 6px; }
 .sr-c .txt { width: 220px; } .sr-c .txt.sm { width: 96px; }
+.sr.accx { justify-content: flex-end; gap: 6px; } .sr.accx .txt { width: 220px; } .sr.accx .txt.sm { width: 120px; }
 .qh { display: inline-flex; align-items: center; gap: 6px; }
 .box.sys { width: min(720px, 94vw); }
 .sstats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 14px 0 4px; }

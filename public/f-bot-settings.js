@@ -26,7 +26,7 @@ FEAT.botSettings = (() => {
   const useOf = p => Object.hasOwn(USE_NOTE, p?.use) ? p.use : 'agent';
   const fail = (el, msg) => { el.replaceChildren(msg || ''); el.classList.toggle('hidden', !msg); };
   const url = path => 'specialist/' + enc(D.name) + path;
-  const ownsSession = tmux => typeof tmux === 'string' && (tmux === 'claude-spec-' + D.name || tmux === 'claude-spec-' + D.name + '-company' || tmux.startsWith('claude-spec-' + D.name + '-') && /^\d{6}-\d{4}/.test(tmux.slice(('claude-spec-' + D.name + '-').length)));
+  const ownsSession = tmux => typeof tmux === 'string' && (tmux === 'claude-spec-' + D.name || acctIds().some(a => a !== 'personal' && tmux === 'claude-spec-' + D.name + '-' + a) || tmux.startsWith('claude-spec-' + D.name + '-') && /^\d{6}-\d{4}/.test(tmux.slice(('claude-spec-' + D.name + '-').length)));
 
   const opts = (list, cur) => {
     const items = list.some(([v]) => v === (cur ?? '')) || cur == null ? list : [...list, [cur, cur]];
@@ -118,7 +118,7 @@ FEAT.botSettings = (() => {
     const provider = select(PROVIDERS, p.provider || 'claude');
     const model = modelInput(provider.value, p.model);
     const effort = select(EFFORTS, p.effort || '');
-    const account = select([['personal', acct('personal')], ['company', acct('company')]], p.account);
+    const account = select(acctIds().map(a => [a, acct(a)]), p.account);
     const claudeOnly = [field('Effort', effort), field('Account', account)];
     const err = h('div', { class: 'ns-status hidden' });
     const keyNote = h('div', { class: 'ns-status hidden' });

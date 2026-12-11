@@ -7,7 +7,7 @@ const path = require('node:path');
 const copy = () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-settings-'));
   fs.mkdirSync(path.join(root, 'lib'));
-  for (const f of ['util.js', 'settings.js']) fs.copyFileSync(path.join(__dirname, '..', 'lib', f), path.join(root, 'lib', f));
+  for (const f of ['util.js', 'settings.js', 'accounts.js']) fs.copyFileSync(path.join(__dirname, '..', 'lib', f), path.join(root, 'lib', f));
   const file = path.join(root, 'state', 'settings.json');
   const settings = require(path.join(root, 'lib', 'settings.js'));
   const disk = () => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -48,4 +48,39 @@ test('a file that is not a valid object falls back to the copy in memory', () =>
   fs.writeFileSync(t.file, '[1]');
   assert.strictEqual(t.settings.update({ serverName: 'y' }).port, 9002);
   t.done();
+});
+
+test('accounts and folderAccounts are kept as saved and a bad shape is refused', () => {
+  const t = copy();
+  const patch = { accounts: [{ id: 'work', dir: '~/.claude-work', extra: 1 }], folderAccounts: [{ path: '~/dev/work', account: 'work' }] };
+  const ok = t.settings.checkLogins(patch);
+  assert.deepStrictEqual(ok.patch, { accounts: [{ id: 'work', dir: '~/.claude-work' }], folderAccounts: [{ path: '~/dev/work', account: 'work' }] });
+  t.settings.update(ok.patch);
+  assert.deepStrictEqual([t.disk().accounts, t.disk().folderAccounts], [ok.patch.accounts, ok.patch.folderAccounts]);
+  for (const bad of [{ accounts: [{ id: 'company', dir: '/x' }] }, { accounts: [{ id: 'Work', dir: '/x' }] }, { accounts: [{ id: 'work', dir: 'rel' }] }, { accounts: 'x' }, { folderAccounts: [{ path: '~/dev/w', account: 'nope' }] }, { folderAccounts: [{ path: 'rel', account: 'work' }] }]) assert.ok(t.settings.checkLogins(bad).error, JSON.stringify(bad));
+  t.done();
+});
+
+test('a login folder is named .claude-<id> and is no other login\'s folder', t => {
+  const st = copy(), home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-home-')));
+  const was = { HOME: process.env.HOME, BD_COMPANY_DIR: process.env.BD_COMPANY_DIR };
+  process.env.HOME = home; delete process.env.BD_COMPANY_DIR;
+  t.after(() => { for (const [k, v] of Object.entries(was)) if (v === undefined) delete process.env[k]; else process.env[k] = v; fs.rmSync(home, { recursive: true, force: true }); st.done(); });
+  for (const d of ['.claude', '.claude-company', '.claude-lab']) fs.mkdirSync(path.join(home, d));
+  fs.symlinkSync(path.join(home, '.claude'), path.join(home, '.claude-mine'));
+  fs.symlinkSync(path.join(home, '.claude-company'), path.join(home, '.claude-co'));
+  const error = accounts => st.settings.checkLogins({ accounts }).error;
+  assert.strictEqual(error([{ id: 'work', dir: '~/.claude-work' }, { id: 'lab', dir: path.join(home, '.claude-lab') }]), undefined);
+  assert.match(error([{ id: 'work', dir: '~/work' }]), /must be named \.claude-work/);
+  assert.match(error([{ id: 'work', dir: '~/.claude-lab' }]), /must be named \.claude-work/);
+  assert.match(error([{ id: 'mine', dir: '~/.claude-mine' }]), /same folder as personal/);
+  assert.match(error([{ id: 'co', dir: '~/.claude-co' }]), /same folder as company/);
+  assert.match(error([{ id: 'lab', dir: '~/.claude-lab' }, { id: 'lab', dir: '/x/.claude-lab' }]), /its own id/);
+  fs.mkdirSync(path.join(home, 'alias2')); fs.symlinkSync(path.join(home, '.claude-lab'), path.join(home, 'alias2', '.claude-dup'));
+  assert.match(error([{ id: 'lab', dir: '~/.claude-lab' }, { id: 'dup', dir: '~/alias2/.claude-dup' }]), /dup uses the same folder as lab/);
+  for (const id of ['days', 'total', 'constructor', 'prototype']) assert.match(error([{ id, dir: `~/.claude-${id}` }]), /is taken/, id);
+  assert.match(st.settings.checkLogins({ accounts: [{ id: 'news', dir: '~/.claude-news' }] }, ['news']).error, /news is taken/);
+  process.env.BD_COMPANY_DIR = '~/.claude-work';
+  assert.match(error([{ id: 'work', dir: '~/.claude-work' }]), /work is taken/);
+  assert.strictEqual(error([{ id: 'lab', dir: '~/.claude-lab' }]), undefined);
 });

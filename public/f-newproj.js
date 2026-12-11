@@ -17,7 +17,7 @@ FEAT.newproj = (() => {
     const m = $('#modal'); m.classList.remove('hidden');
     const F = folders();
     const st = { org: '', group: '', fresh: false, acct: savedAcct(), touched: false, busy: false };
-    const orgAcct = o => FEAT.wip?.orgAccount ? FEAT.wip.orgAccount(o) : ['personal', 'company'].includes((S.settings?.orgAccounts || {})[o]) ? S.settings.orgAccounts[o] : null;
+    const orgAcct = o => FEAT.wip?.orgAccount ? FEAT.wip.orgAccount(o) : acctIds().includes((S.settings?.orgAccounts || {})[o]) ? S.settings.orgAccounts[o] : null;
     const close = () => { m.classList.add('hidden'); document.removeEventListener('keydown', onEsc, true); };
     const onEsc = e => { if (!box.isConnected) { document.removeEventListener('keydown', onEsc, true); return; } if (e.key !== 'Escape' || m.classList.contains('hidden')) return; e.preventDefault(); e.stopPropagation(); close(); };
     document.addEventListener('keydown', onEsc, true);
@@ -32,9 +32,11 @@ FEAT.newproj = (() => {
 
     const rel = () => [st.org, st.group, nameIn.value.trim()].filter(Boolean).join('/');
     const valid = () => RE.test(st.org) && RE.test(nameIn.value.trim());
-    const renderAcct = () => acctSeg.replaceChildren(...[['personal', 'Personal'], ['company', 'Company']].map(([v, l]) => h('button', { class: 'segb' + (st.acct === v ? ' on' : ''), onclick: () => { st.touched = true; st.acct = v; localStorage.setItem('bd.nt.acct', v); renderAcct(); } }, l)));
+    const renderAcct = () => acctSeg.replaceChildren(...acctBtns(st.acct, v => { st.touched = true; st.acct = v; localStorage.setItem('bd.nt.acct', v); renderAcct(); }, lockOf()));
+    const lockOf = () => acctLock((S.host.devRoot || '') + '/' + rel());
     const renderPath = () => {
       const name = nameIn.value.trim();
+      const lock = lockOf(); if (lock) st.acct = lock; renderAcct();
       const bad = (st.fresh && st.org && !RE.test(st.org)) || (name && !RE.test(name));
       path.textContent = (S.host.devRoot ? home(S.host.devRoot) : '~/dev') + '/' + (rel() || '…');
       path.classList.toggle('bad', !!bad);
@@ -55,7 +57,7 @@ FEAT.newproj = (() => {
       if (!st.touched) st.acct = (!fresh && orgAcct(org)) || savedAcct();
       orgIn.classList.toggle('hidden', !fresh);
       if (!fresh) orgIn.value = '';
-      renderList(); renderAcct(); renderPath();
+      renderList(); renderPath();
       if (fresh) orgIn.focus(); else if (!IS_PHONE) nameIn.focus();
     };
 

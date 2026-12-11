@@ -7,7 +7,7 @@ const path = require('node:path');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-usage-'));
 fs.mkdirSync(path.join(tmp, 'lib'));
-for (const f of ['usage.js', 'util.js', 'accounts.js']) fs.copyFileSync(path.join(__dirname, '..', 'lib', f), path.join(tmp, 'lib', f));
+for (const f of ['usage.js', 'util.js', 'accounts.js', 'settings.js']) fs.copyFileSync(path.join(__dirname, '..', 'lib', f), path.join(tmp, 'lib', f));
 process.env.HOME = path.join(tmp, 'home');
 for (const k of ['CLAUDE_CODE_AUTO_COMPACT_WINDOW', 'DISABLE_AUTO_COMPACT', 'DISABLE_COMPACT']) delete process.env[k];
 const dir = path.join(tmp, 'home', '.claude', 'projects', 'proj');
@@ -19,6 +19,8 @@ const OLD_AT = Date.now() - 86400e3;
 const oldLine = JSON.stringify({ type: 'assistant', requestId: 'o1', timestamp: new Date(OLD_AT).toISOString(), message: { model: 'claude-opus-5-5', usage: { input_tokens: 1 } } }) + '\n';
 fs.writeFileSync(path.join(dir, 'sess-old.jsonl'), oldLine);
 fs.mkdirSync(path.join(tmp, 'state'));
+fs.mkdirSync(path.join(tmp, 'home', '.claude-work', 'projects'), { recursive: true });
+fs.writeFileSync(path.join(tmp, 'state', 'settings.json'), JSON.stringify({ accounts: [{ id: 'work', dir: path.join(tmp, 'home', '.claude-work') }] }));
 fs.writeFileSync(path.join(tmp, 'state', 'usage-cache.json'), JSON.stringify({ v: 2, files: { [path.join(dir, 'sess-old.jsonl')]: { offset: Buffer.byteLength(oldLine), lastReq: 'o1', account: 'personal', sessionId: 'sess-old', sub: false, model: 'claude-opus-5-5', in: 1, out: 0, cr: 0, cw: 0, cost: 0, requests: 1, first: OLD_AT, last: OLD_AT, ctx: 1, days: {}, models: {}, dayModels: {} } } }));
 const usage = require(path.join(tmp, 'lib', 'usage.js'));
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -170,4 +172,10 @@ test('an agent type that appears after the first scan is picked up', async () =>
   const m = usage.models(7);
   assert.ok(m.agents.some(a => a.type === 'test-writer' && a.family === 'sonnet'));
   assert.ok(!m.agents.some(a => a.type === 'general-purpose'));
+});
+
+test('summary has a column for every login plus a total', () => {
+  const s = usage.summary();
+  for (const id of ['personal', 'company', 'work']) assert.deepStrictEqual(Object.keys(s[id]), ['today', 'yesterday', 'week', 'series']);
+  assert.deepStrictEqual(Object.keys(s.total), ['today', 'yesterday', 'week']);
 });

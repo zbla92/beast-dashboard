@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # claude-hook.sh — Claude Code hook -> Beast Dash.
 #
-# Wired into ~/.claude/settings.json and ~/.claude-company/settings.json (hooks: SessionStart, UserPromptSubmit,
+# Wired into every login's settings.json, ~/.claude and ~/.claude-* (hooks: SessionStart, UserPromptSubmit,
 # PreToolUse, PermissionRequest, Notification, Stop, StopFailure, SessionEnd) as an async command hook, so it never
 # blocks Claude. It forwards the event JSON from stdin to the dashboard, tagged with the tmux session it runs in
-# (that is how the dashboard knows which card to update) and the account (CLAUDE_CONFIG_DIR => company).
+# (that is how the dashboard knows which card to update) and the account (from CLAUDE_CONFIG_DIR).
 #
 # Fire-and-forget: if the dashboard is down, curl fails silently and Claude never notices.
 port="${BEAST_DASH_PORT:-8787}"
 sess=""
 [ -n "$TMUX_PANE" ] && sess=$(tmux display-message -p -t "$TMUX_PANE" '#S' 2>/dev/null)
 [ -n "$sess" ] || exit 0                          # not in tmux -> nothing on the dashboard to update
-# only the two logins carry this hook, so any config folder other than ~/.claude is the second one (lib/accounts.js)
-acct=personal; case "${CLAUDE_CONFIG_DIR%/}" in ""|*/.claude) ;; *) acct=company;; esac
+# the config folder's name without .claude- (lib/accounts.js)
+acct=personal; dir="${CLAUDE_CONFIG_DIR%/}"; case "$dir" in ""|.claude|*/.claude) ;; *) acct="${dir##*/}"; acct="${acct#.claude-}";; esac
 ts=$(date +%s%3N)
 # Big tool inputs (a Write of a whole file) are useless to the dashboard: clip every string to 400 chars.
 if command -v jq >/dev/null 2>&1; then

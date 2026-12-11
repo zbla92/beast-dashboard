@@ -41,7 +41,7 @@
     if (tab === 'new' || tab === 'resume') ST.tab = tab;
     ST.acct = savedAcct();
     const proj = opts.project ? S.projects.find(p => p.id === opts.project) || S.projects.find(p => p.dirName === opts.project || p.name === opts.project) : null;
-    const here = opts.here ? hereOf(opts.here) : proj ? fromProject(proj) : null; const hereAcct = opts.here ? (claudeOf(opts.here) || {}).account : ['personal', 'company'].includes(opts.account) ? opts.account : null;
+    const here = opts.here ? hereOf(opts.here) : proj ? fromProject(proj) : null; const hereAcct = opts.here ? (claudeOf(opts.here) || {}).account : acctIds().includes(opts.account) ? opts.account : null;
     const G = { res: null, for: '', manual: here, touched: !!hereAcct, seq: 0, busy: false, timer: 0, files: [] };
     if (hereAcct) ST.acct = hereAcct;
     const R = { seq: 0, timer: 0 };
@@ -52,7 +52,7 @@
     document.addEventListener('keydown', onEsc, true);
 
     const acctSeg = h('span', { class: 'seg' });
-    const renderAcct = () => acctSeg.replaceChildren(...[['personal', 'Personal'], ['company', 'Company']].map(([v, l]) => h('button', { class: 'segb' + (ST.acct === v ? ' on' : ''), onclick: () => { G.touched = true; localStorage.setItem('bd.nt.acct', v); setAcct(v, true); renderHint(); if (!IS_PHONE) (ST.tab === 'new' ? ta : hq).focus(); } }, l)));
+    const renderAcct = () => acctSeg.replaceChildren(...acctBtns(ST.acct, v => { G.touched = true; localStorage.setItem('bd.nt.acct', v); setAcct(v, true); renderHint(); if (!IS_PHONE) (ST.tab === 'new' ? ta : hq).focus(); }, acctLock(target().cwd)));
     const setAcct = (v, save) => { if (ST.acct === v) return; ST.acct = v; if (save) localStorage.setItem('bd.nt.acct', v); renderAcct(); renderHint(); if (ST.tab === 'resume') loadHist(); };
     const tabSeg = h('span', { class: 'seg ns-tabs' });
     const renderTabs = () => tabSeg.replaceChildren(...[['new', 'New chat', 'chat'], ['resume', 'Resume', 'clock']].map(([v, l, i]) => h('button', { class: 'segb' + (ST.tab === v ? ' on' : ''), onclick: () => { ST.tab = v; localStorage.setItem('bd.ns.tab', v); renderTabs(); renderBody(); } }, ico(i, 14), l)));
@@ -78,9 +78,10 @@
       renderHint();
     };
     const renderHint = () => {
-      const c = target(); const want = G.touched ? ST.acct : c.account || savedAcct();
+      const c = target(); const lock = acctLock(c.cwd); const want = lock || (G.touched ? ST.acct : c.account || savedAcct());
       if (want !== ST.acct) { setAcct(want, false); return; }
-      hint.textContent = !G.touched && c.account && c.account !== savedAcct() ? `${c.account} account — usual for ${c.name}` : '';
+      renderAcct();
+      hint.textContent = lock ? `${acctL(lock)} account — always used in ${c.name}` : !G.touched && c.account && c.account !== savedAcct() ? `${c.account} account — usual for ${c.name}` : '';
     };
     const choose = c => { G.manual = c; pick.classList.add('hidden'); renderChip(); ta.focus(); };
     const pickRow = c => h('div', { class: 'ntrow ns-prow' + (target() === c || (G.manual && G.manual.kind === c.kind && G.manual.id === c.id && G.manual.org === c.org && G.manual.group === c.group) ? ' on' : ''), onclick: () => choose(c) }, tileOf(c), h('div', { class: 'ntn' }, h('div', { class: 'ntt' }, c.name), h('div', { class: 'nts' }, subOf(c))), c.why ? h('span', { class: 'dim ns-why' }, c.why) : null);

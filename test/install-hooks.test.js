@@ -120,6 +120,14 @@ test('second account is skipped when its folder is missing', t => {
   assert.ok(!fs.existsSync(path.join(h, '.claude-company')));
 });
 
+test('every extra login from settings.accounts gets the hook, a missing one is skipped', t => {
+  const h = home(t);
+  fs.mkdirSync(path.join(h, '.claude-work'));
+  go(h, { settings: { accounts: [{ id: 'work', dir: '~/.claude-work' }, { id: 'lab', dir: '~/.claude-lab' }] } });
+  for (const d of ['.claude', '.claude-company', '.claude-work']) assert.ok(cmds(read(h, d), 'Stop').some(c => c.endsWith('claude-hook.sh')));
+  assert.ok(!fs.existsSync(path.join(h, '.claude-lab')));
+});
+
 const snap = f => { const st = fs.statSync(f); return { text: fs.readFileSync(f, 'utf8'), mtime: st.mtimeMs, ino: st.ino }; };
 const settingsFiles = h => ['.claude', '.claude-company'].map(d => path.join(h, d, 'settings.json'));
 
