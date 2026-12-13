@@ -39,6 +39,8 @@ const limits = require('./lib/limits');
 const tasks = require('./lib/tasks');
 const recap = require('./lib/recap');
 const sleepMod = require('./lib/sleep');
+const poweroff = require('./lib/poweroff');
+let POWER_OFF = null;   // { at, error }: the last Shut down; error is set when the machine was still on afterwards
 const UPLOAD_MAX = 100e6;   // /api/paste-image: any file up to this, into <devRoot>/.pasted
 const pastedDir = () => path.join(settings.get().devRoot, '.pasted');
 const push = require('./lib/push');
@@ -247,7 +249,7 @@ let lastStateJson = '';
 function stateObj() {
   icons.poll(projects);
   const s = settings.get();
-  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual() }, settings: s, host: { nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', terminalPort: 7681, hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), tasks: tasks.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), ci: ci.list(), stats: sys.latest(), statsHistory: sys.history() };
+  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual() }, settings: s, host: { nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', terminalPort: 7681, hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), tasks: tasks.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), ci: ci.list(), stats: sys.latest(), statsHistory: sys.history() };
 }
 let ACCTS = null, acctsAt = 0;
 function accounts() { if (!ACCTS || Date.now() - acctsAt > 30000) { acctsAt = Date.now(); ACCTS = ['personal', ...(fs.existsSync(require('./lib/accounts').companyDir()) ? ['company'] : [])]; } return ACCTS; }
@@ -1505,6 +1507,21 @@ async function api(req, res, url) {
       if (!settings.get().sleepButton) return json(res, 404, { error: 'sleep is off (settings.sleepButton)' });
       if (b.confirm !== true) return json(res, 400, { error: 'confirm required' });
       const r = await sleepMod.suspend(); console.log('suspend ->', JSON.stringify(r)); return json(res, r.ok ? 200 : 500, r);
+    }
+    case 'poweroff': { // Settings → Power → Shut down: systemctl poweroff a few seconds after this answer (needs { confirm: true })
+      if (!settings.get().shutdownButton) return json(res, 404, { error: 'shut down is off (settings.shutdownButton)' });
+      if (b.confirm !== true) return json(res, 400, { error: 'confirm required' });
+      if (TEST) return json(res, 409, { error: 'a test copy never shuts the machine down' });
+      const r = await poweroff.powerOff(); console.log('poweroff ->', JSON.stringify(r));
+      if (r.ok) {
+        POWER_OFF = { at: r.at, error: null };
+        setTimeout(async () => {   // still running this long after the poweroff time: it did not happen; say why, on the phone too
+          const error = await poweroff.failure(r); POWER_OFF = { at: r.at, error }; console.log('poweroff did not happen:', error);
+          push.notify({ title: `⏻ ${settings.get().serverName || require('os').hostname()} did not shut down`, body: oneLine(error, 120), url: '/', tag: 'sys-poweroff' }).catch(() => {});
+          pushState(true);
+        }, (r.delay + poweroff.CHECK_AFTER) * 1000).unref();
+      }
+      return json(res, r.ok ? 200 : 500, r);
     }
     case 'recover': { // after suspend/resume: refresh tailscale info, rebuild forwards, force state push
       TS_INFO = null; TS_IP = null; const ts = await run('tailscale', ['status', '--json'], { timeout: 5000 });

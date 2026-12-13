@@ -77,6 +77,8 @@ your projects and it gives you:
   [setup](configuration.md#android-emulator-optional)).
 - **Sleep (optional)** — a button that suspends the server and sets an RTC alarm so it wakes
   itself on the next weekday morning ([setup](configuration.md#sleep-button-optional)).
+- **Shut down (optional)** — a button that powers the machine off, with a push if it stays on
+  ([setup](configuration.md#shut-down-button-optional)).
 - **Updates itself** — open pages reload into a new build on their own when idle.
 
 It runs on a home server, a VPS or any Linux machine you can SSH into. No accounts, no cloud,
