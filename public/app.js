@@ -338,14 +338,23 @@ function paintLive() {
   if (HL.timer) return;
   HL.timer = setTimeout(() => {
     HL.timer = 0; const els = [...document.querySelectorAll('[data-chat] .turn.live')].filter(el => el.closest('[data-chat]').dataset.chat === HL.name && el.querySelector('.ltext'));
-    if (els.length) for (const el of els) fillLive(el, HL.snap && HL.snap.turn); else liveRender(false);
+    if (!els.length) return liveRender(false);
+    const stuck = els.map(el => el.closest('.cscroll')).filter(sc => sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 160);
+    for (const el of els) fillLive(el, HL.snap && HL.snap.turn);
+    for (const sc of stuck) sc.scrollTop = sc.scrollHeight;
   }, 80);
 }
 function fillLive(el, turn) {
   if (!turn && chatSelected(el)) return;
   const tx = el.querySelector('.ltext'), tl = el.querySelector('.ltools'), now = el.querySelector('.ag-now .mono');
   const text = turn ? turn.text : '', tools = turn ? turn.tools : [];
-  if (tx._t !== text) { tx._t = text; tx.innerHTML = text ? mdLite(text) : ''; tx.classList.toggle('hidden', !text); }
+  if (tx._t !== text) {
+    tx._t = text; tx.classList.toggle('hidden', !text);
+    if (tx._d === undefined || !text.startsWith(tx._d)) { tx._d = ''; tx.replaceChildren(h('span', { class: 'ltail' })); }
+    const cut = liveCut(text, tx._d.length), tail = tx.lastElementChild;
+    if (cut > tx._d.length) { tail.insertAdjacentHTML('beforebegin', mdLite(text.slice(tx._d.length, cut))); tx._d = text.slice(0, cut); }
+    tail.innerHTML = mdLite(text.slice(cut));
+  }
   const tk = tools.map(t => t.id + (t.done ? (t.error ? 'x' : 'd') : '')).join(',');
   if (tl._k !== tk) {
     tl._k = tk; const shown = tools.slice(-6);
@@ -361,7 +370,6 @@ function fillLive(el, turn) {
     else if (tm.dataset.since || tm.textContent) { delete tm.dataset.since; tm.classList.remove('wtimer'); tm.textContent = ''; }
     now.parentElement.classList.remove('hidden');
   }
-  const sc = el.closest('.cscroll'); if (sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 160) sc.scrollTop = sc.scrollHeight;
 }
 // one card per conversation box: the chat pane and the session drawer can show the same request, and a shared node
 // would move into whichever rendered last (a closed drawer keeps it, and the chat loses its Allow / Deny)
@@ -2270,11 +2278,12 @@ function chatFilePath(raw) {
   if (within(home + '/Downloads') || within(dev + '/.pasted')) return abs;
   return (S.projects || []).some(p => [p.path, ...(p.worktreePaths || [])].some(within)) ? abs : null;
 }
+const MD_BLOCKS = /(```[\s\S]*?```|^> [^\n]*(?:\n>(?: [^\n]*)?$)*\n*)/gm;
 // tiny markdown: code fences, inline code, bold, bullets, line breaks — enough for Claude's replies
 function mdLite(t) {
-  const parts = t.split(/(```[\s\S]*?```|^> [^\n]*(?:\n>(?: [^\n]*)?$)*\n*)/gm);
-  return parts.map(p => {
-    if (p.startsWith('```')) { const m = p.match(/^```(\w+)?\n?([\s\S]*?)```$/); const lang = m && m[1] ? (LANG[m[1]] || m[1]) : null; const code = m ? m[2] : p.slice(3, -3); return `<div class="mcode-wrap"><button type="button" class="mcopy" title="copy" aria-label="copy">${ico('copy', 14).outerHTML}</button><pre class="mcode hljs">${hlLines(code.replace(/\n$/, ''), lang).join('\n')}</pre></div>`; }
+  const parts = t.split(MD_BLOCKS);
+  return parts.map((p, i) => {
+    if (i % 2 && p.startsWith('```')) { const m = p.match(/^```(\w+)?\n?([\s\S]*?)```$/); const lang = m && m[1] ? (LANG[m[1]] || m[1]) : null; const code = m ? m[2] : p.slice(3, -3); return `<div class="mcode-wrap"><button type="button" class="mcopy" title="copy" aria-label="copy">${ico('copy', 14).outerHTML}</button><pre class="mcode hljs">${hlLines(code.replace(/\n$/, ''), lang).join('\n')}</pre></div>`; }
     let x = esc(p);
     if (x.startsWith('&gt; ')) x = '<blockquote class="mquote">\n' + x.trimEnd().replace(/^&gt; ?/gm, '') + '\n</blockquote>';
     // pipe tables: header row + separator row + body rows
@@ -2302,6 +2311,20 @@ function mdLite(t) {
     x = x.replace(/\u0000(\d+)\u0000/g, (m, i) => links[i] ?? '');
     return x.replace(/\n(?=<table)/g, '').replace(/(<\/table>)\n/g, '$1').replace(/^(<blockquote class="mquote">)\n/, '$1').replace(/\n<\/blockquote>$/, '</blockquote>').replace(/\n/g, '<br>');
   }).join('').replace(/(?:<br>)+(?=<blockquote class="mquote">)/g, '');
+}
+
+function liveCut(t, from) {
+  const parts = t.slice(from).split(MD_BLOCKS);
+  let at = from, cut = from;
+  for (const [i, p] of parts.entries()) {
+    if (i % 2 === 0) {
+      const open = p.indexOf('```');
+      if (!p.startsWith('> ')) for (const m of (open < 0 ? p : p.slice(0, open)).matchAll(/\n\n+(?=[^\n>|])/g)) cut = at + m.index + m[0].length;
+      if (open >= 0) break;
+    }
+    at += p.length;
+  }
+  return cut;
 }
 
 // A past conversation from search (no live session): read-only view + "Resume here" (claude --resume in that folder)
