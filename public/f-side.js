@@ -9,7 +9,7 @@ FEAT.side = (() => {
     } catch { return {}; }
   };
   const SHOWN = readShown();
-  const ST = { parent: null, name: null, es: null, turns: [], text: '', busy: false, asked: '', queued: '', confirm: false, put: new Set(), sig: '', view: null, composer: null, pop: null, seq: 0 };
+  const ST = { parent: null, name: null, es: null, turns: [], pending: [], text: '', busy: false, asked: '', queued: '', confirm: false, put: new Set(), sig: '', view: null, composer: null, pop: null, seq: 0 };
 
   const isPhone = () => matchMedia('(max-width: 900px)').matches;
   const sideOf = parent => ((S.runtime && S.runtime.sides) || {})[parent] || null;
@@ -19,7 +19,7 @@ FEAT.side = (() => {
 
   function closeStream() {
     if (ST.es) ST.es.close();
-    Object.assign(ST, { es: null, name: null, turns: [], text: '', busy: false, asked: '', confirm: false });
+    Object.assign(ST, { es: null, name: null, turns: [], pending: [], text: '', busy: false, asked: '', confirm: false });
     ST.put.clear();
   }
 
@@ -39,12 +39,14 @@ FEAT.side = (() => {
     ST.name = name;
     const es = ST.es = new EventSource('/api/hl-live/' + encodeURIComponent(name));
     const on = (ev, fn) => es.addEventListener(ev, e => { if (ST.es !== es) return; let o; try { o = JSON.parse(e.data); } catch { return; } fn(o); });
-    const idle = () => { ST.busy = false; ST.text = ''; refresh(); };
-    on('snapshot', o => { ST.busy = o.state === 'working'; ST.text = o.turn ? o.turn.text : ''; refresh(); });
+    const idle = () => { ST.busy = false; ST.text = ''; ST.pending = []; refresh(); };
+    on('snapshot', o => { ST.busy = o.state === 'working'; ST.text = o.turn ? o.turn.text : ''; ST.pending = o.pending || []; refresh(); });
     on('delta', o => { ST.text += o.text; paint(); });
     on('block', () => { if (ST.text) ST.text += '\n\n'; });
     on('state', o => { if (o.state === 'working') { ST.busy = true; paint(); } else idle(); });
     on('result', idle);
+    on('pending', o => { ST.pending = [...ST.pending.filter(x => x.rid !== o.req.rid), o.req]; paint(); });
+    on('resolved', o => { ST.pending = ST.pending.filter(x => x.rid !== o.rid); paint(); });
   }
 
   async function ask(text) {
@@ -96,7 +98,8 @@ FEAT.side = (() => {
     const items = ST.turns.map((t, i) => t.role === 'assistant' && !(ST.busy && i === ST.turns.length - 1) ? answerBlock(t) : convTurn(t, ST.name));
     if (ST.asked) items.push(h('div', { class: 'turn user' }, h('div', { class: 'ttext', html: mdLite(ST.asked) })));
     if (ST.text) items.push(h('div', { class: 'turn assistant' }, h('div', { class: 'ttext', html: mdLite(ST.text) })));
-    if (ST.busy || ST.asked) items.push(h('div', { class: 'side-meta' }, h('span', { class: 'spin' }), 'Answering…'));
+    if (ST.pending[0]) items.push(askCard(ST.view, ST.name, ST.pending[0], refresh));
+    else if (ST.busy || ST.asked) items.push(h('div', { class: 'side-meta' }, h('span', { class: 'spin' }), 'Answering…'));
     if (!items.length) items.push(h('div', { class: 'dim side-empty' }, 'Ask a quick question. It runs in a copy of this chat and nothing is written back to it.'));
     return items;
   }
