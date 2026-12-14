@@ -901,12 +901,14 @@ function renderHeader() {
   $('#proj-count').textContent = S.projects.filter(p => !p.hidden).length;
   { const open = (S.claude?.tasks || []).filter(t => t.status !== 'done').length; const tc = $('#task-count'); if (tc) { tc.textContent = open; tc.classList.toggle('hot', open > 0); } }
   // the same sessions the Inbox lists (snoozed ones and the ones you marked Seen there don't count)
-  const need = FEAT.inbox?.count ? FEAT.inbox.count() : S.runtime.sessions.filter(s => needsYou(s.claude)).length; const nb = $('#need-count'); if (nb) { nb.textContent = need; nb.classList.toggle('hidden', !need); }
+  const need = needCount(); const nb = $('#need-count'); if (nb) { nb.textContent = need; nb.classList.toggle('hidden', !need); }
   // phone tab bar badges
   const tbn = (id, n) => { const e = $(id); if (e) { e.textContent = n > 99 ? '99+' : n; e.classList.toggle('hidden', !n); } };
   tbn('#tb-need', need); tbn('#tb-sess', sessCount());
-  document.title = (need ? `(${need}) ` : '') + 'Beast Dash';
+  document.title = titleOf(need);
 }
+const needCount = () => FEAT.inbox?.count ? FEAT.inbox.count() : S.runtime.sessions.filter(s => needsYou(s.claude)).length;
+const titleOf = need => (need ? `(${need}) ` : '') + 'Beast Dash';
 
 // ---------- stats ----------
 function sparkline(canvas, data, color, max = 100, fill = true, span = 180) {
@@ -3189,7 +3191,7 @@ function renderLiveDot() {
 function liveUp() { LIVE.lastMsg = Date.now(); if (LIVE.connected) return; LIVE.connected = true; feat('live'); LIVE.retry = 0; LIVE.offlineSince = 0; if (LIVE.base) renderHeader(); else renderLiveDot(); }
 function liveDown() { feat('liveDown'); LIVE.connected = false; if (!LIVE.offlineSince) LIVE.offlineSince = Date.now(); renderLiveDot(); }
 function retryLive() { if (LIVE.timer) return; const ms = LIVE_BACKOFF[Math.min(LIVE.retry++, LIVE_BACKOFF.length - 1)]; LIVE.timer = setTimeout(() => { LIVE.timer = null; reconnect(); }, ms); }
-function applyState(d, cached) { if (!cached && d.host && d.host.build) { if (!S.build) S.build = d.host.build; else if (S.build !== d.host.build) { S.build = d.host.build; newBuild(); } } Object.assign(S, { projects: d.projects, wip: d.wip || S.wip, runtime: d.runtime, settings: d.settings, host: d.host, claude: d.claude || S.claude, health: d.health || S.health || {}, crashes: d.crashes || [], secrets: d.secrets || [], problems: d.problems || [], ci: d.ci || [] }); if (document.hidden) UI.stale = true; else render(); }
+function applyState(d, cached) { if (!cached && d.host && d.host.build) { if (!S.build) S.build = d.host.build; else if (S.build !== d.host.build) { S.build = d.host.build; newBuild(); } } Object.assign(S, { projects: d.projects, wip: d.wip || S.wip, runtime: d.runtime, settings: d.settings, host: d.host, claude: d.claude || S.claude, health: d.health || S.health || {}, crashes: d.crashes || [], secrets: d.secrets || [], problems: d.problems || [], ci: d.ci || [] }); if (document.hidden) { UI.stale = true; document.title = titleOf(needCount()); } else render(); }
 function applyOps(root, ops) {
   for (const [p, ...val] of ops) {
     if (p.includes('__proto__')) throw new Error('unsafe path');
@@ -3359,15 +3361,16 @@ function paletteSearch(q) {
     if (PAL.open) renderPalette();
   }, 500);
 }
+function stopSearch() { clearTimeout(searchTimer); if (searchCtl) searchCtl.abort(); searchQ = ''; }
 function searchItems() {
-  const q = PAL.q.slice(1).trim(); if (q.length < 3) return [{ kind: 'hint', label: 'Search conversations', sub: 'type at least 3 characters — searches every session of both accounts', icon: '🔍', run: () => {} }];
+  const q = PAL.q.slice(1).trim(); if (q.length < 3) { stopSearch(); return [{ kind: 'hint', label: 'Search conversations', sub: 'type at least 3 characters — searches every session of both accounts', icon: '🔍', run: () => {} }]; }
   paletteSearch(q); if (!searchRes || searchRes.q !== q) return [{ kind: 'hint', label: 'searching…', sub: '', icon: '🔍', run: () => {} }];
   if (searchRes.error) return [{ kind: 'hint', label: searchRes.error, sub: '', icon: '⚠', run: () => {} }];
   if (!searchRes.hits.length) return [{ kind: 'hint', label: 'no matches for "' + q + '"', sub: '', icon: '🔍', run: () => {} }];
   const liveBySid = {}; for (const x of S.runtime.sessions) if (x.claude?.sessionId) liveBySid[x.claude.sessionId] = x.name;
   return searchRes.hits.map(hh => ({ kind: 'hit', label: (hh.title || (hh.cwd || '').split('/').pop() || hh.sessionId.slice(0, 8)), sub: (hh.role === 'user' ? 'you: ' : 'claude: ') + hh.snippet, tag: hh.account, icon: liveBySid[hh.sessionId] ? '●' : '○', extra: (hh.cwd || '').replace(/^\/home\/[^/]+\//, '~/') + ' · ' + ago(hh.ts || hh.mtime) + ' ago', run: () => { const live = liveBySid[hh.sessionId]; if (live) openSession(live, 'transcript'); else openTranscriptFile(hh); } }));
 }
-function closePalette(pop = true) { if (!PAL.open) return; PAL.open = false; $('#palette').classList.add('hidden'); if (pop) popLayer(); }
+function closePalette(pop = true) { if (!PAL.open) return; PAL.open = false; stopSearch(); $('#palette').classList.add('hidden'); if (pop) popLayer(); }
 function renderPalette() {
   const m = $('#palette'); if (!m.querySelector('#pal-in')) {
     const inp = h('input', { id: 'pal-in', placeholder: 'Jump to a session or project… (↑↓ Enter · Esc)', autocomplete: 'off' });
@@ -3490,10 +3493,11 @@ function saveState(force) {
 const PRUNED = { key: '' };
 function pruneChats() {
   const list = S.runtime && S.runtime.sessions;
-  if (!window.CHATS || !Array.isArray(list) || !list.length) return;
+  if (!Array.isArray(list) || !list.length) return;
   const names = list.map(x => x.name), key = names.join('\n');
   if (key === PRUNED.key) return;
-  PRUNED.key = key; CHATS.prune(names);
+  PRUNED.key = key; for (const k of TVER.keys()) if (!names.includes(k.slice(0, k.lastIndexOf('|')))) TVER.delete(k);
+  if (window.CHATS) CHATS.prune(names);
 }
 function restoreState(rec) {
   if (!rec || LIVE.base) return;

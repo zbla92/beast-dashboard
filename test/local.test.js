@@ -163,7 +163,7 @@ const bootGlue = (opts = {}) => {
     LOCAL: { put: (k, d, v) => puts.push({ k, d, v }), del: k => dels.push(k), get: (...a) => { gets.push(a[0]); return Promise.resolve(null); }, stop: () => { stops.push(1); } },
     LIVE: { base: opts.base || null, seq: opts.seq ?? null, connected: true },
     MY_VER: 'v9', Date: FakeDate, URLSearchParams, location: { search: opts.search || '' },
-    CHATS: { prune: n => pruned.push(n) }, S: { runtime: { sessions: opts.sessions || [] } },
+    CHATS: { prune: n => pruned.push(n) }, TVER: new Map([['a|40', {}], ['b|40', {}], ['b|80', {}]]), S: { runtime: { sessions: opts.sessions || [] } },
     feat: (...a) => feats.push(a),
     applyState: (d, cached) => { if (opts.throwOnApply) throw new Error('boom'); applied.push({ d, cached }); },
     structuredClone, setInterval: () => 0,
@@ -314,6 +314,7 @@ test('chats are pruned when the set of sessions changes, including after a patch
   t.ctx.S.runtime.sessions = [{ name: 'a' }];
   t.api.pruneChats();
   assert.deepStrictEqual(t.pruned, [['a', 'b'], ['a']]);
+  assert.deepStrictEqual([...t.ctx.TVER.keys()], ['a|40']);
 });
 
 test('the patch handler prunes after applying', () => {
@@ -321,15 +322,16 @@ test('the patch handler prunes after applying', () => {
   assert.match(appSrc.slice(at, at + 500), /applyState\(structuredClone\(LIVE\.base\)\); pruneChats\(\)/);
 });
 
-test('applyState in a hidden tab keeps the data, skips the render and marks the page stale', () => {
+test('applyState in a hidden tab keeps the data, skips the render, marks the page stale and still updates the tab title', () => {
   const n = { renders: 0 };
   const S = { build: null };
   const UI = {};
-  const ctx = { S, UI, document: { hidden: true }, newBuild: () => {}, render: () => n.renders++ };
+  const ctx = { S, UI, document: { hidden: true }, newBuild: () => {}, render: () => n.renders++, needCount: () => 2, titleOf: need => `(${need}) Beast Dash` };
   vm.createContext(ctx);
   vm.runInContext(applyStateSrc, ctx);
   ctx.applyState({ projects: [{ id: 'a' }], runtime: {}, settings: {}, host: {} });
   assert.strictEqual(S.projects[0].id, 'a');
   assert.strictEqual(n.renders, 0);
   assert.strictEqual(UI.stale, true);
+  assert.strictEqual(ctx.document.title, '(2) Beast Dash');
 });

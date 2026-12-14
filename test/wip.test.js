@@ -266,6 +266,20 @@ test('a quick sweep checks a root whose index or HEAD changed', async t => {
   assert.strictEqual(untrackedOf('h--tm--api'), 1);
 });
 
+test('a quick sweep reads a root again after its last read failed', async t => {
+  const { web } = setup(t);
+  await wip.sweep({ quick: true });
+  const head = path.join(web, '.git', 'HEAD'), good = fs.readFileSync(head, 'utf8');
+  const later = new Date(Date.now() + 5000);
+  write(head, 'garbage\n'); fs.utimesSync(head, later, later);
+  await wip.sweep({ quick: true });
+  assert.ok(!wip.state().roots.some(r => r.id === 'h--tm--web'));
+  write(head, good); fs.utimesSync(head, later, later);
+  write(path.join(web, 'z.txt'), 'z\n');
+  await wip.sweep({ quick: true });
+  assert.strictEqual(untrackedOf('h--tm--web'), 1);
+});
+
 test('a quick sweep follows a worktree to its own index', async t => {
   const { web } = setup(t);
   const wt = path.join(path.dirname(web), 'web-feat');
