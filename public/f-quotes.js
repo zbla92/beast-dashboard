@@ -226,11 +226,11 @@ FEAT.quotes = (() => {
         if (input !== document.activeElement && input.value !== chip.ask) input.value = chip.ask;
       }
       syncChildren(host._rows, list.map(chip => els.get(chip.id)));
-      if (active && active.isConnected && document.activeElement !== active) { active.focus({ preventScroll: true }); showActive(host); }
       paintHead(host, list);
       const stack = box.querySelector(':scope > .qstack');
       if (!found) c.el.before(host);
       else if (stack && host.nextElementSibling === stack) host.before(stack);
+      if (active && active.isConnected && document.activeElement !== active) { active.focus({ preventScroll: true }); showActive(host); }
     } else if (found) found.remove();
     if (active && !active.isConnected) c.ta.focus({ preventScroll: true });
     c.sync();
