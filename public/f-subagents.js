@@ -119,7 +119,7 @@
       }
       if (owns()) draw(); else cleanup();
     }
-    draw(); refresh(); st.timer = setInterval(refresh, 4000);
+    draw(); refresh(); st.timer = setInterval(() => { if (!document.hidden) refresh(); }, 4000);
   }
 
   // ---- Home tile: cost by model -----------------------------------------------------------------------------

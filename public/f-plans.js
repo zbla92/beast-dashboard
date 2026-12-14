@@ -28,7 +28,7 @@
     busy = false;
   }
   load();
-  setInterval(load, 60000);
+  setInterval(() => { if (!document.hidden) load(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 
   // ---- card chip ----

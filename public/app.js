@@ -294,6 +294,7 @@ async function renderChatPane(force) {
   TERM.chatEv.key = key;
   renderConversation(pane, name, t, { n: TERM.chatN, more: () => { TERM.chatN = Math.min(200, TERM.chatN * 2); renderChatPane(true); }, refresh: () => renderChatPane(false) });
 }
+function chatLiveKey(name) { const cl = claudeOf(name) || {}; return [cl.state, stateKey(cl), cl.lastTool, (PENDING[name] || []).length, queuedKey(name), liveKey(name), cl.ask ? cl.ask.rid : '', cl.model, cl.effort].join(':'); }
 const HL = { name: null, es: null, snap: null, timer: 0, seen: new Set() };
 function liveWanted() {
   if (document.hidden) return null;
@@ -537,7 +538,7 @@ function reloadIntoNewBuild() {
   if (safeToReload()) { try { sessionStorage.setItem('bd.updated', '1'); if (!TOUCH && TERM.active && document.activeElement?.closest('#term-chat .creply')) sessionStorage.setItem(REFOCUS_KEY, TERM.active); } catch {} go(); return; }
   if (!$('#newbuild')) document.body.append(h('button', { id: 'newbuild', class: 'btn primary', onclick: go }, ico('refresh', 14), 'Dashboard updated — reload'));
 }
-function closeTermPanel(pop = true) { if (!TERM.open) return; if (TERM.active) TERM.lastUsed.set(TERM.active, Date.now()); TERM.open = false; renderTermPanel(); renderRail(); if (pop) leaveChats(); if (TOUCH) requestAnimationFrame(() => window.scrollTo(0, TERM.pageY || 0)); }
+function closeTermPanel(pop = true) { if (!TERM.open) return; if (TERM.active) TERM.lastUsed.set(TERM.active, Date.now()); TERM.open = false; renderTermPanel(); renderRail(); if (UI.view === 'home') renderStats(); if (pop) leaveChats(); if (TOUCH) requestAnimationFrame(() => window.scrollTo(0, TERM.pageY || 0)); }
 // iOS: with the keyboard up, a touch-scroll on anything that is not itself scrollable moves the whole page under the
 // fixed panel (the "content behind" scroll). Only the chat list, the session list and textareas may scroll.
 document.addEventListener('touchmove', e => {
@@ -1016,8 +1017,9 @@ function drawHist(c, d) {
   ctx.strokeStyle = colour; ctx.lineWidth = 1.25; ctx.lineJoin = 'round'; ctx.stroke();
   ctx.lineTo(lx, H); ctx.lineTo(sx, H); ctx.closePath(); ctx.fillStyle = colour.replace('rgb', 'rgba').replace(')', ',.06)'); ctx.fill();
 }
+const homeShown = () => UI.view === 'home' && !TERM.open && !document.hidden;
 function renderStats() {
-  const s = S.stats; const el = $('#stats'); if (!s) return;
+  const s = S.stats; const el = $('#stats'); if (!s || !homeShown()) return;
   const tiles = [];
   const DETAIL = { cpu: 'cpu', gpu: 'gpu', mem: 'mem', disk: 'disk', bat: 'bat' };
   const tile = (key, k, v, unit, sub, cls, extra) => h('div', { class: 'tile ' + (cls || '') + (DETAIL[key] ? ' clickable' : ''), 'data-k': key, title: DETAIL[key] ? 'click: 24 h history' : null, onclick: DETAIL[key] ? () => sysModal(DETAIL[key]) : null }, h('div', { class: 'k' }, h('span', null, k), extra?.right), h('div', { class: 'v' }, v, h('small', null, unit)), h('div', { class: 's', title: sub }, sub), extra?.body, h('canvas'));
@@ -1100,6 +1102,7 @@ function hogsTile(s) {
     h('div', { class: 'hog-list' }, rows));
 }
 function drawSparks() {
+  if (!homeShown()) return;
   const H = S.hist; const u = S.claude?.usage;
   const map = { cpu: [H.cpu, 'rgb(79,212,255)', Math.max(20, ...H.cpu.map(v => v * 1.2))], mem: [H.mem, 'rgb(183,148,255)', 100], gpu: [H.gpu, 'rgb(75,227,154)', Math.max(20, ...H.gpu.map(v => v * 1.2))], net: [H.net.map(x => x[0] + x[1]), 'rgb(255,160,90)', Math.max(1e5, ...H.net.map(x => x[0] + x[1]))] };
   if (u) { const series = u.days.map((_, i) => acctIds().reduce((n, a) => n + (u[a]?.series[i] || 0), 0)); map.claude = [series, 'rgb(255,138,196)', Math.max(1, ...series), series.length]; }
@@ -1642,8 +1645,12 @@ const loadDraft = n => { try { return localStorage.getItem(draftKey(n)) || ''; }
 const saveDraft = (n, v) => { try { if (v && v.trim()) localStorage.setItem(draftKey(n), v); else localStorage.removeItem(draftKey(n)); } catch {} };
 const NO_TRANSCRIPT = { total: 0, turns: [], size: 0, pending: null, empty: true };
 const CHAT_FIRST_N = 40, CHAT_READ_CAP_MS = 300;
+const TVER = new Map();
 async function fetchTranscript(name, n) {
-  const t = await api(`transcript/${encodeURIComponent(name)}?n=${n}`);
+  const k = name + '|' + n; const had = TVER.get(k);
+  const t = await api(`transcript/${encodeURIComponent(name)}?n=${n}${had ? '&v=' + encodeURIComponent(had.ver) : ''}`);
+  if (t.same) return had;
+  if (t.ver) TVER.set(k, t); else TVER.delete(k);
   if (n === CHAT_FIRST_N && window.CHATS) CHATS.save(name, t, MY_VER);
   return t;
 }
@@ -3067,7 +3074,7 @@ function render() {
   renderHeader(); renderBanner(); renderTunnels(); renderRail();
   if (UI.view === 'home') { renderStats(); renderFeatHome(); renderTermStrip(); renderRunning(); } else if (UI.view === 'tasks') renderTasks(); else if (UI.view === 'bots') FEAT.bots?.paint(); else if (UI.view !== 'code') renderMain();
   if (UI.drawer) renderDrawer(false);
-  if (TERM.open) { renderTermPanel(); renderChatPane(false); } else $('#term-count').textContent = sessCount();
+  if (TERM.open) { renderTermPanel(); const ck = TERM.active && chatMode(TERM.active) ? [TERM.active, chatLiveKey(TERM.active)].join(':') : ''; if (ck !== TERM.chatEv.sk) { TERM.chatEv.sk = ck; renderChatPane(false); } } else $('#term-count').textContent = sessCount();
   gcFrames();
   if (PAL.open) renderPalette();
   feat('onState');
@@ -3159,7 +3166,7 @@ function renderLiveDot() {
 function liveUp() { LIVE.lastMsg = Date.now(); if (LIVE.connected) return; LIVE.connected = true; feat('live'); LIVE.retry = 0; LIVE.offlineSince = 0; if (LIVE.base) renderHeader(); else renderLiveDot(); }
 function liveDown() { feat('liveDown'); LIVE.connected = false; if (!LIVE.offlineSince) LIVE.offlineSince = Date.now(); renderLiveDot(); }
 function retryLive() { if (LIVE.timer) return; const ms = LIVE_BACKOFF[Math.min(LIVE.retry++, LIVE_BACKOFF.length - 1)]; LIVE.timer = setTimeout(() => { LIVE.timer = null; reconnect(); }, ms); }
-function applyState(d, cached) { if (!cached && d.host && d.host.build) { if (!S.build) S.build = d.host.build; else if (S.build !== d.host.build) { S.build = d.host.build; newBuild(); } } Object.assign(S, { projects: d.projects, wip: d.wip || S.wip, runtime: d.runtime, settings: d.settings, host: d.host, claude: d.claude || S.claude, health: d.health || S.health || {}, crashes: d.crashes || [], secrets: d.secrets || [], problems: d.problems || [], ci: d.ci || [] }); render(); }
+function applyState(d, cached) { if (!cached && d.host && d.host.build) { if (!S.build) S.build = d.host.build; else if (S.build !== d.host.build) { S.build = d.host.build; newBuild(); } } Object.assign(S, { projects: d.projects, wip: d.wip || S.wip, runtime: d.runtime, settings: d.settings, host: d.host, claude: d.claude || S.claude, health: d.health || S.health || {}, crashes: d.crashes || [], secrets: d.secrets || [], problems: d.problems || [], ci: d.ci || [] }); if (document.hidden) UI.stale = true; else render(); }
 function applyOps(root, ops) {
   for (const [p, ...val] of ops) {
     if (p.includes('__proto__')) throw new Error('unsafe path');
@@ -3180,7 +3187,7 @@ function connect() {
     LIVE.seq = p.to; applyState(structuredClone(LIVE.base)); pruneChats();
   });
   es.addEventListener('history', e => { S.hist = JSON.parse(e.data); drawSparks(); });
-  es.addEventListener('stats', e => { S.stats = JSON.parse(e.data); const H = S.hist; const push = (a, v) => { a.push(v); if (a.length > 180) a.shift(); }; push(H.cpu, S.stats.cpu.pct); push(H.mem, S.stats.mem.used / S.stats.mem.total * 100); push(H.gpu, S.stats.gpu?.util || 0); push(H.net, [S.stats.net.rxRate, S.stats.net.txRate]); renderRailFoot(); if (!UI.menuOpen && UI.view === 'home') renderStats(); });
+  es.addEventListener('stats', e => { S.stats = JSON.parse(e.data); const H = S.hist; const push = (a, v) => { a.push(v); if (a.length > 180) a.shift(); }; push(H.cpu, S.stats.cpu.pct); push(H.mem, S.stats.mem.used / S.stats.mem.total * 100); push(H.gpu, S.stats.gpu?.util || 0); push(H.net, [S.stats.net.rxRate, S.stats.net.txRate]); if (document.hidden) { UI.stale = true; return; } renderRailFoot(); if (!UI.menuOpen && UI.view === 'home') renderStats(); });
   es.addEventListener('plan', e => feat('plan', JSON.parse(e.data)));
   es.addEventListener('ding', e => { const d = JSON.parse(e.data); if (SOUND.on) ding(d.state); });
   es.onerror = () => { if (UI.es !== es) return; liveDown(); if (es.readyState === 2) retryLive(); };
@@ -3191,6 +3198,7 @@ function connect() {
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (UI.stale) { UI.stale = false; render(); renderRailFoot(); }
   if (!UI.es || UI.es.readyState !== 1 || Date.now() - hiddenAt > 30000 || Date.now() - LIVE.lastMsg > LIVE_SILENCE) reconnect();
 });
 setInterval(() => { if (!document.hidden && UI.es && Date.now() - LIVE.lastMsg > LIVE_SILENCE) { liveDown(); reconnect(); } }, 5000);
@@ -3319,13 +3327,17 @@ function paletteItems() {
 function fuzzy(hay, q) { let i = 0; for (const c of hay) if (c === q[i]) i++; return i === q.length; }
 function openPalette(mode) { const was = PAL.open; PAL.open = true; if (!was) pushLayer('palette'); PAL.q = mode === 'search' ? '? ' : ''; PAL.idx = 0; $('#palette').classList.remove('hidden'); renderPalette(); setTimeout(() => { const i = $('#pal-in'); if (i) { i.value = PAL.q; i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0); }
 // "? words" in the palette = search every conversation (both accounts) for those words
-let searchTimer = null, searchRes = null, searchQ = '';
+let searchTimer = null, searchRes = null, searchQ = '', searchCtl = null;
 function paletteSearch(q) {
-  if (q === searchQ) return; searchQ = q; clearTimeout(searchTimer);
-  searchTimer = setTimeout(async () => { try { searchRes = await api('search?q=' + encodeURIComponent(q)); } catch (e) { searchRes = { q, hits: [], error: e.message }; } if (PAL.open) renderPalette(); }, 250);
+  if (q === searchQ) return; searchQ = q; clearTimeout(searchTimer); if (searchCtl) searchCtl.abort();
+  searchTimer = setTimeout(async () => {
+    const ctl = searchCtl = new AbortController();
+    try { const r = await fetch('/api/search?q=' + encodeURIComponent(q), { signal: ctl.signal }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.statusText); searchRes = j; } catch (e) { if (ctl.signal.aborted) return; searchRes = { q, hits: [], error: e.message }; }
+    if (PAL.open) renderPalette();
+  }, 500);
 }
 function searchItems() {
-  const q = PAL.q.slice(1).trim(); if (q.length < 2) return [{ kind: 'hint', label: 'Search conversations', sub: 'type at least 2 characters — searches every session of both accounts', icon: '🔍', run: () => {} }];
+  const q = PAL.q.slice(1).trim(); if (q.length < 3) return [{ kind: 'hint', label: 'Search conversations', sub: 'type at least 3 characters — searches every session of both accounts', icon: '🔍', run: () => {} }];
   paletteSearch(q); if (!searchRes || searchRes.q !== q) return [{ kind: 'hint', label: 'searching…', sub: '', icon: '🔍', run: () => {} }];
   if (searchRes.error) return [{ kind: 'hint', label: searchRes.error, sub: '', icon: '⚠', run: () => {} }];
   if (!searchRes.hits.length) return [{ kind: 'hint', label: 'no matches for "' + q + '"', sub: '', icon: '🔍', run: () => {} }];
@@ -3497,7 +3509,7 @@ async function checkVersion() {
   if (newVer) reloadPending = true;
   if (reloadPending) maybeReload();
 }
-setInterval(checkVersion, 60000);
+setInterval(() => { if (!document.hidden) checkVersion(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(checkVersion, 1500); });
 setTimeout(checkVersion, 5000);
 if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', ev => { const v = ev.data && ev.data.bdShell; if (v && MY_VER && parseInt(v, 36) > parseInt(MY_VER, 36)) { newVer = v; newBuild(); } });

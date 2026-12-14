@@ -259,7 +259,7 @@ test('clearStale clears the mark once and only once', () => {
 test('applyState skips the host.build check for cached data and keeps S.build untouched', () => {
   const n = { newBuilds: 0, renders: 0 };
   const S = { build: null };
-  const ctx = { S, newBuild: () => n.newBuilds++, render: () => n.renders++ };
+  const ctx = { S, UI: {}, document: { hidden: false }, newBuild: () => n.newBuilds++, render: () => n.renders++ };
   vm.createContext(ctx);
   vm.runInContext(applyStateSrc, ctx);
   const d = () => ({ projects: [], runtime: {}, settings: {}, host: { build: 'cached' } });
@@ -319,4 +319,17 @@ test('chats are pruned when the set of sessions changes, including after a patch
 test('the patch handler prunes after applying', () => {
   const at = appSrc.indexOf("es.addEventListener('patch'");
   assert.match(appSrc.slice(at, at + 500), /applyState\(structuredClone\(LIVE\.base\)\); pruneChats\(\)/);
+});
+
+test('applyState in a hidden tab keeps the data, skips the render and marks the page stale', () => {
+  const n = { renders: 0 };
+  const S = { build: null };
+  const UI = {};
+  const ctx = { S, UI, document: { hidden: true }, newBuild: () => {}, render: () => n.renders++ };
+  vm.createContext(ctx);
+  vm.runInContext(applyStateSrc, ctx);
+  ctx.applyState({ projects: [{ id: 'a' }], runtime: {}, settings: {}, host: {} });
+  assert.strictEqual(S.projects[0].id, 'a');
+  assert.strictEqual(n.renders, 0);
+  assert.strictEqual(UI.stale, true);
 });

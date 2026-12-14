@@ -552,14 +552,24 @@ async function decorateClaude(snap) {
 // Where a Claude session actually works: its branch, and whether that is a git worktree apart from the project
 // checkout (claude --worktree <name>, or a manual `git worktree add`). Branch lookups are cached per directory.
 const whereCache = new Map();   // dir -> { branch, at }
+function gitHead(dir) {
+  try {
+    let top = fs.realpathSync(dir), gd = null;
+    for (;;) {
+      const g = path.join(top, '.git'); let st = null; try { st = fs.statSync(g); } catch {}
+      if (st) { gd = st.isDirectory() ? g : path.resolve(top, fs.readFileSync(g, 'utf8').match(/^gitdir:\s*(.+)$/m)[1].trim()); break; }
+      const up = path.dirname(top); if (up === top) return { branch: null, top: null };
+      top = up;
+    }
+    const m = fs.readFileSync(path.join(gd, 'HEAD'), 'utf8').match(/^ref:\s*refs\/heads\/(.+)$/m);
+    return { branch: m ? m[1].trim() : null, top };
+  } catch { return { branch: null, top: null }; }
+}
 async function whereIs(s) {
   const dir = s.claude.cwd || s.cwd; if (!dir) return {};
   const pr = projects.find(p => p.id === s.project);
   let c = whereCache.get(dir);
-  if (!c || Date.now() - c.at > 20000) {
-    const [b, t] = await Promise.all([run('git', ['-C', dir, 'branch', '--show-current'], { timeout: 3000 }), run('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { timeout: 3000 })]);
-    c = { branch: b.ok ? (b.stdout.trim() || null) : null, top: t.ok ? t.stdout.trim() : null, at: Date.now() }; whereCache.set(dir, c);
-  }
+  if (!c || Date.now() - c.at > 20000) { c = { ...gitHead(dir), at: Date.now() }; whereCache.set(dir, c); }
   // a worktree = the session's git toplevel is not the project's checkout (claude --worktree lives in <repo>/.claude/worktrees/<name>)
   const wt = !!(pr && c.top && path.resolve(c.top) !== path.resolve(pr.path));
   return { branch: c.branch, worktree: wt ? { path: c.top, name: path.basename(c.top) } : null };
@@ -1121,7 +1131,10 @@ async function api(req, res, url) {
   if (m === 'GET' && parts[0] === 'transcript' && parts[1]) { // last N turns of a Claude session, by tmux name
     const sess = decodeSeg(parts[1]); if (sess === null) return json(res, 400, { error: 'bad name' });
     const r = claude.get(sess); if (!r) return json(res, 200, { ...transcript.tail('', 1), touched: [], cwd: null, sessionId: null, noHooks: true });
-    return json(res, 200, { ...transcript.tail(r.transcriptPath || '', Math.min(200, +url.searchParams.get('n') || 40)), touched: r.touched || [], cwd: r.cwd, sessionId: r.sessionId });
+    const n = Math.min(200, +url.searchParams.get('n') || 40); let ver = null;
+    try { const st = fs.statSync(r.transcriptPath); ver = [st.ino, st.size, st.mtimeMs, Date.now() - st.mtimeMs < 30 * 60e3, n, (r.touched || []).length, r.touched && r.touched[0] && r.touched[0].at, r.cwd, r.sessionId].join(':'); } catch {}
+    if (ver && url.searchParams.get('v') === ver) return json(res, 200, { same: true });
+    return json(res, 200, { ...transcript.tail(r.transcriptPath || '', n), touched: r.touched || [], cwd: r.cwd, sessionId: r.sessionId, ver });
   }
   if (m === 'GET' && parts[0] === 'prompts' && parts[1]) {
     const sess = decodeSeg(parts[1]); if (sess === null) return json(res, 400, { error: 'bad name' });
@@ -1137,7 +1150,10 @@ async function api(req, res, url) {
     const f = path.join(dir, files[files.length - 1]); const st = fs.statSync(f);
     res.writeHead(200, { 'content-type': 'application/gzip', 'content-length': st.size, 'content-disposition': `attachment; filename="beast-dash-${files[files.length - 1]}"` }); return fs.createReadStream(f).pipe(res);
   }
-  if (m === 'GET' && parts[0] === 'search') return json(res, 200, await search.search(url.searchParams.get('q') || ''));
+  if (m === 'GET' && parts[0] === 'search') {
+    const ctl = new AbortController(); res.on('close', () => ctl.abort());
+    return json(res, 200, await search.search(url.searchParams.get('q') || '', { signal: ctl.signal }));
+  }
   if (m === 'GET' && parts[0] === 'icon' && parts[1]) {
     let id; try { id = decodeURIComponent(parts[1]); } catch { return json(res, 400, { error: 'bad id' }); }
     const f = icons.file(id); if (!f) return json(res, 404, { error: 'no icon' });
