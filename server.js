@@ -75,7 +75,7 @@ claude.setProjects(p => history.projectFor(p, projects));
 roots.init({ projects: () => projects });
 const liveOf = id => { const r = Object.values(claude.all()).find(x => !x.gone && x.sessionId === id); return r ? r.tmux : null; };
 history.init({ projects: () => projects, live: liveOf });
-edits.init({ entries: history.entries, live: liveOf, label: history.labelOf });
+edits.init({ file: path.join(STATE, 'edits-index.json'), entries: history.entries, live: liveOf, label: history.labelOf });
 wip.init({ projects: () => projects, sessions: () => Object.values(claude.all()), onChange: () => { gitStatus = { ...gitStatus, ...wip.gitStatus() }; pushState(false); } });
 claude.setLive(headless.live);
 const isChat = name => typeof name === 'string' && claude.get(name)?.mode === 'chat';

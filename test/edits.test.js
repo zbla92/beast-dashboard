@@ -111,3 +111,77 @@ test('cwdsOf counts the folders of a transcript and its subagents, also past the
   assert.deepStrictEqual(await count(), { '/r/a': 200, '/r/b': 3, '/r/c': 1 });
   assert.deepStrictEqual(await edits.cwdsOf('not-a-transcript'), []);
 });
+
+function countingGrep(dir) {
+  const log = path.join(dir, 'grep.log');
+  const bin = path.join(dir, 'grep.sh');
+  fs.writeFileSync(bin, `#!/bin/sh\necho "$#" >> ${log}\nexec /usr/bin/grep "$@"\n`, { mode: 0o755 });
+  return { bin, calls: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).length : 0) };
+}
+
+const bigLine = (extra = {}) => JSON.stringify({ type: 'user', pad: 'x'.repeat(300 * 1024), ...extra }) + '\n';
+
+test('one grep finds both the edits and the folders of a large delta, same as the inline scan', async t => {
+  const { dir, main } = setup(t);
+  const body = bigLine({ cwd: '/r/a' }) + toolUse('Edit', { file_path: '/r/a.js' }) + bigLine({ cwd: '/r/b' }) + toolUse('Write', { file_path: '/r/b.js' }) + toolUse('Edit', { file_path: '/r/a.js' });
+  fs.writeFileSync(main, body);
+  const g = countingGrep(dir);
+  edits.init({ grep: g.bin });
+  const viaGrep = await edits.scan(main);
+  const dirs = await edits.cwdsOf(main);
+  assert.strictEqual(g.calls(), 1);
+  const small = path.join(dir, 'small.jsonl');
+  fs.writeFileSync(small, body.replace(/x{1000,}/g, 'x'));
+  edits.init({});
+  const inline = await edits.scan(small);
+  assert.deepStrictEqual(viaGrep.map(x => [x.path, x.tool, x.count, x.by]), inline.map(x => [x.path, x.tool, x.count, x.by]));
+  assert.deepStrictEqual(Object.fromEntries(dirs.map(c => [c.dir, c.count])), { '/r/a': 1, '/r/b': 1 });
+  assert.deepStrictEqual(Object.fromEntries((await edits.cwdsOf(small)).map(c => [c.dir, c.count])), { '/r/a': 1, '/r/b': 1 });
+});
+
+test('the index survives a restart and only the appended bytes are scanned', async t => {
+  const { dir, main } = setup(t);
+  const file = path.join(dir, 'edits-index.json');
+  const g = countingGrep(dir);
+  fs.writeFileSync(main, bigLine({ cwd: '/r/a' }) + bigLine() + toolUse('Edit', { file_path: '/r/a.js' }));
+  edits.init({ grep: g.bin, file });
+  await edits.scan(main);
+  assert.strictEqual(g.calls(), 1);
+  await new Promise(r => setTimeout(r, 5200));
+  assert.ok(fs.existsSync(file));
+  edits.init({ grep: g.bin, file });
+  const again = await edits.scan(main);
+  assert.strictEqual(g.calls(), 1);
+  assert.deepStrictEqual(again.map(x => [x.path, x.count]), [['/r/a.js', 1]]);
+  assert.deepStrictEqual((await edits.cwdsOf(main)).map(c => [c.dir, c.count]), [['/r/a', 1]]);
+  fs.appendFileSync(main, toolUse('Write', { file_path: '/r/b.js' }));
+  const grown = await edits.scan(main);
+  assert.deepStrictEqual(grown.map(x => x.path).sort(), ['/r/a.js', '/r/b.js']);
+  assert.strictEqual(g.calls(), 1);
+});
+
+test('a persisted entry for a shrunk or missing file is dropped and the file is read again from the start', async t => {
+  const { dir, main } = setup(t);
+  const file = path.join(dir, 'edits-index.json');
+  const gone = path.join(dir, 'gone.jsonl');
+  fs.writeFileSync(main, toolUse('Edit', { file_path: '/r/a.js' }) + toolUse('Edit', { file_path: '/r/b.js' }));
+  fs.writeFileSync(gone, toolUse('Edit', { file_path: '/r/g.js' }));
+  edits.init({ file });
+  await edits.scan(main);
+  await edits.scan(gone);
+  await new Promise(r => setTimeout(r, 5200));
+  assert.deepStrictEqual(Object.keys(JSON.parse(fs.readFileSync(file, 'utf8')).files).sort(), [gone, main].sort());
+  fs.rmSync(gone);
+  fs.writeFileSync(main, toolUse('Write', { file_path: '/r/only.js' }));
+  edits.init({ file });
+  assert.deepStrictEqual((await edits.scan(main)).map(x => x.path), ['/r/only.js']);
+});
+
+test('an index file of another version is ignored', async t => {
+  const { dir, main } = setup(t);
+  const file = path.join(dir, 'edits-index.json');
+  fs.writeFileSync(file, JSON.stringify({ v: 99, files: { [main]: { ino: 1, size: 1, mtime: 1, offset: 1, hits: [], cwds: [] } } }));
+  fs.writeFileSync(main, toolUse('Edit', { file_path: '/r/a.js' }));
+  edits.init({ file });
+  assert.deepStrictEqual((await edits.scan(main)).map(x => x.path), ['/r/a.js']);
+});
