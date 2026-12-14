@@ -241,6 +241,87 @@ test('a slow sweep keeps a newer per-root read', async t => {
   assert.strictEqual(wip.state().roots.find(r => r.id === 'h--tm--web').untracked, 1);
 });
 
+const untrackedOf = id => wip.state().roots.find(r => r.id === id)?.untracked || 0;
+
+test('a quick sweep skips a root with no session, no hook edit and an unchanged index and HEAD', async t => {
+  const { web } = setup(t);
+  await wip.sweep({ quick: true });
+  await wip.sweep({ quick: true });
+  write(path.join(web, 'z.txt'), 'z\n');
+  await wip.sweep({ quick: true });
+  assert.strictEqual(untrackedOf('h--tm--web'), 0);
+});
+
+test('a quick sweep checks a root whose index or HEAD changed', async t => {
+  const { web, api } = setup(t);
+  await wip.sweep({ quick: true });
+  await wip.sweep({ quick: true });
+  write(path.join(web, 'z.txt'), 'z\n');
+  write(path.join(api, 'z.txt'), 'z\n');
+  const later = new Date(Date.now() + 5000);
+  fs.utimesSync(path.join(web, '.git', 'index'), later, later);
+  fs.utimesSync(path.join(api, '.git', 'HEAD'), later, later);
+  await wip.sweep({ quick: true });
+  assert.strictEqual(untrackedOf('h--tm--web'), 1);
+  assert.strictEqual(untrackedOf('h--tm--api'), 1);
+});
+
+test('a quick sweep follows a worktree to its own index', async t => {
+  const { web } = setup(t);
+  const wt = path.join(path.dirname(web), 'web-feat');
+  git(web, 'worktree', 'add', '-q', '-b', 'feat', wt);
+  await wip.sweep({ quick: true });
+  await wip.sweep({ quick: true });
+  write(path.join(wt, 'z.txt'), 'z\n');
+  await wip.sweep({ quick: true });
+  const id = wip.rootsOfSet('h--tm').find(x => x.includes('~'));
+  assert.strictEqual(untrackedOf(id), 0);
+  const gitDir = fs.readFileSync(path.join(wt, '.git'), 'utf8').match(/^gitdir:\s*(.+)$/m)[1].trim();
+  const later = new Date(Date.now() + 5000);
+  fs.utimesSync(path.join(gitDir, 'index'), later, later);
+  await wip.sweep({ quick: true });
+  assert.strictEqual(untrackedOf(id), 1);
+});
+
+test('a quick sweep checks a root with a live session and one with a hook edit', async t => {
+  const sessions = [];
+  const { web, api } = setup(t, sessions);
+  await wip.sweep({ quick: true });
+  write(path.join(web, 'z.txt'), 'z\n');
+  write(path.join(api, 'z.txt'), 'z\n');
+  sessions.push({ tmux: 'bd-1', cwd: web, state: 'working' });
+  await wip.sweep({ quick: true });
+  await wip.sweep({ quick: true });
+  assert.strictEqual(untrackedOf('h--tm--web'), 1);
+  assert.strictEqual(untrackedOf('h--tm--api'), 0);
+  wip.onHook({ hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: path.join(api, 'z.txt') } });
+  await wip.sweep({ quick: true });
+  assert.strictEqual(untrackedOf('h--tm--api'), 1);
+});
+
+test('a full sweep checks every root', async t => {
+  const { web } = setup(t);
+  await wip.sweep({ quick: true });
+  await wip.sweep({ quick: true });
+  write(path.join(web, 'z.txt'), 'z\n');
+  await wip.sweep();
+  assert.strictEqual(untrackedOf('h--tm--web'), 1);
+});
+
+test('a quick sweep turns into a full one after the full sweep interval', async t => {
+  let clock = Date.now();
+  const { web } = setup(t);
+  wip.init({ projects: () => [{ id: 'h--tm--web', name: 'web', path: web, isGit: true, org: 'h', set: 'h--tm' }], sessions: () => [], now: () => clock });
+  await wip.sweep({ quick: true });
+  await wip.sweep({ quick: true });
+  write(path.join(web, 'z.txt'), 'z\n');
+  await wip.sweep({ quick: true });
+  assert.strictEqual(untrackedOf('h--tm--web'), 0);
+  clock += 6 * 60000;
+  await wip.sweep({ quick: true });
+  assert.strictEqual(untrackedOf('h--tm--web'), 1);
+});
+
 test('worktreeGitDir resolves a relative gitdir against the worktree metadata folder', t => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-wtgd-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

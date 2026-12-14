@@ -298,7 +298,7 @@ async function rescan() {
 }
 async function refreshGit(force) {
   if (gitBusy) return; if (!force && Date.now() - lastGit < settings.get().gitRefreshSec * 1000) return;
-  gitBusy = true; try { await wip.sweep(); gitStatus = wip.gitStatus(); lastGit = Date.now(); } finally { gitBusy = false; }
+  gitBusy = true; try { await wip.sweep({ quick: !force }); gitStatus = wip.gitStatus(); lastGit = Date.now(); } finally { gitBusy = false; }
 }
 async function refreshGitOne(id) { const r = await wip.refreshOne(id); if (r && !r.worktree) gitStatus[id] = wip.gitStatusOf(id); }
 // Watch each repo's .git directory (index = staging, HEAD/refs = commits, checkouts, pulls) so the branch, ahead/behind
@@ -1417,7 +1417,7 @@ async function api(req, res, url) {
       if (!b.dry && checkpoints.IN_TURN.has(claude.get(name)?.state)) return json(res, 409, { ok: false, error: 'Claude is working in this session — wait until it is done' });
       const r = await checkpoints.restore(name, id, { dry: !!b.dry, top: typeof b.top === 'string' ? b.top : null });
       if (!r) return json(res, 500, { ok: false, error: 'undo failed' });
-      if (!b.dry) refreshGit(false).then(() => pushState(false)).catch(e => console.error('checkpoint-restore:', e.message));
+      if (!b.dry) refreshGit(true).then(() => pushState(false)).catch(e => console.error('checkpoint-restore:', e.message));
       return json(res, r.ok || r.undo ? 200 : 409, r);
     }
     case 'session-label': {   // a non-Claude session's display name (Claude sessions: claude-label)
