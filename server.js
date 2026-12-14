@@ -1407,7 +1407,7 @@ async function api(req, res, url) {
       if (isBotSession(name)) return json(res, 409, { ok: false, error: BOT_STAYS });
       const open = Object.values(claude.all()).find(r => r.side === name && !r.gone);
       if (open) return json(res, 200, { ok: true, name: open.tmux, existed: true });
-      const r = await headless.forkChat(src, { side: name, runner: { permissionMode: 'plan' } });
+      const r = await headless.forkChat(src, { side: name, runner: { permissionMode: src.runner?.permissionMode || 'bypassPermissions' } });
       if (r.ok) { claude.setLabel(r.name, 'Side chat'); history.hide(r.sessionId); }
       setTimeout(tick, 300);
       return json(res, r.ok ? 200 : 400, r);
