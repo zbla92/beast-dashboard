@@ -199,6 +199,13 @@ test('a runner error after the child exits counts, sessions without a known acco
   assert.strictEqual(auth.state().personal.failed, null);
 });
 
+test('a login that reached its time limit asks for a new sign-in', async t => {
+  const { auth } = setup(t);
+  auth.onEvent('claude-a', { ev: 'result', isError: true, text: 'Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again, or use `claude setup-token` and set CLAUDE_CODE_OAUTH_TOKEN for unattended jobs' });
+  assert.deepStrictEqual(auth.state().personal.failed.sessions, ['claude-a']);
+  assert.strictEqual(auth.state().personal.needsLogin, true);
+});
+
 test('retry restarts the chat, sends the failed turn again and leaves the list; dismiss only drops it', async t => {
   const { auth, calls, dir } = setup(t);
   auth.onEvent('claude-a', { ev: 'inbox', inbox: [{ id: 'm-1', text: 'write the report', at: 1 }] });
