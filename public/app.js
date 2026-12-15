@@ -96,10 +96,7 @@ function gitOf(p) { if (p.git) return p.git; if (p.parent) { const par = byId()[
 function publicHost() { return S.host.publicHost || location.hostname; }
 function portUrl(port) { return `http://${publicHost()}:${port}`; }
 function vscodeUrl(path) { const s = S.settings; return `vscode://vscode-remote/ssh-remote+${s.sshUser ? s.sshUser + '@' : ''}${s.sshHost || S.host.hostname}${path}?windowId=_blank`; } // windowId=_blank => always a NEW VS Code window
-// ttyd runs with --base-path /term. Over HTTPS (tailscale serve routes /term to it) the terminal is SAME-ORIGIN, which
-// is what makes clipboard, paste-image and the mobile keyboard fit work without workarounds; plain HTTP goes to :7681.
-function termUrl(session) { return (location.protocol === 'https:' ? '' : `http://${publicHost()}:${S.host.terminalPort || 7681}`) + `/term/?arg=${encodeURIComponent(session)}`; }
-// ---------- terminals panel (embedded ttyd, one iframe per opened session, kept alive for instant switching) ----------
+// ---------- terminals panel (read-only view of the tmux pane, refreshed while it is shown) ----------
 // Line icons (SF-Symbols-ish, 1.8 stroke, currentColor) instead of emoji — one look on Mac, iPhone and Linux.
 const ICONS = {
   terminal: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3M13 15h4"/>',
@@ -232,11 +229,11 @@ function gl(label, size = 14) {
 }
 // Terminal / Chat is ONE global switch for this device (Mac, phone …): every Claude session shows the same way.
 const IS_PHONE = matchMedia('(max-width: 900px)').matches;
-const TERM = { open: false, active: null, frames: new Map(), lastUsed: new Map(), showList: false, listKey: '', view: {}, chatEv: {}, chatN: 40, born: new Map() };
+const TERM = { open: false, active: null, showList: false, listKey: '', view: {}, chatEv: {}, chatN: 40, born: new Map() };
 let CLAUDE_UPGRADING = false;   // mise upgrade claude in flight (see updateClaude)
 // A chat this tab just started (openTerm(name, { chat: true })) is opened before the state lists it: the server
 // refreshes its session list a tick later. Until then it counts as a chat, so the panel shows the chat at once
-// instead of a terminal (a white ttyd page) that the chat replaces seconds later. Once the state lists it, the state decides.
+// instead of the pane view that the chat replaces seconds later. Once the state lists it, the state decides.
 const bornChat = name => Date.now() - (TERM.born.get(name) || 0) < 30000 && !S.runtime.sessions.some(s => s.name === name);
 const isChatSess = name => (claudeOf(name) || {}).mode === 'chat' || bornChat(name);
 const chatMode = name => { const cl = claudeOf(name); return (cl ? cl.mode === 'chat' : bornChat(name)) && TERM.view[name] !== 'term'; };
@@ -254,16 +251,8 @@ function setRailLayout(v) {
   localStorage.setItem('bd.railLayout', v); document.body.classList.toggle('rail-flat', v === 'flat');
   renderRail();
 }
-function releaseHiddenFrame() {
-  const a = document.activeElement;
-  if (!a?.classList?.contains('termframe') || a.getClientRects().length) return;
-  a.blur();
-  const reply = $('#term-chat:not(.hidden) .creply');
-  if (reply && !reply.disabled && !TOUCH) reply.focus({ preventScroll: true });
-}
-window.addEventListener('blur', () => setTimeout(releaseHiddenFrame, 0));
-function setMode(mode) { if (TERM.active && isChatSess(TERM.active)) TERM.view[TERM.active] = mode; renderTermPanel(true); renderChatPane(true); if (mode === 'term') { const f = TERM.frames.get(TERM.active); if (f) setTimeout(() => f.focus(), 50); } }
-// Chat mode for the active session: the conversation view in place of the tmux iframe (same tmux session underneath)
+function setMode(mode) { if (TERM.active && isChatSess(TERM.active)) TERM.view[TERM.active] = mode; renderTermPanel(true); renderChatPane(true); }
+// Chat mode for the active session: the conversation view in place of the pane view (same tmux session underneath)
 function chatSelected(pane) {
   const sel = getSelection(); if (!pane || !sel || sel.isCollapsed || !sel.rangeCount || !sel.toString()) return false;
   const a = document.activeElement; if (a && pane.contains(a) && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT')) return false;
@@ -278,8 +267,7 @@ function trackFollow(sc) {
 async function renderChatPane(force) {
   const pane = $('#term-chat'); if (!pane) return; const name = TERM.active; const on = TERM.open && name && chatMode(name);
   liveStream(liveWanted());
-  pane.classList.toggle('hidden', !on); const f = name && TERM.frames.get(name); if (f) f.classList.toggle('on', !on && f.classList.contains('on'));
-  releaseHiddenFrame();
+  pane.classList.toggle('hidden', !on);
   if (!on) return;
   const opening = pane.dataset.name !== name;
   if (opening) { pane.innerHTML = ''; delete pane.dataset.chat; pane.append(h('div', { class: 'dim', style: 'padding:20px' }, 'loading…')); pane.dataset.name = name; TERM.chatEv.key = ''; }
@@ -471,7 +459,6 @@ async function enableIdle() {
   await startIdle();
 }
 const activeNow = () => IDLE.det ? IDLE.active : !document.hidden && document.hasFocus() && Date.now() - WATCH.input < 5 * 60e3;
-const markTermInput = f => { try { for (const ev of ['keydown', 'pointerdown', 'wheel', 'touchstart']) f.contentWindow.document.addEventListener(ev, () => { WATCH.input = Date.now(); }, { capture: true, passive: true }); } catch {} };
 function syncWatch() {
   const s = watchingNow(), active = activeNow(), detector = !!IDLE.det, now = Date.now(), key = (s || '') + '|' + active + '|' + detector;
   if (key === WATCH.sent && ((!s && !active) || now - WATCH.at < 10000)) return;
@@ -483,21 +470,17 @@ function syncWatch() {
 setInterval(syncWatch, 3000);
 document.addEventListener('visibilitychange', syncWatch);
 window.addEventListener('focus', syncWatch);
-window.addEventListener('blur', () => { if (document.activeElement?.classList?.contains('termframe')) WATCH.input = Date.now(); syncWatch(); });
+window.addEventListener('blur', syncWatch);
 window.addEventListener('pagehide', () => { WATCH.sent = undefined; try { navigator.sendBeacon?.('/api/watching', JSON.stringify({ id: WATCH.id, session: null, active: false })); } catch {} });
 if ((() => { try { return localStorage.getItem(IDLE_KEY) === '1'; } catch { return false; } })()) startIdle();
 document.addEventListener('visibilitychange', () => { if (document.hidden) liveStream(null); if (!document.hidden) { renderChatPane(false); if (UI.drawer && String(UI.drawer).startsWith('session:')) renderSessionDrawer(false); } });
-const FRAME_IDLE_MS = 10 * 60e3;   // hidden iframes are dropped after this: each one is a tmux client fighting over the pane size
 function openTerm(session, o = {}) {   // o.chat: this tab just started it as a chat (see bornChat)
   if (o.chat) TERM.born.set(session, Date.now());
-  if (TERM.active) TERM.lastUsed.set(TERM.active, Date.now());
-  TERM.open = true; TERM.showList = false; TERM.active = session; TERM.lastUsed.set(session, Date.now());   // renderTermPanel builds the terminal if it is shown
+  TERM.open = true; TERM.showList = false; TERM.active = session;
   const cl = claudeOf(session); if (cl && unseenOf(cl)) api('claude-seen', { session }).catch(() => {});
   renderTermPanel(true); renderChatPane(true); renderRail();
-  const f = TERM.frames.get(session); if (f && !chatMode(session)) setTimeout(() => f.focus(), 50);   // focus ONLY here, never on a state tick
   navTo();   // each chat you open is a history entry: Back returns to the one before
 }
-function openTermTab(session) { window.open(termUrl(session), '_blank'); }
 // phone bugs are invisible from the desk: ship JS errors (with what was open) to the server journal, a few per minute at most
 let clientLogN = 0; setInterval(() => { clientLogN = 0; }, 60000);
 function clientLog(msg) {
@@ -547,14 +530,13 @@ const RELOAD_QUIET_MS = 45e3, REFOCUS_KEY = 'bd.refocus';
 const reloadWaits = (hidden, sinceInput) => !hidden && sinceInput < RELOAD_QUIET_MS;
 const refocusAfterReload = { name: (() => { try { const name = sessionStorage.getItem(REFOCUS_KEY); sessionStorage.removeItem(REFOCUS_KEY); return name; } catch { return null; } })() };
 function takeRefocus(box, name) { if (box.id !== 'term-chat' || refocusAfterReload.name !== name) return false; refocusAfterReload.name = null; return true; }
-const usingTerminal = () => document.hasFocus() && !!document.activeElement?.classList?.contains('termframe');
 function reloadIntoNewBuild() {
-  if (reloadWaits(document.hidden, usingTerminal() ? 0 : Date.now() - WATCH.input)) return;
+  if (reloadWaits(document.hidden, Date.now() - WATCH.input)) return;
   const go = () => (SHELL.wipe ? clearDevice() : Promise.resolve()).then(() => location.replace(contextUrl()));
   if (safeToReload()) { try { sessionStorage.setItem('bd.updated', '1'); if (!TOUCH && TERM.active && document.activeElement?.closest('#term-chat .creply')) sessionStorage.setItem(REFOCUS_KEY, TERM.active); } catch {} go(); return; }
   if (!$('#newbuild')) document.body.append(h('button', { id: 'newbuild', class: 'btn primary', onclick: go }, ico('refresh', 14), 'Dashboard updated — reload'));
 }
-function closeTermPanel(pop = true) { if (!TERM.open) return; if (TERM.active) TERM.lastUsed.set(TERM.active, Date.now()); TERM.open = false; renderTermPanel(); renderRail(); if (UI.view === 'home') renderStats(); if (pop) leaveChats(); if (TOUCH) requestAnimationFrame(() => window.scrollTo(0, TERM.pageY || 0)); }
+function closeTermPanel(pop = true) { if (!TERM.open) return; TERM.open = false; renderTermPanel(); renderRail(); if (UI.view === 'home') renderStats(); if (pop) leaveChats(); if (TOUCH) requestAnimationFrame(() => window.scrollTo(0, TERM.pageY || 0)); }
 // iOS: with the keyboard up, a touch-scroll on anything that is not itself scrollable moves the whole page under the
 // fixed panel (the "content behind" scroll). Only the chat list, the session list and textareas may scroll.
 document.addEventListener('touchmove', e => {
@@ -562,21 +544,15 @@ document.addEventListener('touchmove', e => {
   const ok = e.target.closest && e.target.closest('.cscroll, #term-list, .termside, .rail-list, textarea, .tsel, .chpath, .modal .box, .drawer, .sbody, .logbox, .recbar-text, .qchip-rows, #menu');
   if (!ok || (ok.id === 'menu' && ok.scrollHeight <= ok.clientHeight)) e.preventDefault();
 }, { passive: false });
-function termOrder() { return [...new Set([...termSessions().all.map(x => x.name), ...TERM.frames.keys()])]; }
-function switchTerm(dir) { const o = termOrder(); if (!o.length) return; const i = Math.max(0, o.indexOf(TERM.active)); openTerm(o[(i + dir + o.length) % o.length]); }
 // ---------- mobile keyboard vs. terminal panel ----------
-// iOS: the software keyboard shrinks only the VISUAL viewport. The panel is `position: fixed; inset: 0` (100dvh), so it
-// keeps its full height and the iframe's bottom (prompt line + key bar) ends up UNDER the keyboard; the iframe never
-// gets a `resize`, ttyd never re-fits, tmux/Claude keep drawing for the old size ("tmux won't adapt when the keyboard
-// opens"). The iframe is cross-origin (:7681) and can't read our visualViewport, so the panel is sized HERE from it —
-// the iframe then gets a plain `resize` and ttyd + the touch layer re-fit. Only on touch devices; on the Mac VV == window.
+// iOS: the software keyboard shrinks only the VISUAL viewport, so the fixed panel is sized from it. Only on touch devices; on the Mac VV == window.
 const VV = window.visualViewport, TOUCH = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 const KB_MIN_HEIGHT = 150, KB_WIDTH_SLACK = 2, KB = { base: 0, width: 0 };
 const keyboardUp = (base, seen, typing) => typing && base - seen > KB_MIN_HEIGHT;
 const nextKb = (kb, seen, width, textFocused) => ({ width, base: textFocused && Math.abs(width - kb.width) <= KB_WIDTH_SLACK ? Math.max(kb.base, seen) : seen });
 function syncKeyboard() {
   const seen = VV.height * VV.scale, active = document.activeElement;
-  Object.assign(KB, nextKb(KB, seen, VV.width * VV.scale, !!active?.matches?.('input, textarea, [contenteditable], iframe')));
+  Object.assign(KB, nextKb(KB, seen, VV.width * VV.scale, !!active?.matches?.('input, textarea, [contenteditable]')));
   const typing = !!active?.closest?.('#term-chat:not(.hidden) :is(.cbox2, .qchips, .askother)');
   document.body.classList.toggle('kb-open', keyboardUp(KB.base, seen, TERM.open && typing));
   document.body.classList.toggle('ibx-kb', keyboardUp(KB.base, seen, !!active?.matches?.('.box.ibx :is(textarea, input)')));
@@ -607,28 +583,26 @@ if (VV && TOUCH) {
   document.addEventListener('focusin', () => trackVV(700), true); document.addEventListener('focusout', () => trackVV(700), true);
   window.addEventListener('orientationchange', () => trackVV(900));
 }
-// messages from the terminal layer (term/mobile.html): keyboard shortcuts inside the terminal reach us here
-window.addEventListener('message', e => {
-  const d = e.data; if (!d || !d.bd) return;
-  if (d.bd === 'fit') trackVV(700);
-  else if (d.bd === 'switch') switchTerm(d.dir || 1);
-  else if (d.bd === 'dashboard') closeTermPanel();
-  else if (d.bd === 'palette') openPalette();
-  else if (d.bd === 'jump') { const o = termOrder(); if (o[d.n - 1]) openTerm(o[d.n - 1]); }
-});
-function ensureFrame(session) {
-  if (TERM.frames.has(session)) return TERM.frames.get(session);
-  const f = h('iframe', { class: 'termframe', src: termUrl(session), title: session, allow: 'clipboard-read; clipboard-write' });
-  f.addEventListener('load', () => markTermInput(f));
-  TERM.frames.set(session, f); TERM.lastUsed.set(session, Date.now()); return f;
+function closeView(session) { if (TERM.active === session) TERM.active = null; renderTermPanel(true); }
+const PANE = { name: null, text: null, timer: null, busy: false };
+async function pollPane(name) {
+  if (document.hidden || PANE.busy) return;
+  PANE.busy = true;
+  const text = await api('pane/' + encodeURIComponent(name)).then(r => r.text, () => null).finally(() => { PANE.busy = false; });
+  const pane = $('#term-pane'); if (text === null || PANE.name !== name || text === PANE.text || !pane) return;
+  const atEnd = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 40;
+  PANE.text = text; pane.textContent = text; if (atEnd) pane.scrollTop = pane.scrollHeight;
 }
-function dropFrame(session) { const f = TERM.frames.get(session); if (f) f.remove(); TERM.frames.delete(session); TERM.lastUsed.delete(session); if (TERM.active === session) TERM.active = [...TERM.frames.keys()].pop() || null; renderTermPanel(true); }
-// hidden iframes that nobody looked at for a while go away (the session keeps running; reopening is one click)
-function gcFrames() { const now = Date.now(); for (const k of [...TERM.frames.keys()]) if (k !== TERM.active && now - (TERM.lastUsed.get(k) || 0) > FRAME_IDLE_MS) dropFrame(k); }
-// '+ shell' → tmux session sh-N on the server (survives reload; 'shell' = ttyd's plain non-tmux bash, kept only for old tabs)
-async function newShell() { try { const r = await api('shell', {}); openTerm(r.name); } catch (e) { toast('shell failed: ' + e.message, 'err'); } }
+function syncPane() {
+  const name = TERM.open && !(IS_PHONE && TERM.showList) && TERM.active && !chatMode(TERM.active) ? TERM.active : null;
+  if (name === PANE.name) return;
+  clearInterval(PANE.timer); PANE.timer = null; PANE.name = name; PANE.text = null;
+  const pane = $('#term-pane'); if (pane) pane.textContent = '';
+  if (!name) return;
+  pollPane(name); PANE.timer = setInterval(() => pollPane(name), 2000);
+}
 // "+ Terminal": pick a project, account (personal/company) and fresh/resume-last → Claude session in that project;
-// or skip the project and start a plain bash shell. Choices are remembered.
+// Choices are remembered.
 const NT = { acct: savedAcct(), q: '', org: 'all' };
 function newTerminalModal() {
   const m = $('#modal'); m.classList.remove('hidden');
@@ -655,7 +629,6 @@ function newTerminalModal() {
   const inp = h('input', { class: 'txt', placeholder: 'Search projects…  (Enter = first match)', oninput: e => { NT.q = e.target.value; renderList(); }, onkeydown: e => { if (e.key === 'Enter') { const r = shown()[0]; if (r) go(r); } } });
   const box = h('div', { class: 'box ntbox' },
     h('div', { class: 'sh' }, h('h3', null, gl('＋ New chat')), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost icon', title: 'close (Esc)', onclick: close }, ico('x', 15))),
-    h('button', { class: 'btn ntshell', onclick: () => { close(); newShell(); } }, ico('plus', 13), h('b', null, 'No project — just start a shell'), h('span', { class: 'dim' }, 'plain bash in the dev folder')),
     opts, inp, orgs.length > 1 ? orgChips : null, list);
   m.replaceChildren(box); m.onclick = e => { if (e.target === m) close(); };
   renderOpts(); renderList(); if (!IS_PHONE) setTimeout(() => inp.focus(), 0);
@@ -755,31 +728,27 @@ function claudeGroups(list) {
 // "+" on a card / group: another instance or a worktree on that project (same menu as the ✦ Claude ▾ button)
 function plusClaude(ev, pid) { ev.stopPropagation(); const p = pid && byId()[pid]; if (!p) return toast('no project for this session', 'err'); claudeMenu(ev, p); }
 // branch / worktree tag: a worktree gets its own colour and the path on hover
-const nice = n => n.startsWith('claude-') ? n.replace(/^claude-/, '').replace(new RegExp(acctSuffix() + '$'), m => m ? ' (' + acctL(m.slice(1)) + ')' : m) : n.startsWith('bd_') ? n.replace(/^bd_/, '').replace('__', ' · ') : n === 'shell' ? 'bash' : n.startsWith('sh-') ? n : n;
+const nice = n => n.startsWith('claude-') ? n.replace(/^claude-/, '').replace(new RegExp(acctSuffix() + '$'), m => m ? ' (' + acctL(m.slice(1)) + ')' : m) : n.startsWith('bd_') ? n.replace(/^bd_/, '').replace('__', ' · ') : n;
 function renderTermPanel(force) {
   const el = $('#termpanel'); const live = sessCount(); $('#term-count').textContent = live;
   if (TERM.open && !document.body.classList.contains('term-open')) TERM.pageY = window.scrollY;   // body goes position:fixed -> remember where the page was
   el.classList.toggle('hidden', !TERM.open); document.body.classList.toggle('term-open', TERM.open);
   document.body.classList.toggle('sess-list', TERM.open && TERM.showList); markTab();
-  if (!TERM.open) { fitTermPanel(); releaseHiddenFrame(); return; }
+  if (!TERM.open) { fitTermPanel(); syncPane(); return; }
   trackVV(300);
   el.classList.toggle('showlist', TERM.showList); el.classList.toggle('focus', TERM.focus); document.body.classList.toggle('focus', !!TERM.focus);
   if (!$('#term-list')) {
     el.append(h('aside', { class: 'termside' }, h('div', { class: 'termside-head' }, h('span', { class: 'termside-title' }, 'Sessions'), h('span', { class: 'sp' }), h('button', { class: 'btn sm', title: 'new session — new chat (the project is guessed) or resume a past conversation', onclick: () => newSessionModal() }, ico('plus', 13), 'Session')), h('div', { id: 'term-list' })),
-      h('section', { class: 'termmain' }, h('div', { class: 'termbar', id: 'term-bar' }), h('div', { class: 'termframes', id: 'term-frames' }, h('div', { class: 'chatpane hidden', id: 'term-chat' }))));
+      h('section', { class: 'termmain' }, h('div', { class: 'termbar', id: 'term-bar' }), h('div', { class: 'termframes', id: 'term-frames' }, h('pre', { class: 'termpane', id: 'term-pane' }), h('div', { class: 'chatpane hidden', id: 'term-chat' }))));
   }
-  // The terminal iframe is built only when it is shown. A chat gets none: no 743 KB ttyd page (served uncached) on every
-  // open, no tmux client, no hidden xterm drawing everything the session prints. Chat → Terminal builds it here.
-  if (TERM.active && !chatMode(TERM.active)) ensureFrame(TERM.active);
-  const S3 = termSessions(); const known = new Set(S.runtime.sessions.map(s => s.name));
-  const extra = [...TERM.frames.keys()].filter(k => !known.has(k) && !FEAT.specialists?.phantom(k));
+  const S3 = termSessions();
   // The list and the bar are rebuilt only when something they show actually changed. Rebuilding them on every
-  // 3-second state tick blurred the terminal iframe (the focus bug) and made the sidebar flicker.
-  const key = JSON.stringify([TERM.active, TERM.showList, TERM.view[TERM.active] || '', TERM.focus, S3.all.map(x => [x.name, x.claude?.mode, x.claude?.state, stateKey(x.claude), pillKey(x.claude, x.name), x.claude?.title, x.claude?.label, x.rename, x.claude?.firstPrompt, (x.claude?.projects || []).join(), x.claude?.model, x.claude?.effort, x.claude?.branch, x.claude?.worktree?.name, x.claude?.version, x.claude?.wantVersion, (S.settings.muted || []).includes(x.name), Math.floor((x.cpu || 0) / 10), x.ports.map(p => p.port)]), S.claude?.installed, S.claude?.update?.version, CLAUDE_UPGRADING, extra, [...TERM.frames.keys()], S.runtime.sessions.filter(s => s.name === TERM.active).map(s => s.project + (gitOf(byId()[s.project] || {})?.dirty || 0) + '|' + (s.claude?.ctx ? Math.round(s.claude.ctx.used / 1000) + '/' + s.claude.ctx.window + '/' + s.claude.ctx.compactAt : '')), feat('termBarKey', TERM.active)]);
-  const frames = $('#term-frames'); const chatOn = TERM.active && chatMode(TERM.active);
-  for (const [k, f] of TERM.frames) { if (!f.isConnected) frames.append(f); f.classList.toggle('on', k === TERM.active && !chatOn); }
+  // 3-second state tick made the sidebar flicker.
+  const key = JSON.stringify([TERM.active, TERM.showList, TERM.view[TERM.active] || '', TERM.focus, S3.all.map(x => [x.name, x.claude?.mode, x.claude?.state, stateKey(x.claude), pillKey(x.claude, x.name), x.claude?.title, x.claude?.label, x.rename, x.claude?.firstPrompt, (x.claude?.projects || []).join(), x.claude?.model, x.claude?.effort, x.claude?.branch, x.claude?.worktree?.name, x.claude?.version, x.claude?.wantVersion, (S.settings.muted || []).includes(x.name), Math.floor((x.cpu || 0) / 10), x.ports.map(p => p.port)]), S.claude?.installed, S.claude?.update?.version, CLAUDE_UPGRADING, S.runtime.sessions.filter(s => s.name === TERM.active).map(s => s.project + (gitOf(byId()[s.project] || {})?.dirty || 0) + '|' + (s.claude?.ctx ? Math.round(s.claude.ctx.used / 1000) + '/' + s.claude.ctx.window + '/' + s.claude.ctx.compactAt : '')), feat('termBarKey', TERM.active)]);
+  const chatOn = TERM.active && chatMode(TERM.active);
+  $('#term-pane').classList.toggle('on', !!TERM.active && !chatOn);
   $('#term-chat').classList.toggle('hidden', !chatOn);
-  releaseHiddenFrame();
+  syncPane();
   feat('termShown');
   if (!force && key === TERM.listKey) return;
   TERM.listKey = key;
@@ -787,16 +756,16 @@ function renderTermPanel(force) {
   let idx = 0;
   // Sidebar card: avatar · name + account · state pill + model · branch / title. Three clear lines, actions on hover.
   const item = (it, kind, sub) => {
-    const isActive = TERM.active === it.name; const opened = TERM.frames.has(it.name); const cl = it.claude; const i = kind === 'claude' ? instOf(it) : null;
+    const isActive = TERM.active === it.name; const cl = it.claude; const i = kind === 'claude' ? instOf(it) : null;
     const where = i && (i.wt ? h('span', { class: 'grp wt', title: i.wt.path ? 'git worktree · ' + home(i.wt.path) : 'git worktree' }, ico('branch', 12), ' ' + i.wt.name + (i.branch && i.branch !== i.wt.name ? ' · ' + i.branch : '')) : i.branch ? h('span', { class: 'grp', title: 'branch' }, ico('branch', 12), ' ' + i.branch) : null);
     const name = kind === 'claude' ? (sub ? h('span', { class: 'inst' }, gl(i.label, 12)) : isNewChat(it.name) ? chatTitle(cl) : (cl?.label || it.project)) : it.rename || (kind === 'dev' ? it.project : it.name);
     const acctTag = kind === 'claude' && multiAcct() && it.account !== 'personal' ? h('span', { class: 'badge tag acc ' + it.account }, acct(it.account)) : null;
-    const tag = kind === 'claude' ? null : kind === 'dev' ? h('span', { class: 'grp' }, it.label) : it.name.startsWith('sh-') ? h('span', { class: 'grp' }, 'bash') : null;
+    const tag = kind === 'claude' ? null : kind === 'dev' ? h('span', { class: 'grp' }, it.label) : null;
     const line2 = cl ? [statePill(cl, it.name, true) || (displayState(cl) === 'idle' ? null : h('span', { class: 'cst mini ' + stCss(displayState(cl)) }, gico(STATE_ICON[displayState(cl)] || '·', 10), ' ', stateLabel(cl))), cl.model ? h('span', { class: 'mdl' }, modelName(cl.model)) : null, !sub && i && i.n ? h('span', { class: 'grp' }, '#' + i.n) : null, acctTag]
       : [h('span', { class: 'grp' }, [it.group, it.org].filter(Boolean).join(' · ') || home(it.cwd)), h('span', { class: 'grp' }, `${ago(it.started)} · ${(it.cpu || 0).toFixed(0)}% · ${fmtB(it.mem || 0)}`)];
     const others = cl && isNewChat(it.name) ? (cl.projects || []).filter(x => x !== it.pid).slice(0, 2).map(x => h('span', { class: 'grp pchip' }, byId()[x]?.name || x)) : [];
     const line3 = cl ? [where, ...others, isNewChat(it.name) && !sub ? (it.pid ? null : h('span', { class: 'grp' }, home(it.cwd))) : cl.title ? h('span', { class: 'ttl', title: cl.title }, cl.title) : cl.lastPrompt ? h('span', { class: 'ttl dim', title: FEAT.problems.previewOf(cl.lastPrompt) }, ico('prompt', 12), ' ' + FEAT.problems.previewOf(cl.lastPrompt)) : null] : null;
-    return h('div', { class: 'titem ' + kind + (sub ? ' sub' : '') + (isActive ? ' on' : '') + (opened ? ' opened' : '') + (cl ? ' st-' + stCss(displayState(cl)) : ''), style: `--org:${orgColor(it.org)}`, onclick: () => openTerm(it.name), title: it.name },
+    return h('div', { class: 'titem ' + kind + (sub ? ' sub' : '') + (isActive ? ' on' : '') + (cl ? ' st-' + stCss(displayState(cl)) : ''), style: `--org:${orgColor(it.org)}`, onclick: () => openTerm(it.name), title: it.name },
       kind === 'claude' && !sub ? avatar(it.pid) : h('span', { class: 'dot' }),
       h('div', { class: 'tt' },
         h('div', { class: 'tn' }, h('span', { class: 'nm' }, name), tag),
@@ -808,7 +777,6 @@ function renderTermPanel(force) {
         openMenu(ev, [
           kind === 'claude' && !sub && it.pid ? { label: 'Another Claude on this project', icon: 'plus', onclick: () => plusClaude({ currentTarget: btn, stopPropagation() {} }, it.pid) } : null,
           { label: 'Rename', icon: 'pencil', onclick: () => renameDialog(it.name) },
-          { label: 'Open in new tab', icon: 'ext', onclick: () => openTermTab(it.name) },
         ].filter(Boolean));
       } }, ico('dots', 16)));
   };
@@ -825,9 +793,7 @@ function renderTermPanel(force) {
     claudeRows.push(h('div', { class: 'torg', style: `--org:${orgColor(og.org)}` }, h('div', { class: 'torg-h' }, h('i', null), og.org, h('span', { class: 'n' }, og.items.length)), ...rows));
   }
   list.append(...(S3.claude.length ? [h('div', { class: 'tsec' }, 'Claude instances', h('span', { class: 'n' }, S3.claude.length)), ...claudeRows] : []), ...section('Dev servers', S3.dev, 'dev'), ...section('Other tmux', S3.other, 'other'));
-  // opened frames whose session vanished (or plain shells)
-  if (extra.length) list.append(h('div', { class: 'tsec' }, 'Open tabs', h('span', { class: 'n' }, extra.length)), ...extra.map(k => h('div', { class: 'titem other' + (TERM.active === k ? ' on' : ''), onclick: () => { TERM.active = k; renderTermPanel(true); } }, h('span', { class: 'dot', style: k === 'shell' ? 'background:var(--accent)' : 'background:var(--dim)' }), h('div', { class: 'tt' }, h('div', { class: 'tn' }, k === 'shell' ? 'bash · ' + home(S.host.devRoot || '~') : k), h('div', { class: 'ts' }, k === 'shell' ? 'plain shell' : 'session ended')), h('button', { class: 'x', title: 'close tab', onclick: ev => { ev.stopPropagation(); dropFrame(k); } }, ico('x', 13)))));
-  if (!sessCount() && !TERM.frames.size) list.append(h('div', { class: 'note', style: 'padding:12px' }, 'No tmux sessions. Start a Claude session from a project card (', ico('sparkle', 13), ' Claude ', ico('chevronDown', 11), ') or a dev server (', ico('play', 12), '), or open a shell.'));
+  if (!sessCount()) list.append(h('div', { class: 'note', style: 'padding:12px' }, 'No tmux sessions. Start a Claude session from a project card (', ico('sparkle', 13), ' Claude ', ico('chevronDown', 11), ') or a dev server (', ico('play', 12), ').'));
   list.append(...feat('railSection', 'list'));
   const bar = $('#term-bar'); bar.innerHTML = '';
   const barAdd = (...xs) => bar.append(...xs.filter(x => x != null && x !== false)); // Element.append() would render a literal "null" for sessions without a project
@@ -839,7 +805,7 @@ function renderTermPanel(force) {
   const toList = () => { TERM.showList = true; renderTermPanel(true); retop(); };
   barAdd(h('button', { class: 'btn sm ghost mob icon', title: 'back to the sessions (they keep running)', onclick: toList }, ico('back', 17)),
     h('button', { class: 'mob msess', title: 'switch session', onclick: toList }, act ? avatar(act.project, 'sm') : FEAT.specialists?.termTile(TERM.active), h('span', { class: 'nm' }, mobName), accTag(), instNum(act, TERM.active) ? h('span', { class: 'grp' }, '#' + instNum(act, TERM.active)) : null, cl && IS_PHONE ? stateBadge(cl, true, TERM.active) : null));
-  const gone = !act && !!TERM.active && !FEAT.specialists?.phantom(TERM.active) && TERM.active !== 'shell';
+  const gone = !act && !!TERM.active && !FEAT.specialists?.phantom(TERM.active);
   const actName = act ? sessTitle(act) : (FEAT.specialists?.termTitle(TERM.active) || TERM.active);
   const isChatS = cl && cl.mode === 'chat'; const logOn = isChatS && TERM.view[TERM.active] === 'term';
   const updatePending = !!cl && (!!S.claude?.update || needsRestart(cl));
@@ -1170,7 +1136,7 @@ async function killSession(name, label) {
   const ok = await confirmBox({ title: 'Kill this session?', who: sessWho(name), icon: 'power', ok: 'Kill session', danger: true,
     text: [busy ? 'Claude is in the middle of a turn — that work stops here.' : 'The process stops and the tmux session is closed.', cl ? 'The conversation stays in history; you can resume it from ＋ New session → Resume.' : 'To just hide it, use Close view instead.'] });
   if (!ok) return;
-  act('Kill ' + (label || name), api('stop', { session: name })).then(() => dropFrame(name));
+  act('Kill ' + (label || name), api('stop', { session: name })).then(() => closeView(name));
 }
 const fmtTok = n => n >= 1e6 ? (Math.round(n / 1e5) / 10).toString().replace(/\.0$/, '') + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n);
 const ctxPct = c => c && c.window ? Math.min(100, Math.round(c.used / c.window * 100)) : null;
@@ -1274,8 +1240,7 @@ function sessMenu(ev, name) {
     'sep',
     chat ? { label: logOn ? 'Back to chat' : 'Runner log', icon: ico(logOn ? 'chat' : 'log', 15), onclick: () => setMode(logOn ? 'chat' : 'term') } : null,
     sess && !IS_PHONE ? { label: 'Copy attach command', sub: mac, icon: ico('copy', 15), onclick: () => navigator.clipboard.writeText(mac).then(() => toast('copied')) } : null,
-    IS_PHONE ? null : { label: 'Open in new tab', icon: ico('ext', 15), onclick: () => openTermTab(name) },
-    { label: 'Close view', sub: 'keeps running', icon: ico('x', 15), onclick: () => dropFrame(name) },
+    { label: 'Close view', sub: 'keeps running', icon: ico('x', 15), onclick: () => closeView(name) },
     sess ? 'sep' : null,
     sess ? { label: 'Kill session', icon: ico('power', 15), danger: true, onclick: () => killSession(name) } : null,
   ].filter(Boolean).filter((x, i, a) => x !== 'sep' || (i > 0 && a[i - 1] !== 'sep' && i < a.length - 1)));
@@ -1359,7 +1324,7 @@ function renderRunning() {
     rows.push({ kind: 'docker', org: P[c.project]?.org, id: c.project, name: c.project ? pname(c.project) : c.name, what: c.service || c.name, cmd: c.image + ' · ' + c.status, ports, cpu: null, mem: null, since: null, idle: S.runtime.idle?.['docker:' + c.id], dead: c.state !== 'running',
       actions: c.state === 'running' ? [['☰', 'logs', () => openDrawer(c.project, 'logs', 'docker:' + c.id)], ['↻', 'restart', () => act('restart ' + c.name, api('docker', { id: c.id, action: 'restart' }))], ['■', 'stop', () => act('stop ' + c.name, api('docker', { id: c.id, action: 'stop' })), 'danger']] : [['▶', 'start', () => act('start ' + c.name, api('docker', { id: c.id, action: 'start' })), 'primary'], ['✕', 'remove', () => confirm('Remove container ' + c.name + '?') && act('rm ' + c.name, api('docker', { id: c.id, action: 'rm' })), 'danger']] });
   }
-  for (const s of S3.other) rows.push({ kind: 'shell', org: P[s.pid]?.org, id: s.pid, name: s.name.startsWith('sh-') ? '$ ' + s.name : s.name, what: s.current || 'bash', cmd: home(s.cwd), ports: s.ports, cpu: s.cpu, mem: s.mem, since: s.started, session: s.name,
+  for (const s of S3.other) rows.push({ kind: 'shell', org: P[s.pid]?.org, id: s.pid, name: s.name, what: s.current || 'bash', cmd: home(s.cwd), ports: s.ports, cpu: s.cpu, mem: s.mem, since: s.started, session: s.name,
     actions: [['⌨', 'terminal', () => openTerm(s.name)], ['⊘', 'kill session', () => killSession(s.name), 'danger']] });
   const counts = { all: rows.length, dev: rows.filter(r => r.kind === 'dev').length, proc: rows.filter(r => r.kind === 'proc').length, docker: rows.filter(r => r.kind === 'docker').length, shell: rows.filter(r => r.kind === 'shell').length };
   const KIND = { dev: ['▶', 'dev server'], proc: ['⚙', 'process'], docker: ['🐳', 'container'], shell: ['$', 'shell'] };
@@ -1371,7 +1336,7 @@ function renderRunning() {
     h('span', { class: 'sp' }),
     h('label', { class: 'dim', style: 'font-size:12px;display:inline-flex;gap:6px;align-items:center;cursor:pointer' }, h('input', { type: 'checkbox', checked: RUN.stopped, onchange: e => { RUN.stopped = e.target.checked; renderRunning(); } }), 'stopped containers'),
     counts.dev ? h('button', { class: 'btn sm danger', title: 'stop every dev server started from the dashboard', onclick: async () => { if (!confirm('Stop all ' + counts.dev + ' dev servers?')) return; for (const r of rows.filter(r => r.kind === 'dev')) await act('Stop ' + r.what, api('stop', { session: r.session })); } }, gl('■ Stop all dev')) : null));
-  if (!shown.length) { el.append(h('div', { class: 'tsempty' }, rows.length ? 'Nothing of this kind.' : 'Nothing running. Start a dev server from ', h('a', { href: '#', onclick: ev => { ev.preventDefault(); goView('projects'); } }, 'Projects'), ' (', ico('play', 12), ') or open a shell.')); return; }
+  if (!shown.length) { el.append(h('div', { class: 'tsempty' }, rows.length ? 'Nothing of this kind.' : 'Nothing running. Start a dev server from ', h('a', { href: '#', onclick: ev => { ev.preventDefault(); goView('projects'); } }, 'Projects'), ' (', ico('play', 12), ').')); return; }
   const tbl = h('table', { class: 'runtbl' },
     h('thead', null, h('tr', null, h('th', { class: 'ck' }), h('th', { class: 'cname' }, 'Project'), h('th', { class: 'cwhat' }, 'What'), h('th', { class: 'ccmd' }, 'Command'), h('th', null, 'Ports'), h('th', { class: 'num' }, 'CPU'), h('th', { class: 'num' }, 'Mem'), h('th', { class: 'num' }, 'Up'), h('th', { class: 'cact' }))),
     h('tbody', null, shown.map(r => h('tr', { class: 'rr ' + r.kind + (r.dead ? ' dead' : ''), style: `--org:${orgColor(r.org)}`, title: r.title || (r.id ? 'open project details' : ''), onclick: ev => { if (ev.target.closest('a,button')) return; if (r.id) openDrawer(r.id, r.kind === 'docker' ? 'docker' : 'logs', r.session || null); } },
@@ -2478,7 +2443,7 @@ function settleLayers() { if (busy()) return; const q = LAYERS.queue.splice(0); 
 function syncModalLayer() { const open = modalOpen(); if (busy() || open === LAYERS.modal) return; LAYERS.modal = open; if (open) pushLayer('modal'); else popLayer(); }
 new MutationObserver(syncModalLayer).observe($('#modal'), { attributes: true, attributeFilter: ['class'] });
 // a chat that has ended since: its entry shows the page without it
-const goneChat = t => !!t && t !== 'shell' && S.runtime.sessions.length > 0 && !S.runtime.sessions.some(s => s.name === t);
+const goneChat = t => !!t && S.runtime.sessions.length > 0 && !S.runtime.sessions.some(s => s.name === t);
 // put an entry's place back: the page, then the chat (or the phone's session list, or no panel)
 function applyLoc(loc) {
   if (!loc) return;
@@ -3127,7 +3092,6 @@ function render() {
   if (UI.view === 'home') { renderStats(); renderFeatHome(); renderTermStrip(); renderRunning(); } else if (UI.view === 'tasks') renderTasks(); else if (UI.view === 'bots') FEAT.bots?.paint(); else if (UI.view !== 'code') renderMain();
   if (UI.drawer) renderDrawer(false);
   if (TERM.open) { renderTermPanel(); const ck = TERM.active && chatMode(TERM.active) ? [TERM.active, chatLiveKey(TERM.active)].join(':') : ''; if (ck !== TERM.chatEv.sk) { TERM.chatEv.sk = ck; renderChatPane(false); } } else $('#term-count').textContent = sessCount();
-  gcFrames();
   if (PAL.open) renderPalette();
   feat('onState');
 }
@@ -3167,7 +3131,7 @@ function renderRail() {
   };
   const row = (it, kind, tuck, project) => {
     const cl = it.claude; const st = cl ? stCss(displayState(cl)) : kind; const i = kind === 'claude' ? instOf(it) : null;
-    const nm = kind === 'claude' ? (isNewChat(it.name) ? chatTitle(cl) : cl?.label || (tuck ? (i.wt ? it.project : '#' + (i.n || 1)) : it.name.startsWith('sh-') ? it.name : it.project)) : it.rename || (kind === 'dev' ? it.project : it.name);
+    const nm = kind === 'claude' ? (isNewChat(it.name) ? chatTitle(cl) : cl?.label || (tuck ? (i.wt ? it.project : '#' + (i.n || 1)) : it.project)) : it.rename || (kind === 'dev' ? it.project : it.name);
     const fl = flat && kind === 'claude' ? FEAT.railflat.names(it, project, tuck, nm, i ? (i.wt ? it.project : '#' + (i.n || 1)) : nm) : null;
     const subline = sub(it); const pill = cl ? statePill(cl, it.name, true) : null; const age = cl?.since && st !== 'unknown' ? ago(cl.since).replace(/\.\d+/, '') : '';
     return h('button', { class: 'rrow k-' + kind + ' st-' + st + (tuck ? ' sub' : '') + (act === it.name ? ' on' : '') + (needsYou(cl) ? ' need' : '') + (cl?.settled ? ' settled' : ''), title: it.name + (cl ? ' · ' + stateLabel(cl) : '') + (cl?.settled ? ' · ' + (cl.settled.until ? 'snoozed' : 'settled') : ''), onclick: () => openTerm(it.name) },
@@ -3359,7 +3323,6 @@ function paletteItems() {
   for (const p of S.projects.filter(p => !p.hidden)) items.push({ kind: 'project', label: p.name, sub: [p.org, p.group, p.framework].filter(Boolean).join(' · '), icon: '▤', hay: [p.name, p.rel, p.org, p.framework].join(' '), run: () => openDrawer(p.id, 'overview'), rank: 20, more: [{ l: '✦', t: `Claude (${acctL('personal')})`, f: () => startClaude(p, 'personal') }, { l: '✦ c', t: `Claude (${acctL('company')})`, f: () => startClaude(p, 'company') }, { l: '±', t: 'changes', f: () => openDrawer(p.id, 'changes') }] });
   items.push({ kind: 'action', label: 'New chat', sub: 'type right away — the project is guessed', icon: '＋', hay: 'new chat session claude start', run: () => newSessionModal('new'), rank: 28 },
     { kind: 'action', label: 'Resume a conversation', sub: 'past conversations, with search', icon: '↺', hay: 'resume history past conversation old chat', run: () => newSessionModal('resume'), rank: 28 },
-    { kind: 'action', label: 'New shell', sub: 'bash in the dev folder (tmux sh-N)', icon: '$', hay: 'shell bash terminal new', run: newShell, rank: 30 },
     { kind: 'action', label: 'Terminals panel', sub: 'full-screen terminal view', icon: '⛶', hay: 'terminals panel', run: () => $('#btn-shell').click(), rank: 31 },
     { kind: 'action', label: 'Tunnels', sub: 'exposed ports', icon: '⇄', hay: 'tunnels ports expose socat', run: () => { UI.showTunnels = true; renderTunnels(); }, rank: 32 },
     { kind: 'action', label: 'Code', sub: 'files, diffs, git', icon: '‹›', hay: 'code view files diff git', run: () => goView('code'), rank: 29 },

@@ -169,7 +169,7 @@ FEAT.specialists = (() => {
     try {
       const r = await api('specialist/' + enc(name) + '/chat', {});
       await refresh(true);
-      openTerm(r.thread.tmux);
+      openTerm(r.thread.tmux, { chat: true });
     } catch (e) { toast(e.message, 'err'); }
   }
 

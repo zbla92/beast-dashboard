@@ -6,9 +6,9 @@ A live dashboard that runs Claude sessions and terminals all day. People use it 
 - Features live in `public/f-<name>.js|css` and register `FEAT.<name>` hooks that `app.js` calls through `feat()`.
 - Process table, listening ports and GPU (NVML via dlopen) come from `probe/` (Rust, no crates, `beast-probe` child process); `lib/probe.js` falls back to the Node code per call and for good after 3 failures in a row. Containers come from the Docker socket, falling back to `docker ps`. `BD_PROBE=node` turns all of these back to the old path. Keep the fallbacks (`readProcs`, `listeningPorts`, hogs `readStat`, `nvidia-smi`, `dockerCli`) working.
 - Runs on Linux and macOS. macOS code lives in `lib/mac/` and `mac/` (launchd agents, `install-mac.sh`); shared modules reach it through a one-line `if (mac) return mac.x()` at the top of the function that reads the machine, with the Linux code below left untouched so upstream merges stay clean. Never break the Linux path for macOS or the reverse. See `docs/guide/macos.md`.
-- Terminal layer: edit `term/mobile.html`, then `bin/build-term-index.sh` → `term/index.html`.
-- Never kill tmux sessions (`claude-*`, `sh-N`, `bd_*`) and never `tmux kill-server`; test terminals in a throwaway session on your own socket.
-- Keep the security guards in `server.js` (Host allow-list, same-origin Origin check, `Sec-Fetch-Site: cross-site` block on /api) and `ttyd -O`. Never send `access-control-allow-origin: *`.
+- tmux panes of dev servers and other sessions show as a read-only `<pre>` polled from `/api/pane/<name>` (`capture-pane`); there is no web terminal.
+- Never kill tmux sessions (`claude-*`, `bd_*`) and never `tmux kill-server`; test tmux in a throwaway session on your own socket.
+- Keep the security guards in `server.js` (Host allow-list, same-origin Origin check, `Sec-Fetch-Site: cross-site` block on /api). Never send `access-control-allow-origin: *`.
 - Anthropic endpoints (`lib/limits.js`): poll at most every 15 min, back off on 429.
 - Session order in the UI is fixed (alphabetical by tmux name) — never sort by state.
 - `state/` and `state-backups/` are runtime state; don't edit by hand. Claude hooks post to `/api/hook` — keep that endpoint stable.

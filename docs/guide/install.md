@@ -20,20 +20,19 @@ Optional, each one unlocks a feature and is skipped cleanly when missing:
 
 | Tool | Gives you |
 |---|---|
-| `ttyd` | the terminal in the browser |
 | `git` | branch / changes / commits on the cards; also the Code view, worktrees and checkpoints |
 | `socat` | automatic port forwarding onto the tailnet |
 | `docker` | container list, compose up/down, container logs |
 | `jq` | smaller Claude hook payloads (falls back to a size cap) |
 | NVIDIA driver | the GPU tile (read through NVML by the Rust probe, `nvidia-smi` otherwise) |
 | `cargo` 1.78+ (Rust, via rustup) | the faster process probe — see [Configuration](configuration.md#process-probe-optional) |
-| `python3` | the "⌨ Shell" button reads `devRoot`; icon regeneration |
+| `python3` | icon regeneration |
 | **Claude Code** | the agent cards, transcript view, usage limits, and chat sessions (they run `claude -p`) |
 | `mise` | the update button for a Claude Code that mise installed (`mise outdated claude`) |
 | `sudo` without a password for `rtcwake` and `systemd-run` | only for the optional Sleep button |
 
 ```bash
-sudo apt install tmux git socat ttyd jq     # Debian / Ubuntu
+sudo apt install tmux git socat jq     # Debian / Ubuntu
 ```
 
 ## Quick start

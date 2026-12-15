@@ -15,7 +15,7 @@ your projects and it gives you:
   `pyproject`, `docker-compose`, Makefiles), grouped by the top-level folder they live in, with
   branch, uncommitted changes, last commit and the commands each one can run.
 - **Every Claude session is a chat** — a headless Claude run, rendered from the transcript with no
-  TUI in the way. The only terminal is a plain shell. **＋ Session → New chat** guesses the project
+  TUI in the way. A session's tmux pane shows as a read-only view (the runner log). **＋ Session → New chat** guesses the project
   from your prompt; **Resume** finds any past conversation and opens it as a chat.
 - **Code view** — work in progress across all repos and git worktrees; checkpoints let you see and
   undo what a Claude turn changed.
@@ -26,9 +26,9 @@ your projects and it gives you:
   Unsent text is kept per chat.
 - **Start / stop anything** — dev servers, tests, builds, docker compose — each in its own tmux
   session with live, colour-preserving logs. A dev server that dies raises a banner and a push.
-- **A terminal in the browser** (ttyd + tmux) with a phone-friendly layer: Esc/Tab/arrows/Ctrl keys,
-  paste, file upload, finger scrolling. Two devices can share the same session. The only
-  terminal sessions are plain shells (**＋ Session → No project — just start a shell**).
+- **Pane view** — dev servers and other tmux sessions show their pane as read-only text that refreshes
+  every two seconds while it is open, on the laptop and the phone. Input goes through chats and the
+  `!command` line, not through a terminal.
 - **Push notifications** to your phone and laptop when an agent finishes or needs you — tapping one
   opens that conversation, also when the app was in the background.
 - **Voice input** — tap the mic, talk, Stop: transcribed on your own server with Whisper

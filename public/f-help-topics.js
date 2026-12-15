@@ -166,7 +166,7 @@ const HELP = [
         h: 'Good to know',
         md: [
           '- When a command waits for a line of input, the card shows a **Waiting for input** field with Send and End input (^D).',
-          '- Programs that need a real terminal (password prompts, `sudo`, full-screen tools) do not work. Use a terminal session for those.',
+          '- Programs that need a real terminal (password prompts, `sudo`, full-screen tools) do not work. Run those in a terminal on the machine itself.',
           '- Signing in to Claude with `claude auth login` has its own Authenticate button on the card, which keeps the login alive until you paste the code.',
         ].join('\n'),
       },
@@ -849,7 +849,6 @@ const HELP = [
           '- A short Esc closes dialogs, Downloads and previews, and shows *Press Esc again to leave full screen*.',
           '- A second Esc within a few seconds leaves full screen.',
           '- Holding Esc also leaves.',
-          '- In a terminal, Esc goes to the terminal as usual (hold it to leave).',
         ].join('\n'),
       },
       {

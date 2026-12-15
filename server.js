@@ -260,7 +260,7 @@ let lastStateJson = '';
 function stateObj() {
   icons.poll(projects);
   const s = settings.get();
-  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', terminalPort: 7681, hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), tasks: tasks.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), problems: problems.unseen(), ci: ci.list(), stats: sys.latest(), statsHistory: sys.history() };
+  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), tasks: tasks.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), problems: problems.unseen(), ci: ci.list(), stats: sys.latest(), statsHistory: sys.history() };
 }
 let ACCTS = null, acctsAt = 0;
 const nameSuffix = () => new RegExp('-(' + [...new Set([...accounts(), 'company'])].filter(a => a !== 'personal').join('|') + ')$');
@@ -814,7 +814,6 @@ function allowed(req) {
 // a custom DNS name for the server (not *.ts.net) goes in `publicHost` or `allowedHosts` in state/settings.json.
 const hostName = h => { h = String(h || '').toLowerCase(); const v6 = h.match(/^\[([^\]]+)\]/); return v6 ? v6[1] : h.replace(/:\d+$/, ''); };
 const hostPort = h => String(h || '').toLowerCase().replace(/:(80|443)$/, '');   // host[:port], default ports dropped
-const TERM_PORT = 7681;   // ttyd; over plain http its page is another origin (same host, this port)
 function hostOk(req) {
   const n = hostName(req.headers.host), s = settings.get();
   if (n === 'localhost' || !n.includes('.') || n.endsWith('.ts.net')) return true;
@@ -823,19 +822,16 @@ function hostOk(req) {
   return [s.publicHost, ...extra].some(x => typeof x === 'string' && x && hostName(x) === n);
 }
 // Origin must be exactly this host:port — another port on the same host (a forwarded dev server, any app on your own
-// localhost when you use an SSH tunnel) is another site. Only the terminal page may upload pasted files.
+// localhost when you use an SSH tunnel) is another site.
 // /api also takes only same-origin fetches (Sec-Fetch-Site): a page on another port of the same host is "same-site".
 function sameOrigin(req, path) {
-  const o = req.headers.origin; const paste = path === '/api/paste-image';
+  const o = req.headers.origin;
   if (o !== undefined) {
     let u; try { u = new URL(o); } catch { return false; }
-    if (hostPort(u.host) !== hostPort(req.headers.host)) {
-      const fromTerm = hostName(u.host) === hostName(req.headers.host) && +u.port === TERM_PORT;
-      if (!(fromTerm && paste)) return false;
-    }
+    if (hostPort(u.host) !== hostPort(req.headers.host)) return false;
   }
   const sfs = req.headers['sec-fetch-site'];
-  if (path.startsWith('/api/') && sfs && sfs !== 'same-origin' && sfs !== 'none' && !(paste && sfs === 'same-site')) return false;
+  if (path.startsWith('/api/') && sfs && sfs !== 'same-origin' && sfs !== 'none') return false;
   return true;
 }
 const GZIP_TYPE = /^(text\/|application\/(json|manifest\+json)|image\/svg)/;
@@ -920,6 +916,11 @@ async function api(req, res, url) {
     const ka = setInterval(() => { try { res.write(': ka\n\n'); } catch {} }, 20000);
     req.on('close', () => { off(); clearInterval(ka); });
     return;
+  }
+  if (m === 'GET' && parts[0] === 'pane' && parts[1]) {
+    const name = decodeSeg(parts[1]); if (name === null || !SAFE_NAME.test(name)) return json(res, 400, { error: 'bad name' });
+    const text = await actions.paneText(name); if (text === null) return json(res, 404, { error: 'no such session' });
+    return json(res, 200, { text });
   }
   if (m === 'GET' && parts[0] === 'logs' && parts[1]) {
     const name = decodeSeg(parts[1]); if (name === null || !SAFE_NAME.test(name)) return json(res, 400, { error: 'bad name' });
@@ -1174,10 +1175,6 @@ async function api(req, res, url) {
     return json(res, 200, { need: need.length, working: cl.filter(x => x.claude.state === 'working' || x.claude.state === 'background' || (x.claude.state === 'needs-you' && holds(x.claude.waitingOn))).length, sessions: cl.length, today: u.total.today, needList: need.map(x => ({ name: x.name, label: x.claude.label, state: x.claude.state, msg: (x.claude.lastMessage || '').slice(0, 100) })), crashes: recentCrashes().length });
   }
   if (parts[0] === 'paste-image') {
-    // Upload from the web terminal: the page on :7681 is another origin, hence CORS + preflight.
-    // Saved under <devRoot>/.pasted; the returned path is what the terminal layer types into the prompt.
-    const cors = { 'access-control-allow-origin': req.headers.origin || 'null', vary: 'Origin', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type' };
-    if (m === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
     if (m !== 'POST') return json(res, 405, { error: 'POST only' });
     // Any file type. `name=` keeps the original file name (csv, json, log, zip … — Claude sees what it is); a bare
     // clipboard image (no name) gets paste-<timestamp>.<ext>. Up to UPLOAD_MAX; older than 7 days is swept.
@@ -1193,13 +1190,13 @@ async function api(req, res, url) {
     else if (fs.existsSync(path.join(dir, name))) { const e = path.extname(name); const b = name.slice(0, name.length - e.length); let n = 2; while (fs.existsSync(path.join(dir, `${b}-${n}${e}`))) n++; name = `${b}-${n}${e}`; }
     const fp = path.join(dir, name);
     const declared = +req.headers['content-length'] || 0;
-    if (declared > UPLOAD_MAX) { res.writeHead(413, { ...cors, 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: false, error: `too big — max ${Math.round(UPLOAD_MAX / 1e6)} MB` })); }
+    if (declared > UPLOAD_MAX) { res.writeHead(413, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: false, error: `too big — max ${Math.round(UPLOAD_MAX / 1e6)} MB` })); }
     const ws = fs.createWriteStream(fp);
     let size = 0;
     req.on('data', c => { size += c.length; if (size > UPLOAD_MAX) { req.destroy(); ws.destroy(); try { fs.unlinkSync(fp); } catch {} } });
     req.on('error', () => { try { ws.destroy(); fs.unlinkSync(fp); } catch {} });
     req.pipe(ws);
-    ws.on('finish', () => { res.writeHead(200, { ...cors, 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, path: fp, size })); });
+    ws.on('finish', () => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, path: fp, size })); });
     ws.on('error', () => { try { json(res, 500, { error: 'write failed' }); } catch {} });
     return;
   }
@@ -1236,7 +1233,6 @@ async function api(req, res, url) {
       const r = await actions.start(p, b.name || 'run', cmd); setTimeout(tick, 800); return json(res, r.ok ? 200 : 409, r);
     }
     case 'stop': { const r = await actions.stop(b.session, !!b.force); if (String(b.session).startsWith('claude-')) claude.forget(b.session); else if (r.ok) rt.setLabel(String(b.session), null); setTimeout(tick, 300); return json(res, 200, r); }
-    case 'shell': { const r = await actions.shellSession(); setTimeout(tick, 600); return json(res, r.ok ? 200 : 500, r); } // persistent bash in tmux (sh-N)
     case 'claude': {
       const p = proj(b.id); if (!p) return json(res, 404, { error: 'no project' });
       if (botFolder(p.path)) return json(res, 409, { ok: false, error: BOT_STAYS });

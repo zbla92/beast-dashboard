@@ -17,8 +17,7 @@ lib/recap.js         per-day recap from git log + transcripts
 lib/plans.js         docs/<topic>/PLAN + PROGRESS   lib/worktrees.js  git worktrees (local only)
 lib/subagents.js     subagent transcripts           lib/emulator.js   adb + emulator
 public/              the UI — vanilla JS: app.js + feature modules f-*.js / f-*.css (hooks via feat())
-term/                ttyd's page + the phone layer (build with bin/build-term-index.sh)
-bin/                 hook script + installer, HTTPS setup, terminal entrypoint, icon generator,
+bin/                 hook script + installer, HTTPS setup, icon generator,
                      gate.sh (boots an isolated copy, checks every route and the guards)
 ```
 

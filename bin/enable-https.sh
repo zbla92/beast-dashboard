@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
-# enable-https.sh — serve the dashboard AND the terminal on one HTTPS origin via `tailscale serve`:
+# enable-https.sh — serve the dashboard on an HTTPS origin via `tailscale serve`:
 #
 #   https://<host>.<tailnet>.ts.net/        -> 127.0.0.1:8787   (dashboard)
-#   https://<host>.<tailnet>.ts.net/term/   -> 127.0.0.1:7681/term (ttyd, --base-path /term)
 #
-# Why: service workers (push notifications, "Install app" on Android) need a secure origin; the clipboard API
-# needs one; and with the terminal on the SAME origin the dashboard can talk to the iframe directly (mobile
-# keyboard fit, paste-image without CORS). Tailnet-only — tailscale serve is not Funnel, nothing is public.
+# Why: service workers (push notifications, "Install app" on Android) need a secure origin, and so does the
+# clipboard API. Tailnet-only — tailscale serve is not Funnel, nothing is public.
 #
 # ONE-TIME PREREQUISITE (admin console, can't be scripted): https://login.tailscale.com/admin/dns
 #   -> "HTTPS Certificates" -> Enable HTTPS. Until then `tailscale cert` answers
@@ -36,10 +34,9 @@ else
     exit 1
   fi
 fi
-echo "==> tailscale serve: / -> dashboard, /term -> terminal"
+echo "==> tailscale serve: / -> dashboard"
 # serve strips the mount path and prepends the target's path, and routes by Host header (the MagicDNS name)
 $S tailscale serve --bg --https="$PORT" --set-path / http://127.0.0.1:8787 >/dev/null
-$S tailscale serve --bg --https="$PORT" --set-path /term http://127.0.0.1:7681/term >/dev/null
 $S tailscale serve status
 url="https://$name/"; [ "$PORT" = 443 ] || url="https://$name:$PORT/"
 printf '\n\033[1;32m%s\033[0m  (open this on the phone + Mac; then Settings -> Push -> Enable on this device)\n' "$url"

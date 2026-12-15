@@ -9,8 +9,8 @@ here fails silently (a service that restarts in a loop, a hook that never fires)
 
 A zero-dependency Node HTTP server (no npm install — everything is Node stdlib) that scans a dev
 folder for projects, starts and stops them inside **tmux** sessions, shows processes/ports/docker/git,
-and tracks what every **Claude Code** session is doing via Claude Code hooks. A second service
-(**ttyd**) serves those tmux sessions as a web terminal embedded in the dashboard.
+and tracks what every **Claude Code** session is doing via Claude Code hooks. tmux panes show in the
+dashboard as a read-only, auto-refreshing view.
 
 All mutable state lives in `state/` (gitignored). Nothing in the repo needs editing to run it —
 configuration is done in the ⚙ Settings UI, which writes `state/settings.json`.
@@ -38,7 +38,6 @@ Node 18+ (no external packages; developed on v24). Then:
 | Tool | Needed for | Without it |
 |---|---|---|
 | `tmux` | **required** — every command the dashboard runs | nothing starts |
-| `ttyd` | the embedded web terminal | dashboard works, ⌨ buttons don't |
 | `git` | branch/dirty/ahead-behind on cards | git panel stays empty |
 | `socat` | auto-forwarding loopback ports onto the tailnet | ⇄ tunnels do nothing |
 | `docker` | container list and compose actions | docker section stays empty |
@@ -47,7 +46,7 @@ Node 18+ (no external packages; developed on v24). Then:
 | `nvidia-smi` | GPU tile in the system stats | tile is omitted |
 | `cargo` | building the Rust process probe (`bin/probe-mode.sh build`, then `rust`) | Node reads /proc and spawns `ss` — same data, a little slower |
 
-`sudo apt install tmux socat git ttyd` covers most of it. Install what's missing, then say which
+`sudo apt install tmux socat git` covers most of it. Install what's missing, then say which
 optional tools you skipped and what the user loses — don't silently install docker or tailscale.
 
 ## Access — decide this before installing
@@ -61,10 +60,10 @@ is the security model; the dashboard runs commands and opens shells, so it must 
   it at `http://<tailscale-ip>:8787`. `install.sh` adds a ufw rule allowing the `tailscale0`
   interface. For push notifications and PWA install you also need HTTPS: run `./bin/enable-https.sh`
   after enabling HTTPS Certificates in the Tailscale admin console (it sets up `tailscale serve`,
-  putting the dashboard and the terminal on one origin — required, because the service worker and
+  putting the dashboard on a secure origin — required, because the service worker and
   push only work in a secure context).
 - **No tailscale.** Everything still works over localhost. From another machine, tunnel:
-  `ssh -L 8787:localhost:8787 -L 7681:localhost:7681 <server>` and open `http://localhost:8787`.
+  `ssh -L 8787:localhost:8787 <server>` and open `http://localhost:8787`.
   Push notifications will not work (no HTTPS origin) — tell the user this rather than trying to
   widen the `allowed()` check.
 - **Do not** put this on a public IP or behind a plain reverse proxy. If the user asks for that,
@@ -81,11 +80,9 @@ cd ~/beast-dash
 
 `install.sh` is idempotent — re-run it after changing node version or moving the repo. It:
 
-1. writes `~/.config/systemd/user/beast-{dash,term}.service`, substituting the real node dir and the
+1. writes `~/.config/systemd/user/beast-dash.service`, substituting the real node dir and the
    real repo path into the shipped unit templates;
-2. enables and starts both services (the terminal one only if `ttyd` is installed); without an active
-   ufw the terminal is bound to localhost only (`ttyd -i lo`) — then reach it through `bin/enable-https.sh`
-   (tailscale serve) or an SSH tunnel;
+2. enables and starts the service and removes an old `beast-term` unit if one is left over;
 3. registers the Claude Code hooks (`node bin/install-hooks.js`);
 4. offers the agent rules (`node bin/agent-rules.js --ask`). Without a terminal, which is your case, it
    only prints a hint and changes nothing;
@@ -99,7 +96,7 @@ those two lines themselves — don't claim the install succeeded.
 **Verify:**
 
 ```bash
-systemctl --user status beast-dash beast-term   # both active (running), not "activating (auto-restart)"
+systemctl --user status beast-dash   # active (running), not "activating (auto-restart)"
 journalctl --user -u beast-dash -n 30 --no-pager
 curl -s localhost:8787/api/state | head -c 200  # JSON, not "forbidden"
 ```
@@ -188,10 +185,10 @@ user to reload the dashboard page afterwards, and run the *Agent rules* steps ab
 
 ## Verification checklist
 
-- [ ] Both services `active (running)` after a reboot (this is what linger is for).
+- [ ] The service is `active (running)` after a reboot (this is what linger is for).
 - [ ] Dashboard reachable from the client machine, and project cards are populated.
 - [ ] Starting a package.json script from a card produces live log output.
-- [ ] ⌨ opens a working terminal (this is ttyd — separate service, fails independently).
+- [ ] ⌨ on a dev server opens its pane view with text that refreshes.
 - [ ] A Claude session's card reflects its state.
 - [ ] `~/.claude/settings.json` has `bin/pasted-guard.sh` under `PreToolUse`, unless the user turned it off.
 - [ ] Only if the user wanted plans: `plan help` works in a new shell.
@@ -200,13 +197,11 @@ user to reload the dashboard page afterwards, and run the *Agent rules* steps ab
 
 ## Things worth knowing before the user asks
 
-- Both services are `systemd --user` units. They need **linger** to survive logout; `install.sh`
+- The service is a `systemd --user` unit. It needs **linger** to survive logout; `install.sh`
   enables it. Without it the user will report "it stops when I disconnect".
 - The unit templates contain `__NODE_DIR__` / `__REPO__` placeholders; `install.sh` fills them in.
   Never copy the templates by hand — always go through the installer.
-- The terminal service (`beast-term`) is only enabled when `ttyd` exists. Without it the dashboard
-  works and the ⌨ buttons open a blank page — say so.
-- `bin/term.sh` and the file upload use `devRoot` from `state/settings.json`; uploads land in
+- The file upload uses `devRoot` from `state/settings.json`; uploads land in
   `<devRoot>/.pasted/<project>/`, or `_unsorted` when there is no project. Project folders are swept after
   30 days and `_unsorted` after 7. `keep/<project>/` is not swept — task attachments live there. Details in
   [Uploaded files](docs/guide/claude-code.md#uploaded-files).

@@ -97,14 +97,12 @@ test('C4: only the shell navigation and listed same-origin GET assets get a resp
     ['/vendor/plex-1.css'], ['/vendor/fonts/plex-400.woff2'], ['/icons/folder.svg'], ['/icon-192.png'], ['/icon.svg'], ['/manifest.webmanifest']];
   for (const [u, kind] of yes) { const ev = kind ? env.nav(u) : env.fetchEvent(u); assert.ok(ev.responded, `${u} should be answered by the SW`); }
   const no = [
-    ['/api/state'], ['/api/events'], ['/api/hl-live?session=x'], ['/api/download?p=a.png'], ['/api/file?p=icon.svg'], ['/api/version'], ['/sw.js'], ['/term/'], ['/term/ws'],
+    ['/api/state'], ['/api/events'], ['/api/hl-live?session=x'], ['/api/download?p=a.png'], ['/api/file?p=icon.svg'], ['/api/version'], ['/sw.js'],
     ['/app.js'], ['/app.js?v=ABC'], ['/app.js?v=1&x=2'], ['/style.css?x=1'], ['/other.js?v=1'], ['/icons/a.png'], ['/icons/sub/a.svg'], ['/vendor/x%20y.css'], ['/index.html'],
     ['https://other.example/app.js?v=1'], ['https://other.example/', 'nav']
   ];
   for (const [u, kind] of no) { const ev = kind ? env.nav(u) : env.fetchEvent(u); assert.strictEqual(ev.responded, null, `${u} must go to the network untouched`); }
-  assert.strictEqual(env.fetchEvent('/term/', { mode: 'navigate', destination: 'iframe' }).responded, null, 'terminal iframe');
   assert.strictEqual(env.fetchEvent('/', { mode: 'navigate', destination: 'iframe' }).responded, null, 'iframe of the shell');
-  assert.strictEqual(env.nav('/term/').responded, null, 'top-level /term/');
   assert.strictEqual(env.fetchEvent('/', { mode: 'navigate', destination: 'document', method: 'POST' }).responded, null, 'non-GET navigation');
   assert.strictEqual(env.fetchEvent('/style.css?v=1', { method: 'HEAD' }).responded, null, 'non-GET asset');
 });

@@ -3,7 +3,7 @@
 //   1. boot an isolated copy (BD_TEST=1, own state, loopback) on a free port — NEVER the live dashboard's port
 //   2. PW=/path/to/node_modules/playwright node test/browser/back-forward.js <port> [name filter]
 //      NO_NAV_API=1 hides window.navigation (Safari / Firefox without the Navigation API)
-// Terminal iframes (ttyd) are stubbed and every POST /api/* is answered locally, so real sessions are never touched.
+// Every POST /api/* is answered locally, so real sessions are never touched.
 const { chromium } = require(process.env.PW || 'playwright');
 const PORT = process.argv[2], FILTER = process.argv[3] || '';
 const BASE = `http://127.0.0.1:${PORT}/`;
@@ -19,10 +19,8 @@ async function setup(browser, phone) {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('dialog', d => { errors.push('dialog: ' + d.message()); d.dismiss(); });
-  // never touch real terminals (ttyd attaches resize real tmux panes) and never write anything
   await ctx.route('**/*', route => {
     const r = route.request(), u = new URL(r.url());
-    if (u.port === '7681' || u.pathname.startsWith('/term/')) return route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>term stub</body></html>' });
     if (r.method() === 'POST' && u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
     return route.continue();
   });

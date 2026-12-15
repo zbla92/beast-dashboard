@@ -16,13 +16,11 @@
 - **Tasks** — your backlog, per project, with attachments that survive restarts.
 - **Typing in a session** — on an open session nothing needs a click first: start typing (or paste) and
   it goes into the message box. There are no single-key shortcuts.
-- **Terminals** — the terminal panel with a session list. Inside a terminal: `Ctrl+Shift+←/→` switch,
-  `Ctrl+Shift+↑` back.
+- **Sessions** — the session panel with a list; a dev server or other tmux session opens as a read-only view of its pane.
 - **⌘K / Ctrl+K** — jump to any session or project, start Claude, run actions, search conversations.
 - **Full screen** (desktop Chrome / Edge over HTTPS) — when the window is full screen, the first
   click hands Esc to the page: a short Esc closes dialogs, Downloads and previews and says *Press Esc
-  again to leave full screen*; a second Esc within a few seconds leaves. In a terminal Esc goes to the
-  terminal as usual (hold Esc to leave).
+  again to leave full screen*; a second Esc within a few seconds leaves.
 
 - **Tunnels** (⚙ → Tunnels) — loopback-only ports of running projects are forwarded onto the
   Tailscale IP automatically; *Rebuild all* after a resume; manual expose for anything else.

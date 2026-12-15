@@ -38,7 +38,7 @@ FEAT.shell = (() => {
       h('div', { class: 'shrow' }, field,
         h('button', { class: 'btn sm primary shbtn', onclick: send }, 'Send'),
         h('button', { class: 'btn sm ghost shbtn', title: 'close the input (Ctrl+D)', onclick: () => input(name, { id: e.id, eof: true }) }, 'End input (^D)')),
-      h('div', { class: 'shnote' }, "Programs that need a real terminal (password prompts, full-screen tools) won't work here — use + Terminal."));
+      h('div', { class: 'shnote' }, "Programs that need a real terminal (password prompts, full-screen tools) won't work here."));
   }
 
   function loginHint(e, name) {

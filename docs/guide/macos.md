@@ -10,13 +10,13 @@ git clone <this repo> ~/beast-dash
 cd ~/beast-dash && ./install-mac.sh
 ```
 
-Needs Node 18+ and Homebrew. The installer adds `tmux`, `ttyd` and `socat` with `brew` when they are missing, installs
-two launchd agents and the Claude Code hooks, and prints the URL.
+Needs Node 18+ and Homebrew. The installer adds `tmux` and `socat` with `brew` when they are missing, installs
+launchd agents and the Claude Code hooks, and prints the URL.
 
 | | |
 |---|---|
 | Agents | `~/Library/LaunchAgents/com.beastdash.dash.plist` (dashboard), `com.beastdash.term.plist` (terminal) |
-| Logs | `~/Library/Logs/beast-dash/` (`dash.log`, `term.log`, `whisper.log`) |
+| Logs | `~/Library/Logs/beast-dash/` (`dash.log`, `whisper.log`) |
 | Restart | `launchctl kickstart -k gui/$(id -u)/com.beastdash.dash` |
 | Remove | `./install-mac.sh --uninstall` |
 
@@ -25,8 +25,7 @@ restarts.
 
 ## Phone and HTTPS
 
-The terminal (ttyd) has no login of its own, so on a Mac it listens on this machine only. To use the terminal from
-your phone, and to get push notifications (they need HTTPS), put both on one tailnet HTTPS address:
+To use the dashboard from your phone with push notifications (they need HTTPS), put it on a tailnet HTTPS address:
 
 ```bash
 bin/enable-https.sh            # https://<mac>.<tailnet>.ts.net:8443/

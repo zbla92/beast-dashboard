@@ -271,8 +271,8 @@ body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .
 .sa-pre { background: #0e0f12; }
 
 @media (min-width: 901px) {
-  .termframes:has(> .termframe.on) { background: transparent; }
-  .termframe { top: 10px; left: 10px; right: 10px; bottom: 10px; width: calc(100% - 20px); height: calc(100% - 20px); border-radius: var(--r-lg); background: #0c0e10; box-shadow: 0 0 0 1px var(--line), 0 12px 32px -14px rgba(0,0,0,.7); }
+  .termframes:has(> .termpane.on) { background: transparent; }
+  .termpane { top: 10px; left: 10px; right: 10px; bottom: 10px; border-radius: var(--r-lg); background: #0c0e10; box-shadow: 0 0 0 1px var(--line), 0 12px 32px -14px rgba(0,0,0,.7); }
 }
 
 @media (max-width: 900px) {

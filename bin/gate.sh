@@ -334,8 +334,12 @@ for h in "Sec-Fetch-Site: cross-site" "Origin: https://evil.example"; do
   [ "$r" = 403 ] && ok "POST hl-task-stop with $h -> 403" || fail "POST hl-task-stop with $h -> $r"; done
 for ep in kill unexpose; do r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -H "Origin: $B" -d '{"pid":1}' "$B/api/$ep")"
   [ "$r" = 403 ] && ok "POST $ep of an unlisted pid -> 403" || fail "POST $ep of an unlisted pid -> $r"; done
-r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X OPTIONS -H "Origin: http://127.0.0.1:7681" -H 'Sec-Fetch-Site: same-site' "$B/api/paste-image")"
-[ "$r" = 204 ] && ok "terminal (:7681) preflight to paste-image still allowed" || fail "paste-image from :7681 -> $r"
+r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$B/api/pane/gate-no-such-session")"
+[ "$r" = 404 ] && ok "GET pane of an unknown session -> 404" || fail "GET pane of an unknown session -> $r"
+r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$B/api/pane/%2e%2e%2fx")"
+[ "$r" = 400 ] && ok "GET pane with a bad name -> 400" || fail "GET pane with a bad name -> $r"
+r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: cross-site' "$B/api/pane/gate-no-such-session")"
+[ "$r" = 403 ] && ok "GET pane cross-site -> 403" || fail "GET pane cross-site -> $r"
 
 echo "== page"
 curl -s -m 5 "$B/" > /tmp/gate-$$.html

@@ -86,7 +86,7 @@ FEAT.bots = (() => {
       const r = await api('specialist/' + enc(name) + '/chat', {});
       const tmux = r.thread?.tmux;
       if (!tmux) throw new Error('The chat did not start');
-      openTerm(tmux);
+      openTerm(tmux, { chat: true });
     } catch (e) { toast(e.message, 'err'); }
   }
 

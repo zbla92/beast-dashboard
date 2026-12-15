@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install.sh — installs Beast Dash as a systemd --user service (dashboard + web terminal), enables linger so it
+# install.sh — installs Beast Dash as a systemd --user service (the dashboard), enables linger so it
 # keeps running without a login session, and opens the tailnet interface in ufw when tailscale + ufw are present.
 # Idempotent: re-run after moving the repo or changing the node version.
 #
@@ -25,27 +25,15 @@ NODE_DIR="$(dirname "$NODE")"
 REPO="$(pwd)"
 command -v tmux >/dev/null || { echo "tmux is required (sudo apt install tmux)"; exit 1; }
 
-TTYD_BIND=""
-if ! { command -v ufw >/dev/null && sudo ufw status 2>/dev/null | grep -q '^Status: active'; }; then
-  TTYD_BIND=" -i lo"
-  log "no active ufw — the web terminal (ttyd, no login of its own) listens on localhost only; reach it through bin/enable-https.sh (tailscale serve) or an SSH tunnel"
-fi
-
 log "systemd user services (node: $NODE, repo: $REPO)"
 mkdir -p ~/.config/systemd/user
-for u in beast-dash beast-term; do
-  sed -e "s#__NODE_DIR__#$NODE_DIR#g" -e "s#__REPO__#$REPO#g" -e "s#__TTYD_BIND__#$TTYD_BIND#g" "$u.service" > ~/.config/systemd/user/"$u.service"
-done
+sed -e "s#__NODE_DIR__#$NODE_DIR#g" -e "s#__REPO__#$REPO#g" beast-dash.service > ~/.config/systemd/user/beast-dash.service
+systemctl --user disable --now beast-term.service 2>/dev/null || true
+rm -f ~/.config/systemd/user/beast-term.service
 bin/whisper-unit.sh
 systemctl --user daemon-reload
 systemctl --user enable beast-dash.service >/dev/null
 systemctl --user restart beast-dash.service
-if command -v ttyd >/dev/null; then
-  systemctl --user enable beast-term.service >/dev/null
-  systemctl --user restart beast-term.service
-else
-  echo "ttyd not found — the dashboard runs, the embedded terminal does not (sudo apt install ttyd, then re-run)"
-fi
 tmux set-environment -g -u NODE_ENV 2>/dev/null || true
 
 log "Claude Code hooks (session state on the cards)"
@@ -66,7 +54,7 @@ else
 fi
 
 log "optional tools"
-for t in ttyd socat docker tailscale git jq; do command -v "$t" >/dev/null && printf "  %-10s ok\n" "$t" || printf "  %-10s missing (sudo apt install %s)\n" "$t" "$t"; done
+for t in socat docker tailscale git jq; do command -v "$t" >/dev/null && printf "  %-10s ok\n" "$t" || printf "  %-10s missing (sudo apt install %s)\n" "$t" "$t"; done
 
 sleep 1.5
 PORT="$(node -e "console.log(require('./lib/settings').get().port)")"
@@ -79,5 +67,5 @@ if command -v tailscale >/dev/null; then
   [ -n "$NAME" ] && printf '   (also http://%s:%s)' "$NAME" "$PORT"
   printf '\n\n'
 else
-  printf '\n\033[1;32mBeast Dash: http://127.0.0.1:%s\033[0m   (from another machine: ssh -L %s:localhost:%s -L 7681:localhost:7681 <server>)\n\n' "$PORT" "$PORT" "$PORT"
+  printf '\n\033[1;32mBeast Dash: http://127.0.0.1:%s\033[0m   (from another machine: ssh -L %s:localhost:%s <server>)\n\n' "$PORT" "$PORT" "$PORT"
 fi

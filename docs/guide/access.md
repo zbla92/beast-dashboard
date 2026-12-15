@@ -14,7 +14,7 @@ internet. That is what it was built for.
 **No Tailscale?** Use an SSH tunnel and open `http://localhost:8787`:
 
 ```bash
-ssh -L 8787:localhost:8787 -L 7681:localhost:7681 myserver
+ssh -L 8787:localhost:8787 myserver
 ```
 
 Another private network (a WireGuard net, a LAN)? Add its prefix to `allowedPrefixes` in
@@ -24,17 +24,13 @@ a plain reverse proxy.
 The IP check alone would still let any web page open in your laptop's or phone's browser (which *is*
 on the tailnet) talk to the dashboard. So it also only answers to its own names — `localhost`, IP
 addresses, `*.ts.net`, short host names — and refuses requests from any other origin (another host
-*or another port*, `Sec-Fetch-Site: cross-site`); the terminal (ttyd `-O`) only accepts its websocket
-from its own origin. Reach it by another DNS name (e.g. `devbox.local`, `devbox.lan`)? Add that to
+*or another port*, `Sec-Fetch-Site: cross-site`). Reach it by another DNS name (e.g. `devbox.local`, `devbox.lan`)? Add that to
 `allowedHosts` in `state/settings.json` and restart (`systemctl --user restart beast-dash`).
 
-`-O` only stops browsers: the terminal port (7681) has no login of its own, so like the dashboard
-port it must never be reachable from outside your tailnet / LAN (keep the firewall closed). When `install.sh`
-finds no active ufw it binds the terminal to localhost only (`ttyd -i lo`); it is then reached through
-`bin/enable-https.sh` (tailscale serve) or an SSH tunnel.
+The dashboard port has no login of its own, so it must never be reachable from outside your tailnet / LAN
+(keep the firewall closed).
 
-**Upgrading from 1.1.x:** `git pull && ./install.sh` (re-installs the units, so the terminal gets
-`-O`). If the page now says *forbidden (unknown Host)*, you open it by a name that isn't an IP,
+**Upgrading from 1.1.x:** `git pull && ./install.sh` (re-installs the unit). If the page now says *forbidden (unknown Host)*, you open it by a name that isn't an IP,
 `localhost` or `*.ts.net` — add it to `allowedHosts` as above.
 
 ## On a VPS
@@ -50,13 +46,12 @@ you one for free:
 
 1. Once, in the Tailscale admin console: **DNS → HTTPS Certificates → Enable**.
 2. On the server: `./bin/enable-https.sh` — sets up `tailscale serve` so that
-   `https://<server>.<tailnet>.ts.net/` is the dashboard and `/term/` is the terminal, on one
-   origin. Tailnet-only; nothing is published to the internet.
+   `https://<server>.<tailnet>.ts.net/` is the dashboard. Tailnet-only; nothing is published to the internet.
 3. Open the HTTPS URL on the phone and laptop → ⚙ Settings → **Push → Enable on this device**.
 
 Plain `http://<ip>:8787` keeps working; only push and the installable app need HTTPS.
 
 On iPhone, add the page to the Home Screen (Share → Add to Home Screen): you get a full-screen
-app, notifications, and the terminal with a key bar above the keyboard.
+app and notifications.
 
 <p align="center"><img src="../screenshots/phone-home.png" width="320" alt="Phone: heavy processes, agents, recap, system"></p>
