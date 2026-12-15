@@ -264,6 +264,10 @@ function trackFollow(sc) {
   sc._top = sc.scrollTop;
   sc._follow = left < 2 || (!up && left < 24);
 }
+function keepBottom(sc) {
+  const prev = sc._h, now = sc.clientHeight; sc._h = now;
+  if (prev && now && prev !== now) sc.scrollTop += prev - now;
+}
 async function renderChatPane(force) {
   const pane = $('#term-chat'); if (!pane) return; const name = TERM.active; const on = TERM.open && name && chatMode(name);
   liveStream(liveWanted());
@@ -1703,7 +1707,7 @@ function renderConversation(box, name, t, o) {
   syncChildren(conv, items);
   feat('conversation', name, conv, box, o, t);
   if (same) scroller.firstElementChild.replaceWith(bar);
-  else { scroller.append(bar, conv); dropZone(box, scroller); scroller.addEventListener('scroll', () => trackFollow(scroller), { passive: true }); }
+  else { scroller.append(bar, conv); dropZone(box, scroller); scroller.addEventListener('scroll', () => trackFollow(scroller), { passive: true }); new ResizeObserver(() => keepBottom(scroller)).observe(scroller); }
   if (!keptComp) box.append(scroller, C.el);
   else if (keptComp !== C.el) keptComp.replaceWith(C.el);
   const stk = FEAT.queue ? FEAT.queue.stack(name, { waiting: inbox.filter(m => !starts(m)), jobs: queued, C, refresh: o.refresh }) : null, oldStk = box.querySelector(':scope > .qstack');

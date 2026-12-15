@@ -285,6 +285,21 @@ test('a chat follows a live reply only while you stay at the bottom', () => {
   assert.strictEqual(follows(), true);
 });
 
+test('a chat that gets shorter or taller keeps its bottom edge where it was', () => {
+  const t = bootSelection();
+  const sc = { scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 };
+  t.keepBottom(sc);
+  assert.strictEqual(sc.scrollTop, 1500);
+  sc.clientHeight = 260; t.keepBottom(sc);
+  assert.strictEqual(sc.scrollTop, 1740);
+  sc.clientHeight = 0; t.keepBottom(sc);
+  assert.strictEqual(sc.scrollTop, 1740);
+  sc.clientHeight = 500; sc.scrollTop = 1200; t.keepBottom(sc);
+  assert.strictEqual(sc.scrollTop, 1200);
+  sc.clientHeight = 260; t.keepBottom(sc);
+  assert.strictEqual(sc.scrollTop, 1440);
+});
+
 test('a selection in the composer does not hold the rebuild', () => {
   const box = { tagName: 'TEXTAREA' };
   const t = bootSelection({ ancestor: {}, active: box });
