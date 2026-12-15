@@ -262,6 +262,16 @@ if [ -n "$GITP" ]; then
   done
 fi
 
+echo "== power (shut down button; BD_TEST answers 409 instead of powering off)"
+pp() { local r="$1" d="$2"; shift 2; curl -s -m 5 -o /tmp/gate-$$.body -w '%{http_code}' -X POST -H 'content-type: application/json' "$@" -d "$d" "$B/api/$r"; }
+r="$(pp poweroff '{"confirm":true}')"; [ "$r" = 404 ] && ok "poweroff while shutdownButton is off (default) -> 404" || fail "poweroff with shutdownButton off -> $r"
+r="$(pp settings '{"shutdownButton":true}')"; [ "$r" = 200 ] || fail "settings shutdownButton:true -> $r"
+r="$(pp poweroff '{}')"; [ "$r" = 400 ] && ok "poweroff without confirm -> 400" || fail "poweroff without confirm -> $r"
+r="$(pp poweroff '{"confirm":true}' -H 'Sec-Fetch-Site: cross-site')"; [ "$r" = 403 ] && ok "poweroff cross-site -> 403" || fail "poweroff cross-site -> $r"
+r="$(pp poweroff '{"confirm":true}')"; [ "$r" = 409 ] && ok "poweroff in a test copy -> 409, never powers off" || fail "poweroff in a test copy -> $r $(head -c 200 /tmp/gate-$$.body)"
+json /api/state; [ "$(jq_ '"powerOff" in d.host && d.host.powerOff === null && d.settings.shutdownButton === true')" = true ] && ok "state: host.powerOff null until a shutdown was tried" || fail "state host.powerOff / settings.shutdownButton"
+r="$(pp settings '{"shutdownButton":false}')"; [ "$r" = 200 ] || fail "settings shutdownButton:false -> $r"
+
 echo "== auth (fake claude)"
 ap() { local ep="$1" d="$2"; shift 2; curl -s -m 15 -o /tmp/gate-$$.body -w '%{http_code}' -X POST -H 'content-type: application/json' "$@" -d "$d" "$B/api/auth/$ep"; }
 aq() { curl -s -m 5 -o /tmp/gate-$$.body "$B/api/state"; jq_ "(a=>($1))(d.claude.auth.personal)"; }

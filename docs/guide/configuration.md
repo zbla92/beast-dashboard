@@ -21,6 +21,7 @@ Everything lives in `state/` (gitignored) and is edited through ⚙ Settings, wh
 | `claudeAttach` | `''` | template for *Copy attach command* on Claude sessions, e.g. `cs {c}{name}` (`{c}` = `-c ` for company sessions, `{name}` = session name without `claude-`) |
 | `attachVia` | `ssh` | `ssh` or `mosh` for the copied attach command of other sessions |
 | `sleepButton` | `false` | show the Sleep button ([below](#sleep-button-optional)) |
+| `shutdownButton` | `false` | show the Shut down button ([below](#shut-down-button-optional)) |
 | `notify` | all on | which events push, quiet hours |
 | `serverName` | hostname | name in system push titles (*"myserver CPU 92 °C"*) |
 | `voiceLangs` | `[]` | languages the mic toggles between, e.g. `["en", "de"]` (first = default); empty = auto |
@@ -81,6 +82,19 @@ it will wake. It needs passwordless sudo for exactly two commands, e.g. in `/etc
 ```
 youruser ALL=(root) NOPASSWD: /usr/sbin/rtcwake, /usr/bin/systemd-run
 ```
+
+## Shut down button (optional)
+
+For a laptop or desktop you switch off at the end of the day: set `shutdownButton: true` and ⚙ Settings gets a
+**Power → Shut down** row. It powers the machine off a few seconds after you confirm (so the answer still reaches
+your phone). Nothing switches it back on over the network: someone has to press its power key. Don't turn it on for a
+server you can't reach physically.
+
+On Linux it needs systemd. If logind lets your user power off without a password (true for a desktop or laptop you
+are logged in to; check with `busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanPowerOff`,
+it should say `"yes"`), nothing else is needed. Otherwise it goes through sudo with the same `systemd-run` line as the
+Sleep button. On macOS it needs `youruser ALL=(root) NOPASSWD: /sbin/shutdown -h now`. If the machine is still on
+half a minute later, the row says why and a push tells you.
 
 ## Android emulator (optional)
 

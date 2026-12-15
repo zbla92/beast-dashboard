@@ -66,6 +66,7 @@ not sleep if it can't. Scheduling a wake needs root, so add one sudoers line (`s
 | Docker socket | `/var/run/docker.sock` | Docker Desktop, OrbStack or Colima socket, whichever exists |
 | Android SDK default | `~/Android/Sdk` | `~/Library/Android/sdk` |
 | Sleep button | `rtcwake` + `systemctl suspend` | `pmset` |
+| Shut down button | `systemctl poweroff` (logind, else sudo) | `sudo shutdown -h now` |
 
 Not on a Mac yet: CPU temperature, and logs of a process started by launchd rather than by the dashboard.
 

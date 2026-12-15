@@ -863,9 +863,9 @@ const HELP = [
   },
   {
     id: 'power',
-    title: 'Sleep and wake',
+    title: 'Sleep, wake and shut down',
     icon: 'power',
-    short: 'An optional button that suspends the server and sets an alarm so it wakes itself on the next weekday morning.',
+    short: 'Optional buttons that suspend the server until the next weekday morning, or power it off.',
     docs: 'docs/guide/configuration.md#sleep-button-optional',
     sections: [
       {
@@ -876,6 +876,17 @@ const HELP = [
           '- While the machine sleeps nothing runs on it, and the dashboard cannot be reached.',
           '- It needs passwordless sudo for exactly two commands: `rtcwake` and `systemd-run`.',
           '- Meant for a desktop that does not need to run all night. A server you want 24/7 should not use it.',
+        ].join('\n'),
+      },
+      {
+        h: 'Shut down',
+        md: [
+          'With `shutdownButton: true` in the config, **Settings → Power → Shut down** powers the machine off a few seconds after you confirm.',
+          '',
+          '- Nothing switches it back on over the network: someone has to press its power key. Fine for a laptop, wrong for a server far away.',
+          '- Claude sessions, terminals and dev servers end with it. **Auto-restore after reboot** brings the Claude sessions back on the next start.',
+          '- Linux: no password needed where you are logged in at the machine (logind allows it); elsewhere it uses sudo, like Sleep. macOS: one sudoers line for `/sbin/shutdown -h now`.',
+          '- If the machine is still on half a minute later, the row shows why and a push tells you.',
         ].join('\n'),
       },
     ],
