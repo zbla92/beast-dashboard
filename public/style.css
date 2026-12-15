@@ -403,54 +403,13 @@ input[type=checkbox] { accent-color: var(--accent); }
 /* machine + usage tiles */
 .stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-flow: dense; gap: 12px; }
 .tile { position: relative; display: flex; flex-direction: column; min-height: 104px; padding: 13px 15px 12px; border-radius: var(--r); background: var(--panel); overflow: hidden; }
-.tile[data-k="cpu"] { order: 1; } .tile[data-k="mem"] { order: 2; } .tile[data-k="gpu"] { order: 3; } .tile[data-k="net"] { order: 4; } .tile[data-k="disk"] { order: 5; } .tile[data-k="bat"], .tile[data-k="up"] { order: 6; }
-.tile[data-k="claude"] { order: 7; grid-column: span 2; } .tile[data-k="limits"] { order: 8; grid-column: span 4; }
-.tile canvas { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 40px; opacity: .85; pointer-events: none; }
 .tile .k { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--fs-sm); color: var(--muted); font-weight: 500; position: relative; z-index: 1; }
-.tile .v { margin-top: 4px; font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -.02em; line-height: 1.15; position: relative; z-index: 1; }
-.tile .v small { margin-left: 5px; font-size: var(--fs-sm); font-weight: 400; color: var(--dim); letter-spacing: 0; }
-.tile .s { margin-top: 3px; font-size: var(--fs-sm); color: var(--dim); position: relative; z-index: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tile.warn .v { color: var(--amber); } .tile.hot .v { color: var(--red); }
-.tile.clickable { cursor: pointer; transition: background .15s; } .tile.clickable:hover { background: var(--panel2); }
-.tile .k .temp { font-family: var(--mono); font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0; border: 1px solid; border-radius: var(--r-sm); padding: 0 6px; line-height: 17px; }
 .cores { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; margin-top: 9px; position: relative; z-index: 1; }
 .cores i { display: block; height: 4px; border-radius: 2px; background: var(--fill2); overflow: hidden; }
 .cores i b { display: block; height: 100%; background: var(--cyan); }
 .cores.big { margin-top: 12px; } .cores.big i { height: 8px; }
-.tile .ring { position: absolute; right: 12px; top: 12px; z-index: 1; width: 46px; height: 46px; }
-.tile .v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tile .ring .rt { fill: var(--text); font-family: var(--sans); font-size: var(--fs-sm); font-weight: 600; }
-.tile[data-k="disk"] canvas { display: none; } .tile[data-k="disk"] .s, .tile[data-k="disk"] .v { padding-right: 52px; } .tile[data-k="disk"] .k .temp { margin-right: 52px; }
-.tile[data-k="limits"] canvas { display: none; }
-/* battery: where the power comes from + a charge bar; with a GPU too the row is full, so Uptime starts the next one */
-.tile[data-k="bat"] canvas { display: none; }
-.tile .k .bchip { font-size: var(--fs-xs); font-weight: 500; border: 1px solid; border-radius: var(--r-sm); padding: 0 6px; line-height: 17px; white-space: nowrap; }
 .bchip.ac { color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); border-color: color-mix(in srgb, var(--green) 30%, transparent); }
 .bchip.dis { color: var(--amber); background: color-mix(in srgb, var(--amber) 12%, transparent); border-color: color-mix(in srgb, var(--amber) 30%, transparent); }
-.batbar { margin-top: 9px; height: 4px; border-radius: 3px; background: var(--fill2); overflow: hidden; position: relative; z-index: 1; }
-.batbar b { display: block; height: 100%; border-radius: 3px; background: var(--green); transition: width .6s var(--ease); }
-.tile.warn .batbar b { background: var(--amber); } .tile.hot .batbar b { background: var(--red); }
-@media (min-width: 1281px) { .stats.n7 .tile[data-k="limits"] { grid-column: span 3; } }
-/* the rows share one set of columns (subgrid): the 5 h row's big % widens the % column for every row, so the bars stay aligned */
-.tile .lim { position: relative; z-index: 1; margin-top: 7px; display: grid; grid-template-columns: 44px 1fr minmax(40px, auto) 54px; gap: 4px 8px; }
-.limrow { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--muted); }
-.limrow .ll { text-transform: capitalize; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.limrow .lb { height: 5px; border-radius: 3px; background: var(--fill2); overflow: hidden; }
-.limrow .lb b { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
-.limrow.warn .lb b { background: var(--amber); } .limrow.hot .lb b { background: var(--red); }
-.limrow .lp { text-align: right; color: var(--text); font-family: var(--sans) !important; } .limrow.warn .lp { color: var(--amber); } .limrow.hot .lp { color: var(--red); }
-.limrow.big .lp { font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -.02em; line-height: 1; }
-.limrow .lp.wide { grid-column: 3 / 5; white-space: nowrap; }
-.limrow .lr { text-align: right; color: var(--dim); font-size: var(--fs-xs); font-family: var(--sans) !important; }
-.limcols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 22px; margin-top: 8px; position: relative; z-index: 1; }
-.limcols .limcol + .limcol { border-left: 1px solid var(--line); padding-left: 22px; }
-.limcol .k { justify-content: flex-start; gap: 8px; }
-.limcol .k .mono { font-family: var(--sans) !important; font-size: var(--fs-sm); }
-.limcol .v { font-size: var(--fs-2xl); } .limcol .v small { font-size: var(--fs-sm); }
-.limcol .lim { margin-top: 5px; }
-.limrow .lrs { display: none; color: var(--dim); font-size: var(--fs-xs); grid-column: 2 / -1; margin-top: -3px; }
-.limcol.stale .lim { opacity: .55; }
-.limstale { margin-top: 3px; font-size: var(--fs-xs); color: var(--amber); }
 
 /* heavy processes */
 .tile.wfull { grid-column: 1 / -1; min-height: 0; }
@@ -1144,9 +1103,6 @@ body.recording .ckeys > :not(.mic) { pointer-events: none; opacity: .4; }
 /* ================= narrower desktop ================= */
 @media (max-width: 1280px) and (min-width: 901px) {
   :root { --rail-w: 224px; }
-  .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .tile[data-k="claude"] { grid-column: span 1; } .tile[data-k="limits"] { grid-column: span 2; }
-  .stats.n7 .tile[data-k="claude"] { grid-column: span 2; } .stats.n7 .tile[data-k="limits"] { grid-column: span 3; }
   .feat-home { grid-template-columns: 1fr; }
   .runtbl .ccmd, .runtbl th.ccmd { display: none; }
 }
@@ -1189,24 +1145,6 @@ body.recording .ckeys > :not(.mic) { pointer-events: none; opacity: .4; }
   .banner { padding: 10px 12px 0; } .tunnels { margin: 10px 12px 0; }
   .tshead { flex-wrap: wrap; margin-bottom: 10px; } .tshead .hint { display: none; }
   .tstitle { font-size: var(--fs-lg); }
-  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .tile { min-height: 74px; padding: 10px 11px 9px; border-radius: var(--r); }
-  .tile .k { font-size: var(--fs-xs); }
-  .tile .k .temp, .tile .k .bchip { font-size: var(--fs-2xs); padding: 0 4px; line-height: 15px; }
-  .tile .batbar { margin-top: 6px; }
-  .stats.n7 .tile[data-k="bat"] { grid-column: 1 / -1; } .stats.n7 .tile[data-k="bat"] .s { display: block; }   /* 7 tiles: Uptime fills the cell beside Disk */
-  .tile .v { font-size: var(--fs-xl); margin-top: 2px; } .tile .v small { font-size: var(--fs-xs); margin-left: 3px; }
-  .tile .s { display: none; }
-  .tile canvas { height: 26px; }
-  .tile .cores { display: none; }
-  .tile .ring { width: 34px; height: 34px; right: 9px; top: auto; bottom: 9px; } .tile .ring .rt { display: none; }
-  .tile[data-k="disk"] .v { padding-right: 0; } .tile[data-k="disk"] .k .temp { margin-right: 0; }
-  .tile[data-k="claude"], .tile[data-k="limits"] { grid-column: 1 / -1; }
-  .tile[data-k="claude"] .s, .tile[data-k="limits"] .s { display: block; white-space: normal; }
-  .tile[data-k="claude"] .v, .tile[data-k="limits"] .v { font-size: var(--fs-2xl); }
-  .limcols { grid-template-columns: 1fr 1fr; gap: 0 12px; } .limcols .limcol + .limcol { padding-left: 12px; }
-  .limcol .k .mono { display: none; }
-  .tile .lim { grid-template-columns: 38px 1fr minmax(34px, auto); } .limrow .lr { display: none; } .limrow .lrs { display: block; }
   .feat-home { grid-template-columns: 1fr; gap: 10px; }
   .sj-who { width: 120px; }
   .rc-body { padding-left: 16px; } .rc-m { display: none; } .rc-row { padding: 12px 14px; gap: 12px; } .rc-head { flex-wrap: wrap; }
@@ -1327,7 +1265,6 @@ body.recording .ckeys > :not(.mic) { pointer-events: none; opacity: .4; }
   .termbar .msess { min-width: 72px; gap: 6px; }
 }
 @keyframes sheet { from { transform: translateY(40px); opacity: .4; } }
-@media (max-width: 600px) { .limcols { grid-template-columns: 1fr; gap: 10px; } .limcols .limcol + .limcol { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 10px; } }
 /* iOS zooms when a focused field is under 16px: every text field is 16px on touch screens */
 @media (pointer: coarse) {
   input:not([type=checkbox]):not([type=radio]), textarea, select { font-size: var(--fs-lg) !important; }
@@ -1348,7 +1285,6 @@ body.recording .ckeys > :not(.mic) { pointer-events: none; opacity: .4; }
 body.term-open .rail .navb.on { background: transparent; color: var(--muted); }
 body.term-open .rail .navb.on .ico { color: inherit; opacity: .85; }
 @media (max-width: 900px) { .runtbl .cname .sw { display: none; } }
-.tile[data-k="disk"] .v { white-space: normal; }
 .tstitle.run { display: inline-flex; padding: 0; background: none; border-radius: 0; font-size: var(--fs-xl); flex-wrap: nowrap; }   /* not the .run rows of project cards */
 @media (max-width: 900px) { .tstitle.run { font-size: var(--fs-lg); } }
 #termstrip:not(:has(.sched)) { display: none; }

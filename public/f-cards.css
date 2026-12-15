@@ -29,7 +29,7 @@
   backdrop-filter: var(--card-blur); -webkit-backdrop-filter: var(--card-blur);
 }
 
-.tile.clickable:hover, .wstrip:hover, .wstrip:focus-visible, .titem:hover, .titem.on, .emu-tile:hover, .chfile:hover, .card:hover, .sa-row:hover { background: var(--card-fill-hover); }
+.wstrip:hover, .wstrip:focus-visible, .titem:hover, .titem.on, .emu-tile:hover, .chfile:hover, .card:hover, .sa-row:hover { background: var(--card-fill-hover); }
 .card.sub { background: color-mix(in srgb, #fff 3%, var(--card-tint)); }
 .card.sub:hover { background: var(--card-fill-hover); }
 .titem.st-needs-you { background: color-mix(in srgb, var(--st-need) 8%, var(--card-tint)); }
@@ -160,21 +160,10 @@
   :root { --card-tint: #1f2229; --card-tint-hover: #292d35; --card-blur: none; --bar-tint: #191b20; --bar-blur: none; }
 }
 
-.tile[data-k="cpu"] { --tile: var(--cyan); }
-.tile[data-k="mem"] { --tile: var(--purple); }
-.tile[data-k="gpu"] { --tile: var(--green); }
-.tile[data-k="net"] { --tile: var(--perm); }
-.tile[data-k="disk"] { --tile: var(--blue); }
-.tile[data-k="up"], .tile[data-k="uptime"] { --tile: var(--indigo); }
-.tile[data-k="claude"] { --tile: var(--pink); }
-.tile[data-k="limits"] { --tile: var(--blue); }
 .cores i b { background: var(--cyan); }
-.limrow .lb b, .fp2-bar > i { background: var(--accent); box-shadow: none; }
+.fp2-bar > i { background: var(--accent); box-shadow: none; }
 .rm i b { background: var(--accent); }
-.limrow.warn .lb b { background: var(--amber); box-shadow: none; }
-.limrow.hot .lb b { background: var(--red); box-shadow: none; }
 .fp2-bar.full > i { background: var(--green); box-shadow: none; }
-.sa-stack { height: 10px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
 .fp2-panel, #term-ws { background: rgba(14,16,18,.42); backdrop-filter: var(--blur-1); -webkit-backdrop-filter: var(--blur-1); }
 @media (max-width: 900px) {
   .modal .box.ibx { background: rgba(14,16,18,.46); backdrop-filter: var(--blur-2); -webkit-backdrop-filter: var(--blur-2); }
@@ -191,13 +180,7 @@
   .fp2-panel, #term-ws, .cv-main, .modal .box.ibx { background: var(--glass-solid); }
   .wtx-pop, .ns-pick, .fp2-drop, .fp2-sh, .rv-pill, .conn, .cupd, .qacts, .wp-pop, .qchip-list, .qpin, .fp-pick { background: var(--glass-solid); }
 }
-.tile[data-k="cpu"], .tile[data-k="mem"], .tile[data-k="gpu"], .tile[data-k="net"], .tile[data-k="claude"] { padding-bottom: 74px; }
-.tile canvas, .tile[data-k="claude"] canvas { display: block; height: 66px; opacity: 1; }
-.tile[data-k="disk"] canvas, .tile[data-k="up"] canvas, .tile[data-k="bat"] canvas, .tile[data-k="limits"] canvas, .tile.hogs canvas { display: none; }
-.sa-lplot { height: 124px; }
 @media (max-width: 900px) {
-  .tile[data-k="cpu"], .tile[data-k="mem"], .tile[data-k="gpu"], .tile[data-k="net"], .tile[data-k="claude"] { padding-bottom: 56px; }
-  .tile canvas, .tile[data-k="claude"] canvas { height: 50px; }
 }
 #term-list { padding: 4px 12px 14px; }
 .tsec { padding: 10px 6px 8px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }

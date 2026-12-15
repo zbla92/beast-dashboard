@@ -60,19 +60,21 @@ test('no outlook too early in the window, with nothing used, at the limit or aft
   assert.strictEqual(P.calc(null, WEEK, read, read), null);
 });
 
-test('rendered: the week line says when it runs out and what lasts; the rail drops the budget; the 5 h window gets no line', () => {
+test('rendered: the week note says when it runs out and what lasts; the rail line drops the budget; the 5 h window gets no note', () => {
   const P = boot();
   const realNow = Date.now; Date.now = () => read + 60000;
   try {
     const L = { fetchedAt: read };
-    const card = P.limitPace({ pct: 58, resetsAt: reset }, 'week', L, 'card');
-    assert.match(card.attrs.class, /lpace early/);
-    assert.match(text(card), /^Pace: out 11-12T0[34]:\d\d · 1d 1[01]h early · keep ≤11%\/day$/);
-    const rail = P.limitPace({ pct: 58, resetsAt: reset }, 'week', L, 'rail');
+    const note = P.limitNote({ pct: 58, resetsAt: reset }, 'week', L);
+    assert.strictEqual(note.early, true);
+    assert.match(note.text, /^Pace: out 11-12T0[34]:\d\d · 1d 1[01]h early$/);
+    assert.match(note.short, /^out 11-12T0[34]:\d\d$/);
+    assert.match(note.title, /at most 11% a day$/);
+    const rail = P.limitPace({ pct: 58, resetsAt: reset }, 'week', L);
     assert.match(rail.attrs.class, /ru-pace early/);
     assert.doesNotMatch(text(rail), /keep/);
-    assert.match(text(P.limitPace({ pct: 30, resetsAt: reset }, 'week', L, 'rail')), /^Pace: ~6\d% at reset$/);
-    assert.strictEqual(P.limitPace({ pct: 58, resetsAt: read + 2 * H }, 'session', L, 'card'), null);
+    assert.match(text(P.limitPace({ pct: 30, resetsAt: reset }, 'week', L)), /^Pace: ~6\d% at reset$/);
+    assert.strictEqual(P.limitNote({ pct: 58, resetsAt: read + 2 * H }, 'session', L), null);
     assert.ok(P.limitBar({ pct: 58, resetsAt: read + 2 * H }, 'session', L).attrs.style.startsWith('left:60.'));
     assert.strictEqual(P.limitBar({ pct: 0, resetsAt: reset }, 'week', L), null);
   } finally { Date.now = realNow; }

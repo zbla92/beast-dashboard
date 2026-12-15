@@ -19,22 +19,8 @@
 .btn.ibx-go { border-radius: var(--r-pill); height: 38px; padding: 0 18px; }
 @media (max-width: 900px) { .btn.ibx-go { height: 44px; } }
 
-.stats { gap: 14px; }
 .tile { min-height: 116px; padding: 16px 18px 14px; border-radius: var(--r-xl); border: 1px solid var(--card-edge); }
 .tile .k { font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
-.tile .v { margin-top: 6px; font-size: 26px; font-weight: 600; letter-spacing: -.025em; }
-.tile .s { margin-top: 4px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow: hidden; line-height: 1.4; font-size: var(--fs-xs); color: var(--dim); }
-.tile canvas { opacity: 1; height: 42px; }
-.tile .k .temp, .tile .k .bchip { border: 0; background: rgba(255,255,255,.08); color: var(--muted); border-radius: var(--r-pill); padding: 0 8px; line-height: 20px; }
-.tile .k .temp[style], .tile .k .bchip[style] { border: 0; }
-.tile[data-k="disk"] .v { white-space: nowrap; }
-.tile[data-k="disk"] .v, .tile[data-k="disk"] .k .temp { padding-right: 0; margin-right: 0; }
-.tile[data-k="disk"] .s { padding-right: 46px; }
-.tile .ring { top: auto; bottom: 12px; right: 14px; width: 40px; height: 40px; }
-.tile .ring .rt { font-size: 10px; }
-.stats:not(:has([data-k="limits"])) .tile[data-k="claude"] { grid-column: 1 / -1; min-height: 0; }
-.tile[data-k="claude"] .s { -webkit-line-clamp: 1; line-clamp: 1; }
-.tile .lim { gap: 6px 10px; }
 
 .hogsec .tile.hogs { border-radius: var(--r-xl); }
 .hog + .hog { border-top-color: rgba(255,255,255,.06); }
@@ -75,16 +61,6 @@
   .tabbar { background: rgba(22,24,28,.86); }
   #view-home { gap: 28px; padding-top: 12px; }
   .ibx-banner { padding: 16px 16px 10px; border-radius: var(--r-xl); }
-  .stats { gap: 10px; }
-  .tile { min-height: 84px; padding: 12px 14px 10px; border-radius: var(--r-lg); }
-  .tile .v { font-size: var(--fs-xl); margin-top: 3px; }
-  .tile .s { display: none; }
-  .tile canvas { height: 30px; }
-  .tile[data-k="up"] .s, .tile[data-k="claude"] .s, .tile[data-k="limits"] .s { display: -webkit-box; }
-  .tile .cores { display: none; }
-  .tile .ring { bottom: 10px; right: 10px; width: 32px; height: 32px; }
-  .tile[data-k="disk"] .s { padding-right: 0; }
-  .tile[data-k="claude"], .tile[data-k="limits"] { grid-column: 1 / -1; }
   .runwrap { border-radius: var(--r-lg); }
   .wstrip, .rc-list, .rc-empty { border-radius: var(--r-lg); }
 }

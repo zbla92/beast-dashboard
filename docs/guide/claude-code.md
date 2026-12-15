@@ -179,7 +179,7 @@ Accept / Done*), and the push notification can be answered with a quick reply.
 
 ## Cost and limits
 
-*Claude today* prices the tokens in the local transcripts at API list price
+The *spent today* figure and the 7-day bars price the tokens in the local transcripts at API list price
 (on a subscription nothing is billed per token — it measures how much work the agents did). *Usage
 limits* shows the same 5-hour / 7-day windows as `/usage` inside Claude Code. For that it reads the
 OAuth token Claude Code keeps in `~/.claude/.credentials.json` and asks Anthropic's usage

@@ -2,7 +2,7 @@
 // F: subagents + cost by model. Registers FEAT.subagents { chatBar, homeTiles }.
 (() => {
   const FAMS = ['opus', 'sonnet', 'haiku', 'fable', 'other'];
-  const AGENT_ROWS = 6;
+  const AGENT_ROWS = 4;
   const FAM_LABEL = { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku', fable: 'Fable', other: 'Other' };
   const famOf = id => { const m = String(id || '').toLowerCase(); return m.includes('opus') ? 'opus' : m.includes('sonnet') ? 'sonnet' : m.includes('haiku') ? 'haiku' : (m.includes('fable') || m.includes('mythos')) ? 'fable' : 'other'; };
   const money = v => v == null ? '–' : v > 0 && v < 0.01 ? '<$0.01' : v < 10 ? '$' + v.toFixed(2) : '$' + v.toFixed(0);
@@ -123,7 +123,7 @@
   }
 
   // ---- Home tile: cost by model -----------------------------------------------------------------------------
-  const T = { el: null, models: null, flagged: [], at: 0, busy: false, sig: '' };
+  const T = { el: null, models: null, flagged: [], at: 0, busy: false, sig: '', range: 'week' };
   async function loadTile() {
     if (T.busy) return; T.busy = true;
     try {
@@ -142,63 +142,30 @@
       flagged.sort((x, y) => y.startedAt - x.startedAt); T.flagged = flagged;
     } catch {} finally { T.busy = false; T.at = Date.now(); paintTile(); if (typeof renderFeatHome === 'function') try { renderFeatHome(); } catch {} }
   }
-  function stack(by, total, big) {
-    const bar = h('div', { class: 'sa-stack' + (big ? ' sa-big' : '') });
+  const share = (v, total) => { const p = v / total * 100; return p > 0 && p < 1 ? '<1%' : Math.round(p) + '%'; };
+  function stack(by, total) {
+    const bar = h('div', { class: 'sa-stack' });
     if (!(total > 0)) { bar.append(h('i', { class: 'sa-f-none', style: 'flex:1' })); return bar; }
-    for (const f of FAMS) if (by[f] > 0) bar.append(h('i', { class: 'sa-bg-' + f, style: `flex:${by[f]}`, title: `${FAM_LABEL[f]} ${money(by[f])}` }));
+    for (const f of FAMS) if (by[f] > 0) bar.append(h('i', { class: 'sa-bg-' + f, style: `flex:${by[f]}`, title: `${FAM_LABEL[f]} ${money(by[f])}` }, by[f] / total >= .1 ? `${FAM_LABEL[f]} ${share(by[f], total)}` : null));
     return bar;
-  }
-  const legend = by => h('div', { class: 'sa-legend' }, ...FAMS.filter(f => by[f] > 0).map(f => h('span', { class: 'sa-lg' }, h('i', { class: 'sa-bg-' + f }), FAM_LABEL[f] + ' ', h('b', { class: 'mono' }, money(by[f])))));
-  // 7 days as a line: total per day (line + soft area), subagents as a thin second line; today gets a dot and its amount.
-  // Drawn in a 100 x 40 box stretched to the tile (non-scaling strokes); dots, labels and hover targets are HTML on top.
-  function lineChart(days) {
-    const tot = days.map(d => FAMS.reduce((s, f) => s + d.byFamily[f], 0)); const sub = days.map(d => d.sub || 0);
-    const max = Math.max(0.0001, ...tot) * 1.12; const n = days.length; const W = 100, H = 40;
-    const X = i => n > 1 ? i / (n - 1) * W : W / 2, Y = v => H - v / max * H;
-    const path = vs => vs.map((v, i) => i ? `C${(X(i - 1) + X(i)) / 2},${Y(vs[i - 1])} ${(X(i - 1) + X(i)) / 2},${Y(v)} ${X(i)},${Y(v)}` : `M${X(0)},${Y(v)}`).join(' ');
-    const NS = 'http://www.w3.org/2000/svg'; const el = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
-    const svg = el('svg', { class: 'sa-lsvg', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
-    const gid = 'sa-g' + Math.random().toString(36).slice(2, 7);
-    const grad = el('linearGradient', { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 }); grad.append(el('stop', { offset: '0', class: 'sa-ga' }), el('stop', { offset: '1', class: 'sa-gb' }));
-    const defs = el('defs', {}); defs.append(grad); svg.append(defs);
-    for (const g of [0.25, 0.5, 0.75]) svg.append(el('line', { x1: 0, x2: W, y1: H * g, y2: H * g, class: 'sa-lgrid' }));
-    svg.append(el('path', { d: path(tot) + ` L${W},${H} L0,${H} Z`, fill: `url(#${gid})`, class: 'sa-larea' }), el('path', { d: path(sub), class: 'sa-lsub' }), el('path', { d: path(tot), class: 'sa-ltot' }));
-    const lbl = d => new Date(d.day + 'T12:00').toLocaleDateString([], { weekday: 'short' });
-    const tip = (d, i) => `${new Date(d.day + 'T12:00').toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })} · ${money(tot[i])}` + FAMS.filter(f => d.byFamily[f] > 0).map(f => `\n${FAM_LABEL[f]} ${money(d.byFamily[f])}`).join('') + (sub[i] ? `\nsubagents ${money(sub[i])}` : '');
-    const pos = i => `left:${X(i)}%`;
-    const top = v => `top:${Y(v) / H * 100}%`;
-    const last = n - 1; const peak = tot.indexOf(Math.max(...tot));
-    return h('div', { class: 'sa-line' },
-      h('div', { class: 'sa-lplot' }, svg,
-        h('i', { class: 'sa-ldot', style: `${pos(last)};${top(tot[last])}` }),
-        h('span', { class: 'sa-lval' + (last > n * .8 ? ' end' : ''), style: `${pos(last)};${top(tot[last])}` }, money(tot[last])),
-        peak !== last && tot[peak] > 0 ? h('span', { class: 'sa-lval peak', style: `${pos(peak)};${top(tot[peak])}` }, money(tot[peak])) : null,
-        ...days.map((d, i) => h('span', { class: 'sa-lhit', style: pos(i), title: tip(d, i) }))),
-      h('div', { class: 'sa-lx' }, ...days.map((d, i) => h('span', { class: 'sa-lday' + (i === last ? ' on' : ''), style: pos(i) }, i === last ? 'Today' : lbl(d)))),
-      h('div', { class: 'sa-legend' }, h('span', { class: 'sa-lg' }, h('i', { class: 'sa-lk tot' }), 'All models'), h('span', { class: 'sa-lg' }, h('i', { class: 'sa-lk sub' }), 'Subagents')));
   }
   function agentRows(M, total) {
     const rows = [...(M.agents || []).map(a => ({ label: `${a.type} · ${FAM_LABEL[a.family] || a.family}`, cost: a.cost, fam: a.family })), { label: 'Main threads', cost: M.totals.main, fam: 'other' }].filter(r => r.cost > 0).sort((x, y) => y.cost - x.cost);
     const rest = rows.slice(AGENT_ROWS).reduce((sum, r) => sum + r.cost, 0);
     const shown = rest > 0 ? [...rows.slice(0, AGENT_ROWS), { label: 'Everything else', cost: rest, fam: 'other' }] : rows;
-    const share = v => { const p = v / total * 100; return p > 0 && p < 1 ? '<1%' : Math.round(p) + '%'; };
-    return h('div', { class: 'sa-fl' }, h('div', { class: 'sa-lbl' }, 'By agent · 7 days'),
-      ...shown.map(r => h('div', { class: 'sa-ag' }, h('i', { class: 'sa-bg-' + r.fam }), h('span', { class: 'sa-fld' }, r.label), h('span', { class: 'dim mono' }, share(r.cost)), h('b', { class: 'mono' }, money(r.cost)))));
+    return h('div', { class: 'sa-ags' }, ...shown.map(r => h('div', { class: 'sa-ag', title: `${r.label} · ${money(r.cost)}` }, h('i', { class: 'sa-bg-' + r.fam }), h('span', { class: 'sa-fld' }, r.label), h('span', { class: 'dim mono' }, share(r.cost, total)), h('b', { class: 'mono' }, money(r.cost)))));
   }
   function paintTile() {
     const el = T.el; const M = T.models; if (!el || !M) return;
-    const sig = JSON.stringify([M, T.flagged.map(a => a.agentId)]);
+    const sig = JSON.stringify([M, T.range, T.flagged.map(a => a.agentId)]);
     if (sig === T.sig) return; T.sig = sig;
     const today = M.days[M.days.length - 1]; const tTot = FAMS.reduce((s, f) => s + today.byFamily[f], 0); const wTot = FAMS.reduce((s, f) => s + M.totals.byFamily[f], 0);
+    const day = T.range === 'today'; const by = day ? today.byFamily : M.totals.byFamily; const total = day ? tTot : wTot;
+    const subShare = M.totals.main + M.totals.sub > 0 ? share(M.totals.sub, M.totals.main + M.totals.sub) : null;
+    const pick = (key, label) => h('button', { class: 'segb' + (T.range === key ? ' on' : ''), onclick: () => { T.range = key; paintTile(); } }, label);
     el.replaceChildren(...[
-      h('div', { class: 'k' }, h('span', null, 'Cost by model'), h('span', { class: 'dim sa-note' }, 'API-equivalent')),
-      h('div', { class: 'sa-grid' },
-        h('div', { class: 'sa-part' },
-          h('div', { class: 'sa-lbl' }, 'Today ', h('b', { class: 'mono' }, money(tTot))), stack(today.byFamily, tTot, true), legend(today.byFamily),
-          h('div', { class: 'sa-lbl', style: 'margin-top:10px' }, '7 days ', h('b', { class: 'mono' }, money(wTot))), stack(M.totals.byFamily, wTot, true), legend(M.totals.byFamily)),
-        h('div', { class: 'sa-part' },
-          lineChart(M.days))),
-      wTot > 0 ? agentRows(M, wTot) : null,
+      h('div', { class: 'k' }, h('span', null, 'Models'), h('div', { class: 'seg' }, pick('week', '7 days'), pick('today', 'Today')), h('b', { class: 'mono sa-total', title: 'API-equivalent cost' }, money(total)), h('span', { class: 'sp' }), subShare ? h('span', { class: 'dim', title: 'share of the 7-day cost that ran in subagents' }, `${subShare} in subagents`) : null),
+      h('div', { class: 'sa-grid' }, stack(by, total), wTot > 0 ? agentRows(M, wTot) : null),
       T.flagged.length ? h('div', { class: 'sa-fl' }, h('div', { class: 'sa-lbl' }, gl('⚠ Flagged today', 12)), ...T.flagged.slice(0, 5).map(a => h('div', { class: 'sa-flrow' }, h('span', { class: 'sa-flag' }, a.flag), h('span', { class: 'dim sa-fld' }, (a.description || a.type) + ' · ' + a.session), h('b', { class: 'mono' }, money(a.cost))))) : null].filter(Boolean));
   }
   function homeTiles() {

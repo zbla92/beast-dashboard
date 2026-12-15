@@ -37,15 +37,16 @@ FEAT.pace = (() => {
     const p = of(w, kind, L); if (!p || !w.pct) return null;   // nothing used: the tick would only be noise
     return h('i', { class: 'pace-tick', style: `left:${(p.tick * 100).toFixed(1)}%`, title: `${pc(p.tick * 100)} of the window has gone by: an even pace would be here` });
   }
-  function limitPace(w, kind, L, where) {
-    if (kind === 'session') return null;   // the 5-hour window only gets the tick
+  function limitNote(w, kind, L) {
+    if (kind === 'session') return null;
     const p = of(w, kind, L); if (!p || p.atReset == null) return null;
-    const cls = (where === 'rail' ? 'ru-pace' : 'lpace') + (p.emptyAt ? ' early' : '');
     const head = `${w.pct}% in ${dur(p.gone)} · ${pc(p.perDay)} a day so far`;
-    if (!p.emptyAt) return h('div', { class: cls, title: `${head} · at that pace about ${pc(p.atReset)} by the reset` }, `Pace: ~${pc(p.atReset)} at reset`);
-    const text = `Pace: out ${whenStr(p.emptyAt)} · ${dur(p.early)} early`;
-    return h('div', { class: cls, title: `${head} · at that pace it runs out ${whenStr(p.emptyAt)}, ${dur(p.early)} before the reset · to last: at most ${pc(p.budget)} a day` },
-      text, where === 'rail' ? null : h('span', { class: 'pace-budget' }, ` · keep ≤${pc(p.budget)}/day`));
+    if (!p.emptyAt) return { text: `Pace: ~${pc(p.atReset)} at reset`, title: `${head} · at that pace about ${pc(p.atReset)} by the reset` };
+    return { text: `Pace: out ${whenStr(p.emptyAt)} · ${dur(p.early)} early`, short: `out ${whenStr(p.emptyAt)}`, early: true, title: `${head} · at that pace it runs out ${whenStr(p.emptyAt)}, ${dur(p.early)} before the reset · to last: at most ${pc(p.budget)} a day` };
   }
-  return { calc, dur, limitBar, limitPace };
+  function limitPace(w, kind, L) {
+    const o = limitNote(w, kind, L); if (!o) return null;
+    return h('div', { class: 'ru-pace' + (o.early ? ' early' : ''), title: o.title }, o.text);
+  }
+  return { calc, dur, limitBar, limitPace, limitNote };
 })();

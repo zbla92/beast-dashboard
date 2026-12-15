@@ -910,38 +910,6 @@ const whenStr = ts => { const d = new Date(ts); const hm = d.toLocaleTimeString(
 const resetStr = ts => ts ? whenStr(ts) + ' (in ' + inStr(ts) + ')' : '';
 const RESET_NOTE = 'next window starts with your next message';
 const limCls = w => !w || w.pct == null || w.reset ? '' : w.pct >= 90 || w.severity === 'critical' ? 'hot' : w.pct >= 70 || (w.severity && w.severity !== 'normal') ? 'warn' : '';
-function limitRow(label, w, title, big, L) {
-  if (!w) return null; const c = limCls(w);
-  return h('div', { class: 'limrow ' + c + (big ? ' big' : ''), title: (title || label) + (w.resetsAt ? ' · resets ' + resetStr(w.resetsAt) : w.reset ? ' · reset at ' + whenStr(w.resetAt) + ' · ' + RESET_NOTE : '') }, h('span', { class: 'll' }, label), h('span', { class: 'lb' }, h('b', { style: `width:${Math.min(100, w.pct || 0)}%` }), ...feat('limitBar', w, big ? 'session' : 'week', L)), h('span', { class: 'lp mono' }, (w.pct ?? '–') + '%'), h('span', { class: 'lr mono' }, w.resetsAt ? inStr(w.resetsAt) : w.reset ? 'reset' : ''),
-    w.resetsAt || w.reset ? h('span', { class: 'lrs' }, w.resetsAt ? [ico('refresh', 11), ' ' + whenStr(w.resetsAt)] : 'reset at ' + whenStr(w.resetAt)) : null, ...feat('limitPace', w, big ? 'session' : 'week', L));
-}
-// one column of the "Claude usage limits" card: 5 h reset in the header, then the 5 h (big %) / week / Fable / extra rows
-function limitCol(account, L) {
-  const badge = h('span', { class: 'badge tag acc ' + account, title: (L.plan || '') + (L.tier ? ' · ' + L.tier : '') + (L.fetchedAt ? ' · fetched ' + ago(L.fetchedAt) + ' ago' : '') + (L.error ? ' · last fetch failed: ' + L.error : '') }, acct(account), L.plan ? ' · ' + L.plan : '');
-  if (L.error && !L.session) return h('div', { class: 'limcol' }, h('div', { class: 'k' }, badge), h('div', { class: 'v' }, '–'), h('div', { class: 's' }, L.error));
-  const se = L.session; const all = [se, L.weekly, ...(L.scoped || [])].map(limCls); const cls = all.includes('hot') ? 'hot' : all.includes('warn') ? 'warn' : '';
-  const seReset = se?.resetsAt ? 'resets ' + whenStr(se.resetsAt) : se?.reset ? `reset at ${whenStr(se.resetAt)} · ${RESET_NOTE}` : null;
-  return h('div', { class: 'limcol ' + cls + (L.stale ? ' stale' : '') },
-    h('div', { class: 'k' }, badge, seReset ? h('span', { class: 'mono dim', style: 'font-weight:500' }, seReset) : null),
-    se ? null : h('div', { class: 's' }, 'no 5h session window'),
-    L.stale && L.fetchedAt ? h('div', { class: 'limstale' }, `as of ${whenStr(L.fetchedAt)}` + (L.error ? ' · ' + L.error : ' · not refreshed since')) : null,
-    h('div', { class: 'lim' }, limitRow('5h', se, '5-hour session', true, L), limitRow('week', L.weekly, '7-day window, all models', false, L), ...(L.scoped || []).map(w => limitRow(w.name, w, `7-day window, ${w.name} only`, false, L)),
-      L.extra?.enabled ? h('div', { class: 'limrow' }, h('span', { class: 'll' }, 'extra'), h('span', { class: 'lb' }, h('b', { style: `width:${Math.min(100, L.extra.pct || 0)}%` })), h('span', { class: 'lp mono wide' }, `${usd(L.extra.used || 0)} / ${usd(L.extra.limit)}`)) : null));
-}
-function limitsTile(LM) {
-  const cols = acctIds().filter(a => LM[a]); if (!cols.length) return null;
-  return h('div', { class: 'tile w3', 'data-k': 'limits' }, h('div', { class: 'k' }, h('span', null, 'Claude usage limits'), h('span', { class: 'dim', style: 'font-size:10.5px', title: 'the same windows /usage shows inside Claude Code: 5-hour session, 7-day all models, 7-day per model, extra-usage credits' }, '/usage')),
-    h('div', { class: 'limcols' }, cols.map(a => limitCol(a, LM[a]))));
-}
-// donut: used share of a whole, percent in the middle (disk)
-function ring(pct, size = 58, stroke = 7) {
-  const r = (size - stroke) / 2, c = 2 * Math.PI * r; const color = pct > 90 ? 'var(--red)' : pct > 75 ? 'var(--amber)' : 'var(--tile, var(--accent))';
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'ring'); svg.setAttribute('width', size); svg.setAttribute('height', size); svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
-  const circ = (cls, dash, col) => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); e.setAttribute('cx', size / 2); e.setAttribute('cy', size / 2); e.setAttribute('r', r); e.setAttribute('fill', 'none'); e.setAttribute('stroke', col); e.setAttribute('stroke-width', stroke); if (dash != null) { e.setAttribute('stroke-dasharray', `${dash} ${c}`); e.setAttribute('stroke-linecap', 'round'); e.setAttribute('transform', `rotate(-90 ${size / 2} ${size / 2})`); } e.setAttribute('class', cls); return e; };
-  svg.append(circ('bg', null, 'var(--fill2)'), circ('fg', c * Math.min(100, Math.max(0, pct)) / 100, color));
-  const t = document.createElementNS('http://www.w3.org/2000/svg', 'text'); t.setAttribute('x', size / 2); t.setAttribute('y', size / 2); t.setAttribute('text-anchor', 'middle'); t.setAttribute('dominant-baseline', 'central'); t.setAttribute('class', 'rt'); t.textContent = pct.toFixed(0) + '%'; svg.append(t);
-  return svg;
-}
 // temperature chip: hue slides cyan -> green -> yellow -> red as it climbs (35 °C and below is cool, 95 °C is red)
 function tempChip(t, what) {
   if (t == null || !(t > 0)) return null; const hue = Math.round(195 * (1 - Math.min(1, Math.max(0, (t - 35) / 60))));
@@ -1005,25 +973,22 @@ function drawHist(c, d) {
 const homeShown = () => UI.view === 'home' && !TERM.open && !document.hidden;
 function renderStats() {
   const s = S.stats; const el = $('#stats'); if (!s || !homeShown()) return;
-  const tiles = [];
-  const DETAIL = { cpu: 'cpu', gpu: 'gpu', mem: 'mem', disk: 'disk', bat: 'bat' };
-  const tile = (key, k, v, unit, sub, cls, extra) => h('div', { class: 'tile ' + (cls || '') + (DETAIL[key] ? ' clickable' : ''), 'data-k': key, title: DETAIL[key] ? 'click: 24 h history' : null, onclick: DETAIL[key] ? () => sysModal(DETAIL[key]) : null }, h('div', { class: 'k' }, h('span', null, k), extra?.right), h('div', { class: 'v' }, v, h('small', null, unit)), h('div', { class: 's', title: sub }, sub), extra?.body, h('canvas'));
-  const cpuCls = s.cpu.pct > 85 ? 'hot' : s.cpu.pct > 60 ? 'warn' : '';
-  tiles.push(tile('cpu', 'CPU', s.cpu.pct.toFixed(0), '%', `${s.cpu.count} cores · load ${s.load.map(x => x.toFixed(2)).join(' ')}`, cpuCls, { right: tempChip(s.cpu.temp, 'CPU (Tctl)'), body: h('div', { class: 'cores' }, s.cpu.cores.map(c => h('i', null, h('b', { style: `width:${c}%;background:${c > 85 ? 'var(--red)' : c > 50 ? 'var(--amber)' : 'var(--cyan)'}` })))) }));
+  const DETAIL = ['cpu', 'gpu', 'mem', 'disk', 'bat'];
+  const bar = (pct, cls) => h('i', { class: 'hm-bar ' + (cls || '') }, h('b', { style: `width:${Math.min(100, pct)}%` }));
+  const meter = (key, k, v, unit, sub, cls, extra) => h('div', { class: 'hm-mc ' + (cls || '') + (DETAIL.includes(key) ? ' clickable' : ''), 'data-k': key, title: DETAIL.includes(key) ? (sub ? sub + '\n' : '') + 'click: 24 h history' : sub, onclick: DETAIL.includes(key) ? () => sysModal(key) : null },
+    h('div', { class: 'hm-mk' }, h('span', null, k), extra?.right), h('div', { class: 'hm-mv' }, v, h('small', null, unit)), h('div', { class: 'hm-ms' }, extra?.short), extra?.body, extra?.spark ? h('canvas') : null);
+  const meters = [];
+  meters.push(meter('cpu', 'CPU', s.cpu.pct.toFixed(0), '%', `${s.cpu.count} cores · load ${s.load.map(x => x.toFixed(2)).join(' ')}`, s.cpu.pct > 85 ? 'hot' : s.cpu.pct > 60 ? 'warn' : '', { right: tempChip(s.cpu.temp, 'CPU (Tctl)'), short: 'load ' + s.load[0].toFixed(2), spark: true }));
   const memPct = s.mem.used / s.mem.total * 100;
-  tiles.push(tile('mem', 'Memory', fmtB(s.mem.used), '/ ' + fmtB(s.mem.total), `${memPct.toFixed(0)}% used · cache ${fmtB(s.mem.cached)}${s.mem.swapUsed > 50e6 ? ' · swap ' + fmtB(s.mem.swapUsed) : ''}`, memPct > 90 ? 'hot' : memPct > 75 ? 'warn' : ''));
-  if (s.gpu) tiles.push(tile('gpu', 'GPU', s.gpu.util, '%', `${s.gpu.name.replace('NVIDIA GeForce ', '')} · ${fmtB(s.gpu.memUsed)}/${fmtB(s.gpu.memTotal)}${s.gpu.power ? ' · ' + s.gpu.power.toFixed(0) + 'W' : ''}`, s.gpu.util > 85 ? 'warn' : '', { right: tempChip(s.gpu.temp, 'GPU') }));
-  tiles.push(tile('net', 'Network', fmtRate(s.net.rxRate), '↓', `↑ ${fmtRate(s.net.txRate)} · ${Object.keys(s.net.ifaces).filter(i => i !== 'tailscale0').join(', ')} + tailscale0`, '', { right: tempChip(s.temps?.nic, 'ethernet controller') }));
-  const d = s.disks?.[0]; if (d) { const pct = d.used / d.size * 100; tiles.push(tile('disk', 'Disk ' + d.mount, fmtB(d.used), '/ ' + fmtB(d.size), `${fmtB(d.avail)} free · ${d.fs}`, pct > 90 ? 'hot' : pct > 75 ? 'warn' : '', { right: tempChip(s.temps?.nvme, 'hottest NVMe drive'), body: ring(pct) })); }
-  const b = s.battery;   // only on a machine with one; low only counts while draining
-  if (b) { const cls = !batDrain(b) ? '' : b.pct <= 10 ? 'hot' : b.pct <= 25 ? 'warn' : ''; tiles.push(tile('bat', 'Battery', b.pct, '%', batLine(b), cls, { right: batChip(b), body: h('div', { class: 'batbar' }, h('b', { style: `width:${b.pct}%` })) })); }
-  const u = S.claude?.usage;
-  if (u) tiles.push(tile('claude', 'Claude today', usd(u.total.today), 'API-equiv.', `${acctIds().filter(a => u[a]).map(a => `${acctL(a)} ${usd(u[a].today)}`).join(' · ')} · yesterday ${usd(u.total.yesterday)} · 7d ${usd(u.total.week)}`, '', { right: h('span', { class: 'dim', style: 'font-size:10.5px', title: 'What these tokens would cost at API list price. On a subscription nothing is billed per token; this measures how much work the sessions did.' }, 'est.') }));
-  const lt = limitsTile(S.claude?.limits || {}); if (lt) tiles.push(lt);
-  const hs = $('#hogs'); if (hs) { const hg = hogsTile(s); hs.replaceChildren(...(hg ? [hg] : [])); }   // own section: on the phone it sits above the agents
-  tiles.push(tile('up', 'Uptime', fmtUp(s.uptime), '', `${S.runtime.sessions.length} sessions · ${S.runtime.external.length} procs · ${S.runtime.containers.filter(c => c.state === 'running').length}/${S.runtime.containers.length} containers`));
-  el.replaceChildren(...tiles);
-  el.classList.toggle('n7', tiles.filter(t => !['claude', 'limits'].includes(t.dataset.k)).length > 6);   // GPU + battery: one machine tile more than a row holds
+  meters.push(meter('mem', 'Memory', fmtB(s.mem.used), '/ ' + fmtB(s.mem.total), `${memPct.toFixed(0)}% used · cache ${fmtB(s.mem.cached)}${s.mem.swapUsed > 50e6 ? ' · swap ' + fmtB(s.mem.swapUsed) : ''}`, memPct > 90 ? 'hot' : memPct > 75 ? 'warn' : '', { short: memPct.toFixed(0) + '% used', spark: true }));
+  if (s.gpu) meters.push(meter('gpu', 'GPU', s.gpu.util, '%', `${s.gpu.name.replace('NVIDIA GeForce ', '')} · ${fmtB(s.gpu.memUsed)}/${fmtB(s.gpu.memTotal)}${s.gpu.power ? ' · ' + s.gpu.power.toFixed(0) + 'W' : ''}`, s.gpu.util > 85 ? 'warn' : '', { right: tempChip(s.gpu.temp, 'GPU'), short: fmtB(s.gpu.memUsed) + ' VRAM', spark: true }));
+  meters.push(meter('net', 'Network', fmtRate(s.net.rxRate), '↓', `↑ ${fmtRate(s.net.txRate)} · ${Object.keys(s.net.ifaces).filter(i => i !== 'tailscale0').join(', ')} + tailscale0`, '', { right: tempChip(s.temps?.nic, 'ethernet controller'), short: '↑ ' + fmtRate(s.net.txRate), spark: true }));
+  const d = s.disks?.[0]; if (d) { const pct = d.used / d.size * 100; meters.push(meter('disk', 'Disk ' + d.mount, fmtB(d.used), '/ ' + fmtB(d.size), `${fmtB(d.avail)} free · ${d.fs}`, pct > 90 ? 'hot' : pct > 75 ? 'warn' : '', { right: tempChip(s.temps?.nvme, 'hottest NVMe drive'), short: fmtB(d.avail) + ' free', body: bar(pct) })); }
+  const b = s.battery;
+  if (b) { const cls = !batDrain(b) ? '' : b.pct <= 10 ? 'hot' : b.pct <= 25 ? 'warn' : ''; meters.push(meter('bat', 'Battery', b.pct, '%', batLine(b), cls, { right: batChip(b), short: b.minsLeft ? fmtDur(b.minsLeft * 60000) : null, body: bar(b.pct) })); }
+  meters.push(meter('up', 'Uptime', fmtUp(s.uptime), '', `${S.runtime.sessions.length} sessions · ${S.runtime.external.length} procs · ${S.runtime.containers.filter(c => c.state === 'running').length}/${S.runtime.containers.length} containers`, '', { short: plural(S.runtime.sessions.length, 'session') }));
+  const hs = $('#hogs'); if (hs) { const hg = hogsTile(s); hs.replaceChildren(...(hg ? [hg] : [])); }
+  el.replaceChildren(...feat('homeNow', s), h('div', { class: 'hm-mach' }, meters), ...feat('homeClaude', s));
   drawSparks();
 }
 // rail footer (desktop): the machine at a glance on every view, click for the 24 h history. Built once, then only
@@ -1104,10 +1069,9 @@ function hogsTile(s) {
 }
 function drawSparks() {
   if (!homeShown()) return;
-  const H = S.hist; const u = S.claude?.usage;
+  const H = S.hist;
   const map = { cpu: [H.cpu, 'rgb(79,212,255)', Math.max(20, ...H.cpu.map(v => v * 1.2))], mem: [H.mem, 'rgb(183,148,255)', 100], gpu: [H.gpu, 'rgb(75,227,154)', Math.max(20, ...H.gpu.map(v => v * 1.2))], net: [H.net.map(x => x[0] + x[1]), 'rgb(255,160,90)', Math.max(1e5, ...H.net.map(x => x[0] + x[1]))] };
-  if (u) { const series = u.days.map((_, i) => acctIds().reduce((n, a) => n + (u[a]?.series[i] || 0), 0)); map.claude = [series, 'rgb(255,138,196)', Math.max(1, ...series), series.length]; }
-  for (const [k, [data, color, max, span]] of Object.entries(map)) { const c = $(`.tile[data-k="${k}"] canvas`); if (c) sparkline(c, data, color, max, true, span); }
+  for (const [k, [data, color, max]] of Object.entries(map)) { const c = $(`.hm-mc[data-k="${k}"] canvas`); if (c) sparkline(c, data, color, max); }
 }
 
 // ---------- agents (home page: every Claude session as a card, needs-you first) ----------
