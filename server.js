@@ -41,6 +41,7 @@ const tasks = require('./lib/tasks');
 const recap = require('./lib/recap');
 const sleepMod = require('./lib/sleep');
 const poweroff = require('./lib/poweroff');
+const idlestop = require('./lib/idlestop');
 let POWER_OFF = null;   // { at, error }: the last Shut down; error is set when the machine was still on afterwards
 const UPLOAD_MAX = 100e6;   // /api/paste-image: any file up to this, into <devRoot>/.pasted
 const pastedDir = () => path.join(settings.get().devRoot, '.pasted');
@@ -61,6 +62,7 @@ const emulator = require('./lib/emulator');
 // BD_TEST=1: a test copy (own state/, own port) — loopback only, no Anthropic limits polling, no push, no scheduler, no auto-expose
 const TEST = process.env.BD_TEST === '1';
 if (TEST) push.notify = async () => ({ sent: 0, test: true });
+const idleStop = idlestop.createIdleStop({ hours: () => settings.get().idleStopHours, probed: health.probed, notify: m => push.notify({ title: '⏹ ' + m.title, body: oneLine(m.body, 120), url: '/?view=home', tag: 'idle-stop' }).catch(() => {}) });
 const headless = require('./lib/headless');
 const claudever = require('./lib/claudever');
 const claudeupdate = require('./lib/claudeupdate');
@@ -258,7 +260,7 @@ let lastStateJson = '';
 function stateObj() {
   icons.poll(projects);
   const s = settings.get();
-  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual() }, settings: s, host: { nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', terminalPort: 7681, hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), tasks: tasks.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), problems: problems.unseen(), ci: ci.list(), stats: sys.latest(), statsHistory: sys.history() };
+  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', terminalPort: 7681, hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), tasks: tasks.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), problems: problems.unseen(), ci: ci.list(), stats: sys.latest(), statsHistory: sys.history() };
 }
 let ACCTS = null, acctsAt = 0;
 const nameSuffix = () => new RegExp('-(' + [...new Set([...accounts(), 'company'])].filter(a => a !== 'personal').join('|') + ')$');
@@ -1563,7 +1565,7 @@ async function api(req, res, url) {
       await new Promise(r => setTimeout(r, 700)); await tick(); LAST_RESUME = null; pushState(true);
       return json(res, 200, { ok: true, tailscale: ts.ok ? 'ok' : (ts.stderr || 'unreachable').trim(), exposures: snapshot.exposures.length });
     }
-    case 'settings': { const plansBefore = !!settings.get().plans; const checked = settings.checkLogins(b, b.accounts ? specialists.list().filter(x => x.name.includes('-')).map(x => x.name.split('-').pop()) : []); if (checked.error) return json(res, 400, { error: checked.error }); const ids = ['personal', 'company', ...(checked.patch.accounts || settings.get().accounts || []).map(a => a.id)]; const s = settings.update(b.windowStart ? { ...checked.patch, windowStart: windowstart.clean({ ...settings.get().windowStart, ...b.windowStart }, settings.get().windowStart, ids) } : checked.patch); if (b.autoResume === false) schedule.cancelResume(); if (b.accounts) { ACCTS = null; const fresh = (checked.patch.accounts || []).map(a => a.id).filter(id => !limits.all()[id]); if (fresh.length) limits.refresh(true, fresh).then(() => pushState(false)); } if (!TEST) { try { const hooks = require('./bin/install-hooks'); if (b.accounts) hooks.run({ root: __dirname, plans: !!s.plans, pastedGuard: s.pastedGuard, settings: s, log: msg => console.log('hooks:', msg) }); else hooks.syncPlans(plansBefore, s.plans, { root: __dirname, settings: s, log: msg => console.log('plans hook:', msg) }); } catch (e) { console.error('plans hook:', e.message); } } if (b.devRoot || b.scanDepth) await rescan(); pushState(true); return json(res, 200, s); }
+    case 'settings': { if (b.idleStopHours !== undefined && !idlestop.validHours(b.idleStopHours)) return json(res, 400, { error: 'idleStopHours: 0 (off) or 1 to 72 hours' }); const plansBefore = !!settings.get().plans; const checked = settings.checkLogins(b, b.accounts ? specialists.list().filter(x => x.name.includes('-')).map(x => x.name.split('-').pop()) : []); if (checked.error) return json(res, 400, { error: checked.error }); const ids = ['personal', 'company', ...(checked.patch.accounts || settings.get().accounts || []).map(a => a.id)]; const s = settings.update(b.windowStart ? { ...checked.patch, windowStart: windowstart.clean({ ...settings.get().windowStart, ...b.windowStart }, settings.get().windowStart, ids) } : checked.patch); if (b.autoResume === false) schedule.cancelResume(); if (b.accounts) { ACCTS = null; const fresh = (checked.patch.accounts || []).map(a => a.id).filter(id => !limits.all()[id]); if (fresh.length) limits.refresh(true, fresh).then(() => pushState(false)); } if (!TEST) { try { const hooks = require('./bin/install-hooks'); if (b.accounts) hooks.run({ root: __dirname, plans: !!s.plans, pastedGuard: s.pastedGuard, settings: s, log: msg => console.log('hooks:', msg) }); else hooks.syncPlans(plansBefore, s.plans, { root: __dirname, settings: s, log: msg => console.log('plans hook:', msg) }); } catch (e) { console.error('plans hook:', e.message); } } if (b.devRoot || b.scanDepth) await rescan(); pushState(true); return json(res, 200, s); }
     case 'project': { // per-project overrides: label, hidden, pin, commands
       if (!proj(b.id)) return json(res, 404, { error: 'no project' });
       const { id, ...patch } = b; settings.setProjectOverride(id, patch); await rescan(); pushState(true); return json(res, 200, { ok: true });
@@ -1637,6 +1639,7 @@ async function bindTailnet(port) {
     limits.start(() => pushState(false));   // plan limits (5 h / 7 d / Fable) per account, every minute
     setInterval(() => runSchedule().catch(e => console.error('schedule', e)), 5000);
     setInterval(() => dailySummary().catch(e => console.error('daily', e)), 60000);   // scheduled prompts: own clock, not tied to the (slow when unwatched) tick
+    setInterval(() => idleStop.sweep(snapshot).then(stopped => { if (stopped.length) setTimeout(tick, 500); }).catch(e => console.error('idle-stop', e)), idlestop.EVERY);
   }
   server.listen(s.port, (TEST && process.env.BD_BIND) || '127.0.0.1',   // BD_BIND: a test copy may listen on the tailnet IP (design preview)
    () => console.log(`beast-dash on http://127.0.0.1:${s.port}  (${projects.length} projects)`));

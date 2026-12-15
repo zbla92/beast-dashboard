@@ -272,6 +272,12 @@ r="$(pp poweroff '{"confirm":true}')"; [ "$r" = 409 ] && ok "poweroff in a test 
 json /api/state; [ "$(jq_ '"powerOff" in d.host && d.host.powerOff === null && d.settings.shutdownButton === true')" = true ] && ok "state: host.powerOff null until a shutdown was tried" || fail "state host.powerOff / settings.shutdownButton"
 r="$(pp settings '{"shutdownButton":false}')"; [ "$r" = 200 ] || fail "settings shutdownButton:false -> $r"
 
+echo "== idle stop (settings.idleStopHours; a test copy never sweeps)"
+for v in -1 0.5 73 '"3"'; do r="$(pp settings "{\"idleStopHours\":$v}")"; [ "$r" = 400 ] && ok "settings idleStopHours $v -> 400" || fail "settings idleStopHours $v -> $r"; done
+r="$(pp settings '{"idleStopHours":2}')"; [ "$r" = 200 ] && ok "settings idleStopHours 2 -> 200" || fail "settings idleStopHours 2 -> $r"
+json /api/state; [ "$(jq_ 'd.settings.idleStopHours === 2 && JSON.stringify(d.runtime.idle) === "{}"')" = true ] && ok "state: no idle clocks in a test copy" || fail "state settings.idleStopHours / runtime.idle"
+r="$(pp settings '{"idleStopHours":0}')"; [ "$r" = 200 ] || fail "settings idleStopHours:0 -> $r"
+
 echo "== auth (fake claude)"
 ap() { local ep="$1" d="$2"; shift 2; curl -s -m 15 -o /tmp/gate-$$.body -w '%{http_code}' -X POST -H 'content-type: application/json' "$@" -d "$d" "$B/api/auth/$ep"; }
 aq() { curl -s -m 5 -o /tmp/gate-$$.body "$B/api/state"; jq_ "(a=>($1))(d.claude.auth.personal)"; }

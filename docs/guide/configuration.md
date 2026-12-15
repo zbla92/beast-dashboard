@@ -13,6 +13,7 @@ Everything lives in `state/` (gitignored) and is edited through ⚙ Settings, wh
 | `allowedPrefixes` | `[]` | extra client IP prefixes to accept, e.g. `["10.8.0."]` |
 | `allowedHosts` | `[]` | extra host names the dashboard answers to (besides localhost, IPs, `*.ts.net`, `publicHost`), e.g. `["devbox.lan"]` |
 | `autoExpose` | `true` | forward loopback ports onto the tailnet with socat |
+| `idleStopHours` | `0` | stop a dev server, process or container outside tmux after this many hours (1 to 72) without traffic or CPU, with one push per sweep; `0` = off |
 | `autoRestore` | `false` | bring Claude sessions back automatically after a reboot |
 | `accountLabels` | `{personal: 'Personal', company: 'Company'}` | display names of the two Claude logins (`~/.claude`, `~/.claude-company`) |
 | `pushContact` | `mailto:admin@example.com` | VAPID contact sent to push services — set it to yours |
