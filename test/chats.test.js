@@ -268,6 +268,23 @@ test('a selection outside the chat pane does not hold the rebuild', () => {
   assert.strictEqual(bootSelection({ ancestor: {} }).chatSelected(paneOf({})), false);
 });
 
+test('a chat follows a live reply only while you stay at the bottom', () => {
+  const t = bootSelection();
+  const sc = { scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 };
+  const follows = () => vm.runInContext('following(sc)', Object.assign(t, { sc }));
+  assert.strictEqual(follows(), true);
+  t.trackFollow(sc);
+  assert.strictEqual(follows(), true);
+  sc.scrollTop = 1497; t.trackFollow(sc);
+  assert.strictEqual(follows(), false);
+  sc.scrollHeight = 2400; sc.scrollTop = 1499; t.trackFollow(sc);
+  assert.strictEqual(follows(), false);
+  sc.scrollTop = 1890; t.trackFollow(sc);
+  assert.strictEqual(follows(), true);
+  sc.scrollHeight = 1800; sc.scrollTop = 1300; t.trackFollow(sc);
+  assert.strictEqual(follows(), true);
+});
+
 test('a selection in the composer does not hold the rebuild', () => {
   const box = { tagName: 'TEXTAREA' };
   const t = bootSelection({ ancestor: {}, active: box });

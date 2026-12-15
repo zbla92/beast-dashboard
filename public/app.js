@@ -269,6 +269,12 @@ function chatSelected(pane) {
   const a = document.activeElement; if (a && pane.contains(a) && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT')) return false;
   return pane.contains(sel.getRangeAt(0).commonAncestorContainer);
 }
+const following = sc => sc._follow ?? sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60;
+function trackFollow(sc) {
+  const left = sc.scrollHeight - sc.scrollTop - sc.clientHeight, up = sc.scrollTop < sc._top;
+  sc._top = sc.scrollTop;
+  sc._follow = left < 2 || (!up && left < 24);
+}
 async function renderChatPane(force) {
   const pane = $('#term-chat'); if (!pane) return; const name = TERM.active; const on = TERM.open && name && chatMode(name);
   liveStream(liveWanted());
@@ -339,8 +345,10 @@ function paintLive() {
   HL.timer = setTimeout(() => {
     HL.timer = 0; const els = [...document.querySelectorAll('[data-chat] .turn.live')].filter(el => el.closest('[data-chat]').dataset.chat === HL.name && el.querySelector('.ltext'));
     if (!els.length) return liveRender(false);
-    const stuck = els.map(el => el.closest('.cscroll')).filter(sc => sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 160);
-    for (const el of els) fillLive(el, HL.snap && HL.snap.turn);
+    const free = els.filter(el => !chatSelected(el.closest('.cscroll')));
+    HL.held = free.length < els.length;
+    const stuck = free.map(el => el.closest('.cscroll')).filter(sc => sc && following(sc));
+    for (const el of free) fillLive(el, HL.snap && HL.snap.turn);
     for (const sc of stuck) sc.scrollTop = sc.scrollHeight;
   }, 80);
 }
@@ -421,7 +429,7 @@ function askCard(box, name, req, done) {
 }
 // Poll while a conversation is on screen (panel chat or session drawer): the transcript grows while Claude writes
 // text, and no hook fires for that — 2 s is fast enough to feel live and cheap (a tail read of one file).
-document.addEventListener('selectionchange', () => { if (TERM.chatEv.held && !chatSelected($('#term-chat'))) { TERM.chatEv.held = false; renderChatPane(false); } });
+document.addEventListener('selectionchange', () => { if (HL.held) paintLive(); if (TERM.chatEv.held && !chatSelected($('#term-chat'))) { TERM.chatEv.held = false; renderChatPane(false); } });
 setInterval(() => {
   if (document.hidden) return;
   if (TERM.open && TERM.active && chatMode(TERM.active)) renderChatPane(false);
@@ -1705,7 +1713,7 @@ function renderConversation(box, name, t, o) {
   // same chat re-rendering: the live box wins; another chat was shown here before: this chat's saved draft
   const prevDraft = same && box.querySelector('.creply') ? box.querySelector('.creply').value : loadDraft(name);
   box.dataset.chat = name;
-  const prevScroll = box.querySelector('.cscroll'); const atBottom = !prevScroll || prevScroll.scrollHeight - prevScroll.scrollTop - prevScroll.clientHeight < 60; const prevTop = prevScroll ? prevScroll.scrollTop : 0;
+  const prevScroll = box.querySelector('.cscroll'); const atBottom = !prevScroll || following(prevScroll); const prevTop = prevScroll ? prevScroll.scrollTop : 0;
   const hadFocus = takeRefocus(box, name) || (document.activeElement && document.activeElement.classList.contains('creply'));
   // drop local echoes once the transcript has them (or after a minute)
   const lastUser = [...t.turns].reverse().find(x => x.role === 'user');
@@ -1749,7 +1757,7 @@ function renderConversation(box, name, t, o) {
   syncChildren(conv, items);
   feat('conversation', name, conv, box, o, t);
   if (same) scroller.firstElementChild.replaceWith(bar);
-  else { scroller.append(bar, conv); dropZone(box, scroller); }
+  else { scroller.append(bar, conv); dropZone(box, scroller); scroller.addEventListener('scroll', () => trackFollow(scroller), { passive: true }); }
   if (!keptComp) box.append(scroller, C.el);
   else if (keptComp !== C.el) keptComp.replaceWith(C.el);
   const stk = FEAT.queue ? FEAT.queue.stack(name, { waiting: inbox.filter(m => !starts(m)), jobs: queued, C, refresh: o.refresh }) : null, oldStk = box.querySelector(':scope > .qstack');
