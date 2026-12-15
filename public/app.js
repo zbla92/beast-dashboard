@@ -1069,9 +1069,9 @@ function nextRailAcct(auto) {
   RAIL_USAGE.acct = accts[(accts.indexOf(accts.includes(RAIL_USAGE.acct) ? RAIL_USAGE.acct : accts[0]) + 1) % accts.length];
   if (!auto) localStorage.setItem('bd.usageAcct', RAIL_USAGE.acct);
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { renderRailUsage(); return; }
-  el.classList.add('swap'); setTimeout(() => { renderRailUsage(); el.classList.remove('swap'); }, 160);
+  el.classList.add('swap'); setTimeout(() => { renderRailUsage(); el.classList.remove('swap'); }, 600);
 }
-setInterval(() => nextRailAcct(true), 6000);
+setInterval(() => nextRailAcct(true), 12000);
 function renderRailUsage() {
   const el = $('#rail-usage'); if (!el) return;
   const LM = S.claude?.limits || {}; const accts = railAccts();
@@ -1086,7 +1086,7 @@ function renderRailUsage() {
     h('div', { class: 'ru-rs' }, w.resetsAt ? inStr(w.resetsAt) : w.reset ? 'Reset' : '')) : null;
   el.classList.toggle('stale', !!L.stale);
   el.replaceChildren(...[
-    accts.length > 1 ? h('div', { class: 'ru-acct' }, h('button', { class: 'ru-who', title: 'Next account', onclick: () => nextRailAcct(false) }, acct(a)), h('span', { class: 'ru-dots' }, accts.map(x => h('i', { class: 'ru-dot ' + worst(x) + (x === a ? ' on' : ''), title: acct(x) })))) : null,
+    accts.length > 1 ? h('div', { class: 'ru-acct' }, h('button', { class: 'ru-who ' + a, title: 'Next account', onclick: () => nextRailAcct(false) }, acct(a)), h('span', { class: 'ru-dots' }, accts.map(x => h('i', { class: 'ru-dot ' + worst(x) + (x === a ? ' on' : ''), title: acct(x) })))) : null,
     L.error && !L.session ? h('div', { class: 'ru-none', title: L.error }, 'Usage unavailable') : null,
     L.session || L.weekly ? h('div', { class: 'ru-cols' }, line('Session', L.session, '5-hour session', 'session'), line('Weekly', L.weekly, '7-day window, all models', 'week')) : null,
     ...(L.weekly ? feat('limitPace', L.weekly, 'week', L, 'rail') : []),

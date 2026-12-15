@@ -108,13 +108,16 @@ body.term-open .rail .navb.on { box-shadow: none; }
 .rrow .fp2-rail .fp2-dot { top: -1px; right: -1px; width: 6px; height: 6px; box-shadow: none; }
 
 .rail-card { flex: none; margin-top: 8px; padding: 8px 10px; border-radius: var(--r-lg); background: var(--panel); border: 1px solid var(--line); box-shadow: var(--hl); display: flex; flex-direction: column; gap: 6px; }
-.rail-usage { display: flex; flex-direction: column; gap: 6px; transition: opacity .16s; }
+.rail-usage { display: flex; flex-direction: column; gap: 6px; transition: opacity .6s var(--ease); }
 .rail-usage:empty { display: none; }
 .rail-usage.stale { opacity: .6; }
 .rail-usage.swap { opacity: 0; }
 .ru-acct { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ru-who { min-width: 0; padding: 0; border: 0; background: none; color: var(--muted); font: 600 var(--fs-xs)/16px var(--sans); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ru-who:hover { color: var(--text); }
+.ru-who.personal { color: var(--green); }
+.ru-who.company { color: var(--blue); }
+.ru-who:not(.personal, .company) { color: var(--purple); }
+.ru-who:hover { filter: brightness(1.2); }
 .ru-dots { display: flex; gap: 4px; }
 .ru-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--fill2); }
 .ru-dot.on { background: var(--muted); }
