@@ -907,6 +907,7 @@ function renderHeader() {
   for (const [key, label, n, color] of chips) f.append(h('button', { class: 'chip' + (UI.filter === key ? ' on' : ''), onclick: () => { UI.filter = key; render(); } }, color ? h('span', { class: 'dot', style: `background:${color}` }) : null, label, h('span', { class: 'n' }, n)));
   $('#tunnel-count').textContent = S.runtime.exposures.length;
   $('#proj-count').textContent = S.projects.filter(p => !p.hidden).length;
+  applyNav();
   { const open = (S.claude?.tasks || []).filter(t => t.status !== 'done').length; const tc = $('#task-count'); if (tc) { tc.textContent = open; tc.classList.toggle('hot', open > 0); } }
   // the same sessions the Inbox lists (snoozed ones and the ones you marked Seen there don't count)
   const need = needCount(); const nb = $('#need-count'); if (nb) { nb.textContent = need; nb.classList.toggle('hidden', !need); }
@@ -1062,24 +1063,40 @@ function renderStats() {
 // rail footer (desktop): the machine at a glance on every view, click for the 24 h history. Built once, then only
 // the numbers change (a rebuilt button would swallow a click that spans a stats tick).
 const RAIL_USAGE = { key: null, acct: localStorage.getItem('bd.usageAcct') };
+const railAccts = () => { const LM = S.claude?.limits || {}; return acctIds().filter(a => LM[a]); };
+function nextRailAcct(auto) {
+  const el = $('#rail-usage'); const accts = railAccts(); if (!el || accts.length < 2 || (auto && (document.hidden || el.matches(':hover, :focus-within')))) return;
+  RAIL_USAGE.acct = accts[(accts.indexOf(accts.includes(RAIL_USAGE.acct) ? RAIL_USAGE.acct : accts[0]) + 1) % accts.length];
+  if (!auto) localStorage.setItem('bd.usageAcct', RAIL_USAGE.acct);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { renderRailUsage(); return; }
+  el.classList.add('swap'); setTimeout(() => { renderRailUsage(); el.classList.remove('swap'); }, 160);
+}
+setInterval(() => nextRailAcct(true), 6000);
 function renderRailUsage() {
   const el = $('#rail-usage'); if (!el) return;
-  const LM = S.claude?.limits || {}; const accts = acctIds().filter(a => LM[a]);
+  const LM = S.claude?.limits || {}; const accts = railAccts();
   const a = accts.includes(RAIL_USAGE.acct) ? RAIL_USAGE.acct : accts[0]; const L = a ? LM[a] : null;
   const key = JSON.stringify([a, Math.floor(Date.now() / 60000), accts.map(x => [x, LM[x].session, LM[x].weekly, LM[x].stale, LM[x].error])]);
   if (key === RAIL_USAGE.key) return; RAIL_USAGE.key = key;
   if (!L) { el.replaceChildren(); return; }
   const worst = x => { const c = [LM[x].session, LM[x].weekly].map(limCls); return c.includes('hot') ? 'hot' : c.includes('warn') ? 'warn' : ''; };
-  const pick = x => () => { RAIL_USAGE.acct = x; localStorage.setItem('bd.usageAcct', x); renderRailUsage(); };
   const line = (label, w, what, kind) => w ? h('div', { class: 'ru-row ' + limCls(w), title: what + (w.resetsAt ? ' · resets ' + resetStr(w.resetsAt) : w.reset ? ' · ' + RESET_NOTE : '') },
-    h('div', { class: 'ru-l' }, h('b', null, label), h('span', { class: 'ru-rs' }, w.resetsAt ? 'Resets ' + inStr(w.resetsAt) : w.reset ? 'Reset' : ''), h('span', { class: 'ru-p' }, w.pct == null ? '–' : w.pct + '%')),
-    h('i', { class: 'ru-bar' }, h('b', { style: `width:${Math.min(100, w.pct || 0)}%` }), ...feat('limitBar', w, kind, L)), ...feat('limitPace', w, kind, L, 'rail')) : null;
+    h('div', { class: 'ru-l' }, h('b', null, label), h('span', { class: 'ru-p' }, w.pct == null ? '–' : w.pct + '%')),
+    h('i', { class: 'ru-bar' }, h('b', { style: `width:${Math.min(100, w.pct || 0)}%` }), ...feat('limitBar', w, kind, L)),
+    h('div', { class: 'ru-rs' }, w.resetsAt ? inStr(w.resetsAt) : w.reset ? 'Reset' : '')) : null;
   el.classList.toggle('stale', !!L.stale);
   el.replaceChildren(...[
-    accts.length > 1 ? h('div', { class: 'seg ru-acct' }, accts.map(x => h('button', { class: 'segb ' + worst(x) + (x === a ? ' on' : ''), onclick: pick(x) }, acct(x)))) : null,
+    accts.length > 1 ? h('div', { class: 'ru-acct' }, h('button', { class: 'ru-who', title: 'Next account', onclick: () => nextRailAcct(false) }, acct(a)), h('span', { class: 'ru-dots' }, accts.map(x => h('i', { class: 'ru-dot ' + worst(x) + (x === a ? ' on' : ''), title: acct(x) })))) : null,
     L.error && !L.session ? h('div', { class: 'ru-none', title: L.error }, 'Usage unavailable') : null,
-    line('Session', L.session, '5-hour session', 'session'), line('Weekly', L.weekly, '7-day window, all models', 'week'),
+    L.session || L.weekly ? h('div', { class: 'ru-cols' }, line('Session', L.session, '5-hour session', 'session'), line('Weekly', L.weekly, '7-day window, all models', 'week')) : null,
+    ...(L.weekly ? feat('limitPace', L.weekly, 'week', L, 'rail') : []),
   ].filter(Boolean));
+}
+const NAV_ITEMS = [['projects', 'Projects'], ['code', 'Code'], ['bots', 'Bots'], ['tasks', 'Tasks'], ['inbox', 'Inbox'], ['downloads', 'Downloads'], ['botsList', 'Bots in the session list']];
+const NAV_SEL = { inbox: '#btn-inbox, .tb[data-act="inbox"]', downloads: '#btn-downloads, #btn-downloads-m' };
+function applyNav() {
+  const off = S.settings?.hiddenNav || [];
+  for (const [id] of NAV_ITEMS) for (const b of document.querySelectorAll(NAV_SEL[id] || `.navb[data-view="${id}"], .tb[data-view="${id}"]`)) b.classList.toggle('hidden', off.includes(id));
 }
 function renderRailFoot() {
   renderRailUsage();
@@ -2962,6 +2979,7 @@ function settingsModal() {
         row('Continue after a usage limit', 'chat sessions only · sends "continue" a minute after the limit resets, if nothing was sent since', sw(!!s.autoResume, { id: 'set-autoresume' })),
         row('Messages while Claude works', 'chat sessions, this device · ' + (IS_PHONE ? 'the send button does this, the second button the other' : 'Enter does this, Alt+Enter the other'), h('span', { class: 'seg' }, [['steer', 'Send now'], ['queue', 'After the turn']].map(([v, l]) => h('button', { class: 'segb' + (followUp() === v ? ' on' : ''), title: v === 'steer' ? 'goes into the running turn — Claude reads it at its next step' : 'waits in the queue and goes out when the turn is over', onclick: ev => { FEAT.queue?.setFollowUp(v); for (const b of ev.currentTarget.parentElement.children) b.classList.toggle('on', b === ev.currentTarget); renderChatPane(true); } }, l)))),
         row('Full-width chat', 'this device · the chat uses the whole pane instead of a centred column', sw(chatWide(), { onchange: e => setChatWide(e.target.checked) })),
+        row('Sidebar', 'tick what to show · hidden items stay in the Cmd/Ctrl+K palette', h('span', { class: 'navpick' }, NAV_ITEMS.map(([id, l]) => h('label', { class: 'navpick-i' }, h('input', { type: 'checkbox', 'data-nav': id, checked: !(s.hiddenNav || []).includes(id) }), l)))),
         row('Session list', 'this device · one row per project, or a card per project that folds', h('span', { class: 'seg' }, [['flat', 'Flat'], ['cards', 'Cards']].map(([v, l]) => h('button', { class: 'segb' + (railLayout() === v ? ' on' : ''), onclick: ev => { setRailLayout(v); for (const b of ev.currentTarget.parentElement.children) b.classList.toggle('on', b === ev.currentTarget); } }, l)))),
         row('Update Claude Code automatically', 'checks every hour and installs a new release. If that fails, Home shows an Update button', sw(s.claudeAutoUpdate !== false, { id: 'set-claudeupdate' })),
         row('Move chats to a new Claude Code', 'when a new version passes the start check, chat sessions restart on it one by one (idle now, busy ones after their turn)', sw(s.chatAutoUpgrade !== false, { id: 'set-chatupgrade' }))),
@@ -2999,7 +3017,7 @@ function settingsModal() {
   const box = h('div', { class: 'box settings setmodal' },
     h('div', { class: 'sh' }, back, title, h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost icon', title: 'close (Esc)', onclick: () => m.classList.add('hidden') }, ico('x', 15))),
     h('div', { class: 'sbody sm-wrap' }, h('nav', { class: 'sm-nav', 'aria-label': 'Settings sections' }, items), h('div', { class: 'sm-main' }, panes)),
-    h('div', { class: 'foot' }, h('button', { class: 'btn ghost', onclick: () => m.classList.add('hidden') }, 'Cancel'), h('button', { class: 'btn primary', onclick: async () => { const patch = { autoExpose: auto.checked, autoRestore: !!box.querySelector('#set-autorestore')?.checked, autoResume: !!box.querySelector('#set-autoresume')?.checked, chatAutoUpgrade: !!box.querySelector('#set-chatupgrade')?.checked, claudeAutoUpdate: !!box.querySelector('#set-claudeupdate')?.checked, plans: !!box.querySelector('#set-plans')?.checked, ciWatch: box.querySelector('.ci-mode .segb.on')?.dataset.v || 'off', notify: { ...(s.notify || {}) } }; for (const i of box.querySelectorAll('input[data-n]')) patch.notify[i.dataset.n] = i.checked; for (const i of box.querySelectorAll('input[data-q]')) patch.notify[i.dataset.q] = i.value; for (const i of box.querySelectorAll('input[data-k]')) patch[i.dataset.k] = i.type === 'number' ? +i.value : i.value.trim(); patch.accountLabels = { ...(s.accountLabels || {}) }; for (const i of box.querySelectorAll('input[data-acct]')) patch.accountLabels[i.dataset.acct] = i.value.trim() || i.dataset.acct; const ws = box.querySelectorAll('input[data-ws]'); if (ws.length) { patch.windowStart = { ...(s.windowStart || {}) }; for (const i of ws) { const a = i.dataset.ws; patch.windowStart[a] = { on: i.checked, start: box.querySelector(`input[data-ws-start="${a}"]`).value || '07:00', end: box.querySelector(`input[data-ws-end="${a}"]`).value || '22:00' }; } } patch.accounts = [...box.querySelectorAll('[data-xacc]')].map(r => ({ id: r.querySelector('[data-xid]').value.trim().toLowerCase(), dir: r.querySelector('[data-xdir]').value.trim() })).filter(a => a.id && a.dir); patch.folderAccounts = [...box.querySelectorAll('[data-xlock]')].map(r => ({ path: r.querySelector('[data-lpath]').value.trim(), account: r.querySelector('[data-lacct]').value })).filter(f => f.path); await act('Settings saved', api('settings', patch)); m.classList.add('hidden'); } }, 'Save')));
+    h('div', { class: 'foot' }, h('button', { class: 'btn ghost', onclick: () => m.classList.add('hidden') }, 'Cancel'), h('button', { class: 'btn primary', onclick: async () => { const patch = { autoExpose: auto.checked, autoRestore: !!box.querySelector('#set-autorestore')?.checked, autoResume: !!box.querySelector('#set-autoresume')?.checked, chatAutoUpgrade: !!box.querySelector('#set-chatupgrade')?.checked, claudeAutoUpdate: !!box.querySelector('#set-claudeupdate')?.checked, plans: !!box.querySelector('#set-plans')?.checked, ciWatch: box.querySelector('.ci-mode .segb.on')?.dataset.v || 'off', notify: { ...(s.notify || {}) } }; for (const i of box.querySelectorAll('input[data-n]')) patch.notify[i.dataset.n] = i.checked; for (const i of box.querySelectorAll('input[data-q]')) patch.notify[i.dataset.q] = i.value; for (const i of box.querySelectorAll('input[data-k]')) patch[i.dataset.k] = i.type === 'number' ? +i.value : i.value.trim(); patch.hiddenNav = [...box.querySelectorAll('input[data-nav]')].filter(i => !i.checked).map(i => i.dataset.nav); patch.accountLabels = { ...(s.accountLabels || {}) }; for (const i of box.querySelectorAll('input[data-acct]')) patch.accountLabels[i.dataset.acct] = i.value.trim() || i.dataset.acct; const ws = box.querySelectorAll('input[data-ws]'); if (ws.length) { patch.windowStart = { ...(s.windowStart || {}) }; for (const i of ws) { const a = i.dataset.ws; patch.windowStart[a] = { on: i.checked, start: box.querySelector(`input[data-ws-start="${a}"]`).value || '07:00', end: box.querySelector(`input[data-ws-end="${a}"]`).value || '22:00' }; } } patch.accounts = [...box.querySelectorAll('[data-xacc]')].map(r => ({ id: r.querySelector('[data-xid]').value.trim().toLowerCase(), dir: r.querySelector('[data-xdir]').value.trim() })).filter(a => a.id && a.dir); patch.folderAccounts = [...box.querySelectorAll('[data-xlock]')].map(r => ({ path: r.querySelector('[data-lpath]').value.trim(), account: r.querySelector('[data-lacct]').value })).filter(f => f.path); await act('Settings saved', api('settings', patch)); m.classList.add('hidden'); } }, 'Save')));
   m.replaceChildren(box);
   show((() => { try { return localStorage.getItem(KEY); } catch { return null; } })());
   m.onclick = e => { if (e.target === m) m.classList.add('hidden'); };
@@ -3138,7 +3156,7 @@ function toggleRailGroup(key) {
 function renderRail() {
   const el = $('#rail-list'); if (!el) return;
   const S3 = termSessions(); const act = TERM.open ? TERM.active : null; const min = Math.floor(Date.now() / 60000); const flat = railLayout() === 'flat' && !!FEAT.railflat;
-  const key = JSON.stringify([flat, act, min, S.projects.length, [...RAIL.collapsed], S3.all.map(x => [x.name, x.pid, x.claude?.state, stateKey(x.claude), x.claude?.needsYou, x.claude?.label, x.rename, x.claude?.title, x.claude?.firstPrompt, x.claude?.lastPrompt, x.claude?.since, x.claude?.lastTool, x.claude?.model, x.claude?.worktree?.name, x.claude?.settled?.at, x.claude?.settled?.until, x.project, x.label, x.current, x.cwd, x.ports.map(p => p.port)]), feat('termBarKey', act)]);
+  const key = JSON.stringify([flat, S.settings?.hiddenNav, act, min, S.projects.length, [...RAIL.collapsed], S3.all.map(x => [x.name, x.pid, x.claude?.state, stateKey(x.claude), x.claude?.needsYou, x.claude?.label, x.rename, x.claude?.title, x.claude?.firstPrompt, x.claude?.lastPrompt, x.claude?.since, x.claude?.lastTool, x.claude?.model, x.claude?.worktree?.name, x.claude?.settled?.at, x.claude?.settled?.until, x.project, x.label, x.current, x.cwd, x.ports.map(p => p.port)]), feat('termBarKey', act)]);
   if (key === railKey) return; railKey = key;
   const sub = it => {
     const cl = it.claude; if (!cl) return it.label ? it.label + (it.ports.length ? ' · :' + it.ports.map(p => p.port).join(' :') : '') : (it.current || 'bash') + ' · ' + home(it.cwd);
@@ -3344,6 +3362,9 @@ function paletteItems() {
     { kind: 'action', label: 'New shell', sub: 'bash in the dev folder (tmux sh-N)', icon: '$', hay: 'shell bash terminal new', run: newShell, rank: 30 },
     { kind: 'action', label: 'Terminals panel', sub: 'full-screen terminal view', icon: '⛶', hay: 'terminals panel', run: () => $('#btn-shell').click(), rank: 31 },
     { kind: 'action', label: 'Tunnels', sub: 'exposed ports', icon: '⇄', hay: 'tunnels ports expose socat', run: () => { UI.showTunnels = true; renderTunnels(); }, rank: 32 },
+    { kind: 'action', label: 'Code', sub: 'files, diffs, git', icon: '‹›', hay: 'code view files diff git', run: () => goView('code'), rank: 29 },
+    { kind: 'action', label: 'Bots', sub: 'specialists and their calls', icon: '▤', hay: 'bots specialists view', run: () => goView('bots'), rank: 29 },
+    { kind: 'action', label: 'Downloads', sub: '~/Downloads on the server', icon: '⬇', hay: 'downloads files reports', run: downloadsModal, rank: 31 },
     { kind: 'action', label: 'Tasks', sub: `${(S.claude?.tasks || []).filter(t => t.status !== 'done').length} open`, icon: '☑', hay: 'tasks todo backlog', run: () => goView('tasks'), rank: 30 },
     { kind: 'action', label: 'New task', sub: 'write yourself a prompt-style task', icon: '＋', hay: 'new task add todo', run: () => taskModal(null), rank: 30 },
     { kind: 'action', label: 'Settings', sub: '', icon: '⚙', hay: 'settings config push notifications', run: settingsModal, rank: 33 },

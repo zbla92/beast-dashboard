@@ -219,7 +219,7 @@ FEAT.specialists = (() => {
   }
 
   function railSection(kind) {
-    if (kind === 'list' && !IS_PHONE) return null;
+    if (kind === 'list' && !IS_PHONE || kind === 'rail' && S.settings?.hiddenNav?.includes('botsList')) return null;
     const rows = [];
     for (const p of byName(V.list)) {
       const calls = valid(p) ? callsOf(p) : [];

@@ -84,3 +84,14 @@ test('a login folder is named .claude-<id> and is no other login\'s folder', t =
   assert.match(error([{ id: 'work', dir: '~/.claude-work' }]), /work is taken/);
   assert.strictEqual(error([{ id: 'lab', dir: '~/.claude-lab' }]), undefined);
 });
+
+test('hiddenNav takes only known sidebar ids and is empty by default', () => {
+  const t = copy();
+  assert.deepStrictEqual(t.settings.get().hiddenNav, []);
+  assert.strictEqual(t.settings.checkNav({}), null);
+  assert.strictEqual(t.settings.checkNav({ hiddenNav: [] }), null);
+  assert.strictEqual(t.settings.checkNav({ hiddenNav: ['tasks', 'botsList'] }), null);
+  assert.match(t.settings.checkNav({ hiddenNav: ['home'] }), /hiddenNav must be a list of/);
+  assert.match(t.settings.checkNav({ hiddenNav: 'tasks' }), /hiddenNav must be a list of/);
+  t.done();
+});

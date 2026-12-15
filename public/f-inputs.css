@@ -16,6 +16,8 @@ input[type=checkbox]:not(.sw input):focus-visible { outline: 0; box-shadow: 0 0 
 .sw input:checked + i { background: var(--accent); box-shadow: none; }
 .sw input:checked + i::after { transform: translateX(16px); background: #fff; }
 .sw input:focus-visible + i { outline: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); }
+.navpick { display: flex; flex-direction: column; gap: 6px; }
+.navpick-i { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--muted); cursor: pointer; }
 .sr-c .txt { width: 240px; }
 .sr-c .txt.sm { width: 104px; }
 @media (max-width: 900px) {
