@@ -89,3 +89,7 @@ test('discard keeps the repo it asked about', () => {
 test('the tool card open button opens the file as a plain path', () => {
   assert.match(src, /openAbs\(t\.file\); \}/);
 });
+
+test('every diff section carries the file it shows', () => {
+  assert.match(fnSource('diffEl'), /class: 'cvd-sec', 'data-rel': name/);
+});

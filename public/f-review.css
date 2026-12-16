@@ -1,6 +1,14 @@
-.chdiff[data-root] .dl:not(.file):not(.hunk):not(.meta) { cursor: pointer; }
-.chdiff[data-root] .dl:not(.file):not(.hunk):not(.meta):hover { box-shadow: inset 2px 0 0 var(--accent); }
-.chdiff .dl.rv-has { box-shadow: inset 3px 0 0 var(--amber); }
+[data-rel] .cvl:not(.hunk):not(.blank) .cvn { cursor: pointer; }
+[data-root] .cvd-lines:not(.cvd-file) .cvl:not(.hunk):not(.blank) .cvc { cursor: pointer; }
+[data-root] .cvd-lines:not(.cvd-file) .cvl:not(.hunk):not(.blank):hover .cvc { box-shadow: inset 2px 0 0 var(--accent); }
+.cvl.rv-has .cvc { box-shadow: inset 3px 0 0 var(--amber); }
+.cvl.rv-sel .cvc { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.cvl.rv-sel .cvn { color: var(--accent); opacity: 1; }
+.cvd-grid > .rv-ed { grid-column: 1 / -1; }
+.cvd-lines .rv-ed { position: sticky; left: 0; box-sizing: border-box; }
+
+.rv-ask { position: fixed; z-index: 1100; display: flex; align-items: center; gap: 6px; max-width: calc(100vw - 20px); padding: 5px 5px 5px 12px; border: 1px solid var(--line2); border-radius: 999px; background: var(--glass-solid); box-shadow: var(--shadow); }
+.rv-ref { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); }
 .rv-ed { margin: 4px 10px 8px; padding: 8px; border-radius: var(--r); background: var(--panel2); border: 1px solid var(--line2); font-family: var(--sans, inherit); cursor: default; white-space: normal; }
 .rv-where { display: flex; align-items: center; gap: 8px; font-size: var(--fs-xs); color: var(--muted); margin-bottom: 6px; }
 .rv-old { font-family: var(--sans, inherit); font-size: var(--fs-2xs); font-weight: 600; padding: 1px 7px; border-radius: 999px; color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
@@ -26,6 +34,10 @@ body.focus.term-open .rv-pill { left: 20px; }
 .rv-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .rv-sel { max-width: 340px; min-width: 0; }
 .rv-to { font-size: var(--fs-sm); }
+
+@media (hover: none) {
+  .rv-ask .btn { min-height: 36px; }
+}
 
 @media (max-width: 900px) {
   .rv-pill { left: 12px; bottom: calc(var(--tab-h, 58px) + 84px + env(safe-area-inset-bottom)); }

@@ -295,7 +295,7 @@ FEAT.code = (() => {
       const p = parseDiff(sec);
       const name = /^diff --git a\/.* b\/(.*)$/m.exec(sec)?.[1];
       highlight(p, lang || langOf(name));
-      return h('div', { class: 'cvd-sec' },
+      return h('div', { class: 'cvd-sec', 'data-rel': name },
         sections.length > 1 && name ? h('div', { class: 'cvd-fh' }, name) : null,
         p.hunks.length ? fitEl(p) : noteEl(emptyReason(p)),
         p.truncated ? noteEl('This diff was cut off because it is too long.') : null);
@@ -318,7 +318,7 @@ FEAT.code = (() => {
   function codeEl(text, lang, o = {}) {
     const clipped = text.split('\n').map(l => (l.length > MAX_LINE ? l.slice(0, MAX_LINE) + ` … [${l.length - MAX_LINE} more characters hidden]` : l)).join('\n');
     const rows = hlLines(clipped, lang).map((l, i) => `<div class="cvl${i + 1 === o.line ? ' hit' : ''}"><span class="cvn" data-n="${i + 1}"></span><span class="cvc">${l || ' '}</span></div>`);
-    return h('div', { class: 'cvd-lines cvd-file' + (o.wrap ?? wrapOn() ? ' wrap' : ''), html: `<div class="cvd-uni" style="--nw:${String(rows.length).length + 1}ch">${rows.join('')}</div>` });
+    return h('div', { class: 'cvd-lines cvd-file' + (o.wrap ?? wrapOn() ? ' wrap' : ''), 'data-rel': o.rel, 'data-root': o.root, html: `<div class="cvd-uni" style="--nw:${String(rows.length).length + 1}ch">${rows.join('')}</div>` });
   }
 
   function statEl(add, del) {
@@ -416,7 +416,7 @@ FEAT.code = (() => {
       b.caret = h('button', { class: 'cv-ib cvd-caret', onclick: flip }, ic('chevronDown', 15));
       b.stat = statEl(item.add || 0, item.del || 0);
       b.body = h('div', { class: 'cvd-body' }, skeleton(item));
-      b.el = h('section', { class: 'cvd-file', 'data-rel': rel },
+      b.el = h('section', { class: 'cvd-file', 'data-rel': rel, 'data-root': opts.root() },
         h('header', { class: 'cvd-head', onclick: flip },
           b.caret,
           letterEl(item.letter),
@@ -1102,7 +1102,7 @@ FEAT.code = (() => {
       D.vMeta = h('div', { class: 'cv-cmeta', hidden: true });
       D.vEmpty = h('div', { class: 'cv-empty big', hidden: true });
       D.vScroll = h('div', { class: 'cv-vbody' });
-      D.stack = makeStack({ scroller: D.vScroll, onStat: paintStat, onOpen: item => openFile(item.rel) });
+      D.stack = makeStack({ scroller: D.vScroll, onStat: paintStat, onOpen: item => openFile(item.rel), root: () => rootInfo(C.root).path });
       D.vScroll.append(D.vMeta, D.vEmpty, D.stack.list);
       D.stackV = h('div', { class: 'cv-stackv' }, D.vHead, D.vScroll);
       D.fileV = h('div', { class: 'cv-filev' });
@@ -1761,6 +1761,12 @@ FEAT.code = (() => {
     if (TERM.open) renderTermPanel(true);
   }
 
+  function toChat() {
+    if (!WS.on || (!phone() && WS.size === 'side')) return false;
+    if (phone()) toggleWs(false); else setSize('side');
+    return true;
+  }
+
   function setSize(size) {
     if (phone() || !WS.on) return;
     WS.size = size;
@@ -1891,6 +1897,7 @@ FEAT.code = (() => {
     el.append(h('div', { class: 'fwrap' + (st.wide ? ' wide' : '') + (o.select ? ' sel' : '') }, selBar ? h('div', { class: 'ftreebox' }, selBar, tree) : tree, prev));
     renderSel();
     const gitTarget = p.isGit ? p : byId()[p.parent];
+    const repoRel = path => (gitTarget && !p.isGit ? p.rel.slice(gitTarget.rel.length + 1) + '/' : '') + path;
     const loadDir = async (rel, box, depth) => {
       box.innerHTML = ''; let d; try { d = await api(`tree/${p.id}?path=${encodeURIComponent(rel)}`); } catch (e) { box.append(h('div', { class: 'dim' }, e.message)); return; }
       if (d.error) { box.append(h('div', { class: 'dim' }, d.error)); return; }
@@ -1944,7 +1951,7 @@ FEAT.code = (() => {
           setTimeout(() => { ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 0);
           return;
         }
-        if (showDiff) { prev.append(h('div', { class: 'fdiff', 'data-root': (gitTarget || p).path }, diffEl(diff.text, langOf(e.name)))); return; }
+        if (showDiff) { prev.append(h('div', { class: 'fdiff', 'data-root': (gitTarget || p).path, 'data-rel': repoRel(e.path) }, diffEl(diff.text, langOf(e.name)))); return; }
         if (content.error) { prev.append(h('div', { class: 'dim', style: 'padding:20px' }, content.error)); return; }
         const media = mediaOf(e.name), raw = `/api/download/${p.id}?path=${encodeURIComponent(e.path)}&inline=1`;
         if (media === 'img') { prev.append(h('div', { class: 'fmedia' }, h('img', { src: raw, alt: e.name }))); return; }
@@ -1953,12 +1960,12 @@ FEAT.code = (() => {
         if (isHtml && !htmlSource) { const frame = h('iframe', { class: 'fmedia pdf', title: e.name }); frame.setAttribute('sandbox', ''); frame.src = raw; prev.append(keysStayOnPage(frame)); return; }
         if (content.binary) { prev.append(h('div', { class: 'dim', style: 'padding:20px' }, 'binary file — use download')); return; }
         if (status && diff && diff.error) prev.append(h('div', { class: 'dim', style: 'padding:6px 12px' }, 'diff: ' + diff.error));
-        prev.append(codeEl(content.text, langOf(e.name), { wrap: o.select || wrapOn(), line: st.line }), content.truncated ? h('div', { class: 'dim' }, '… truncated (2 MB shown) — download for the whole file') : null);
+        prev.append(codeEl(content.text, langOf(e.name), { wrap: o.select || wrapOn(), line: st.line, rel: repoRel(e.path), root: gitTarget?.path }), content.truncated ? h('div', { class: 'dim' }, '… truncated (2 MB shown) — download for the whole file') : null);
         prev.querySelector('.cvl.hit')?.scrollIntoView({ block: 'center' });
       }
     };
     loadDir('', tree, 0).then(() => { if (st.sel) { const row = tree.querySelector(`.frow.file[data-path="${CSS.escape(st.sel)}"]`); if (row) row.click(); else { const parts = st.sel.split('/'); if (parts.length > 1) { for (let i = 1; i < parts.length; i++) st.open.add(parts.slice(0, i).join('/')); loadDir('', tree, 0).then(() => setTimeout(() => { const r2 = tree.querySelector(`.frow.file[data-path="${CSS.escape(st.sel)}"]`); if (r2) r2.click(); }, 400)); } } } else if (o.newest && !IS_PHONE) tree.querySelector('.frow.file')?.click(); });
   }
 
-  return { tabFiles, diff: diffEl, hunks: hunksEl, lines: codeEl, open: V.open, back: V.back, onState, rightOpen, filesOn, deepLink, termBar, termBarKey, toolOpen, showFiles, openFile: openAbs, peek, openDiff, sheetOpen, closeSheet, setSize, state: V.C };
+  return { tabFiles, diff: diffEl, hunks: hunksEl, lines: codeEl, open: V.open, back: V.back, onState, rightOpen, filesOn, deepLink, termBar, termBarKey, toolOpen, showFiles, openFile: openAbs, peek, openDiff, sheetOpen, closeSheet, setSize, toChat, state: V.C };
 })();

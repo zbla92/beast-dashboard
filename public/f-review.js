@@ -3,47 +3,122 @@
   ICONS.comment = '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.2A8 8 0 1 1 21 12z"/><path d="M8 10h8M8 14h5"/>';
   const KEY = 'bd.review';
   const MAX = 200;
-  const RV = { list: load(), pill: null, editor: null };
+  const RV = { list: load(), pill: null, editor: null, pick: null, ask: null, selTimer: null };
 
   function load() { try { const v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(RV.list.slice(-MAX))); } catch {} renderPill(); }
 
-  function rawOf(el) {
-    const t = el.textContent.replace(/\u00a0/g, '');
-    const sign = el.querySelector(':scope > .dsign');
-    return sign && sign.textContent === ' ' && /^\\ No newline/.test(t.slice(1)) ? t.slice(1) : t;
+  const textOf = row => row.querySelector(':scope > .cvc').textContent.replace(/\u00a0/g, '');
+  const numOf = row => +row.querySelector(':scope > .cvn').dataset.n;
+  const isFileView = row => !!row.closest('.cvd-lines.cvd-file');
+
+  function rightOf(row) {
+    const col = row.closest('.cvd-col');
+    if (col) return col.nextElementSibling?.firstElementChild.children[[...row.parentElement.children].indexOf(row)] || null;
+    if (!row.parentElement.classList.contains('cvd-grid')) return null;
+    let before = 0;
+    for (let p = row.previousElementSibling; p && !p.classList.contains('cvd-span'); p = p.previousElementSibling) before++;
+    return before % 2 ? null : row.nextElementSibling;
   }
 
-  function scan(el) {
-    const host = el.parentElement; const out = new Map();
-    let file = null, from = null, old = 0, neu = 0, remO = 0, remN = 0;
-    for (const p of host ? host.children : []) {
-      if (!p.classList.contains('dl')) continue;
-      const t = rawOf(p);
-      if (remO > 0 || remN > 0) {
-        const c = t[0];
-        if (c === '+') { out.set(p, { kind: 'add', file: file || from, line: neu, side: 'new', code: t.slice(1) }); neu++; remN--; continue; }
-        if (c === '-') { out.set(p, { kind: 'del', file: from || file, line: old, side: 'old', code: t.slice(1) }); old++; remO--; continue; }
-        if (c === '\\') continue;
-        out.set(p, { kind: 'ctx', file: file || from, line: neu, side: 'new', code: t.slice(1) }); old++; neu++; remO--; remN--; continue;
-      }
-      if (t.startsWith('diff ')) { file = from = null; continue; }
-      if (t.startsWith('--- ')) { const f = t.slice(4).trim(); from = f === '/dev/null' ? null : f.replace(/^a\//, ''); continue; }
-      if (t.startsWith('+++ ')) { const f = t.slice(4).trim(); file = f === '/dev/null' ? null : f.replace(/^b\//, ''); continue; }
-      const m = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(t);
-      if (m) { old = +m[1]; remO = m[2] == null ? 1 : +m[2]; neu = +m[3]; remN = m[4] == null ? 1 : +m[4]; }
+  function lineAt(row) {
+    if (!row || row.classList.contains('hunk') || row.classList.contains('blank')) return null;
+    const kind = row.classList.contains('add') ? 'add' : row.classList.contains('del') ? 'del' : 'ctx';
+    const nums = row.querySelectorAll(':scope > .cvn');
+    const partner = kind === 'ctx' && nums.length === 1 ? rightOf(row) : null;
+    const line = nums.length === 2 ? +nums[kind === 'del' ? 0 : 1].dataset.n : numOf(partner || row);
+    return line ? { kind, line, side: kind === 'del' ? 'old' : 'new', code: textOf(row) } : null;
+  }
+
+  function whereOf(row) {
+    const box = row.closest('[data-rel]');
+    return box ? { file: box.dataset.rel, root: box.closest('[data-root]')?.dataset.root || null, session: box.closest('[data-session]')?.dataset.session || null } : null;
+  }
+
+  const rowsIn = scope => [...scope.querySelectorAll('.cvl')].map(row => ({ row, at: lineAt(row) })).filter(x => x.at);
+
+  const refOf = pick => `${pick.file}:L${pick.from}${pick.to > pick.from ? '-' + pick.to : ''}`;
+
+  function clearPick() {
+    if (!RV.pick) return;
+    for (const { row } of RV.pick.rows) row.classList.remove('rv-sel');
+    RV.pick = null;
+    if (RV.ask) { RV.ask.remove(); RV.ask = null; }
+  }
+
+  function placeAsk() {
+    if (!RV.pick || !RV.ask) return;
+    const last = RV.pick.rows.map(x => x.row).filter(r => r.isConnected).pop();
+    if (!last) { clearPick(); return; }
+    const r = last.getBoundingClientRect(); const w = RV.ask.offsetWidth; const pad = 10;
+    RV.ask.style.left = Math.max(pad, Math.min(r.left + 40, innerWidth - w - pad)) + 'px';
+    RV.ask.style.top = Math.max(pad, Math.min(r.bottom + 6, innerHeight - RV.ask.offsetHeight - pad)) + 'px';
+  }
+
+  function insertRef(text) {
+    const ta = [...document.querySelectorAll('[data-chat] .creply')].find(x => x.closest('[data-chat]').dataset.chat === TERM.active);
+    if (!ta) { toast('Open a chat to ask about this', 'err'); return; }
+    const at = ta.selectionStart ?? ta.value.length;
+    const lead = ta.value.slice(0, at);
+    ta.setRangeText((lead && !/\s$/.test(lead) ? ' ' : '') + text + ' ', at, ta.selectionEnd ?? at, 'end');
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    ta.focus();
+  }
+
+  function ask() {
+    const text = refOf(RV.pick);
+    clearPick();
+    if (FEAT.code?.toChat()) setTimeout(() => insertRef(text), 300); else insertRef(text);
+  }
+
+  function setPick(scope, where, side, a, b, source) {
+    const rows = rowsIn(scope).filter(x => x.at.side === side && x.at.line >= a && x.at.line <= b);
+    if (!rows.length) return;
+    clearPick();
+    RV.pick = { scope, file: where.file, side, from: a, to: b, rows, source };
+    if (source === 'number') for (const { row } of rows) row.classList.add('rv-sel');
+    RV.ask = h('div', { class: 'rv-ask', onmousedown: e => e.preventDefault() },
+      h('span', { class: 'mono rv-ref' }, refOf(RV.pick)),
+      h('button', { class: 'btn sm primary', onclick: ask }, ico('comment', 13), 'Ask about this'),
+      h('button', { class: 'btn sm ghost icon', title: 'Dismiss', 'aria-label': 'Dismiss', onclick: clearPick }, ico('x', 13)));
+    document.body.append(RV.ask);
+    placeAsk();
+  }
+
+  function pickNumber(row, at, where, extend) {
+    const scope = row.closest('.cvd-lines');
+    const cur = RV.pick;
+    if (extend && cur && cur.source === 'number' && cur.scope === scope && cur.side === at.side) {
+      const anchor = cur.anchor;
+      setPick(scope, where, at.side, Math.min(anchor, at.line), Math.max(anchor, at.line), 'number');
+      RV.pick.anchor = anchor;
+      return;
     }
-    return out;
+    setPick(scope, where, at.side, at.line, at.line, 'number');
+    if (RV.pick) RV.pick.anchor = at.line;
   }
 
-  const lineAt = el => (el && el.classList.contains('dl') && scan(el).get(el)) || null;
+  function pickSelection() {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+    const range = sel.getRangeAt(0);
+    const node = range.commonAncestorContainer;
+    const scope = (node.nodeType === 1 ? node : node.parentElement)?.closest('.cvd-lines');
+    const where = scope && whereOf(scope);
+    if (!where) return;
+    const hit = rowsIn(scope).filter(x => range.intersectsNode(x.row));
+    const side = hit.some(x => x.at.side === 'new') ? 'new' : 'old';
+    const lines = hit.filter(x => x.at.side === side).map(x => x.at.line);
+    if (lines.length) setPick(scope, where, side, Math.min(...lines), Math.max(...lines), 'text');
+  }
 
   function closeEditor() { if (RV.editor) { RV.editor.remove(); RV.editor = null; } }
 
-  function openEditor(lineEl, box) {
-    const at = lineAt(lineEl); if (!at || !at.file) { toast('Could not tell which file this line is in', 'err'); return; }
+  function openEditor(lineEl, at, where) {
+    if (!where.file) { toast('Could not tell which file this line is in', 'err'); return; }
     closeEditor();
-    const root = box.dataset.root; const session = box.closest('[data-session]')?.dataset.session || null;
+    at = { ...at, file: where.file };
+    const root = where.root; const session = where.session;
     const code = at.code;
     const ta = h('textarea', { class: 'txt rv-ta', rows: 2, placeholder: `Comment on ${at.file}:${at.line} — goes to the review tray` });
     const add = () => {
@@ -59,18 +134,28 @@
       h('div', { class: 'rv-btns' }, h('span', { class: 'dim rv-hint' }, IS_PHONE ? '' : '⌘/Ctrl+Enter adds'), h('span', { class: 'sp' }),
         h('button', { class: 'btn sm ghost', onclick: closeEditor }, 'Cancel'),
         h('button', { class: 'btn sm primary', onclick: add }, ico('comment', 13), 'Add to review')));
+    RV.editor.style.width = Math.min(560, lineEl.closest('.cvd-lines').clientWidth - 24) + 'px';
     lineEl.after(RV.editor);
     setTimeout(() => ta.focus(), 20);
   }
 
   document.addEventListener('click', e => {
-    const lineEl = e.target.closest && e.target.closest('.dl');
-    if (!lineEl) return;
-    const box = lineEl.closest('.chdiff[data-root]'); if (!box || !box.dataset.root || !lineAt(lineEl)) return;
-    const sel = window.getSelection(); if (sel && !sel.isCollapsed && box.contains(sel.anchorNode)) return;
+    if (e.target.closest('.rv-ask, .rv-ed')) return;
+    const row = e.target.closest('.cvl');
+    const at = lineAt(row); const where = at && whereOf(row);
+    if (!where) { clearPick(); return; }
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && row.closest('.cvd-lines').contains(sel.anchorNode)) return;
     e.stopPropagation();
-    openEditor(lineEl, box);
+    if (e.target.closest('.cvn')) { pickNumber(row, at, where, e.shiftKey || matchMedia('(hover: none)').matches); return; }
+    clearPick();
+    if (where.root && !isFileView(row)) openEditor(row, at, where);
   });
+
+  document.addEventListener('selectionchange', () => { clearTimeout(RV.selTimer); RV.selTimer = setTimeout(pickSelection, 200); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && RV.pick) { e.stopPropagation(); clearPick(); } }, true);
+  addEventListener('scroll', () => { if (RV.pick) requestAnimationFrame(placeAsk); }, true);
+  addEventListener('resize', placeAsk);
 
   const BLOCK = new Set(['permission']);
   const homeOf = c => (c || '').replace(/^\/home\/[^/]+\//, '~/');
