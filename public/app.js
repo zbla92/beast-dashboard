@@ -1005,6 +1005,17 @@ function drawHist(c, d) {
   ctx.lineTo(lx, H); ctx.lineTo(sx, H); ctx.closePath(); ctx.fillStyle = colour.replace('rgb', 'rgba').replace(')', ',.06)'); ctx.fill();
 }
 const homeShown = () => UI.view === 'home' && !TERM.open && !document.hidden;
+function keepCards(box, fresh) {
+  const old = new Map([...box.children].map(n => [n.dataset.k || n.className, n]));
+  const next = fresh.map(n => {
+    const o = old.get(n.dataset.k || n.className); if (!o || o.tagName !== n.tagName) return n;
+    o.className = n.className; o.title = n.title;
+    if (n.classList.contains('hm-now')) keepCards(o, [...n.children]); else o.replaceChildren(...n.childNodes);
+    return o;
+  });
+  next.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] || null); });
+  while (box.children.length > next.length) box.lastElementChild.remove();
+}
 function renderStats() {
   const s = S.stats; const el = $('#stats'); if (!s || !homeShown()) return;
   const DETAIL = ['cpu', 'gpu', 'mem', 'disk', 'bat'];
@@ -1022,7 +1033,7 @@ function renderStats() {
   if (b) { const cls = !batDrain(b) ? '' : b.pct <= 10 ? 'hot' : b.pct <= 25 ? 'warn' : ''; meters.push(meter('bat', 'Battery', b.pct, '%', batLine(b), cls, { right: batChip(b), short: b.minsLeft ? fmtDur(b.minsLeft * 60000) : null, body: bar(b.pct) })); }
   meters.push(meter('up', 'Uptime', fmtUp(s.uptime), '', `${S.runtime.sessions.length} sessions · ${S.runtime.external.length} procs · ${S.runtime.containers.filter(c => c.state === 'running').length}/${S.runtime.containers.length} containers`, '', { short: plural(S.runtime.sessions.length, 'session') }));
   const hs = $('#hogs'); if (hs) { const hg = hogsTile(s); hs.replaceChildren(...(hg ? [hg] : [])); }
-  el.replaceChildren(...feat('homeNow', s), h('div', { class: 'hm-mach' }, meters), ...feat('homeClaude', s));
+  keepCards(el, [...feat('homeNow', s), h('div', { class: 'hm-mach' }, meters), ...feat('homeClaude', s)]);
   drawSparks();
 }
 // rail footer (desktop): the machine at a glance on every view, click for the 24 h history. Built once, then only

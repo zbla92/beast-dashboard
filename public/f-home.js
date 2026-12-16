@@ -6,7 +6,7 @@ FEAT.home = (() => {
   const jump = id => () => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   function cell(cls, v, label, sub, title, onclick) {
-    return h(onclick ? 'button' : 'div', { class: 'hm-nw ' + cls, type: onclick ? 'button' : null, title, onclick },
+    return h(onclick ? 'button' : 'div', { class: 'hm-nw ' + cls, 'data-k': label, type: onclick ? 'button' : null, title, onclick },
       h('b', { class: 'hm-nv' }, v), h('span', { class: 'hm-nt' }, h('span', { class: 'hm-nl' }, label), sub ? h('span', { class: 'hm-ns' }, sub) : null));
   }
   function idleServices(now) {
@@ -28,7 +28,7 @@ FEAT.home = (() => {
       cell(agents.length ? 'live' : '', agents.length, 'agents running', null, agents.join('\n') || 'no background agents'),
       hog ? cell(hog.level === 'hot' ? 'hot' : 'warn', hog.name, 'burning CPU', `${(hog.cpu / 100).toFixed(1)} of ${cores} cores · ${fmtB(hog.rss)}`, (s.hogs || []).map(x => `${x.name} · ${x.cpu}% · ${fmtB(x.rss)}`).join('\n'), jump('hogs'))
         : cell('', 'Quiet', 'machine', `CPU ${s.cpu.pct.toFixed(0)}%${s.gpu ? ' · GPU ' + s.gpu.util + '%' : ''}`, 'nothing keeps a core busy or holds a lot of memory'),
-      today != null ? h('div', { class: 'hm-nw' + (usual && today > usual ? ' warn' : ''), title: `Spent today ${usd(today)} (API-equivalent)` + (usual ? ` · a usual day is ${usd(usual)}, the average of the last days you used Claude` : '') },
+      today != null ? h('div', { class: 'hm-nw' + (usual && today > usual ? ' warn' : ''), 'data-k': 'spent today', title: `Spent today ${usd(today)} (API-equivalent)` + (usual ? ` · a usual day is ${usd(usual)}, the average of the last days you used Claude` : '') },
         h('b', { class: 'hm-nv' }, usd(today)), h('span', { class: 'hm-nt' }, h('span', { class: 'hm-nl' }, 'spent today'), usual ? h('span', { class: 'hm-ns' }, `usual ${usd(usual)}`) : null),
         usual ? h('i', { class: 'hm-nbar' }, h('b', { style: `width:${Math.min(100, today / usual * 100)}%` })) : null) : null,
       closing ? cell('warn', closing.n, closing.n === 1 ? 'plan to close' : 'plans to close', closing.finished ? `${closing.finished} finished` : 'left behind', 'Finished plans waiting to be archived and plans nobody works on', () => FEAT.plan2.openLoose()) : null,
