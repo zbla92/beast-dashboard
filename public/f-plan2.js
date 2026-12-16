@@ -15,7 +15,7 @@
   const PV = { phone: false, ctx: null, rerender: null, seen: null };
   const VIEW = {};
   const PH = { name: null };
-  const ST = { sums: [], busy: false, again: false, sig: '', skey: null, was: false, timer: 0 };
+  const ST = { sums: [], requests: [], busy: false, again: false, sig: '', skey: null, was: false, timer: 0 };
   const DET = {};
   const STALE = new Set();
   const FETCHING = new Set();
@@ -23,11 +23,24 @@
   const SENDING = new Set();
   const DRAFT = {};
   const SH = { close: null };
+  const DEEP = { id: new URLSearchParams(location.search).get('plan') };
   const QS = { id: null, pick: null, sig: '', render: null, close: null };
   const ARCH = { list: null, err: '', seq: 0, render: null };
+  const LS = { render: null, sig: '' };
   const TEXT_MAX = 2000;
   const RING_R = 11;
   const RING_C = 2 * Math.PI * RING_R;
+  const UNDO_MS = 8000;
+  const LOOSE_SHORT = { waiting: 'waiting', idle: 'quiet', gone: 'chat gone', released: 'no chat', nearly: 'nearly done', replaced: 'replaced', quiet: 'quiet' };
+  const LOOSE_TEXT = {
+    waiting: () => 'A question is waiting for your answer.',
+    idle: () => 'A chat still has it, but nothing has happened for a while.',
+    gone: () => 'The chat that worked on it is gone.',
+    released: () => 'No chat works on it any more.',
+    nearly: p => `Nearly done, ${stepsOpen(p)}.`,
+    replaced: () => 'A newer plan in this repo took over.',
+    quiet: () => 'Nothing has happened for a while.',
+  };
 
   const enabled = () => !!(S.settings && S.settings.plans);
   const isPhone = () => matchMedia('(max-width: 900px)').matches;
@@ -67,9 +80,12 @@
     try {
       const d = await api('plans?v=2');
       ST.sums = d.plans || [];
+      ST.requests = (d.requests || []).filter(r => r.kind === 'plan-finished');
       pruneSent();
       pruneAnswers();
       sync();
+      if (DEEP.id) openLoose(DEEP.id);
+      DEEP.id = null;
       if (TERM.open) renderTermPanel();
     } catch {
     } finally {
@@ -475,11 +491,11 @@
 
   const openMake = name => noteSheet({ key: 'make|' + name, title: 'Make a plan', topic: '', p: { sessions: [name] }, build: makeMsg, placeholder: 'What is this plan for? (optional)', intro: 'Claude drafts a plan for this session and waits for your go before starting.' });
 
-  async function planOp(op, p) {
+  async function planOp(op, p, extra) {
     const key = op + '|' + p.id;
     if (SENDING.has(key)) return null;
     SENDING.add(key);
-    try { return (await api(op, { id: p.id })).id; } catch (e) { toast(e.message, 'err'); return null; } finally { SENDING.delete(key); }
+    try { return await api(op, { id: p.id, ...extra }); } catch (e) { toast(e.message, 'err'); return null; } finally { SENDING.delete(key); }
   }
 
   const persistOpen = () => { try { localStorage.setItem(OPEN_KEY, JSON.stringify(OPEN)); } catch {} };
@@ -501,14 +517,130 @@
   }
 
   async function restorePlan(p) {
-    const id = await planOp('plan-restore', p);
-    if (!id) return;
-    APV.restored = id;
+    const r = await planOp('plan-restore', p);
+    if (!r) return;
+    APV.restored = r.id;
     ARCH.list = null;
     toast(p.topic + ' restored', 'ok');
     sync(true);
     load();
   }
+
+  function undoToast(msg, id) {
+    const undo = h('button', { class: 'fp2-undo', onclick: async () => {
+      el.remove();
+      try { await api('plan-restore', { id }); } catch (e) { toast(e.message, 'err'); return; }
+      ARCH.list = null;
+      load();
+    } }, 'Undo');
+    const el = h('div', { class: 'toast ok' }, msg, undo);
+    $('#toasts').append(el);
+    setTimeout(() => el.remove(), UNDO_MS);
+  }
+
+  async function archivePlan(p, outcome) {
+    const r = await planOp('plan-archive', p, outcome && { outcome });
+    if (!r) return;
+    ARCH.list = null;
+    undoToast(`${p.topic} archived`, r.id);
+    load();
+  }
+
+  async function keepPlan(p) {
+    if (!await planOp('plan-keep', p)) return;
+    toast(`${p.topic} stays open; it comes back in a week`, 'ok');
+    load();
+  }
+
+  async function continuePlan(p) {
+    const r = await planOp('plan-continue', p);
+    if (!r) return;
+    if (SH.close) SH.close();
+    openTerm(r.session);
+  }
+
+  const loosePlans = list => list.filter(p => !p.archived && p.loose && p.loose.reason !== 'finished').sort((a, b) => a.loose.since.localeCompare(b.loose.since));
+  const closing = () => {
+    if (!enabled()) return null;
+    const finished = ST.requests.length;
+    const n = finished + loosePlans(ST.sums).length;
+    return n ? { n, finished } : null;
+  };
+
+  function finishedCard(req) {
+    return h('div', { class: 'fp2-fc', 'data-id': req.id },
+      h('div', { class: 'fp2-fc-h' }, ico('check', 14), h('b', null, 'Plan finished'), h('span', { class: 'fp2-sp' }), h('span', { class: 'fp2-cc' }, finishedWhen(req.since))),
+      h('div', { class: 'fp2-fc-t' }, h('span', { class: 'fp2-cn' }, req.topic), req.title && req.title !== req.topic ? h('span', { class: 'fp2-fc-n' }, req.title) : null),
+      h('div', { class: 'fp2-fc-m' }, `${req.done}/${req.total} steps. Archive it, or keep it open?`),
+      h('div', { class: 'fp2-lr-b' },
+        h('button', { class: 'btn primary', onclick: () => archivePlan(req) }, 'Archive'),
+        h('button', { class: 'btn', onclick: () => keepPlan(req) }, 'Keep open')));
+  }
+
+  const keepButton = p => h('button', { class: 'btn ghost', title: 'Hide it for a week', onclick: () => keepPlan(p) }, 'Keep');
+
+  function inlineAnswer(p) {
+    const w = p.waiting[0];
+    const key = p.id + '|' + w.id;
+    const ta = h('textarea', { class: 'fp2-sh-ta fp2-lr-ta', rows: 2, placeholder: 'Your answer…', autocomplete: 'off', autocapitalize: 'sentences', spellcheck: true });
+    ta.value = DRAFT[key] || '';
+    const go = h('button', { class: 'btn primary', disabled: !oneLine(ta.value), onclick: async () => {
+      if (!await saveAnswer(p.id, w.id, oneLine(ta.value))) return;
+      delete DRAFT[key];
+    } }, 'Answer');
+    ta.addEventListener('input', () => { DRAFT[key] = ta.value; go.disabled = !oneLine(ta.value) || oneLine(ta.value).length > TEXT_MAX; });
+    return h('div', { class: 'fp2-lr-ans' },
+      h('div', { class: 'fp2-lr-q' }, w.q),
+      ta,
+      h('div', { class: 'fp2-lr-b' }, go, p.waiting.length > 1 ? h('button', { class: 'btn ghost', onclick: () => openQuestions(p.id) }, `All ${p.waiting.length} questions`) : null, keepButton(p)));
+  }
+
+  function looseActions(p) {
+    const r = p.loose.reason;
+    if (r === 'nearly') return [h('button', { class: 'btn primary', onclick: () => continuePlan(p) }, 'Continue'), h('button', { class: 'btn ghost', onclick: () => archivePlan(p) }, 'Archive'), keepButton(p)];
+    return [h('button', { class: 'btn primary', onclick: () => continuePlan(p) }, 'Continue'), h('button', { class: 'btn ghost', onclick: () => archivePlan(p, 'dropped') }, 'Drop'), keepButton(p)];
+  }
+
+  function looseRow(p) {
+    const L = p.loose;
+    return h('div', { class: 'fp2-lr ' + L.reason, 'data-id': p.id },
+      h('div', { class: 'fp2-lr-h' }, h('span', { class: 'fp2-cn' }, p.topic), h('span', { class: 'fp2-cc' }, `${p.done}/${p.total}`), h('span', { class: 'fp2-sp' }), h('span', { class: 'fp2-cc' }, `${LOOSE_SHORT[L.reason]} ${ago(Date.parse(L.since))}`)),
+      h('div', { class: 'fp2-lr-t' }, LOOSE_TEXT[L.reason](p)),
+      p.waiting.length && L.reason === 'waiting' ? inlineAnswer(p) : h('div', { class: 'fp2-lr-b' }, ...looseActions(p)));
+  }
+
+  const looseNodes = list => {
+    const ids = new Set(list.map(p => p.id));
+    return [...ST.requests.filter(r => ids.has(r.id)).map(finishedCard), ...loosePlans(list).map(looseRow)];
+  };
+
+  function renderLoose() {
+    if (!LS.render) return;
+    const sig = JSON.stringify([loosePlans(ST.sums), ST.requests]);
+    if (sig === LS.sig) return;
+    LS.sig = sig;
+    LS.render();
+  }
+
+  function openLoose(focus) {
+    const body = h('div', { class: 'fp2-sh-list' });
+    LS.render = () => {
+      const nodes = looseNodes(ST.sums);
+      body.replaceChildren(...(nodes.length ? nodes : [h('div', { class: 'dim fp2-sh-empty' }, 'Nothing to close. Every plan is moving or has been looked at.')]));
+      const on = focus && [...body.children].find(el => el.dataset.id === focus);
+      if (on) { on.classList.add('on'); on.scrollIntoView({ block: 'nearest' }); }
+    };
+    LS.sig = '';
+    sheet({ title: 'Plans to close', body, onClose: () => { LS.render = null; } });
+    renderLoose();
+  }
+
+  const openFromLink = u => {
+    try {
+      const id = new URL(u, location.origin).searchParams.get('plan');
+      if (id) openLoose(id);
+    } catch {}
+  };
 
   const allDone = p => p.complete || p.finished;
 
@@ -646,7 +778,7 @@
     phase: n => openDetail(p, d => phaseSheet(p, d, n, detailNav(p))),
   });
 
-  const taskIcon = s => h('span', { class: 'fp2-si ' + s }, s === 'done' ? ico('check', 12) : s === 'failed' ? '!' : s === 'blocked' ? '?' : s === 'doing' ? spin() : null);
+  const taskIcon = s => h('span', { class: 'fp2-si ' + s }, s === 'done' ? ico('check', 12) : s === 'failed' ? '!' : s === 'blocked' ? '?' : s === 'doing' ? spin() : s === 'skipped' ? '–' : null);
 
   const hintIcon = () => h('span', { class: 'fp2-si todo' }, h('span', { class: 'fp2-hint' }, ico('check', 12)));
 
@@ -683,7 +815,7 @@
       h('div', { class: 'fp2-task-h' },
         readOnly ? taskIcon(t.status) : tickBox(p, t),
         h('button', { class: 'fp2-task-tg', 'aria-expanded': String(open), 'aria-label': `${open ? 'hide' : 'show'} ${t.id} card`, onclick: () => { EXP.tasks[key] = !open; rerender(); } }, h('span', { class: 'fp2-id' }, t.id)),
-        h('button', { class: 'fp2-task-t', onclick: () => nav.task(t.id) }, t.title), isNext ? h('span', { class: 'fp2-nx' }, 'next') : null, modelChip(t.model)),
+        h('button', { class: 'fp2-task-t', onclick: () => nav.task(t.id) }, t.title), isNext ? h('span', { class: 'fp2-nx' }, 'next') : null, modelChip(t.model), t.status === 'skipped' ? h('span', { class: 'fp2-tag', title: 'left open when the plan was archived' }, 'skipped') : null),
       isNext && p.nextNote ? h('div', { class: 'fp2-qd' }, p.nextNote) : null,
       steps.length ? h('div', { class: 'fp2-steps' }, steps.map(s => h('div', { class: 'fp2-step ' + s.s }, s.s === 'completed' ? ico('check', 13) : s.s === 'in_progress' ? spin() : h('i', { class: 'fp2-pt' }), h('span', null, s.c)))) : null,
       shown.length ? h('div', { class: 'fp2-evs' }, shown.map(e => eventLine(e, () => nav.task(t.id)))) : null,
@@ -723,6 +855,8 @@
     const d = DET[p.id] || p;
     const nav = detailNav(p);
     const out = [];
+    const req = ST.requests.find(r => r.id === p.id);
+    if (!readOnly && req) out.push(finishedCard(req));
     if (!readOnly && p.waiting.length) out.push(questionsRow(p));
     if (d.phases) out.push(steps(p, d, rerender, nav, readOnly));
     else out.push(h('div', { class: 'dim fp2-load' }, 'loading…'));
@@ -731,8 +865,10 @@
   }
 
   const archivedRow = (name, p) => h('button', { class: 'fp2-arow', title: planLabel(p), onclick: () => openPreview(name, p) },
-    h('span', { class: 'fp2-arow-t' }, h('span', { class: 'fp2-cn' }, p.topic), ' ', h('span', { class: 'fp2-cc' }, `${p.done}/${p.total}`), h('small', null, 'archived ' + dayMonth(p.archived))),
+    h('span', { class: 'fp2-arow-t' }, h('span', { class: 'fp2-cn' }, p.topic), ' ', h('span', { class: 'fp2-cc' }, `${p.done}/${p.total}`), outcomePill(p), h('small', null, 'archived ' + dayMonth(p.archived))),
     ico('chevronRight', 14));
+
+  const outcomePill = p => p.outcome ? h('span', { class: 'fp2-oc ' + p.outcome, title: p.supersededBy ? 'replaced by ' + p.supersededBy : null }, p.outcome) : null;
 
   const archivedNote = empty => ARCH.err || (ARCH.list ? empty : 'loading…');
 
@@ -795,6 +931,12 @@
     h('div', { class: 'fp2-pmeta' }, h('b', null, `${p.done}/${p.total} steps`), ...right),
   ];
 
+  const statePill = p => {
+    if (p.waiting.length) return h('span', { class: 'fp2-st amber' }, 'waiting on you');
+    if (p.finished) return null;
+    return p.loose ? h('span', { class: 'fp2-st dim' }, `${LOOSE_SHORT[p.loose.reason]} ${ago(Date.parse(p.loose.since))}`) : null;
+  };
+
   function planHead(c, rerender) {
     const p = c.shown;
     const nav = detailNav(p);
@@ -811,6 +953,7 @@
         closeButton()),
       ...planSummary(p,
         gateChip(p.lastGate, () => { if (p.lastGate.task) nav.task(p.lastGate.task); else sheet(gateSheet(p)); }),
+        statePill(p),
         allDone(p) ? h('span', { class: 'fp2-pstate' }, 'All done')
           : p.phase ? h('button', { class: 'fp2-phase', title: `Phase ${p.phase.n} · ${p.phase.name}`, onclick: () => nav.phase(p.phase.n) }, `Phase ${p.phase.n} of ${p.phase.of}`) : null),
       c.own && c.own.id !== p.id ? h('button', { class: 'fp2-link back', onclick: () => pickPlan(c.own.id) }, gl('← this session’s plan')) : null,
@@ -819,7 +962,7 @@
 
   const previewHead = p => [
     h('div', { class: 'fp2-row' }, h('button', { class: 'fp2-pname', onclick: backToArchived }, '‹ Archived'), h('span', { class: 'fp2-sp' }), closeButton()),
-    h('div', { class: 'fp2-row fp2-pvname' }, h('span', { class: 'fp2-ptopic' }, p.topic), h('span', { class: 'fp2-tag' }, 'read only')),
+    h('div', { class: 'fp2-row fp2-pvname' }, h('span', { class: 'fp2-ptopic' }, p.topic), outcomePill(p), h('span', { class: 'fp2-tag' }, 'read only')),
     ...planSummary(p, h('span', { class: 'fp2-pstate' }, 'Archived ' + dayMonth(p.archived))),
   ];
 
@@ -839,7 +982,9 @@
     };
     const others = c.list.filter(p => !(c.own && p.id === c.own.id));
     const archived = ARCH.list ? archivedOf(ARCH.list, S.projects || [], archiveKey(TERM.active)).length : '';
+    const loose = looseNodes(c.list);
     return h('div', { class: 'fp2-drop' },
+      loose.length ? [h('div', { class: 'fp2-gh' }, 'Loose ends'), loose, h('div', { class: 'fp2-sepl' })] : null,
       c.own ? [h('div', { class: 'fp2-gh' }, 'This chat'), row(c.own)] : null,
       others.length ? [h('div', { class: 'fp2-gh' }, 'Other plans'), others.map(row)] : null,
       h('div', { class: 'fp2-sepl' }),
@@ -893,7 +1038,7 @@
   }
 
   function teardown() {
-    if (SH.close) SH.close();
+    if (SH.close && !LS.render) SH.close();
     remove('fp2-panel', 'fp2-scrim');
     const main = $('.termmain');
     if (main) main.classList.remove('fp2-open');
@@ -922,6 +1067,7 @@
 
   function sync(force) {
     renderQuestions();
+    renderLoose();
     const main = $('.termmain');
     const panelEl = () => document.getElementById('fp2-panel');
     if (!enabled() || !main || !TERM.open || !TERM.active) { PH.name = null; clearPreview(); if (panelEl() || SH.close) teardown(); return; }
@@ -1063,5 +1209,8 @@
   setInterval(() => { if (!document.hidden) load(); }, 60000);
   addEventListener('resize', () => sync());
 
-  FEAT.plan2 = { rightOpen, onState, termShown, termBar, termBarKey, termItem, plan: onPlan, live, sessMenu, planFor, readOpen, ringMarkup, bucketEvents, orgPlans, planNames, answerMsg, answerChip, answersSent, answersBack, updateMsg, makeMsg, continueMsg, leaveMsg, finishedWhen, openMake, actionsMenu, questionsRow, sheet, sendToSession, saveAnswer, phaseSheet, taskSheet, archivedOf };
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.open) openFromLink(ev.data.open); });
+  try { new BroadcastChannel('bd-nav').onmessage = ev => { if (ev.data && ev.data.open) openFromLink(ev.data.open); }; } catch {}
+
+  FEAT.plan2 = { rightOpen, onState, termShown, termBar, termBarKey, termItem, plan: onPlan, live, sessMenu, planFor, readOpen, ringMarkup, bucketEvents, orgPlans, planNames, answerMsg, answerChip, finishedCard, openLoose, closing, answersSent, answersBack, updateMsg, makeMsg, continueMsg, leaveMsg, finishedWhen, openMake, actionsMenu, questionsRow, sheet, sendToSession, saveAnswer, phaseSheet, taskSheet, archivedOf };
 })();

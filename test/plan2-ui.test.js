@@ -12,6 +12,7 @@ const boot = (extra = {}) => {
     localStorage: { getItem: () => null, setItem() {} },
     document: { addEventListener() {}, getElementById: () => null },
     addEventListener() {}, setInterval() {}, matchMedia: () => ({ matches: false }), $: () => null, renderTermPanel() {},
+    location: { search: '', origin: 'http://x' }, navigator: {}, URL, URLSearchParams,
     ...extra,
   });
   return FEAT.plan2;
@@ -436,7 +437,7 @@ const plan = (id, projectId, extra = {}) => ({
 const finishedPlan = (id, projectId, extra = {}) => plan(id, projectId, { done: 2, pct: 100, complete: true, finished: true, finishedAt: FIN_AT, ...extra });
 const tick = () => Array.from({ length: 6 }).reduce(wait => wait.then(() => new Promise(r => setImmediate(r))), Promise.resolve());
 
-const lifeBoot = async ({ sums, archived = [], files = false, stored = null, phone = false, active = 'claude-a', project = 'web', fail = null, failList = null, post = null, claude = { state: 'idle' }, detail = { phases: [], timeline: [], waiting: [], mtime: 1 } }) => {
+const lifeBoot = async ({ sums, archived = [], files = false, stored = null, phone = false, active = 'claude-a', project = 'web', fail = null, failList = null, post = null, claude = { state: 'idle' }, requests = [], detail = { phases: [], timeline: [], waiting: [], mtime: 1 } }) => {
   const dom = fakeDom();
   const reg = {};
   const h = (tag, attrs, ...kids) => {
@@ -450,7 +451,7 @@ const lifeBoot = async ({ sums, archived = [], files = false, stored = null, pho
   };
   dom.document.getElementById = id => reg[id] || null;
   const main = { style: { setProperty() {} }, classList: { toggle() {}, remove() {} }, append() {}, prepend() {} };
-  const calls = { api: [], toast: [], feat: [], saved: [], opened: [] };
+  const calls = { api: [], toast: [], feat: [], saved: [], opened: [], undo: [] };
   const store = { sums, archived };
   const filesState = { on: files };
   const FEAT = { code: { filesOn: () => filesState.on } };
@@ -463,12 +464,12 @@ const lifeBoot = async ({ sums, archived = [], files = false, stored = null, pho
     localStorage: { getItem: () => stored, setItem: (k, v) => calls.saved.push(JSON.parse(v)) },
     TERM, matchMedia: () => ({ matches: phone }), openTerm: name => { calls.opened.push(name); TERM.showList = false; },
     window: { dispatchEvent() {} }, Event: class {}, setTimeout, clearTimeout,
-    $: sel => sel === '.termmain' ? main : { after() {} },
+    $: sel => sel === '.termmain' ? main : sel === '#toasts' ? { append: el => calls.undo.push(el) } : { after() {} },
     claudeOf: name => (S.runtime.sessions.find(x => x.name === name) || {}).claude || null,
-    sessTitle: x => x.name, toast: (msg, kind) => calls.toast.push([msg, kind]),
+    sessTitle: x => x.name, ago: () => '3d', toast: (msg, kind) => calls.toast.push([msg, kind]),
     api: async (path, body) => {
       calls.api.push(body ? [path, JSON.parse(JSON.stringify(body))] : [path]);
-      if (path === 'plans?v=2') return { plans: store.sums };
+      if (path === 'plans?v=2') return { plans: store.sums, requests };
       if (path === 'plans?v=2&archived=1') {
         if (failList) throw new Error(failList);
         return { plans: [...store.sums, ...store.archived] };
@@ -1755,4 +1756,84 @@ test('Review in chat stays put when the answer is too long, and leaves the sessi
   assert.strictEqual(t.dialog(), null);
   assert.deepStrictEqual([...t.calls.opened], ['claude-a']);
   assert.deepStrictEqual([...t.Q.revealed], ['claude-a']);
+});
+
+test('closing counts finished plans waiting for a decision and loose ends, and is null at zero or with plans off', async () => {
+  const reply = { plans: [], requests: [] };
+  const FEAT = {};
+  const plan2 = boot({ FEAT, api: async () => reply });
+  plan2.live();
+  await new Promise(done => setImmediate(done));
+  assert.strictEqual(plan2.closing(), null);
+  const base = { archived: null, sessions: [], offered: [], waiting: [] };
+  reply.plans = [
+    { ...base, id: 'a/one', loose: { reason: 'finished', since: '2026-12-01T10:00:00Z' } },
+    { ...base, id: 'a/two', loose: { reason: 'quiet', since: '2026-12-02T10:00:00Z' } },
+    { ...base, id: 'a/three', loose: { reason: 'waiting', since: '2026-12-03T10:00:00Z' } },
+    { ...base, id: 'a/four', loose: null },
+    { ...base, id: 'a/five', archived: '2026-12-04', loose: null },
+  ];
+  reply.requests = [{ kind: 'plan-finished', id: 'a/one' }];
+  plan2.live();
+  await new Promise(done => setImmediate(done));
+  assert.deepStrictEqual({ ...plan2.closing() }, { n: 3, finished: 1 });
+  const off = boot({ FEAT: {}, S: { settings: { plans: false }, runtime: { sessions: [] } } });
+  assert.strictEqual(off.closing(), null);
+});
+
+const restorePost = (store, path) => ({ ok: true, id: path === 'plan-restore' ? 'web/one' : 'web/_archive/2026-12-10-one' });
+const request = (id, extra = {}) => ({ kind: 'plan-finished', id, topic: id.split('/').pop(), title: 'One', repoDir: 'web', projectId: 'web', done: 2, total: 2, since: FIN_AT, ...extra });
+
+test('a finished plan shows the plan-finished card with Archive and Keep open, and nothing archives on its own', async () => {
+  const sums = [finishedPlan('web/one', 'web', { sessions: ['claude-a'], loose: { reason: 'finished', since: FIN_AT } })];
+  const t = await lifeBoot({ sums, requests: [request('web/one')], post: restorePost });
+  const card = t.byClass('fp2-fc')[0];
+  assert.ok(t.dom.text(card).startsWith('Plan finished'));
+  assert.deepStrictEqual(find(card, n => n.tag === 'button').map(n => t.dom.text(n)), ['Archive', 'Keep open']);
+  assert.deepStrictEqual(t.paths().filter(x => x !== 'plans?v=2' && !x.startsWith('plan/')), []);
+});
+
+test('Archive on the card posts plan-archive and offers an undo that restores the plan', async () => {
+  const sums = [finishedPlan('web/one', 'web', { sessions: ['claude-a'], loose: { reason: 'finished', since: FIN_AT } })];
+  const t = await lifeBoot({ sums, requests: [request('web/one')], post: restorePost });
+  find(t.byClass('fp2-fc')[0], n => n.tag === 'button' && t.dom.text(n) === 'Archive')[0].attrs.onclick();
+  await tick();
+  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-archive'), ['plan-archive', { id: 'web/one' }]);
+  const undo = find(t.calls.undo[0], n => n.tag === 'button')[0];
+  assert.strictEqual(t.dom.text(undo), 'Undo');
+  undo.attrs.onclick();
+  await tick();
+  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-restore'), ['plan-restore', { id: 'web/_archive/2026-12-10-one' }]);
+});
+
+test('Keep open posts plan-keep', async () => {
+  const sums = [finishedPlan('web/one', 'web', { sessions: ['claude-a'], loose: { reason: 'finished', since: FIN_AT } })];
+  const t = await lifeBoot({ sums, requests: [request('web/one')], post: restorePost });
+  find(t.byClass('fp2-fc')[0], n => n.tag === 'button' && t.dom.text(n) === 'Keep open')[0].attrs.onclick();
+  await tick();
+  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-keep'), ['plan-keep', { id: 'web/one' }]);
+});
+
+test('the plan list opens with a Loose ends block: Continue, Drop as dropped, Keep', async () => {
+  const quiet = plan('web/old', 'web', { loose: { reason: 'quiet', since: '2026-12-01T10:00:00Z' } });
+  const t = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'] }), quiet], post: restorePost });
+  t.openList();
+  const row = t.byClass('fp2-lr')[0];
+  assert.deepStrictEqual(find(row, n => n.tag === 'button').map(n => t.dom.text(n)), ['Continue', 'Drop', 'Keep']);
+  find(row, n => n.tag === 'button' && t.dom.text(n) === 'Drop')[0].attrs.onclick();
+  await tick();
+  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-archive'), ['plan-archive', { id: 'web/old', outcome: 'dropped' }]);
+});
+
+test('a waiting loose end answers inline through plan-answer', async () => {
+  const waiting = plan('web/ask', 'web', { waiting: [{ id: 'q1', q: 'Copy or re-index?', blocks: [], asked: '2026-12-01T10:00:00Z' }], loose: { reason: 'waiting', since: '2026-12-01T10:00:00Z' } });
+  const t = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'] }), waiting], post: restorePost });
+  t.openList();
+  const row = t.byClass('fp2-lr')[0];
+  const ta = find(row, n => n.tag === 'textarea')[0];
+  ta.value = 'copy them';
+  ta.listeners.input();
+  find(row, n => n.tag === 'button' && t.dom.text(n) === 'Answer')[0].attrs.onclick();
+  await tick();
+  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-answer'), ['plan-answer', { id: 'web/ask', q: 'q1', text: 'copy them' }]);
 });

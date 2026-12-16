@@ -22,6 +22,7 @@ FEAT.home = (() => {
     const hog = (s.hogs || [])[0]; const cores = s.cpu.count || 1;
     const u = S.claude?.usage; const today = u ? dayTotals(u).at(-1) : null; const usual = u ? usualDay(u) : null;
     const idle = idleServices(now); const crashed = S.crashes || [];
+    const closing = FEAT.plan2?.closing();
     const cells = [
       cell(need ? 'warn' : working.length ? 'live' : '', working.length, 'chats working', need ? `${need} need you` : null, working.map(x => sessTitle(x)).join('\n') || 'no chat is working'),
       cell(agents.length ? 'live' : '', agents.length, 'agents running', null, agents.join('\n') || 'no background agents'),
@@ -30,6 +31,7 @@ FEAT.home = (() => {
       today != null ? h('div', { class: 'hm-nw' + (usual && today > usual ? ' warn' : ''), title: `Spent today ${usd(today)} (API-equivalent)` + (usual ? ` · a usual day is ${usd(usual)}, the average of the last days you used Claude` : '') },
         h('b', { class: 'hm-nv' }, usd(today)), h('span', { class: 'hm-nt' }, h('span', { class: 'hm-nl' }, 'spent today'), usual ? h('span', { class: 'hm-ns' }, `usual ${usd(usual)}`) : null),
         usual ? h('i', { class: 'hm-nbar' }, h('b', { style: `width:${Math.min(100, today / usual * 100)}%` })) : null) : null,
+      closing ? cell('warn', closing.n, closing.n === 1 ? 'plan to close' : 'plans to close', closing.finished ? `${closing.finished} finished` : 'left behind', 'Finished plans waiting to be archived and plans nobody works on', () => FEAT.plan2.openLoose()) : null,
       idle && idle.rows.length ? cell(idle.soon.length ? 'warn' : '', idle.soon.length || idle.rows.length, idle.soon.length ? 'stopping soon' : 'services idle', `unused ${idle.hours} h are stopped`, idle.rows.map(r => `${r.name} · idle ${fmtDur(r.idle)}`).join('\n'), jump('running')) : null,
       crashed.length ? cell('hot', crashed.length, 'crashed', crashed.map(c => c.name.split('__')[1] || c.name).join(', '), crashed.map(c => `${c.name} exited ${c.exitCode} ${ago(c.endedAt)} ago`).join('\n')) : null,
     ].filter(Boolean);
