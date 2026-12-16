@@ -85,10 +85,11 @@ Use a plan for work with more than about 3 tasks or with parallel agents. If the
 - Right after you start a background command or monitor whose end you are waiting for, run `bd-wait <task-id>` with the id the tool returned, written out in the command. The dashboard then keeps the session busy and holds the done push until it ends. Don't mark a dev server or a watcher you are not waiting for.
 
 ### Bots
-- When the user names a bot, or a task clearly matches one in `bd-bot --list` (for example drafting a message in the user's voice), use it. The last column of the list says how.
-- `skill` or `both`: load its skill, `specialist-<name>`, and do the work in this session, following the profile it points to. You keep the whole conversation and the files, so nothing gets lost in a summary. Read only the profile paths the skill names and never change the profile.
-- `agent`, or `both` when the work needs the bot's own credentials or tools, another provider or an independent view: run `bd-bot <name> "<task>"`. Pass the original material, not your summary of it: the text verbatim (`-` reads the task from stdin, `--source <file>` adds a file's text) and every file it needs with `--file`. It prints only the bot's answer; pass it on and paste back only what is needed.
-- Corrections or follow-ups to that answer go to the same call with `bd-bot --continue <runId> "<text>"`, never a fresh call. `bd-bot --help` shows the rest (`bd-ask` is the same command).
+- When the user names a bot, or a task clearly matches one in `bd-bot --list` (for example drafting a message in the user's voice), call it.
+- Each bot has a skill, `specialist-<name>`, that says when to use it and how to call it. Follow its steps; do not do the bot's work yourself and do not read its folder.
+- Pass the original material, not your summary of it: the text verbatim (`-` reads the task from stdin, `--source <file>` adds a file's text) and every file it needs with `--file`. It prints only the bot's answer; pass it on and paste back only what is needed.
+- Wait for the answer in a Bash call with `run_in_background: true` and the output redirected to a file, then run `bd-wait <task-id>`. Never detach it with `&` or `nohup`.
+- Corrections or follow-ups go to the same run with `bd-bot --continue <runId> "<text>"`, never a fresh call. `bd-bot --help` shows the rest (`bd-ask` is the same command).
 
 ### Secrets and sudo
 - Never ask for a key, token or password in the chat. `bd-secret <NAME> [--file <path>] [--note "<why>"]` asks the user on a card in the dashboard and writes `NAME=<value>` into the file (default `.env` here, inside the project); you only see where it was saved. `bd-sudo [--note "<why>"] <command> [<arg>...]` asks for the sudo password the same way and runs the command with it.

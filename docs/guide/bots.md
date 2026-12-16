@@ -964,29 +964,29 @@ accesses routes, `templates` in the list, `bd-ask`, `bd-bot`, the skill files of
 Existing trainer tmux sessions are not killed; once T10 lands they are ordinary leftover chats the
 owner can end. `.trainers/`, `trainer.json` and `feedback.jsonl` stay on disk.
 
-## 12. Bots as skills
+## 12. Trigger skills
 
-**Skill mode is removed** (T24): every bot reads `use: "agent"` (section 3), so sync and boot write
-no skill and remove the generated skill a bot still has (an edited one is backed up first, 12.5).
-T25 replaces this section with a skill that only describes the bot and how to call it. Until then
-the generator below (`lib/specialist-skill.js`) is unchanged; "specialist" is the internal word for
-a bot.
+Every valid bot gets a generated trigger skill, `specialist-<name>` ("specialist" is the internal word
+for a bot). The agent that loads it does not do the bot's work and never reads its profile. The skill
+holds the title, description and `When to use:` line (section 4) as its `description`, and a body that
+is only the calling recipe: `bd-bot --no-wait <name> "<task>"` prints the run id, `bd-bot --wait <runId>`
+runs as a background Bash call with the output redirected to a file and is followed by `bd-wait
+<task-id>`, `--source` / `--file` pass the original material, `bd-bot --continue <runId>` sends
+corrections, and the call is never detached with `&` or `nohup`. No instructions, style, knowledge or
+examples of the bot are in the file. `use` stays `agent` (section 3) and `S.use` reads `agent`.
 
-Asking a specialist means the asking agent writes a summary of the task, and facts get lost in that
-summary. Used as a **skill**, the specialist's trained profile goes the other way: the agent that
-already has the whole conversation and the files loads the profile into its own context and does
-the work itself. The profile stays the only source; the skill is a generated pointer to it.
+Sync writes the skill when a bot is created or changed and at boot for every valid bot; archive and a
+profile that cannot be read remove it. A skill the owner edited by hand is kept, and backed up before
+`force` rewrites it (12.5). The path rules below apply.
 
-`use` (section 3) picks how agents use a specialist:
+**Login needed.** When a run of a bot ends `done` and its answer starts with `login needed` (leading
+spaces, backticks, `*` and `>` are ignored), the dashboard raises a problem card of kind `login` in
+the chat that made the call, as the dashboard itself verified it from the connection (`verified` on the
+run record; a call whose chat cannot be verified raises none; a `--continue` replaces the caller), with the bot's line and what to do (`bd-browser view`, log in, call again). Teaching runs
+raise none.
 
-| `use` | Skill written | Agents |
-|---|---|---|
-| `skill` | yes | load the skill and do the work themselves. Asking still works from the dashboard and `bd-ask` |
-| `agent` | no (removed when there is one) | ask it with `bd-ask` (a separate run, section 8) |
-| `both` | yes | load the skill by default; ask it with `bd-ask` when the work needs isolation: its accesses or settings, another provider, write rights, an independent second view |
-
-A skill never carries the specialist's accesses, settings, MCP servers or model: the agent that loads
-it keeps its own. Work that needs those stays a run (`agent` or `both`).
+The rest of this section is the older generator text; where it describes the profile, the files list
+or `use` values other than `agent`, the paragraphs above win.
 
 ### 12.1 Where it is written
 

@@ -38,10 +38,30 @@ test('a retired bot is never started: ask and chat are refused with a pointer to
   assert.deepStrictEqual(launches, []);
 });
 
-test('skill sync leaves a retired bot alone', () => {
+test('teach and send on a retired bot are refused with 409 and start nothing', async () => {
+  const runs = createRuns({ store, headless, tmuxHas: async () => false, claudeGet: () => null, training: {} });
+  await assert.rejects(runs.teach('gone', { text: 'remember' }), e => status(409)(e) && /gone subagent/.test(e.message));
+  store.create({ name: 'older' });
+  store.saveRun({ runId: 'claude-spec-older-261111-0912', specialist: 'older', mode: 'run', tmux: 'claude-spec-older-261111-0912', account: 'personal', sessionId: '0b8f7a2c-1111-4222-8333-444455556666', cwd: store.get('older').dir, transcriptPath: null, state: 'done', task: 'x', text: 'y', turns: 1 });
+  store.update('older', { retired: 'subagent' });
+  await assert.rejects(runs.send('claude-spec-older-261111-0912', { text: 'again' }), e => status(409)(e) && /older subagent/.test(e.message));
+  assert.deepStrictEqual(launches, []);
+});
+
+test('skill sync of a retired bot removes its unedited skill and backs up an edited one first', () => {
   const home = path.join(tmp, 'home');
   fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
   const skills = createSkills({ store, env: { BD_TEST: '1', BD_SKILLS_HOME: home }, log: () => {} });
+  const file = path.join(home, '.claude', 'skills', 'specialist-gone', 'SKILL.md');
+  const backups = path.join(store.get('gone').dir, '.bd', 'skill-edited');
+  skills.sync({ ...store.get('gone'), retired: null });
+  assert.ok(fs.existsSync(file));
   skills.sync(store.get('gone'));
-  assert.deepStrictEqual(fs.readdirSync(path.join(home, '.claude')), []);
+  assert.ok(!fs.existsSync(file));
+  assert.ok(!fs.existsSync(backups));
+  skills.sync({ ...store.get('gone'), retired: null });
+  fs.appendFileSync(file, 'edited by hand\n');
+  skills.sync(store.get('gone'));
+  assert.ok(!fs.existsSync(file));
+  assert.strictEqual(fs.readdirSync(backups).length, 1);
 });

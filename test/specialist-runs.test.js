@@ -581,6 +581,46 @@ test('fake runner: a run records its kind, the pinned model and effort, the call
   assert.deepStrictEqual([h.launched[1].opts.runner.model, h.launched[1].opts.runner.effort], ['sonnet', 'high']);
 });
 
+test('fake runner: an answer that says a login is needed raises a login problem in the verified calling chat; other answers, teaching runs and runs without a verified caller raise none', async () => {
+  const h = fakeHeadless();
+  const raised = [];
+  const runs = createRuns({ store, headless: h, tmuxHas: async name => h.up.has(name), raiseProblem: r => raised.push(r), now: (() => { let t = Date.UTC(2026, 10, 11, 9, 0); return () => (t += 1000); })() });
+  const p = fresh();
+  const who = { session: 'claude-chat-261111-0912', folder: '/work/repo' };
+  const answer = async (opts, text, caller = null) => {
+    const r = await runs.ask(p.name, { text: 'go', ...opts }, caller);
+    h.emit(r.runId, { ev: 'result', subtype: 'success', reason: 'completed', text, isError: false });
+    return r;
+  };
+  await answer({ from: 'claude-other-261111-0000' }, 'Login needed on example.com\nrun it', who);
+  assert.deepStrictEqual(raised.map(r => [r.session, r.cwd, r.kind]), [['claude-chat-261111-0912', '/work/repo', 'login']]);
+  assert.ok(raised[0].text.startsWith(`${p.name} needs a login: Login needed on example.com. Run bd-browser view`));
+  await answer({}, '  > **`login needed` on example.com', who);
+  assert.strictEqual(raised.length, 2);
+  await answer({ from: 'claude-chat-261111-0912' }, 'all good, no login needed', who);
+  await answer({ from: 'claude-chat-261111-0912', callerCwd: '/work/repo' }, 'login needed on example.com');
+  await answer({}, 'treba login on example.com', who);
+  assert.strictEqual(raised.length, 2);
+});
+
+test('fake runner: a continue replaces the caller with the verified one, and an unverified continue stops login cards', async () => {
+  const h = fakeHeadless();
+  const raised = [];
+  const runs = createRuns({ store, headless: h, tmuxHas: async name => h.up.has(name), raiseProblem: r => raised.push(r) });
+  const p = fresh();
+  const first = { session: 'claude-chat-261111-0001', folder: '/work/a' };
+  const second = { session: 'claude-chat-261111-0002', folder: '/work/b' };
+  const r = await runs.ask(p.name, { text: 'go' }, first);
+  h.emit(r.tmux, { ev: 'result', subtype: 'success', reason: 'completed', text: 'done', isError: false });
+  for (const [who, expected] of [[second, [second.session, second.folder]], [null, []]]) {
+    const sent = runs.send(r.runId, { text: 'again' }, who);
+    await until(() => store.getRun(r.runId).state === 'starting' || store.getRun(r.runId).state === 'working');
+    h.emit(r.tmux, { ev: 'result', subtype: 'success', reason: 'completed', text: 'login needed here', isError: false });
+    await sent;
+    assert.deepStrictEqual(raised.splice(0).map(c => [c.session, c.cwd]).flat(), expected);
+  }
+});
+
 test('fake runner: an early api_error is retried once in a new session with the same settings and accesses; a second one, a late one or another error ends the run', async () => {
   const h = fakeHeadless();
   const runs = createRuns({ store, headless: h, tmuxHas: async name => h.up.has(name) });

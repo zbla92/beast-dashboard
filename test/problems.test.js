@@ -70,6 +70,16 @@ test('a report from a chat is kept, listed as unseen and pushed once', { skip: p
   assert.deepEqual((await post(d.port, '/api/problems', undefined, 'GET')).body, { ok: true, problems: [p] });
 });
 
+test('raise keeps a login problem for a named chat without a request and pushes it', async t => {
+  const d = await dash(t, tmpDir(t));
+  const id = d.p.raise({ session: 'chat-a', cwd: '/work/a', kind: 'login', text: 'x'.repeat(2500) });
+  const [p] = d.p.all();
+  assert.deepEqual(Object.keys(p), REPORT);
+  assert.deepEqual([p.id, p.session, p.cwd, p.kind, p.text.length, p.seen], [id, 'chat-a', '/work/a', 'login', 2000, false]);
+  assert.deepEqual(d.reported, [p]);
+  assert.equal(d.changes.n, 1);
+});
+
 test('bot calls and scheduled fresh chats can report like any chat', { skip: process.platform === 'darwin' }, async t => {
   const d = await dash(t, tmpDir(t));
   d.peer.pids = [6000];
