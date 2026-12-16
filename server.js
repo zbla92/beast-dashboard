@@ -1007,7 +1007,8 @@ async function api(req, res, url) {
     const p = proj(parts[1]); if (!p || !p.isGit) return json(res, 404, { error: 'no git project' });
     const r = await worktrees.diff(p.path, url.searchParams.get('path') || ''); return json(res, r.error ? 400 : 200, r);
   }
-  if (m === 'GET' && parts[0] === 'usage' && parts[1] === 'models') return json(res, 200, usage.models(Math.max(1, Math.min(30, +url.searchParams.get('days') || 7))));
+  if (m === 'GET' && parts[0] === 'usage' && parts[1] === 'history') return json(res, 200, usage.history());
+  if (m === 'GET' && parts[0] === 'usage' && parts[1] === 'models')return json(res, 200, usage.models(Math.max(1, Math.min(30, +url.searchParams.get('days') || 7))));
   if (m === 'GET' && parts[0] === 'subagents' && parts[1]) {
     const sess = decodeSeg(parts[1]); if (sess === null) return json(res, 400, { error: 'bad name' });
     const r = claude.get(sess); if (!r || !r.transcriptPath) return json(res, 404, { error: 'no transcript' });

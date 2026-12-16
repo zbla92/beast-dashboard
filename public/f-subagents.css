@@ -46,6 +46,7 @@ i[class*="sa-bg-"] { background: var(--sa-c); display: block; }
 .sa-result { font-size: var(--fs-md); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r); padding: 10px 12px; }
 
 /* home tile */
+.modal .box.sa-box.sa-mdl { height: auto; }
 .sa-tile { min-height: 0; }
 .sa-tile .k { align-items: baseline; }
 .sa-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; margin-top: 8px; }

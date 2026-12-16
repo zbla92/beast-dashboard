@@ -18,10 +18,14 @@ fs.writeFileSync(path.join(tmp, 'home', '.claude-company', 'settings.json'), JSO
 const OLD_AT = Date.now() - 86400e3;
 const oldLine = JSON.stringify({ type: 'assistant', requestId: 'o1', timestamp: new Date(OLD_AT).toISOString(), message: { model: 'claude-opus-5-5', usage: { input_tokens: 1 } } }) + '\n';
 fs.writeFileSync(path.join(dir, 'sess-old.jsonl'), oldLine);
+const ANCIENT_AT = Date.now() - 40 * 86400e3;
+const ancientLine = JSON.stringify({ type: 'assistant', requestId: 'a1', timestamp: new Date(ANCIENT_AT).toISOString(), message: { model: 'claude-opus-5-5', usage: { input_tokens: 1000, output_tokens: 100 } } }) + '\n';
+fs.writeFileSync(path.join(dir, 'sess-ancient.jsonl'), ancientLine + ancientLine);
+fs.utimesSync(path.join(dir, 'sess-ancient.jsonl'), new Date(ANCIENT_AT), new Date(ANCIENT_AT));
 fs.mkdirSync(path.join(tmp, 'state'));
 fs.mkdirSync(path.join(tmp, 'home', '.claude-work', 'projects'), { recursive: true });
 fs.writeFileSync(path.join(tmp, 'state', 'settings.json'), JSON.stringify({ accounts: [{ id: 'work', dir: path.join(tmp, 'home', '.claude-work') }] }));
-fs.writeFileSync(path.join(tmp, 'state', 'usage-cache.json'), JSON.stringify({ v: 2, files: { [path.join(dir, 'sess-old.jsonl')]: { offset: Buffer.byteLength(oldLine), lastReq: 'o1', account: 'personal', sessionId: 'sess-old', sub: false, model: 'claude-opus-5-5', in: 1, out: 0, cr: 0, cw: 0, cost: 0, requests: 1, first: OLD_AT, last: OLD_AT, ctx: 1, days: {}, models: {}, dayModels: {} } } }));
+fs.writeFileSync(path.join(tmp, 'state', 'usage-cache.json'), JSON.stringify({ v: 3, files: { [path.join(dir, 'sess-old.jsonl')]: { offset: Buffer.byteLength(oldLine), lastReq: 'o1', account: 'personal', sessionId: 'sess-old', sub: false, model: 'claude-opus-5-5', in: 1, out: 0, cr: 0, cw: 0, cost: 0, requests: 1, first: OLD_AT, last: OLD_AT, ctx: 1, days: {}, models: {}, dayModels: {} } } }));
 const usage = require(path.join(tmp, 'lib', 'usage.js'));
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
@@ -176,6 +180,31 @@ test('an agent type that appears after the first scan is picked up', async () =>
 
 test('summary has a column for every login plus a total', () => {
   const s = usage.summary();
-  for (const id of ['personal', 'company', 'work']) assert.deepStrictEqual(Object.keys(s[id]), ['today', 'yesterday', 'week', 'series']);
+  for (const id of ['personal', 'company', 'work']) assert.deepStrictEqual(Object.keys(s[id]), ['today', 'yesterday', 'week', 'series', 'hours']);
   assert.deepStrictEqual(Object.keys(s.total), ['today', 'yesterday', 'week']);
+});
+
+test('summary splits yesterday and today into hours, and the hours add up to the day', () => {
+  const s = usage.summary(); const p = s.personal;
+  assert.strictEqual(p.hours.length, 48);
+  const sum = xs => xs.reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(sum(p.hours.slice(24)) - p.today) < 1e-9);
+  assert.ok(p.hours[24 + new Date(now - 1000).getHours()] > 0);
+});
+
+test('the day history outlives the lookback: an old transcript is counted once by the backfill', async () => {
+  const at = ANCIENT_AT;
+  const day = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const want = usage.costOf({ input_tokens: 1000, output_tokens: 100 }, 'claude-opus-5-5');
+  await usage.scan();
+  for (let i = 0; i < 50 && !usage.history().ready; i++) await new Promise(r => setTimeout(r, 20));
+  const h = usage.history();
+  assert.strictEqual(h.ready, true);
+  assert.strictEqual(h.days[0], day(new Date(at)));
+  assert.strictEqual(h.days.at(-1), day(new Date()));
+  assert.ok(Math.abs(h.series.personal[0] - want) < 1e-4);
+  assert.deepStrictEqual(Object.keys(h.series), ['personal', 'company', 'work']);
+  assert.strictEqual(usage.summary().since, day(new Date(at)));
+  assert.ok(!usage.bySession('sess-ancient'), 'the backfill leaves the live cache alone');
+  assert.ok(JSON.parse(fs.readFileSync(path.join(tmp, 'state', 'usage-history.json'), 'utf8')).backfilled);
 });

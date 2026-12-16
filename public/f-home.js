@@ -59,28 +59,115 @@ FEAT.home = (() => {
     return h('div', { class: 'hm-lg ' + cls + (L.stale ? ' stale' : ''), title: L.stale && L.fetchedAt ? `as of ${whenStr(L.fetchedAt)}` + (L.error ? ' · ' + L.error : ' · not refreshed since') : null },
       badge, h('div', { class: 'hm-mets', style: `--cols:${cols}` }, ...loginMeters(L), L.session ? null : h('span', { class: 'hm-err' }, 'no 5h session window')));
   }
-  function bars(u) {
-    const totals = dayTotals(u).slice(-7); const max = Math.max(1, ...totals); const days = u.days.slice(-7); const last = days.length - 1;
-    return h('div', { class: 'hm-days' }, days.map((d, i) => {
-      const at = new Date(d + 'T12:00'); const per = acctIds().map(a => [a, u[a]?.series.slice(-7)[i] || 0]).filter(x => x[1] > 0);
-      return h('div', { class: 'hm-day' + (i === last ? ' on' : ''), title: `${at.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })} · ${usd(totals[i])}` + per.map(([a, v]) => `\n${acctL(a)} ${usd(v)}`).join('') },
-        h('span', { class: 'hm-col', style: `height:${Math.max(per.length ? 4 : 0, totals[i] / max * 100)}%` }, per.map(([a, v]) => h('i', { class: 'hm-seg ' + accCls(a), style: `flex:${v}` }))),
-        h('span', { class: 'hm-dl' }, at.toLocaleDateString([], { weekday: 'narrow' })));
-    }));
+  const SP = { el: null, sig: '', shown: '', range: localStorage.getItem('bd.home.range') === 'day' ? 'day' : 'week', hist: null, histAt: 0, loading: false };
+  const RANGES = [['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']];
+  const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const daysBack = n => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - n); return isoDay(d); };
+  const dateL = (d, o) => new Date(d + 'T12:00').toLocaleDateString([], o);
+  const hh = i => String(i).padStart(2, '0');
+  const sum = xs => xs.reduce((a, b) => a + b, 0);
+  const ranges = u => RANGES.filter(([k]) => k === 'day' || k === 'week' || (u.since && u.since <= daysBack(k === 'month' ? 7 : 31)));
+  const nice = v => { const p = 10 ** Math.floor(Math.log10(v)); const m = v / p; return [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(s => m <= s) * p; };
+  function curve(xs, ys) {
+    const n = xs.length; const f = v => v.toFixed(1); if (n < 2) return n ? `M${f(xs[0])},${f(ys[0])}` : '';
+    const s = xs.slice(1).map((x, i) => (ys[i + 1] - ys[i]) / (x - xs[i]));
+    const m = xs.map((_, i) => i === 0 ? s[0] : i === n - 1 ? s[n - 2] : s[i - 1] * s[i] <= 0 ? 0 : 2 / (1 / s[i - 1] + 1 / s[i]));
+    return `M${f(xs[0])},${f(ys[0])}` + xs.slice(1).map((x, k) => { const dx = (x - xs[k]) / 3; return `C${f(xs[k] + dx)},${f(ys[k] + m[k] * dx)} ${f(x - dx)},${f(ys[k + 1] - m[k + 1] * dx)} ${f(x)},${f(ys[k + 1])}`; }).join('');
+  }
+  function points(u, range) {
+    const ids = acctIds().filter(a => u[a]);
+    if (range === 'day') {
+      const now = new Date().getHours();
+      return { ids, n: 24, label: 'today', ticks: [0, 6, 12, 18].map(i => [i, hh(i) + ':00']), tip: i => `${hh(i)}:00 – ${hh(i + 1)}:00`,
+        pts: Array.from({ length: now + 1 }, (_, i) => ids.map(a => u[a].hours?.[24 + i] || 0)), ghost: Array.from({ length: 24 }, (_, i) => sum(ids.map(a => u[a].hours?.[i] || 0))) };
+    }
+    if (range === 'week') {
+      const days = u.days.slice(-7);
+      return { ids, n: 7, label: '7 days', perDay: 7, ticks: days.map((d, i) => [i, dateL(d, { weekday: 'short' })]), tip: i => dateL(days[i], { weekday: 'long', day: 'numeric', month: 'short' }),
+        pts: days.map((_, i) => ids.map(a => u[a].series.slice(-7)[i] || 0)) };
+    }
+    const H = SP.hist; const all = H.days; const val = (a, i) => H.series[a]?.[i] || 0;
+    if (range === 'month') {
+      const from = Math.max(0, all.length - 30); const days = all.slice(from);
+      return { ids, n: days.length, label: `${days.length} days`, perDay: days.length, ticks: days.map((d, i) => [i, dateL(d, { day: 'numeric', month: 'short' })]).filter(([i]) => (days.length - 1 - i) % 7 === 0), tip: i => dateL(days[i], { weekday: 'long', day: 'numeric', month: 'short' }),
+        pts: days.map((_, i) => ids.map(a => val(a, from + i))) };
+    }
+    const nw = Math.ceil(all.length / 7); const weeks = Array.from({ length: nw }, (_, k) => { const end = all.length - (nw - 1 - k) * 7; return [Math.max(0, end - 7), end]; });
+    const ym = w => all[w[1] - 1].slice(0, 7);
+    return { ids, n: weeks.length, label: all.length > 360 ? '12 months' : 'since ' + dateL(all[0], { day: 'numeric', month: 'short' }), perDay: all.length,
+      ticks: weeks.map((w, i) => [i, dateL(all[w[1] - 1], { month: 'short' })]).filter(([i]) => i > 0 && ym(weeks[i]) !== ym(weeks[i - 1])),
+      tip: i => `${dateL(all[weeks[i][0]], { day: 'numeric', month: 'short' })} – ${dateL(all[weeks[i][1] - 1], { day: 'numeric', month: 'short' })}`,
+      pts: weeks.map(([s, e]) => ids.map(a => sum(Array.from({ length: e - s }, (_, k) => val(a, s + k))))) };
+  }
+  function plot(D) {
+    const tot = D.pts.map(sum); const max = nice(Math.max(.01, ...tot, ...(D.ghost || [])));
+    const X = i => D.n > 1 ? i / (D.n - 1) * 1000 : 500; const Y = v => 100 - v / max * 94;
+    const xs = D.pts.map((_, i) => X(i)); const live = D.ids.map((a, k) => D.pts.some(p => p[k] > 0));
+    const tops = D.ids.map((_, k) => D.pts.map(p => sum(p.slice(0, k + 1))));
+    const layers = D.ids.map((a, k) => ({ a, k, top: tops[k].map(Y), bot: (k ? tops[k - 1] : D.pts.map(() => 0)).map(Y) })).filter(l => live[l.k]);
+    const back = (ys) => curve(xs.slice().reverse(), ys.slice().reverse()).replace(/^M/, 'L');
+    const svg = `<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><defs>${layers.map(l => `<linearGradient id="hmg-${l.k}" class="${accCls(l.a)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="s0"/><stop offset="1" class="s1"/></linearGradient>`).join('')}</defs>`
+      + (D.ghost ? `<path class="hm-ghost" d="${curve(D.ghost.map((_, i) => X(i)), D.ghost.map(Y))}"/>` : '')
+      + layers.map(l => `<path class="hm-area" fill="url(#hmg-${l.k})" d="${curve(xs, l.top)}${back(l.bot)}Z"/>`).join('')
+      + layers.map(l => `<path class="hm-ln ${accCls(l.a)}" d="${curve(xs, l.top)}"/>`).join('') + '</svg>';
+    const last = D.pts.length - 1; const topL = layers.at(-1);
+    const cross = h('i', { class: 'hm-x' }); const dots = h('span', { class: 'hm-dots' }); const tip = h('div', { class: 'hm-tip' });
+    const box = h('div', { class: 'hm-plot', html: svg },
+      ...[max, max / 2].map(v => h('span', { class: 'hm-gl', style: `top:${Y(v)}%` }, h('em', null, usd(v)))),
+      topL && last >= 0 ? h('i', { class: 'hm-end ' + accCls(topL.a), style: `left:${X(last) / 10}%;top:${Y(tot[last])}%` }) : null,
+      cross, dots, tip);
+    let hideAt = 0;
+    const show = i => {
+      const p = D.pts[i]; const g = D.ghost?.[i]; clearTimeout(hideAt); box.classList.add('hov');
+      cross.style.left = dots.style.left = tip.style.left = X(i) / 10 + '%'; tip.classList.toggle('flip', X(i) > 560);
+      dots.replaceChildren(...(p ? layers.map(l => h('i', { class: accCls(l.a), style: `top:${l.top[i]}%` })) : []));
+      tip.replaceChildren(h('span', { class: 'hm-tt' }, D.tip(i)), h('b', { class: 'hm-tv' }, p ? usd(sum(p)) : '–'),
+        ...(p && layers.length > 1 ? layers.filter(l => p[l.k] > 0).reverse().map(l => h('span', { class: 'hm-tr ' + accCls(l.a) }, h('i'), h('b', null, usd(p[l.k])), acctL(l.a))) : []),
+        ...(g != null ? [h('span', { class: 'hm-tr ghost' }, h('i'), h('b', null, usd(g)), 'yesterday')] : []));
+    };
+    const at = e => { const r = box.getBoundingClientRect(); return Math.min(D.n - 1, Math.max(0, Math.round((e.clientX - r.left) / r.width * (D.n - 1)))); };
+    box.addEventListener('pointermove', e => show(at(e)));
+    box.addEventListener('pointerdown', e => show(at(e)));
+    box.addEventListener('pointerleave', e => { hideAt = setTimeout(() => box.classList.remove('hov'), e.pointerType === 'touch' ? 2200 : 0); });
+    const ax = h('div', { class: 'hm-ax' }, D.ticks.map(([i, t]) => h('span', { class: (i === 0 ? 'first' : i === D.n - 1 ? 'last' : '') + (i === last && D.n > 1 ? ' on' : ''), style: `left:${X(i) / 10}%` }, t)));
+    return [box, ax];
+  }
+  function loadHistory() {
+    SP.loading = true;
+    api('usage/history').then(j => { SP.hist = j; }).catch(() => {}).finally(() => { SP.loading = false; SP.histAt = Date.now(); renderStats(); });
+  }
+  function pick(k) {
+    SP.range = k; if (k === 'day' || k === 'week') localStorage.setItem('bd.home.range', k);
+    renderStats();
   }
   function spend(u) {
-    const totals = dayTotals(u); const today = totals.at(-1); const usual = usualDay(u);
-    return h('div', { class: 'hm-spend' },
+    if (!SP.el) SP.el = h('div', { class: 'hm-spend' });
+    const avail = ranges(u); if (!avail.some(([k]) => k === SP.range)) SP.range = 'week';
+    const old = SP.range === 'month' || SP.range === 'year';
+    if (old && !SP.loading && Date.now() - SP.histAt > 300e3) loadHistory();
+    const D = old && !SP.hist ? null : points(u, SP.range);
+    SP.el.classList.toggle('busy', SP.loading || !D);
+    const sig = JSON.stringify([SP.range, avail.length, D && [D.ids, D.pts, D.ghost]]);
+    if (!D || sig === SP.sig) return SP.el; SP.sig = sig;
+    const total = sum(D.pts.map(sum)); const usual = SP.range === 'day' ? usualDay(u) : null;
+    const per = D.ids.map((a, k) => [a, sum(D.pts.map(p => p[k]))]).filter(x => x[1] > 0);
+    const enter = SP.shown !== SP.range; SP.shown = SP.range;
+    SP.el.replaceChildren(
       h('div', { class: 'hm-sh', title: 'What these tokens would cost at API list price. On a subscription nothing is billed per token; this measures how much work the sessions did.' },
-        h('b', { class: 'hm-sv' }, usd(today)), h('span', { class: 'hm-ns' }, 'today', usual ? ` · usual ${usd(usual)}` : '')),
-      bars(u),
-      h('div', { class: 'hm-sf', title: `yesterday ${usd(totals.at(-2))}` }, h('span', null, '7 days'), h('b', null, usd(u.total.week)), h('span', { class: 'sp' }), ...acctIds().filter(a => u[a]).map(a => h('span', { class: 'hm-lk ' + accCls(a), title: `${acct(a)} ${usd(u[a].week)} this week` }, h('i'), usd(u[a].week)))));
+        h('b', { class: 'hm-sv' + (usual && total > usual ? ' warn' : '') }, usd(total)),
+        h('span', { class: 'hm-nt' }, h('span', { class: 'hm-nl' }, D.label), h('span', { class: 'hm-ns' }, usual ? `usual ${usd(usual)}` : D.perDay ? `${usd(total / D.perDay)} a day` : '')),
+        h('span', { class: 'sp' }),
+        h('div', { class: 'seg hm-rng' }, avail.map(([k, l]) => h('button', { class: 'segb' + (k === SP.range ? ' on' : ''), type: 'button', onclick: () => pick(k) }, l)))),
+      h('div', { class: 'hm-chart' + (enter ? ' enter' : '') }, plot(D)),
+      h('div', { class: 'hm-sf' }, ...(per.length > 1 ? per.map(([a, v]) => h('span', { class: 'hm-lk ' + accCls(a), title: `${acct(a)} ${usd(v)}` }, h('i'), acctL(a), h('b', null, usd(v)))) : []),
+        h('span', { class: 'sp' }), FEAT.subagents ? h('button', { class: 'hm-mdl', type: 'button', title: 'Cost by model and subagent', onclick: () => FEAT.subagents.models() }, 'Models', ico('chevronRight', 12)) : null));
+    return SP.el;
   }
   function homeClaude() {
     const LM = S.claude?.limits || {}; const u = S.claude?.usage; const accts = acctIds().filter(a => LM[a]); if (!accts.length && !u) return null;
     const cols = Math.max(2, ...accts.map(a => meterCount(LM[a])));
     return h('div', { class: 'hm-cl' },
-      accts.length ? h('div', { class: 'hm-lims' }, accts.map(a => login(a, LM[a], cols))) : null,
+      accts.length ? h('div', { class: 'hm-lims' + (accts.length === 1 ? ' one' : '') }, accts.map(a => login(a, LM[a], cols))) : null,
       u ? spend(u) : null);
   }
   return { homeNow, homeClaude };

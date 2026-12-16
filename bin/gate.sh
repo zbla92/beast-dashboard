@@ -130,6 +130,7 @@ fi
 r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{"id":"gate-nope","path":"x","text":"x","create":true}' "$B/api/savefile") $(curl -s -m 5 -o /dev/null -w '%{http_code}' "$B/api/paths/gate-nope")"
 [ "$r" = "404 404" ] && ok "savefile / paths unknown project -> 404" || fail "savefile / paths unknown project -> $r"
 json "/api/usage/models?days=7"
+json "/api/usage/history"
 if [ -n "$CLS" ]; then json "/api/subagents/$CLS" 200 404; else ok "no claude session for /api/subagents"; fi
 json "/api/history-last?id=gate-nope" 404
 r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{"id":"nope","path":"/"}' "$B/api/worktree-remove")"

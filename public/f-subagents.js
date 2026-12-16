@@ -1,5 +1,5 @@
 'use strict';
-// F: subagents + cost by model. Registers FEAT.subagents { chatBar, homeTiles }.
+// F: subagents + cost by model. Registers FEAT.subagents { chatBar, models }.
 (() => {
   const FAMS = ['opus', 'sonnet', 'haiku', 'fable', 'other'];
   const AGENT_ROWS = 4;
@@ -122,8 +122,8 @@
     draw(); refresh(); st.timer = setInterval(() => { if (!document.hidden) refresh(); }, 4000);
   }
 
-  // ---- Home tile: cost by model -----------------------------------------------------------------------------
-  const T = { el: null, models: null, flagged: [], at: 0, busy: false, sig: '', range: 'week' };
+  // ---- Sheet: cost by model ---------------------------------------------------------------------------------
+  const T = { el: null, models: null, flagged: [], busy: false, sig: '', range: 'week' };
   async function loadTile() {
     if (T.busy) return; T.busy = true;
     try {
@@ -140,7 +140,7 @@
         } catch {}
       }
       flagged.sort((x, y) => y.startedAt - x.startedAt); T.flagged = flagged;
-    } catch {} finally { T.busy = false; T.at = Date.now(); paintTile(); if (typeof renderFeatHome === 'function') try { renderFeatHome(); } catch {} }
+    } catch {} finally { T.busy = false; paintTile(); }
   }
   const share = (v, total) => { const p = v / total * 100; return p > 0 && p < 1 ? '<1%' : Math.round(p) + '%'; };
   function stack(by, total) {
@@ -168,10 +168,22 @@
       h('div', { class: 'sa-grid' }, stack(by, total), wTot > 0 ? agentRows(M, wTot) : null),
       T.flagged.length ? h('div', { class: 'sa-fl' }, h('div', { class: 'sa-lbl' }, gl('⚠ Flagged today', 12)), ...T.flagged.slice(0, 5).map(a => h('div', { class: 'sa-flrow' }, h('span', { class: 'sa-flag' }, a.flag), h('span', { class: 'dim sa-fld' }, (a.description || a.type) + ' · ' + a.session), h('b', { class: 'mono' }, money(a.cost))))) : null].filter(Boolean));
   }
-  function homeTiles() {
-    if (!T.el) T.el = h('div', { class: 'tile sa-tile' });
-    if (!document.hidden && Date.now() - T.at > 60000) loadTile();
-    return T.models ? T.el : null;
+  function modelsSheet() {
+    const m = $('#modal'); m.classList.remove('hidden');
+    T.el = h('div', { class: 'tile sa-tile' }, h('div', { class: 'sa-empty dim' }, 'Loading…')); T.sig = '';
+    const box = h('div', { class: 'box sa-box sa-mdl' },
+      h('div', { class: 'sa-head' }, h('h3', null, gl('◇ Cost by model')), h('span', { class: 'sa-sp' }), h('button', { class: 'btn sm ghost icon', title: 'close (Esc)', onclick: () => close() }, ico('x', 15))),
+      h('div', { class: 'sa-body' }, T.el));
+    const owns = () => m.firstChild === box && !m.classList.contains('hidden');
+    const timer = setInterval(() => { if (!owns()) cleanup(); else if (!document.hidden) loadTile(); }, 60000);
+    const cleanup = () => { clearInterval(timer); document.removeEventListener('keydown', esc, true); if (m.onclick === onOut) m.onclick = null; };
+    const close = () => { const mine = owns(); cleanup(); if (mine) m.classList.add('hidden'); };
+    const esc = e => { if (!owns()) return cleanup(); if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+    const onOut = e => { if (e.target === m) close(); };
+    document.addEventListener('keydown', esc, true);
+    m.replaceChildren(box); m.onclick = onOut;
+    if (T.models) paintTile();
+    loadTile();
   }
 
   // ?subagents=<tmux name>[&agent=<id>] or &chip=1: opens that chat with the sheet on top (screenshots / tests)
@@ -184,5 +196,5 @@
     return true;
   }
 
-  FEAT.subagents = { chatBar, sessMenu, homeTiles, deepLink, sheet, agents: name => DATA.get(name)?.j?.agents || [], partial: name => !!DATA.get(name)?.j?.partial };
+  FEAT.subagents = { chatBar, sessMenu, models: modelsSheet, deepLink, sheet, agents: name => DATA.get(name)?.j?.agents || [], partial: name => !!DATA.get(name)?.j?.partial };
 })();

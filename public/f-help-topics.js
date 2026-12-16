@@ -474,7 +474,7 @@ const HELP = [
       {
         h: 'On Home',
         md: [
-          'A Home card shows today and the week per model and a 7-day line, for all models and for subagents. It is useful for checking that routine work runs on a cheaper model.',
+          '**Models** under the spend chart on Home opens today and the week per model, for all models and for subagents. It is useful for checking that routine work runs on a cheaper model. It loads only while it is open.',
         ].join('\n'),
       },
     ],
