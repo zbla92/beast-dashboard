@@ -5,7 +5,8 @@ database, a `reviewer`, a `writer`. Each one has its own folder with its instruc
 credentials and history. You talk to it in **its own chat**, which looks and works like any other
 dashboard chat, and you teach it there ("remember that …"). Any other session can **call** it
 (`bd-bot db "task"`); every call is a separate chat listed under the bot that can be opened and
-continued. A Claude bot can also be loaded as a **skill** by other agents (section 12).
+continued. A caller teaches it with `bd-bot --teach db "…"` (6.7). A bot is always called as its own
+agent: it is no longer loaded as a skill (section 12).
 
 This page is the contract the store ([`lib/specialists.js`](../../lib/specialists.js)), the runs
 ([`lib/specialist-runs.js`](../../lib/specialist-runs.js)), history
@@ -93,11 +94,11 @@ Rules that follow from the owner's decisions, used everywhere below:
   "color": null,
   "provider": "claude",
   "model": "sonnet",
-  "effort": null,
+  "effort": "high",
   "account": "personal",
   "mode": "run",
   "permissionMode": "dontAsk",
-  "use": "skill",
+  "use": "agent",
   "createdAt": "2026-11-11T08:30:05.123Z",
   "updatedAt": "2026-11-11T08:30:05.123Z"
 }
@@ -111,12 +112,12 @@ Rules that follow from the owner's decisions, used everywhere below:
 | `icon` | string | `◆` today; **NEW (T2)** `auto` | one line, 1–16 UTF-16 units. Read by the icon rule (section 4): an icon key, `auto`, or a legacy glyph (one emoji or short text) | yes |
 | `color` | string \| null | `null` | `#rgb` or `#rrggbb`, stored lowercase. `null` = the colour from the name hash (section 4) | yes |
 | `provider` | string | `claude` | `claude` (Claude Code), `openai` or `xai` (text-only chat, 8.3); `api`, `codex`, `grok` are reserved and refused with "not available yet" | yes |
-| `model` | string \| null | `null` | `claude`: `null` = the account default; `opus`, `sonnet`, `haiku`, `fable` (each optionally `[1m]`) or a full id `claude-…`. `openai` / `xai`: required, the provider's model id as one line of 1–128 chars (e.g. `gpt-5`, `grok-4`), not checked against the provider. `"default"` is stored as `null` | yes |
-| `effort` | string \| null | `null` | `low`, `medium`, `high`, `xhigh`, `max`; `null` = default. Ignored by `openai` / `xai` (kept as stored) | yes |
+| `model` | string | `sonnet` | `claude`: pinned per bot: a stored `null` (older bots) reads and is written back as `sonnet`; `opus`, `sonnet`, `haiku`, `fable` (each optionally `[1m]`) or a full id `claude-…`. `openai` / `xai`: required, the provider's model id as one line of 1–128 chars (e.g. `gpt-5`, `grok-4`), not checked against the provider. For `claude`, `"default"` and `null` are stored as `sonnet` | yes |
+| `effort` | string | `high` | `low`, `medium`, `high`, `xhigh`, `max`; pinned per bot: `null` reads and is written back as `high` for `claude`. Ignored by `openai` / `xai` (kept as stored, may be `null`) | yes |
 | `account` | string | `personal` | `personal` (`~/.claude`) or `company` (`~/.claude-company`). Ignored by `openai` / `xai`: their runs are named and recorded as `personal` (kept as stored) | yes |
 | `mode` | string | `run` | `run` or `thread`. Still validated and stored; **NEW (T2)** ignored everywhere (section 1 rule 3) | yes, never shown |
 | `permissionMode` | string | `bypassPermissions` | a `claude --permission-mode` value: `bypassPermissions`, `acceptEdits`, `auto`, `manual`, `dontAsk`, `plan`. Applies to the own chat and to calls. Ignored by `openai` / `xai` (kept as stored) | yes |
-| `use` | string | `skill` on create (`agent` for `openai` / `xai`); `agent` when the key is missing | `skill` (agents load it as a skill, section 12), `agent` (agents call it with `bd-ask` / `bd-bot`) or `both`. `openai` / `xai`: only `agent` | yes |
+| `use` | string | `agent` | always `agent`: agents call the bot with `bd-ask` / `bd-bot`. Any other value sent is 400 `use must be agent: a bot is always called as its own agent`; a stored `skill` / `both` or a missing key reads as `agent` and is written as `agent` with the next change | yes |
 | `createdAt` | string | — | ISO 8601 UTC, set by the store | no |
 | `updatedAt` | string | — | ISO 8601 UTC, bumped by every update and every history commit | no |
 
@@ -125,10 +126,9 @@ The provider, `use` and invalid-profile rules are unchanged (`lib/specialists.js
 - An update that changes `provider` must leave a valid `model` for the new provider: switching to
   `openai` or `xai` needs a model id in the same request (or already stored), and a model id that is
   not a Claude model is refused when switching back to `claude` (send `"model": null`).
-- A profile made before `use` existed has no `use` key and reads as `agent`. An update or create that
-  sets `provider` to `openai` or `xai` stores `use: "agent"`; sending `use: "skill"` or `"both"`
-  while the provider ends up `openai` / `xai` is 400 `<provider> specialists can only be used as an
-  agent`. A stored `skill` / `both` on an `openai` / `xai` profile reads as `agent`.
+- Model and effort are pinned: every launch of a `claude` bot (call, teaching run, own chat) passes
+  `--model` and `--effort` from the profile, never the account default. The `"default"` model and a
+  `null` effort sent by an update store the pins (`sonnet`, `high`).
 - Unknown keys in the file are kept on update and not returned by the API.
 - A file that is not a JSON object, or has an invalid field, makes the bot **invalid**: the list
   shows it as `{ name, dir, error }`, `GET` and `ask` answer 409 with that error, and an update that
@@ -292,6 +292,13 @@ the bot's own chat for every bot, whatever `mode` says, and it is started withou
 - The session record (`lib/claude.js`) carries `specialist: "<name>"`, so the UI lists the chat
   under its bot, never under Sessions, and the restore list skips it (existing).
 - The bot chat is a git working folder (section 2), so `plan new` and the plan panel work in it.
+- **Lifecycle** (`specialist-runs.js` `endIdleChats`): the own chat is started only on demand
+  (`POST …/chat`, a send to it); the server starts no bot session at boot. Once a minute the server
+  ends every own chat that is live, not `working` or `waiting`, has no queued message, no teaching
+  turn running, and whose last state change is at least 15 minutes old. It is ended through the
+  normal stop path (`actions.stop`, then the session record is dropped), so `thread.json` keeps the
+  conversation and the next `chat` resumes it. Standing chats left from before this rule end the
+  same way within about a minute of the first server start that has it.
 
 ## 6. Teaching
 
@@ -353,7 +360,7 @@ session (old `training.js` `send` / `chatSend`); the commit, guard and undo code
    would copy credential values into `.bd/`; it is protected by the deny rules (6.6) and the commit
    guard (6.4).
 
-Calls (section 8) do not start teaching turns. A call's settings deny edits to the memory files;
+Calls (section 8) do not start teaching turns; teaching runs (6.7) do. A call's settings deny edits to the memory files;
 anything a call still changes through Bash is committed as `outside` before the next turn, upload,
 undo or instructions update, and at server start.
 
@@ -362,26 +369,27 @@ undo or instructions update, and at server start.
 A block at the very top of the bot's `CLAUDE.md`, written by the dashboard:
 
 ```
-<!-- beast-dash bot preamble v1: written by the dashboard, do not edit -->
+<!-- beast-dash bot preamble v2: written by the dashboard, do not edit -->
 ## How this bot works
 
 - This folder is your memory. When the owner asks you to remember something, write it to the right file: rules and behaviour in CLAUDE.md below this block, voice and wording in style.md, facts and procedures in knowledge/, real samples in examples/. Keep CLAUDE.md short and put long material in knowledge/.
-- Keep one line near the top of CLAUDE.md, below this block, that starts with `When to use:` and says in under 300 characters which work an agent should hand to you or load you for. Change it when your scope changes.
+- Keep one line near the top of CLAUDE.md, below this block, that starts with `When to use:` and says in under 300 characters which work an agent should hand to you. Change it when your scope changes.
 - Never change specialist.json, .claude/, .mcp.json, .gitignore, .git/, .bd/ or this block, and never read .secrets/. Changes to those paths are put back when your turn ends.
 - Every change to your memory is saved to your history when the turn ends; the owner can see and undo it in your settings. When a turn changed your memory, end the reply with one line: Summary: <what you learned, under 80 characters>.
-- When you are called from another session, do the task and do not change your memory. If the caller wants to teach you something, say that teaching happens in your own chat.
+- A message from another session is a task: do it and do not change your memory. A message that starts with `Teach:` is teaching: change your memory as it asks and reply in a line or two. If a caller wants to teach you something in a task, tell them to run `bd-bot --teach <your name> "<what to remember>"`.
 - Credentials are set only in your settings and reach you as environment variables, named at the start of the session. Use them by name; never print, write or repeat their values. If someone pastes a password, token or key into the chat, do not use it or write it anywhere: ask the owner to add it in your settings.
-- An agent that loads this profile as a skill ignores this block.
 <!-- beast-dash bot preamble end -->
 ```
 
 - **Markers.** The block is everything from the line
-  `<!-- beast-dash bot preamble v1: written by the dashboard, do not edit -->` through the line
+  `<!-- beast-dash bot preamble v2: written by the dashboard, do not edit -->` through the line
   `<!-- beast-dash bot preamble end -->`, followed by one blank line. Only the first start marker
   and the first end marker after it count. When both are there the bytes between them are
   replaced; when the start marker is missing, any stray end-marker line is removed and the block is
   inserted at the top; a start marker without an end marker is removed and the block inserted at
-  the top. `v1` is the block version; a later version replaces an older block the same way.
+  the top. `v2` is the block version; a later version replaces an older block the same way (v2
+  replaced v1 when skills were removed and `--teach` came: each bot gets a `preamble` commit at its
+  next call, chat or teaching run).
 - **When it is written.** At create; at every launch of the own chat and of a call when no teaching
   turn is running; at the end of every teaching turn (6.2 step 3). It is written only when the
   bytes differ. Outside a turn, a change is committed on its own with source `preamble`, message
@@ -420,7 +428,8 @@ A block at the very top of the bot's `CLAUDE.md`, written by the dashboard:
   case is logged with the path and the access name, never the value. A commit that ends up empty is
   not made.
 - **Sources** (`Bd-Source:` trailer): existing `start`, `trainer`, `upload`, `profile`, `outside`,
-  `undo`; **NEW (T2)** `chat` (a teaching turn) and `preamble` (6.3). Old commits keep their sources.
+  `undo`; **NEW (T2)** `chat` (a teaching turn) and `preamble` (6.3); `teach` (a teaching run, 6.7).
+  Old commits keep their sources.
 - Existing: every commit bumps `updatedAt`; the undone commit is the `Bd-Undo: <sha>` trailer.
   `profile` commits come from an instructions update (`Edited instructions`), `outside` commits are
   `Changes made outside training`.
@@ -455,7 +464,7 @@ with `the bot folder path has characters the permission rules can't hold`):
 
 | File | Used by | `permissions.deny` |
 |---|---|---|
-| `.bd/settings.json` | the own chat | `Read`, `Edit`, `Write`, `Glob`, `Grep`, `NotebookEdit` on `<dir>/.secrets` and `<dir>/.secrets/**`; `Edit`, `Write`, `NotebookEdit` on `<dir>/specialist.json`, `<dir>/CLAUDE.local.md`, `<dir>/.claude/**`, `<dir>/.mcp.json`, `<dir>/.gitignore`, `<dir>/.git/**`, `<dir>/.bd/**` |
+| `.bd/settings.json` | the own chat and teaching runs (6.7) | `Read`, `Edit`, `Write`, `Glob`, `Grep`, `NotebookEdit` on `<dir>/.secrets` and `<dir>/.secrets/**`; `Edit`, `Write`, `NotebookEdit` on `<dir>/specialist.json`, `<dir>/CLAUDE.local.md`, `<dir>/.claude/**`, `<dir>/.mcp.json`, `<dir>/.gitignore`, `<dir>/.git/**`, `<dir>/.bd/**` |
 | `.bd/call-settings.json` | every call | everything in the row above, plus `Edit`, `Write`, `NotebookEdit` on `<dir>/CLAUDE.md`, `<dir>/style.md`, `<dir>/knowledge/**`, `<dir>/examples/**` |
 
 - There are no `allow` rules: the bot's `permissionMode` and its own `.claude/settings.json` decide
@@ -467,6 +476,24 @@ with `the bot folder path has characters the permission rules can't hold`):
 - Existing (`bin/headless-runner.js`): `--settings` is accepted only together with `--trainer` (the
   runner exits 2 otherwise). T3 lifts that for bot sessions (16.1).
 - Bash is not confined (6.1). Real separation is out of scope (section 13).
+
+### 6.7 Teaching from another session
+
+`bd-bot --teach <name> "<what to remember>"` (`POST /api/specialist/<name>/teach`,
+`specialist-runs.js` `teach`) lets a caller teach a bot without opening its chat. It is a run of
+kind `teach` (8.1 names, 8.4 states):
+
+- The task sent is `Teach: <text>`; the preamble (6.3) tells the bot to change its memory as asked
+  and reply in a line or two.
+- It runs like a call (fresh conversation, exits at the first result, pinned model and effort,
+  `--accesses`) but with `.bd/settings.json`, so the memory files are writable, and inside a
+  teaching turn (`training.js` `teachStart` / `teachEnd`): the guard is taken before launch, and
+  when the result is stored the guard is restored and the changes are committed with source `teach`
+  (message from the `Summary:` line, else `Learned: <paths>`).
+- 409 `the bot is busy` while any teaching turn of the bot (own chat or another teaching run) is
+  running; 400 for `openai` / `xai` bots (`<provider> bots learn only from their instructions in
+  settings`); a teaching run cannot be continued (`run/<runId>/send` answers 400
+  `a teaching run cannot be continued: teach the bot again`).
 
 ## 7. Credentials
 
@@ -525,15 +552,24 @@ treat them as dashboard chats. The name rules of section 3 make every id parse b
 
 ### 8.2 Launch and lifecycle
 
-- A call is a headless chat in the bot folder on the bot's account, with `--model` / `--effort` when
-  set. `permissionMode` `bypassPermissions` keeps `--dangerously-skip-permissions`; any other value
+- A call is a headless chat in the bot folder on the bot's account, always with `--model` /
+  `--effort` from the profile (section 3: pinned, `sonnet` / `high` when unset). `permissionMode` `bypassPermissions` keeps `--dangerously-skip-permissions`; any other value
   passes `--permission-mode <value>` and keeps `--permission-prompt-tool stdio`, so prompts reach
   the dashboard's permission UI (`lib/headless.js` `runnerArgs`). **NEW (T3)**: plus
   `--settings <dir>/.bd/call-settings.json` (6.6).
 - Every call starts a fresh conversation. When its result is stored in `.bd/runs/<runId>.json`, the
   runner exits and the tmux session ends. The call stays readable and can be continued (8.6).
+- **Retry** (`specialist-runs.js` `retry`): when the first result of a call or teaching run is an
+  `api_error` that came less than 60 s into the turn, the run is launched once more in a new
+  conversation under the same tmux name, with the same runner options (model, effort, settings,
+  accesses, add-dirs) and the same task; the record gets `retries: 1` and stays non-final meanwhile.
+  A second `api_error`, a late one, or any other error ends the run as `error`.
 - 429 when 4 calls of the bot are active. Run records are never pruned; lists read the newest 500
   at most.
+- **Run record** (`.bd/runs/<runId>.json`, `store.checkRun`) carries, besides the existing fields:
+  `kind` (`call` or `teach`; `call` for older records), `model` and `effort` the run was launched
+  with (`null` when not known), `caller` (the calling tmux session or `null`), `callerCwd` (the
+  caller's absolute working folder or `null`) and `retries` (0 or 1; 0 for older records).
 - `files`: up to 20 absolute paths of existing regular files, appended to the task as
   `\n\nFiles for this task:\n- /abs/file` and passed as `--add-dir` (their folders). Contents are
   never inlined.
@@ -617,7 +653,8 @@ main-thread assistant message in the transcript after the turn's prompt. Capped 
 (relaunching it with `--resume <sessionId>` if it ended), sets `state` back to `working`,
 `turns + 1`, and replaces `text` with the new turn's result. 409 while the run is not final, when the
 provider changed between Claude and `openai` / `xai` since the run was made, and without a usable
-key. 400 for an old thread-ask runId.
+key. 400 for an old thread-ask runId and for a teaching run (6.7). A continued run keeps its pinned
+model and effort and its settings file (`call-settings.json`).
 
 ## 9. `bd-ask` and `bd-bot`
 
@@ -626,13 +663,14 @@ its answer.
 
 | Form or flag | Meaning |
 |---|---|
-| `bd-ask --list` | one line per valid bot: `<name>\t<title>\t<description>\t<use>` |
+| `bd-ask --list` | one line per valid bot: `<name>\t<title>\t<description>\t<use>`; `<use>` is always `agent` |
 | `bd-ask <name> (<task> \| -) …` | call a bot and wait for its answer (`-` reads the task from stdin) |
 | `--file <path>` | a file the bot should read (repeatable; relative paths are made absolute) |
 | `--source <path>` | a text file appended verbatim to the task under `Original material (verbatim):` (repeatable) |
 | `--no-wait` | start the call and print its runId only |
 | `bd-ask --wait <runId>` | wait for an existing call and print its answer |
 | `bd-ask --continue <runId> (<text> \| -)` | send a follow-up to a finished call and wait for the new answer (8.6) |
+| `bd-ask --teach <name> (<text> \| -)` | teach the bot something it keeps (6.7), wait and print its short reply; `--timeout` applies, `--file`, `--source` and `--no-wait` do not |
 | `--timeout <sec>` | stop waiting after this many seconds (default 900); the call keeps going |
 
 Exit codes: 0 answer printed, 1 bot or run error, 2 usage, 3 dashboard unreachable, 4 timed out
@@ -640,6 +678,8 @@ Exit codes: 0 answer printed, 1 bot or run error, 2 usage, 3 dashboard unreachab
 on stderr as `needs an answer in the dashboard` while waiting goes on.
 
 - **NEW (T2)**: sends `from` (8.5) when run inside tmux. Output, flags and exit codes do not change.
+- A call and a teaching run also send `callerCwd`, the absolute folder `bd-ask` runs in; it is kept
+  on the run record.
 - **NEW (T4)** `bin/bd-bot`: the same program under a second name (a symlink to `bin/bd-ask` or a
   two-line wrapper that runs it). Flags, stdout, `--list` output and exit codes are identical; only
   the usage text and stderr messages use the name it was called by (`path.basename(process.argv[1])`).
@@ -693,21 +733,23 @@ or `null` before the own chat was ever opened:
 `state`: `idle`, `working`, `waiting` or `null` when not live. Existing: `{ tmux, live, state }`,
 set only for `mode: thread`.
 
-**Run object** (`R`), existing plus **NEW (T2)** `caller`:
+**Run object** (`R`), existing plus **NEW (T2)** `caller`, and `kind`, `model`, `effort`,
+`callerCwd`, `retries` (8.2):
 
 ```json
-{ "runId": "claude-spec-db-261111-0930", "specialist": "db", "mode": "run",
-  "tmux": "claude-spec-db-261111-0930", "account": "personal", "caller": "claude-chat-261111-0912",
+{ "runId": "claude-spec-db-261111-0930", "specialist": "db", "mode": "run", "kind": "call",
+  "tmux": "claude-spec-db-261111-0930", "account": "personal", "model": "sonnet", "effort": "high",
+  "caller": "claude-chat-261111-0912", "callerCwd": "/abs/…/repo",
   "sessionId": "0b8f7a2c-1111-4222-8333-444455556666", "cwd": "/abs/…/db", "transcriptPath": "/abs/…/<sessionId>.jsonl",
   "state": "done", "task": "How many rows …", "text": "1 204 …", "truncated": false, "error": null,
-  "startedAt": 1762850000000, "endedAt": 1762850042000, "turns": 1 }
+  "startedAt": 1762850000000, "endedAt": 1762850042000, "turns": 1, "retries": 0 }
 ```
 
 `endedAt` is `null` until a final state, `text` `null` until the turn has a result. A **run
 summary** (`RS`, used in lists) is `R` without `text`, with `task` cut to 200 chars and `preview`
 (the first 200 chars of `text`, or `null`).
 
-**Commit object** (`C`), existing; `source` gains `chat` and `preamble`:
+**Commit object** (`C`), existing; `source` gains `chat`, `preamble` and `teach`:
 
 ```json
 { "id": "3f1c…40 hex", "short": "3f1c2ab", "message": "Use the read replica for counts",
@@ -730,7 +772,8 @@ All under `/api/`. "Changed" and "new" are **NEW**, with the task that builds th
 | `POST specialist/<name>` (update) | changed | T4 |
 | `POST specialist/<name>/chat` | **new** | T2 |
 | `POST specialist/<name>/archive` | changed | T2 |
-| `POST specialist/<name>/ask` | changed | T2, T3 |
+| `POST specialist/<name>/ask` | changed (`callerCwd`) | T2, T3, T24 |
+| `POST specialist/<name>/teach` | **new** | T24 |
 | `GET specialist/run/<runId>` | changed (`caller`) | T2 |
 | `POST specialist/run/<runId>/send` | changed (credential check) | T3 |
 | `POST specialist/<name>/skill/sync` | kept as it is | — |
@@ -834,17 +877,25 @@ The generated skill is removed before the move (12.4). Restoring is moving the f
 
 #### `POST /api/specialist/<name>/ask` — call a bot
 
-Request: `{ "text": "…", "files"?: ["/abs/file", …], "from"?: "<caller tmux>", "wait"?: false, "timeoutSec"?: 300 }`
+Request: `{ "text": "…", "files"?: ["/abs/file", …], "from"?: "<caller tmux>", "callerCwd"?: "/abs/dir", "wait"?: false, "timeoutSec"?: 300, "budgetSec"?: 900 }`
 
 - `text`: required, not blank; with the file list at most 100 000 chars.
 - `files`: 8.2. `openai` / `xai`: `files` must be absent or empty (400); without a usable key 409
   `no key for <provider>: <what is wrong>; see docs/guide/specialists.md` (the path is
   `lib/providers.js` `DOCS`; the stub at that path points here).
 - **NEW (T2)** `from`: 8.5. Always starts a run (section 8).
+- `callerCwd`: an absolute path of at most 4096 chars without line breaks (400 `callerCwd must be
+  an absolute path` otherwise), stored on the run.
 - **NEW (T3)**: 409 when `text` contains a credential value (section 7).
 - `wait: true` holds the request until a final state or `timeoutSec` (1–1800, default 300).
 - Response: `{ "ok": true, …R }`, plus `"timedOut": true` when the wait ended first. Without `wait`
   it answers once the run is started (`state` `starting` or `working`). 429 at 4 active calls.
+
+#### `POST /api/specialist/<name>/teach` — teach a bot
+
+Request: `{ "text": "…", "from"?, "callerCwd"?, "wait"?, "timeoutSec"?, "budgetSec"? }`, the same
+rules as `ask` (no `files`). Starts a teaching run (6.7) and answers like `ask`, with
+`kind: "teach"`. 409 `the bot is busy` during a teaching turn; 400 for `openai` / `xai` bots.
 
 #### `GET /api/specialist/run/<runId>?wait=1&timeoutSec=300`
 
@@ -915,9 +966,11 @@ owner can end. `.trainers/`, `trainer.json` and `feedback.jsonl` stay on disk.
 
 ## 12. Bots as skills
 
-Existing (`lib/specialist-skill.js`), unchanged by the switch to bots; "specialist" below is the
-internal word for a bot. The preamble (6.3) is part of `CLAUDE.md` and so of what a loading agent
-reads; its last line tells that agent to ignore it.
+**Skill mode is removed** (T24): every bot reads `use: "agent"` (section 3), so sync and boot write
+no skill and remove the generated skill a bot still has (an edited one is backed up first, 12.5).
+T25 replaces this section with a skill that only describes the bot and how to call it. Until then
+the generator below (`lib/specialist-skill.js`) is unchanged; "specialist" is the internal word for
+a bot.
 
 Asking a specialist means the asking agent writes a summary of the task, and facts get lost in that
 summary. Used as a **skill**, the specialist's trained profile goes the other way: the agent that

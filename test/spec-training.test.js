@@ -342,7 +342,7 @@ test('own chat: a new bot is a repository with the preamble; teaching turns comm
   const dir = made.specialist.dir;
   const commits = async () => (await call('GET', `/api/specialist/${name}/train/history`))[1].commits;
   assert.deepStrictEqual((await commits()).map(x => [x.source, x.message]), [['start', 'Starting point']]);
-  assert.ok(gitIn(dir, 'show', 'HEAD:CLAUDE.md').startsWith('<!-- beast-dash bot preamble v1: written by the dashboard, do not edit -->\n'));
+  assert.ok(gitIn(dir, 'show', 'HEAD:CLAUDE.md').startsWith('<!-- beast-dash bot preamble v2: written by the dashboard, do not edit -->\n'));
   assert.deepStrictEqual(gitIn(dir, 'ls-files').trim().split('\n'), ['CLAUDE.md']);
   const [o, opened] = await call('POST', `/api/specialist/${name}/chat`, {});
   const tmux = `claude-spec-${name}`;

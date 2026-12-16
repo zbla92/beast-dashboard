@@ -169,6 +169,28 @@ test('a call runs with --settings call-settings.json next to --accesses under by
   assert.deepStrictEqual(settingsOf(again[again.length - 1].argv), ownSettings(path.join(p.dir, '.bd', 'call-settings.json')));
 });
 
+test('a teaching run uses the chat settings.json with --accesses, its values only reach the env, and its commit never holds .secrets', async () => {
+  const p = withAccess();
+  const n0 = fakeArgs().length;
+  const [s, taught] = await call('POST', `/api/specialist/${p.name}/teach`, { text: 'remember the greeting\nwrite knowledge/greet.md=Say Hej.', callerCwd: '/work/repo', wait: true, timeoutSec: 10 });
+  assert.deepStrictEqual([s, taught.state, taught.kind, taught.callerCwd], [200, 'done', 'teach', '/work/repo']);
+  const a = fakeArgs().slice(n0).find(x => x.cwd === p.dir);
+  assert.deepStrictEqual(settingsOf(a.argv), ownSettings(path.join(p.dir, '.bd', 'settings.json')));
+  assert.deepStrictEqual(ownSettings(path.join(p.dir, '.bd', 'settings.json')), { permissions: { deny: chatDeny(p.dir) } });
+  assert.deepStrictEqual([flagOf(a.argv, '--model'), flagOf(a.argv, '--effort')], ['sonnet', 'high']);
+  assert.ok(a.argv.includes('--dangerously-skip-permissions'));
+  assert.strictEqual(a.env.DB_URL, SECRET);
+  assert.ok(!a.argv.join('\n').includes(SECRET));
+  assert.deepStrictEqual([claude.get(taught.tmux).runner.accesses, claude.get(taught.tmux).runner.settings], [p.dir, path.join(p.dir, '.bd', 'settings.json')]);
+  const commit = await until(async () => (await training.history(p.name)).commits.find(c => c.source === 'teach'));
+  assert.deepStrictEqual(commit.files.map(f => f.path), ['knowledge/greet.md']);
+  assert.ok(!tracked(p.dir).some(f => f.startsWith('.secrets')));
+  assert.ok(!history(p.dir).includes(SECRET));
+  await until(async () => !(await tmuxHas(taught.tmux)));
+  const [c2, refused] = await call('POST', `/api/specialist/run/${taught.runId}/send`, { text: 'more' });
+  assert.deepStrictEqual([c2, refused.error], [400, 'a teaching run cannot be continued: teach the bot again']);
+});
+
 test('the own chat runs with --settings settings.json and keeps it through an in-runner restart and a respawn', async () => {
   const p = withAccess({ mode: 'thread', permissionMode: 'acceptEdits' });
   const n0 = fakeArgs().length;
@@ -183,7 +205,7 @@ test('the own chat runs with --settings settings.json and keeps it through an in
   assert.strictEqual(opened.thread.tmux || tmux, tmux);
   const rec = claude.get(tmux);
   assert.deepStrictEqual([rec.runner.settings, rec.runner.accesses], [chatFile, p.dir]);
-  assert.deepStrictEqual(headless.runnerArgs(rec.runner).slice(-4), ['--accesses', p.dir, '--settings', chatFile]);
+  assert.deepStrictEqual(headless.runnerArgs(rec.runner).slice(-8), ['--accesses', p.dir, '--settings', chatFile, '--model', 'sonnet', '--effort', 'high']);
 
   const n1 = fakeArgs().length;
   assert.strictEqual((await headless.restartChat(tmux, claude.get(tmux))).ok, true);

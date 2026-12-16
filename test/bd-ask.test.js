@@ -38,13 +38,14 @@ test('--list prints name, title, description and use per specialist', async t =>
   const d = await fakeDash(t, () => [200, { ok: true, specialists: [
     { name: 'writer', title: 'Writer', description: 'Drafts  messages\nin my voice', use: 'both' },
     { name: 'plain', title: 'Plain', description: 'No use key' },
+    { name: 'old', title: 'Old', description: 'Gone', use: 'agent', retired: 'subagent' },
     { name: 'broken', dir: '/x', error: 'bad json' },
   ] }]);
   const o = io();
   assert.equal(await main(['--list'], envOf(d), o), 0);
   assert.equal(d.seen[0].method, 'GET');
   assert.equal(d.seen[0].url, '/api/specialists');
-  assert.deepEqual(o.outs, ['writer\tWriter\tDrafts messages in my voice\tboth', 'plain\tPlain\tNo use key\tagent', 'broken\t(invalid: bad json)']);
+  assert.deepEqual(o.outs, ['writer\tWriter\tDrafts messages in my voice\tboth', 'plain\tPlain\tNo use key\tagent', 'old\tOld\tGone\tsubagent', 'broken\t(invalid: bad json)']);
 });
 
 test('asking posts text, absolute files and wait, then prints only the text', async t => {
@@ -54,7 +55,7 @@ test('asking posts text, absolute files and wait, then prints only the text', as
   assert.equal(d.seen.length, 1);
   assert.equal(d.seen[0].method, 'POST');
   assert.equal(d.seen[0].url, '/api/specialist/writer/ask');
-  assert.deepEqual(d.seen[0].body, { text: 'Reply to Ana', wait: true, timeoutSec: 300, budgetSec: 900, files: [path.resolve('/work/repo', 'a.txt'), '/abs/b.txt'] });
+  assert.deepEqual(d.seen[0].body, { text: 'Reply to Ana', wait: true, timeoutSec: 300, budgetSec: 900, callerCwd: '/work/repo', files: [path.resolve('/work/repo', 'a.txt'), '/abs/b.txt'] });
   assert.deepEqual(o.outs, ['Hi there']);
   assert.deepEqual(o.errs, []);
 });
@@ -131,6 +132,23 @@ test('--continue sends the follow-up to the run and waits', async t => {
   assert.equal(d.seen[0].url, `/api/specialist/run/${ID}/send`);
   assert.deepEqual(d.seen[0].body, { text: 'Shorter', wait: true, timeoutSec: 300, budgetSec: 900 });
   assert.deepEqual(o.outs, ['shorter']);
+});
+
+test('--teach posts the lesson with the caller folder to the teach endpoint, waits and prints the short reply', async t => {
+  const d = await fakeDash(t, () => [200, run('done', { text: 'Noted.' })]);
+  const o = io();
+  assert.equal(await main(['--teach', 'writer', 'Greet with Hej', '--timeout', '120'], envOf(d), o), 0, o.errs.join('\n'));
+  assert.equal(d.seen[0].method, 'POST');
+  assert.equal(d.seen[0].url, '/api/specialist/writer/teach');
+  assert.deepEqual(d.seen[0].body, { text: 'Greet with Hej', callerCwd: '/work/repo', wait: true, timeoutSec: 120, budgetSec: 120 });
+  assert.deepEqual(o.outs, ['Noted.']);
+  const s = io({ stdin: () => 'from stdin' });
+  assert.equal(await main(['--teach=writer', '-'], envOf(d), s), 0);
+  assert.equal(d.seen[1].body.text, 'from stdin');
+  for (const argv of [['--teach', 'writer'], ['--teach', 'writer', 'x', 'y'], ['--teach', 'writer', 'x', '--file', 'a'], ['--teach', 'writer', 'x', '--no-wait'], ['--teach', 'writer', 'x', '--continue', ID], ['--teach', 'writer', ' ']]) {
+    assert.equal(await main(argv, envOf(d), io()), 2, argv.join(' '));
+  }
+  assert.equal(d.seen.length, 2);
 });
 
 test('a failed run exits 1 with its error on stderr', async t => {

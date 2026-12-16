@@ -332,7 +332,7 @@ test('fake runner: permission prompts move the run to waiting and back; a runner
   const r = await runs.ask(p.name, { text: 'go' });
   assert.strictEqual(r.state, 'working');
   assert.strictEqual(h.launched[0].opts.specialist, p.name);
-  assert.deepStrictEqual(h.launched[0].opts.runner, { permissionMode: 'bypassPermissions', model: null, effort: null, addDirs: [], exitAfterResult: true, accesses: p.dir, settings: path.join(p.dir, '.bd', 'call-settings.json') });
+  assert.deepStrictEqual(h.launched[0].opts.runner, { permissionMode: 'bypassPermissions', model: 'sonnet', effort: 'high', addDirs: [], exitAfterResult: true, accesses: p.dir, settings: path.join(p.dir, '.bd', 'call-settings.json') });
   h.snaps.set(r.tmux, { pending: [{ rid: 'q' }] });
   h.emit(r.tmux, { ev: 'pending', req: { rid: 'q' } });
   assert.strictEqual(store.getRun(r.runId).state, 'waiting');
@@ -516,7 +516,7 @@ test('fake runner: the own chat refuses a name taken by another session, adopts 
   assert.deepStrictEqual([opened.started, h.launched.length], [true, 1]);
   const { name, opts } = h.launched[0];
   assert.deepStrictEqual([name, opts.start, opts.firstPrompt, opts.specialist, opts.replace], [tmux, 'new', 'Helper', p.name, false]);
-  assert.deepStrictEqual(opts.runner, { permissionMode: 'bypassPermissions', model: null, effort: null, addDirs: [], exitAfterResult: false, accesses: p.dir, settings: path.join(p.dir, '.bd', 'settings.json') });
+  assert.deepStrictEqual(opts.runner, { permissionMode: 'bypassPermissions', model: 'sonnet', effort: 'high', addDirs: [], exitAfterResult: false, accesses: p.dir, settings: path.join(p.dir, '.bd', 'settings.json') });
   h.snaps.set(tmux, { state: 'working', turn: { text: '' }, pending: [], inbox: [] });
   await assert.rejects(runs.chat(p.name, { fresh: true }), e => e.status === 409 && e.message === 'the bot is busy');
   h.snaps.set(tmux, { state: 'idle', turn: null, pending: [], inbox: [{ id: 'm-1', text: 'queued' }] });
@@ -564,6 +564,115 @@ test('fake runner: recentCalls lists open calls first, then the newest finished 
   const item = (await runs.list()).find(s => s.name === p.name);
   assert.deepStrictEqual(item.recentCalls.map(r => r.runId), [made[0], made[6], made[5], made[4], made[3]].map(r => r.runId));
   assert.ok(item.recentCalls.every(r => !('text' in r) && 'caller' in r));
+});
+
+test('fake runner: a run records its kind, the pinned model and effort, the caller and its folder; a bad callerCwd is refused', async () => {
+  const h = fakeHeadless();
+  const runs = createRuns({ store, headless: h, tmuxHas: async name => h.up.has(name) });
+  const p = fresh({ model: 'opus', effort: 'max' });
+  for (const callerCwd of ['relative/dir', '/a\nb', 5, '/' + 'x'.repeat(4096)]) await assert.rejects(runs.ask(p.name, { text: 'x', callerCwd }), e => e.status === 400 && e.message === 'callerCwd must be an absolute path');
+  const r = await runs.ask(p.name, { text: 'x', from: 'claude-chat-261111-0912', callerCwd: '/work/repo' });
+  assert.deepStrictEqual([r.kind, r.model, r.effort, r.caller, r.callerCwd, r.retries], ['call', 'opus', 'max', 'claude-chat-261111-0912', '/work/repo', 0]);
+  assert.deepStrictEqual([h.launched[0].opts.runner.model, h.launched[0].opts.runner.effort], ['opus', 'max']);
+  const old = fresh();
+  fs.writeFileSync(path.join(old.dir, 'specialist.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(old.dir, 'specialist.json'), 'utf8')), model: null, effort: null }));
+  const o = await runs.ask(old.name, { text: 'x' });
+  assert.deepStrictEqual([o.model, o.effort, o.callerCwd], ['sonnet', 'high', null]);
+  assert.deepStrictEqual([h.launched[1].opts.runner.model, h.launched[1].opts.runner.effort], ['sonnet', 'high']);
+});
+
+test('fake runner: an early api_error is retried once in a new session with the same settings and accesses; a second one, a late one or another error ends the run', async () => {
+  const h = fakeHeadless();
+  const runs = createRuns({ store, headless: h, tmuxHas: async name => h.up.has(name) });
+  const p = fresh();
+  const apiError = { ev: 'result', subtype: 'success', reason: 'api_error', isError: true, ms: 332, tools: 0, text: '' };
+  const r = await runs.ask(p.name, { text: 'go' });
+  const waiting = runs.get(r.runId, { wait: true, timeoutSec: 5 });
+  h.up.delete(r.tmux);
+  h.emit(r.tmux, apiError);
+  await until(() => h.launched.length === 2 && h.sent.length === 2);
+  assert.deepStrictEqual([h.launched[1].name, h.launched[1].opts.start, h.launched[1].opts.runner], [r.tmux, 'new', h.launched[0].opts.runner]);
+  assert.deepStrictEqual([h.launched[1].opts.runner.accesses, h.launched[1].opts.runner.settings], [p.dir, path.join(p.dir, '.bd', 'call-settings.json')]);
+  assert.strictEqual(h.sent[1].text, h.sent[0].text);
+  assert.deepStrictEqual([store.getRun(r.runId).state, store.getRun(r.runId).retries], ['working', 1]);
+  h.up.delete(r.tmux);
+  h.emit(r.tmux, apiError);
+  const ended = await waiting;
+  assert.deepStrictEqual([ended.state, ended.error, ended.retries, h.launched.length], ['error', 'success: api_error', 1, 2]);
+  const late = await runs.ask(p.name, { text: 'late' });
+  h.emit(late.tmux, { ...apiError, ms: 120000 });
+  assert.deepStrictEqual([store.getRun(late.runId).state, store.getRun(late.runId).retries, h.launched.length], ['error', 0, 3]);
+  const worked = await runs.ask(p.name, { text: 'worked' });
+  h.emit(worked.tmux, { ...apiError, tools: 2 });
+  assert.deepStrictEqual([store.getRun(worked.runId).state, store.getRun(worked.runId).retries, h.launched.length], ['error', 0, 4]);
+  const other = await runs.ask(p.name, { text: 'other' });
+  h.emit(other.tmux, { ev: 'result', subtype: 'error_max_turns', reason: 'max_turns', isError: true, ms: 10, text: '' });
+  assert.deepStrictEqual([store.getRun(other.runId).state, h.launched.length], ['error', 5]);
+  const ok = await runs.ask(p.name, { text: 'ok' });
+  h.up.delete(ok.tmux);
+  h.emit(ok.tmux, apiError);
+  await until(() => h.launched.length === 7);
+  h.emit(ok.tmux, { ev: 'result', subtype: 'success', reason: 'completed', isError: false, text: 'fine' });
+  assert.deepStrictEqual([store.getRun(ok.runId).state, store.getRun(ok.runId).text, store.getRun(ok.runId).retries], ['done', 'fine', 1]);
+});
+
+test('fake runner: teaching runs once with the chat settings, commits as teach and puts protected files back; it is refused while the bot is busy, cannot be continued and is not for api bots', async () => {
+  const h = fakeHeadless();
+  const training = createTraining({ store, headless: h, tmuxHas: async name => h.up.has(name) });
+  const runs = createRuns({ store, headless: h, tmuxHas: async name => h.up.has(name), training });
+  const p = fresh();
+  const meta = fs.readFileSync(path.join(p.dir, 'specialist.json'), 'utf8');
+  const r = await runs.teach(p.name, { text: 'greet with Hej', from: 'claude-chat-261111-0912', callerCwd: '/work/repo' });
+  assert.deepStrictEqual([r.kind, r.caller, r.callerCwd, r.task], ['teach', 'claude-chat-261111-0912', '/work/repo', 'Teach: greet with Hej']);
+  const runner = h.launched[0].opts.runner;
+  assert.deepStrictEqual([runner.exitAfterResult, runner.accesses, runner.settings, runner.model, runner.effort], [true, p.dir, path.join(p.dir, '.bd', 'settings.json'), 'sonnet', 'high']);
+  assert.match(h.sent[0].text, /Teach: greet with Hej$/);
+  await assert.rejects(runs.teach(p.name, { text: 'more' }), e => e.status === 409 && e.message === 'the bot is busy');
+  fs.mkdirSync(path.join(p.dir, 'knowledge'), { recursive: true });
+  fs.writeFileSync(path.join(p.dir, 'knowledge', 'greet.md'), 'Say Hej.\n');
+  fs.writeFileSync(path.join(p.dir, 'specialist.json'), '{}');
+  h.emit(r.tmux, { ev: 'result', subtype: 'success', reason: 'completed', isError: false, text: 'Noted.\nSummary: greets with Hej' });
+  assert.strictEqual(store.getRun(r.runId).state, 'done');
+  const commit = await until(async () => (await training.history(p.name)).commits.find(c => c.source === 'teach'));
+  assert.deepStrictEqual([commit.message, commit.files.map(f => f.path)], ['greets with Hej', ['knowledge/greet.md']]);
+  assert.deepStrictEqual({ ...JSON.parse(fs.readFileSync(path.join(p.dir, 'specialist.json'), 'utf8')), updatedAt: null }, { ...JSON.parse(meta), updatedAt: null });
+  assert.strictEqual(await training.busy(p.name), null);
+  h.up.delete(r.tmux);
+  await assert.rejects(runs.send(r.runId, { text: 'again' }), e => e.status === 400 && /cannot be continued/.test(e.message));
+  for (const body of [{ text: '' }, { text: 'x', files: [] }, { text: 'x', callerCwd: 'rel' }]) await assert.rejects(runs.teach(p.name, body), status(400));
+  const api = fresh({ provider: 'openai', model: 'gpt-5' });
+  await assert.rejects(runs.teach(api.name, { text: 'x' }), status(400));
+  assert.strictEqual(h.launched.length, 1);
+});
+
+test('fake runner: the own chat ends 15 minutes after its last turn through the normal stop path, never while busy; boot starts no bot session', async () => {
+  const h = fakeHeadless();
+  const ended = [];
+  const T0 = Date.UTC(2026, 10, 11, 9, 0);
+  let clock = T0;
+  const endSession = async tmux => { ended.push(tmux); h.up.delete(tmux); };
+  const runs = createRuns({ store, headless: h, tmuxHas: async name => h.up.has(name), endSession, now: () => clock });
+  const p = fresh({ mode: 'thread' });
+  const tmux = store.threadName(p.name, 'personal');
+  store.setThread(p.name, { account: 'personal', sessionId: null, seq: 0, cwd: p.dir, transcriptPath: null, startedAt: T0 });
+  await runs.boot();
+  assert.strictEqual(h.launched.length, 0);
+  h.up.add(tmux);
+  h.snaps.set(tmux, { state: 'idle', since: T0, turn: null, pending: [], inbox: [] });
+  clock = T0 + 15 * 60 * 1000 - 1;
+  assert.deepStrictEqual(await runs.endIdleChats(), []);
+  clock = T0 + 15 * 60 * 1000;
+  h.snaps.set(tmux, { state: 'working', since: T0, turn: { id: 't' }, pending: [], inbox: [] });
+  assert.deepStrictEqual(await runs.endIdleChats(), []);
+  h.snaps.set(tmux, { state: 'idle', since: T0, turn: null, pending: [], inbox: [{ text: 'queued' }] });
+  assert.deepStrictEqual(await runs.endIdleChats(), []);
+  h.snaps.set(tmux, { state: 'idle', since: T0, turn: null, pending: [], inbox: [], tasks: [{ id: 'b1', kind: 'agent' }] });
+  assert.deepStrictEqual(await runs.endIdleChats(), []);
+  h.snaps.set(tmux, { state: 'idle', since: T0, turn: null, pending: [], inbox: [], tasks: [] });
+  assert.deepStrictEqual(await runs.endIdleChats(), [tmux]);
+  assert.deepStrictEqual([ended, h.up.has(tmux), store.getThread(p.name).tmux], [[tmux], false, tmux]);
+  assert.deepStrictEqual(await runs.endIdleChats(), []);
+  assert.strictEqual(h.launched.length, 0);
 });
 
 test('restorable skips specialist sessions; markChat keeps the specialist on a later update', () => {

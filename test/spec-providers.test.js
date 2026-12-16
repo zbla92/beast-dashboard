@@ -320,7 +320,8 @@ test('run: one request with the resolved instructions, a claude-shaped run recor
   assert.strictEqual(run.state, 'done', run.error);
   assert.match(run.runId, new RegExp(`^claude-spec-${p.name}-\\d{6}-\\d{4}$`));
   assert.deepStrictEqual([run.mode, run.account, run.text, run.error, run.turns, run.truncated], ['run', 'personal', 'answer 1: what is 2+2?', null, 1, false]);
-  assert.deepStrictEqual(Object.keys(run).sort(), ['account', 'caller', 'cwd', 'endedAt', 'error', 'mode', 'runId', 'sessionId', 'specialist', 'startedAt', 'state', 'task', 'text', 'tmux', 'transcriptPath', 'truncated', 'turns'].sort());
+  assert.deepStrictEqual(Object.keys(run).sort(), ['account', 'caller', 'callerCwd', 'cwd', 'effort', 'endedAt', 'error', 'kind', 'mode', 'model', 'retries', 'runId', 'sessionId', 'specialist', 'startedAt', 'state', 'task', 'text', 'tmux', 'transcriptPath', 'truncated', 'turns', 'verified'].sort());
+  assert.deepStrictEqual([run.kind, run.model, run.effort, run.retries, run.callerCwd], ['call', 'gpt-5', null, 0, null]);
   assert.strictEqual(run.transcriptPath, path.join(p.dir, '.bd', 'conversations', run.sessionId + '.jsonl'));
   assert.strictEqual(mock.requests.length, 1);
   assert.deepStrictEqual(mock.requests[0].body, { model: 'gpt-5', messages: [{ role: 'system', content: '# Helper\n\nAnswer briefly.\n' }, { role: 'user', content: 'what is 2+2?' }] });

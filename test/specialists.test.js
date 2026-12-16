@@ -45,8 +45,9 @@ test('create writes the profile with defaults and the blank template', t => {
   assert.strictEqual(s.account, 'personal');
   assert.strictEqual(s.mode, 'run');
   assert.strictEqual(s.permissionMode, 'bypassPermissions');
-  assert.strictEqual(s.model, null);
-  assert.strictEqual(s.effort, null);
+  assert.strictEqual(s.model, 'sonnet');
+  assert.strictEqual(s.effort, 'high');
+  assert.strictEqual(s.use, 'agent');
   assert.strictEqual(s.color, null);
   assert.strictEqual(s.icon, 'auto');
   assert.strictEqual(s.dir, path.join(root, 'helper'));
@@ -56,14 +57,14 @@ test('create writes the profile with defaults and the blank template', t => {
   assert.strictEqual(onDisk.name, 'helper');
   assert.strictEqual(onDisk.description, 'Answers questions');
   assert.strictEqual(sp.readInstructions('helper'), sp.placePreamble('# helper\n\nAnswers questions\n'));
-  assert.match(sp.readInstructions('helper'), /^<!-- beast-dash bot preamble v1: written by the dashboard, do not edit -->\n## How this bot works\n[\s\S]*\n<!-- beast-dash bot preamble end -->\n\n# helper\n\nAnswers questions\n$/);
+  assert.match(sp.readInstructions('helper'), /^<!-- beast-dash bot preamble v2: written by the dashboard, do not edit -->\n## How this bot works\n[\s\S]*\n<!-- beast-dash bot preamble end -->\n\n# helper\n\nAnswers questions\n$/);
   assert.deepStrictEqual(fs.readdirSync(root), ['helper']);
 });
 
 test('the preamble sits at the top once, keeps the owner text and is not written for api bots', t => {
   tmpRoot(t);
   const block = sp.placePreamble('');
-  const [start, end] = ['<!-- beast-dash bot preamble v1: written by the dashboard, do not edit -->', '<!-- beast-dash bot preamble end -->'];
+  const [start, end] = ['<!-- beast-dash bot preamble v2: written by the dashboard, do not edit -->', '<!-- beast-dash bot preamble end -->'];
   assert.ok(block.startsWith(start + '\n') && block.endsWith(end + '\n\n'));
   assert.ok(!/^When to use:/m.test(block) && !block.includes('@'));
   const own = '# Bot\n\nWhen to use: replies.\n';
@@ -115,10 +116,11 @@ test('field validation: model, effort, color, icon, permission modes', t => {
   tmpRoot(t);
   sp.create({ name: 'v' });
   for (const model of ['opus', 'sonnet', 'haiku', 'fable', 'opus[1m]', 'claude-sonnet-4-5', 'claude-opus-5-5']) assert.strictEqual(sp.update('v', { model }).model, model);
-  assert.strictEqual(sp.update('v', { model: 'default' }).model, null);
-  assert.strictEqual(sp.update('v', { model: null }).model, null);
+  assert.strictEqual(sp.update('v', { model: 'default' }).model, 'sonnet');
+  assert.strictEqual(sp.update('v', { model: null }).model, 'sonnet');
   for (const model of ['gpt-5', 'OPUS', '--x', 'claude-', '']) assert.throws(() => sp.update('v', { model }), status(400), model);
   assert.strictEqual(sp.update('v', { effort: 'xhigh' }).effort, 'xhigh');
+  assert.strictEqual(sp.update('v', { effort: null }).effort, 'high');
   assert.throws(() => sp.update('v', { effort: 'huge' }), status(400));
   assert.strictEqual(sp.update('v', { color: '#AbC' }).color, '#abc');
   assert.throws(() => sp.update('v', { color: 'red' }), status(400));
@@ -128,6 +130,26 @@ test('field validation: model, effort, color, icon, permission modes', t => {
   assert.throws(() => sp.update('v', { permissionMode: 'default' }), status(400));
   assert.strictEqual(sp.update('v', { account: 'company' }).account, 'company');
   assert.throws(() => sp.update('v', { account: 'other' }), status(400));
+});
+
+test('a bot is always called as its own agent: use agent is taken, skill and both are refused, an old skill or both profile reads agent', t => {
+  const { root } = tmpRoot(t);
+  assert.strictEqual(sp.create({ name: 'a1', use: 'agent' }).use, 'agent');
+  for (const use of ['skill', 'both', 'x']) {
+    assert.throws(() => sp.create({ name: 'a2', use }), status(400), use);
+    assert.throws(() => sp.update('a1', { use }), status(400), use);
+  }
+  for (const use of ['skill', 'both']) {
+    const file = path.join(root, 'a1', 'specialist.json');
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), use }));
+    assert.strictEqual(sp.get('a1').use, 'agent');
+    assert.strictEqual(sp.update('a1', { title: 'A' }).use, 'agent');
+    assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).use, 'agent');
+  }
+  const preamble = sp.placePreamble('');
+  assert.match(preamble, /starts with `Teach:` is teaching/);
+  assert.match(preamble, /bd-bot --teach <your name>/);
+  assert.ok(!/skill/.test(preamble));
 });
 
 test('update changes metadata and instructions, keeps unknown keys, and refuses name and timestamps', t => {

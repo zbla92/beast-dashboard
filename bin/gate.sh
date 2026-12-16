@@ -163,6 +163,8 @@ r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' --path-as-is "$B/api/specialist
 head -c 100010 /dev/zero | tr '\0' 'a' | sed 's/^/{"text":"/;s/$/"}/' > /tmp/gate-$$.big
 r="$(sp specialist/gate-writer/ask '{"text":"  "}') $(sp specialist/gate-writer/ask '{"text":"x","files":["relative.txt"]}') $(sp specialist/gate-writer/ask '{"text":"x","files":["/etc"]}') $(sp specialist/gate-writer/ask '{"text":"x","wait":"yes"}') $(sp specialist/gate-writer/ask '{"text":"x","extra":1}') $(curl -s -m 10 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -H 'Expect:' --data-binary @/tmp/gate-$$.big "$B/api/specialist/gate-writer/ask") $(sp specialist/gate-nope/ask '{"text":"x"}')"
 [ "$r" = "400 400 400 400 400 413 404" ] && ok "POST specialist ask bad input -> 400, long text -> 413, unknown -> 404" || fail "POST specialist ask bad input -> $r"
+r="$(sp specialist/gate-writer/teach '{"text":"  "}') $(sp specialist/gate-writer/teach '{"text":"x","files":["/etc/hosts"]}') $(sp specialist/gate-writer/teach '{"text":"x","callerCwd":"relative"}') $(sp specialist/gate-writer/ask '{"text":"x","callerCwd":"relative"}') $(sp specialist/gate-nope/teach '{"text":"x"}')"
+[ "$r" = "400 400 400 400 404" ] && ok "POST specialist teach bad input / ask bad callerCwd -> 400, unknown -> 404" || fail "POST specialist teach bad input -> $r"
 r="$(sp specialist/run/claude-spec-gate-nope-261111-0930/send '{"text":"x"}') $(sp specialist/gate-writer/nope '{}')"
 [ "$r" = "404 404" ] && ok "POST specialist run send unknown -> 404, unknown route -> 404" || fail "POST specialist run send / unknown route -> $r"
 r="$(sp specialist/gate-writer '{"title":"x"}' -H 'Origin: https://evil.example')"
@@ -192,7 +194,7 @@ r="$(sp specialist/gate-scout/ask '{"text":"x"}')"
 [ "$r" = 409 ] && grep -q '"no key for openai: ' /tmp/gate-$$.body && [ "$(get /api/specialist/gate-scout | cut -d' ' -f1)" = 200 ] && grep -q '"keyError":"no key for openai: ' /tmp/gate-$$.body && [ ! -e "$TMP/providers.json" ] && ok "POST specialist ask without a key -> 409 no key, GET shows keyError" || fail "POST specialist ask without a key -> $r $(head -c 200 /tmp/gate-$$.body)"
 GSK="$SKH/.claude/skills/specialist-gate-writer/SKILL.md"
 r="$(sp specialist/gate-writer/skill/sync '{"force":true}') $(jq1 'j.ok&&j.skill.name==="specialist-gate-writer"&&j.skill.accounts.map(a=>a.account+":"+a.state).join(",")') $(sp specialist/gate-writer/skill/sync '{"force":1}') $(sp specialist/gate-nope/skill/sync '{}')"
-[ "$r" = "200 personal:ok 400 404" ] && grep -q '^<!-- beast-dash generated skill · specialist: gate-writer · sha256: [0-9a-f]\{64\} -->$' "$GSK" && [ ! -e "$SKH/.claude-company" ] && ok "POST specialist skill/sync -> SKILL.md in the test home only, bad force -> 400, unknown -> 404" || fail "POST specialist skill/sync -> $r $(head -c 200 /tmp/gate-$$.body)"
+[ "$r" = "200 personal:missing 400 404" ] && [ ! -e "$GSK" ] && [ ! -e "$SKH/.claude-company" ] && ok "POST specialist skill/sync -> no skill for a called bot, bad force -> 400, unknown -> 404" || fail "POST specialist skill/sync -> $r $(head -c 200 /tmp/gate-$$.body)"
 r="$(sp specialist/gate-writer/archive '')"
 [ "$r" = 200 ] && [ ! -e "$GSK" ] && grep -q '"archivedAs":"_archive/gate-writer-' /tmp/gate-$$.body && [ -d "$TMP/specialists/_archive" ] && [ "$(get /api/specialist/gate-writer | cut -d' ' -f1)" = 404 ] && ok "POST specialist archive -> moved to _archive" || fail "POST specialist archive -> $r $(head -c 200 /tmp/gate-$$.body)"
 out="$(BEAST_DASH_PORT=1 "$TMP/bin/bd-ask" --list 2>&1)"; rc=$?

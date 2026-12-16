@@ -33,6 +33,7 @@ const skillFile = (home, name, account = '.claude') => path.join(home, account, 
 const read = f => fs.readFileSync(f, 'utf8');
 const sha = s => crypto.createHash('sha256').update(Buffer.from(s, 'utf8')).digest('hex');
 const states = S => S.accounts.map(a => a.state);
+const asSkill = name => ({ ...store.get(name), use: 'skill' });
 
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
@@ -150,8 +151,8 @@ test('whenToUse: the first matching line outside fenced code, trimmed and cut to
 test('every state of the table, and what sync does with each for skill and agent', () => {
   const home = newHome(['.claude', '.claude-company']);
   const skills = skillsFor(home);
-  const p = store.get(fresh({ instructions: '# A\n' }).name);
-  assert.strictEqual(p.use, 'skill');
+  const p = asSkill(fresh({ instructions: '# A\n' }).name);
+  assert.strictEqual(store.get(p.name).use, 'agent');
   const S0 = skills.state(p);
   assert.deepStrictEqual(S0.accounts.map(a => [a.account, a.path, a.state, a.error]), [
     ['personal', skillFile(home, p.name), 'missing', null], ['company', skillFile(home, p.name, '.claude-company'), 'missing', null]]);
@@ -171,19 +172,19 @@ test('every state of the table, and what sync does with each for skill and agent
   fs.writeFileSync(path.join(p.dir, 'CLAUDE.md'), 'When to use: x\n');
   assert.deepStrictEqual(states(skills.sync(p)), ['edited', 'conflict']);
   assert.ok(read(f).endsWith('my edit\n'));
-  const q = store.update(p.name, { use: 'agent' });
+  const q = ({ ...p, use: 'agent' });
   assert.deepStrictEqual(states(skills.state(q)), ['edited', 'conflict']);
   assert.deepStrictEqual(states(skills.sync(q)), ['missing', 'conflict']);
   assert.ok(!fs.existsSync(path.dirname(f)));
   assert.deepStrictEqual(fs.readdirSync(path.join(p.dir, '.bd', 'skill-edited')).length, 1);
   assert.strictEqual(read(skillFile(home, p.name, '.claude-company')), '# not ours\n');
-  const r = store.update(p.name, { use: 'both' });
+  const r = ({ ...p, use: 'both' });
   assert.deepStrictEqual(states(skills.sync(r)), ['ok', 'conflict']);
   assert.ok(read(f).includes(`bd-ask ${p.name} "<task>"`));
-  assert.deepStrictEqual(states(skills.state(store.update(p.name, { use: 'agent' }))), ['stale', 'conflict']);
-  assert.deepStrictEqual(states(skills.sync(store.update(p.name, { use: 'skill' }))), ['ok', 'conflict']);
+  assert.deepStrictEqual(states(skills.state(({ ...p, use: 'agent' }))), ['stale', 'conflict']);
+  assert.deepStrictEqual(states(skills.sync(({ ...p, use: 'skill' }))), ['ok', 'conflict']);
   assert.ok(!read(f).includes('bd-ask'));
-  const a = store.update(p.name, { use: 'agent' });
+  const a = ({ ...p, use: 'agent' });
   assert.deepStrictEqual(states(skills.state(a)), ['ok', 'conflict']);
   fs.mkdirSync(path.join(p.dir, 'examples'));
   fs.writeFileSync(path.join(p.dir, 'examples', 'one.md'), 'sample');
@@ -193,7 +194,7 @@ test('every state of the table, and what sync does with each for skill and agent
   assert.deepStrictEqual(fs.readdirSync(path.dirname(f)), ['notes.txt']);
   fs.writeFileSync(path.join(home, 'x'), '');
   fs.chmodSync(path.dirname(f), 0o500);
-  const b = store.update(p.name, { use: 'skill' });
+  const b = ({ ...p, use: 'skill' });
   const err = skills.sync(b).accounts[0];
   fs.chmodSync(path.dirname(f), 0o755);
   if (process.getuid && process.getuid() !== 0) assert.deepStrictEqual([err.state, /EACCES/.test(err.error)], ['error', true]);
@@ -205,7 +206,7 @@ test('every state of the table, and what sync does with each for skill and agent
 });
 
 test('symlinked skills/, skill folder or SKILL.md are an error and nothing is written through them; the config dir may be a symlink', () => {
-  const p = store.get(fresh().name);
+  const p = asSkill(fresh().name);
   const outside = fs.mkdtempSync(path.join(tmp, 'outside-'));
   const h1 = newHome();
   fs.symlinkSync(outside, path.join(h1, '.claude', 'skills'));
@@ -252,7 +253,7 @@ test('force backs up a hand edit and rewrites it; backups get -2 when the name i
   const home = newHome();
   const at = new Date(Date.UTC(2026, 10, 11, 8, 30, 5));
   const skills = skillsFor(home, { now: () => at });
-  const p = store.get(fresh().name);
+  const p = asSkill(fresh().name);
   skills.sync(p);
   const f = skillFile(home, p.name);
   const good = read(f);
@@ -273,23 +274,23 @@ test('force backs up a hand edit and rewrites it; backups get -2 when the name i
   assert.strictEqual(fs.readdirSync(dir).length, 2);
 });
 
-test('openai and xai specialists are agents only; a legacy profile without use reads agent and keeps the file as it is', () => {
+test('every bot is called as an agent; skill and both are refused; a legacy profile without use or with skill reads agent and is written as agent on the next change', () => {
   const o = fresh({ provider: 'openai', model: 'gpt-5' });
   assert.strictEqual(o.use, 'agent');
   assert.strictEqual(JSON.parse(read(path.join(o.dir, 'specialist.json'))).use, 'agent');
-  assert.throws(() => fresh({ provider: 'xai', model: 'grok-4', use: 'skill' }), e => e.status === 400 && e.message === 'xai specialists can only be used as an agent');
-  assert.throws(() => store.update(o.name, { use: 'both' }), e => e.status === 400 && e.message === 'openai specialists can only be used as an agent');
-  assert.throws(() => fresh({ use: 'sometimes' }), e => e.status === 400);
+  for (const use of ['skill', 'both', 'sometimes']) {
+    assert.throws(() => fresh({ use }), e => e.status === 400 && e.message === 'use must be agent: a bot is always called as its own agent');
+    assert.throws(() => store.update(o.name, { use }), e => e.status === 400);
+  }
   const c = fresh();
-  assert.strictEqual(c.use, 'skill');
-  assert.throws(() => store.update(c.name, { provider: 'xai', model: 'grok-4', use: 'skill' }), e => e.status === 400 && /xai specialists/.test(e.message));
-  const x = store.update(c.name, { provider: 'xai', model: 'grok-4' });
-  assert.strictEqual(x.use, 'agent');
-  assert.strictEqual(store.update(c.name, { provider: 'claude', model: null }).use, 'agent');
-  assert.strictEqual(store.update(c.name, { use: 'both' }).use, 'both');
+  assert.strictEqual(c.use, 'agent');
+  assert.strictEqual(store.update(c.name, { provider: 'xai', model: 'grok-4' }).use, 'agent');
+  assert.strictEqual(store.update(c.name, { provider: 'claude', model: null, use: 'agent' }).use, 'agent');
   const home = newHome();
-  const S = skillsFor(home).sync(store.get(o.name));
-  assert.deepStrictEqual([S.use, states(S)], ['agent', ['missing']]);
+  for (const name of [o.name, c.name]) {
+    const S = skillsFor(home).sync(store.get(name));
+    assert.deepStrictEqual([S.use, states(S)], ['agent', ['missing']]);
+  }
   const legacy = fresh();
   const file = path.join(legacy.dir, 'specialist.json');
   const raw = JSON.parse(read(file));
@@ -298,20 +299,21 @@ test('openai and xai specialists are agents only; a legacy profile without use r
   assert.strictEqual(store.get(legacy.name).use, 'agent');
   store.touch(legacy.name);
   store.update(legacy.name, { title: 'Old one' });
-  assert.ok(!('use' in JSON.parse(read(file))));
+  assert.strictEqual(JSON.parse(read(file)).use, 'agent');
+  fs.writeFileSync(file, JSON.stringify({ ...raw, use: 'skill' }, null, 2) + '\n');
   assert.strictEqual(store.get(legacy.name).use, 'agent');
-  assert.strictEqual(store.update(legacy.name, { use: 'skill' }).use, 'skill');
-  assert.strictEqual(JSON.parse(read(file)).use, 'skill');
-  raw.use = 'nope';
+  store.touch(legacy.name);
+  assert.strictEqual(JSON.parse(read(file)).use, 'agent');
+  raw.title = 5;
   fs.writeFileSync(file, JSON.stringify(raw));
   assert.throws(() => store.get(legacy.name), e => e.status === 409);
 });
 
-test('boot writes every valid profile and removes unedited orphans; edited orphans and invalid profiles are left alone', () => {
+test('boot removes the skills of call bots and unedited orphans; edited orphans and invalid profiles are left alone', () => {
   const home = newHome(['.claude', '.claude-company']);
   const skills = skillsFor(home);
   const gone = store.get(fresh().name), edited = store.get(fresh().name), broken = store.get(fresh().name), kept = store.get(fresh().name);
-  for (const p of [gone, edited, broken]) skills.sync(p);
+  for (const p of [gone, edited, broken, kept]) skills.sync({ ...p, use: 'skill' });
   fs.appendFileSync(skillFile(home, edited.name), 'edit\n');
   fs.rmSync(gone.dir, { recursive: true });
   fs.rmSync(edited.dir, { recursive: true });
@@ -322,7 +324,7 @@ test('boot writes every valid profile and removes unedited orphans; edited orpha
   for (const acc of ['.claude', '.claude-company']) {
     assert.ok(!fs.existsSync(path.dirname(skillFile(home, gone.name, acc))), acc);
     assert.ok(fs.existsSync(skillFile(home, broken.name, acc)), acc);
-    assert.ok(fs.existsSync(skillFile(home, kept.name, acc)), acc);
+    assert.ok(!fs.existsSync(path.dirname(skillFile(home, kept.name, acc))), acc);
   }
   assert.ok(read(skillFile(home, edited.name)).endsWith('edit\n'));
   assert.ok(!fs.existsSync(skillFile(home, edited.name, '.claude-company')));
@@ -330,7 +332,7 @@ test('boot writes every valid profile and removes unedited orphans; edited orpha
   fs.writeFileSync(path.join(broken.dir, 'specialist.json'), JSON.stringify({ title: 'Fixed' }));
 });
 
-test('API: create, update, list and GET carry S; the sync endpoint; training commits and archive keep the skill in line', async () => {
+test('API: create, update, list and GET carry S; skill and both are refused; the sync endpoint and archive clear skills left from the skill mode', async () => {
   const home = newHome();
   const skills = skillsFor(home);
   const headless = { status: async () => null };
@@ -354,34 +356,25 @@ test('API: create, update, list and GET carry S; the sync endpoint; training com
     const f = skillFile(home, name);
     const [c, created] = await call('POST', '/api/specialist', { name, title: 'Api', instructions: '# Api\n\nWhen to use: api work.\n' });
     assert.strictEqual(c, 201);
-    assert.deepStrictEqual([created.specialist.use, created.specialist.skill.whenToUse, states(created.specialist.skill)], ['skill', 'api work.', ['ok']]);
-    assert.ok(fs.existsSync(f));
+    assert.deepStrictEqual([created.specialist.use, created.specialist.skill.whenToUse, states(created.specialist.skill)], ['agent', 'api work.', ['missing']]);
+    assert.ok(!fs.existsSync(f));
     const [, listed] = await call('GET', '/api/specialists');
-    assert.deepStrictEqual(states(listed.specialists.find(s => s.name === name).skill), ['ok']);
+    assert.deepStrictEqual(states(listed.specialists.find(s => s.name === name).skill), ['missing']);
     const [, got] = await call('GET', `/api/specialist/${name}`);
     assert.strictEqual(got.specialist.skill.name, `specialist-${name}`);
+    for (const use of ['skill', 'both']) assert.strictEqual((await call('POST', `/api/specialist/${name}`, { use }))[0], 400);
+    skills.sync(asSkill(name));
+    assert.ok(fs.existsSync(f));
     const [u, updated] = await call('POST', `/api/specialist/${name}`, { description: 'Does api things.' });
-    assert.deepStrictEqual([u, states(updated.specialist.skill)], [200, ['ok']]);
-    assert.ok(read(f).includes('\nDoes api things.\n'));
-    fs.mkdirSync(path.join(store.profileDir(name), 'knowledge', 'files'), { recursive: true });
-    fs.writeFileSync(path.join(store.profileDir(name), 'knowledge', 'files', 'notes.md'), 'facts');
-    const [sy] = await call('POST', `/api/specialist/${name}/skill/sync`, { force: true });
-    assert.strictEqual(sy, 200);
-    assert.ok(read(f).includes('   - knowledge/files/notes.md (1 KiB)\n'));
-    fs.rmSync(path.join(store.profileDir(name), 'knowledge', 'files', 'notes.md'));
-    await call('POST', `/api/specialist/${name}/skill/sync`, { force: true });
-    assert.ok(!read(f).includes('notes.md'));
-    const [i] = await call('POST', `/api/specialist/${name}`, { instructions: '# Api\n\nWhen to use: other work.\n' });
-    assert.strictEqual(i, 200);
-    assert.ok(read(f).includes('When to use: other work.'));
-    fs.writeFileSync(path.join(store.profileDir(name), 'CLAUDE.md'), 'When to use: by hand\n');
-    await call('POST', `/api/specialist/${name}/train/undo`, { commit: '0000000' });
-    assert.ok(read(f).includes('When to use: by hand'));
+    assert.deepStrictEqual([u, updated.specialist.use, states(updated.specialist.skill)], [200, 'agent', ['missing']]);
+    assert.ok(!fs.existsSync(path.dirname(f)));
+    skills.sync(asSkill(name));
     fs.appendFileSync(f, 'edit\n');
     const [s1, auto] = await call('POST', `/api/specialist/${name}/skill/sync`, {});
-    assert.deepStrictEqual([s1, auto.ok, states(auto.skill)], [200, true, ['edited']]);
+    assert.deepStrictEqual([s1, auto.ok, states(auto.skill)], [200, true, ['missing']]);
+    assert.ok(!fs.existsSync(path.dirname(f)));
     const [s2, forced] = await call('POST', `/api/specialist/${name}/skill/sync`, { force: true });
-    assert.deepStrictEqual([s2, states(forced.skill)], [200, ['ok']]);
+    assert.deepStrictEqual([s2, states(forced.skill)], [200, ['missing']]);
     const [s3] = await call('POST', `/api/specialist/${name}/skill/sync`);
     assert.strictEqual(s3, 200);
     const bad = await Promise.all([
@@ -392,11 +385,7 @@ test('API: create, update, list and GET carry S; the sync endpoint; training com
       call('GET', `/api/specialist/${name}/skill/sync`),
     ]);
     assert.deepStrictEqual(bad.map(b => b[0]), [400, 400, 400, 404, 404]);
-    const [ag, agent] = await call('POST', `/api/specialist/${name}`, { use: 'agent' });
-    assert.deepStrictEqual([ag, states(agent.specialist.skill)], [200, ['missing']]);
-    assert.ok(!fs.existsSync(path.dirname(f)));
-    await call('POST', `/api/specialist/${name}`, { use: 'both' });
-    assert.ok(fs.existsSync(f));
+    skills.sync(asSkill(name));
     fs.appendFileSync(f, 'edit\n');
     const [ar] = await call('POST', `/api/specialist/${name}/archive`);
     assert.strictEqual(ar, 200);
@@ -492,7 +481,7 @@ test('archive removes an invalid profile\'s skill by name when ours and unedited
   const training = createTraining({ store, headless, tmuxHas: async () => false, skills });
   const runs = createRuns({ store, headless, tmuxHas: async () => false, training, skills, liveSessions: async () => [] });
   const broken = store.get(fresh().name), edited = store.get(fresh().name);
-  skills.sync(broken); skills.sync(edited);
+  skills.sync({ ...broken, use: 'skill' }); skills.sync({ ...edited, use: 'skill' });
   fs.appendFileSync(skillFile(home, edited.name), 'edit\n');
   for (const p of [broken, edited]) fs.writeFileSync(path.join(p.dir, 'specialist.json'), '{"title": 5}');
   const order = [];
@@ -506,7 +495,7 @@ test('archive removes an invalid profile\'s skill by name when ours and unedited
   assert.ok(read(skillFile(home, edited.name)).endsWith('edit\n'));
 
   const valid = store.get(fresh().name), invalid = store.get(fresh().name);
-  skills.sync(valid); skills.sync(invalid);
+  skills.sync({ ...valid, use: 'skill' }); skills.sync({ ...invalid, use: 'skill' });
   const before = read(skillFile(home, invalid.name));
   fs.writeFileSync(path.join(invalid.dir, 'specialist.json'), '{"title": 5}');
   const undo = failingArchive();
@@ -515,7 +504,7 @@ test('archive removes an invalid profile\'s skill by name when ours and unedited
     await assert.rejects(runs.archive(invalid.name));
   } finally { undo(); }
   assert.ok(fs.existsSync(valid.dir) && fs.existsSync(invalid.dir));
-  assert.deepStrictEqual(states(skills.state(store.get(valid.name))), ['ok', 'ok']);
+  assert.deepStrictEqual(states(skills.state(store.get(valid.name))), ['missing', 'missing']);
   for (const acc of ['.claude', '.claude-company']) assert.strictEqual(read(skillFile(home, invalid.name, acc)), before, acc);
   fs.writeFileSync(path.join(invalid.dir, 'specialist.json'), JSON.stringify({ title: 'Fixed' }));
 });

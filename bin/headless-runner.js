@@ -263,6 +263,7 @@ function onChildLine(l, old) {
     const mu = o.modelUsage || {}; const m = mu[S.model] || Object.values(mu).sort((a, b) => (b.contextWindow || 0) - (a.contextWindow || 0))[0];
     if (m && m.contextWindow) setCtx({ window: m.contextWindow });
     const ms = S.turn ? Date.now() - S.turn.startedAt : o.duration_ms || 0;
+    const tools = S.turn ? S.turn.tools.length : 0;
     S.turn = null;
     for (const rid of pending.keys()) emit({ ev: 'resolved', rid });
     pending.clear();
@@ -271,7 +272,7 @@ function onChildLine(l, old) {
     const interrupted = /^aborted/.test(o.terminal_reason || '') || bg.interrupted;
     const w = wakeEnd ? bg.wakeSince : null;
     bg.interrupted = false; bg.wakeSince = null;
-    emitResult({ ev: 'result', subtype: o.subtype, reason: o.terminal_reason || null, ms, text: text === null ? null : text.slice(0, MAX_TEXT), truncated: !!text && text.length > MAX_TEXT, isError: !!o.is_error, end: wakeEnd ? 'wake' : 'turn', interrupted, wake: w });
+    emitResult({ ev: 'result', subtype: o.subtype, reason: o.terminal_reason || null, ms, tools, text: text === null ? null : text.slice(0, MAX_TEXT), truncated: !!text && text.length > MAX_TEXT, isError: !!o.is_error, end: wakeEnd ? 'wake' : 'turn', interrupted, wake: w });
     setState('idle');
     endAt = Date.now(); clearTimeout(sweepTimer); sweepTimer = setTimeout(sweep, SWEEP_MS);
     sentWhileWorking = false;
