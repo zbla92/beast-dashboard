@@ -257,15 +257,33 @@ function chatSelected(pane) {
   const a = document.activeElement; if (a && pane.contains(a) && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT')) return false;
   return pane.contains(sel.getRangeAt(0).commonAncestorContainer);
 }
-const following = sc => sc._follow ?? sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60;
-function trackFollow(sc) {
-  const left = sc.scrollHeight - sc.scrollTop - sc.clientHeight, up = sc.scrollTop < sc._top;
-  sc._top = sc.scrollTop;
-  sc._follow = left < 2 || (!up && left < 24);
+const following = sc => sc._touch == null && (sc._follow ?? sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60);
+const pinBottom = sc => { if (following(sc)) sc.scrollTop = sc.scrollHeight; };
+function scrollsInside(sc, el) {
+  for (; el && el !== sc; el = el.parentElement) if (el.scrollTop > 0 && el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) return true;
+  return false;
+}
+function followChat(sc, conv) {
+  Object.assign(sc, { _follow: true, _away: false, _top: sc.scrollTop, _max: sc.scrollHeight - sc.clientHeight, _touch: null });
+  const release = el => { if (sc._follow && sc.scrollTop > 0 && !scrollsInside(sc, el)) { sc._follow = false; sc._away = false; } };
+  sc.addEventListener('wheel', e => { if (e.deltaY < 0 && !e.ctrlKey) release(e.target); }, { passive: true });
+  sc.addEventListener('touchstart', e => { sc._touch = e.touches[0].clientY; }, { passive: true });
+  sc.addEventListener('touchmove', e => { const y = e.touches[0].clientY; if (y > sc._touch) release(e.target); sc._touch = y; }, { passive: true });
+  for (const ev of ['touchend', 'touchcancel']) sc.addEventListener(ev, e => { if (!e.touches.length) sc._touch = null; }, { passive: true });
+  sc.addEventListener('scroll', () => {
+    const max = sc.scrollHeight - sc.clientHeight, left = max - sc.scrollTop;
+    if (sc._follow) { if (sc.scrollTop < sc._top - 1 && max >= sc._max) { sc._follow = false; sc._away = left > 4; } }
+    else if (left > 4) sc._away = true;
+    else if (sc._away) sc._follow = true;
+    sc._top = sc.scrollTop; sc._max = max;
+  }, { passive: true });
+  new ResizeObserver(() => keepBottom(sc)).observe(sc);
+  new ResizeObserver(() => pinBottom(sc)).observe(conv);
 }
 function keepBottom(sc) {
   const prev = sc._h, now = sc.clientHeight; sc._h = now;
-  if (prev && now && prev !== now) sc.scrollTop += prev - now;
+  if (following(sc)) sc.scrollTop = sc.scrollHeight;
+  else if (prev && now && prev !== now) sc.scrollTop += prev - now;
 }
 async function renderChatPane(force) {
   const pane = $('#term-chat'); if (!pane) return; const name = TERM.active; const on = TERM.open && name && chatMode(name);
@@ -1558,7 +1576,7 @@ function renderConversation(box, name, t, o) {
   // same chat re-rendering: the live box wins; another chat was shown here before: this chat's saved draft
   const prevDraft = same && box.querySelector('.creply') ? box.querySelector('.creply').value : loadDraft(name);
   box.dataset.chat = name;
-  const prevScroll = box.querySelector('.cscroll'); const atBottom = !prevScroll || following(prevScroll); const prevTop = prevScroll ? prevScroll.scrollTop : 0;
+  const atBottom = !same || following(box.querySelector('.cscroll'));
   const hadFocus = takeRefocus(box, name) || (document.activeElement && document.activeElement.classList.contains('creply'));
   // drop local echoes once the transcript has them (or after a minute)
   const lastUser = [...t.turns].reverse().find(x => x.role === 'user');
@@ -1600,7 +1618,7 @@ function renderConversation(box, name, t, o) {
   syncChildren(conv, items);
   feat('conversation', name, conv, box, o, t);
   if (same) scroller.firstElementChild.replaceWith(bar);
-  else { scroller.append(bar, conv); dropZone(box, scroller); scroller.addEventListener('scroll', () => trackFollow(scroller), { passive: true }); new ResizeObserver(() => keepBottom(scroller)).observe(scroller); }
+  else { scroller.append(bar, conv); dropZone(box, scroller); followChat(scroller, conv); }
   if (!keptComp) box.append(scroller, C.el);
   else if (keptComp !== C.el) keptComp.replaceWith(C.el);
   const stk = FEAT.queue ? FEAT.queue.stack(name, { waiting: inbox.filter(m => !starts(m)), jobs: queued, C, refresh: o.refresh }) : null, oldStk = box.querySelector(':scope > .qstack');
@@ -1609,8 +1627,8 @@ function renderConversation(box, name, t, o) {
   fillCtx(box);
   box.classList.remove('cdrop');
   if (C.el !== keptComp) { C.grow(); if (hadFocus) C.ta.focus({ preventScroll: true }); }
-  scroller.scrollTop = atBottom ? scroller.scrollHeight : prevTop;
-  setTimeout(() => { if (atBottom) scroller.scrollTop = scroller.scrollHeight; }, 0);
+  if (atBottom) scroller.scrollTop = scroller.scrollHeight;
+  setTimeout(() => pinBottom(scroller), 0);
 }
 const hasFiles = ev => [...(ev.dataTransfer?.types || [])].includes('Files');
 function dropZone(box, el) {
@@ -1630,7 +1648,7 @@ function composer(box, name, cl, conv, scroller, o, busy, justSent, jobs, prevDr
   const runShell = async () => { if (shelling) return; const v = ta.value; shelling = true; ta.value = ''; grow(); try { if (!(await FEAT.shell.run(name, v))) { if (!ta.value) { ta.value = v; grow(); } ta.focus(); } } finally { shelling = false; } };
   const send = async () => { if (shellMode()) return runShell(); const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) return; const chips = FEAT.quotes?.take(name, typed); FEAT.plan2?.answersSent(chips); ta.value = ''; grow();
     const pm = { text: v, ts: Date.now() }; (PENDING[name] = PENDING[name] || []).push(pm);
-    const echo = h('div', { class: 'turn user pending' }, h('div', { class: 'who' }, gl('❯ you'), h('span', { class: 'dim' }, ' sending…')), userBody(v)); conv.append(echo); scroller.scrollTop = scroller.scrollHeight;
+    const echo = h('div', { class: 'turn user pending' }, h('div', { class: 'who' }, gl('❯ you'), h('span', { class: 'dim' }, ' sending…')), userBody(v)); conv.append(echo); scroller._follow = true; scroller.scrollTop = scroller.scrollHeight;
     try { const r = await (FEAT.specialists?.sendCall(name, v) || api('send', { session: name, text: v })); if (r && r.id) pm.id = r.id; } catch (e) { toast(e.message, 'err'); echo.remove(); PENDING[name] = PENDING[name].filter(x => x !== pm); ta.value = typed; grow(); FEAT.quotes?.restore(name, chips); FEAT.plan2?.answersBack(chips); }
     for (const ms of [400, 1200, 2500, 5000]) setTimeout(o.refresh, ms); };
   ta.addEventListener('input', grow);

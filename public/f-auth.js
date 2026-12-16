@@ -58,7 +58,7 @@ FEAT.auth = (() => {
     const name = box.dataset.chat, want = bannerFor(name), found = box.querySelector(':scope > .au-ban');
     if (found && want && found.dataset.k === want.key) return;
     if (!found && !want) return;
-    const sc = box.querySelector(':scope > .cscroll'), pinned = sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60;
+    const sc = box.querySelector(':scope > .cscroll'), pinned = sc && following(sc);
     if (found) found.remove();
     if (want && sc) { const el = want.el(); el.dataset.k = want.key; sc.after(el); }
     if (pinned) sc.scrollTop = sc.scrollHeight;

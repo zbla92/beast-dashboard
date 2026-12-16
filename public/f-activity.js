@@ -170,7 +170,7 @@ FEAT.activity = (() => {
     if (found) { found.replaceWith(strip); return; }
     const scroller = box.querySelector(':scope > .cscroll');
     if (!scroller) return;
-    const pinned = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
+    const pinned = following(scroller);
     scroller.after(strip);
     if (pinned) scroller.scrollTop = scroller.scrollHeight;
   }

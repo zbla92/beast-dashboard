@@ -29,7 +29,7 @@ FEAT.cache = (() => {
   }
 
   function reshape(box, change) {
-    const sc = box && box.querySelector(':scope > .cscroll'), pinned = sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60;
+    const sc = box && box.querySelector(':scope > .cscroll'), pinned = sc && following(sc);
     change(sc);
     if (pinned) sc.scrollTop = sc.scrollHeight;
   }

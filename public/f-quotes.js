@@ -182,7 +182,7 @@ FEAT.quotes = (() => {
     for (const [id, el] of host._els) el.classList.toggle('active', id === host._active);
   }
   const reshape = (name, host, change) => {
-    const sc = host.parentElement && host.parentElement.querySelector(':scope > .cscroll'), pinned = sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60;
+    const sc = host.parentElement && host.parentElement.querySelector(':scope > .cscroll'), pinned = sc && following(sc);
     change();
     paintHead(host, load(name));
     if (pinned) sc.scrollTop = sc.scrollHeight;
@@ -215,7 +215,7 @@ FEAT.quotes = (() => {
     const name = box.dataset.chat, c = composerOf(box);
     if (!c) return;
     const list = load(name), found = box.querySelector(':scope > .qchips'), sc = box.querySelector(':scope > .cscroll');
-    const pinned = sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60, shown = found ? found._rows.children.length : 0;
+    const pinned = sc && following(sc), shown = found ? found._rows.children.length : 0;
     const active = found && found.contains(document.activeElement) && document.activeElement.classList.contains('qchip-ask') ? document.activeElement : null;
     if (list.length) {
       const host = found || trayEl(name), els = host._els;

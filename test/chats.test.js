@@ -268,26 +268,85 @@ test('a selection outside the chat pane does not hold the rebuild', () => {
   assert.strictEqual(bootSelection({ ancestor: {} }).chatSelected(paneOf({})), false);
 });
 
-test('a chat follows a live reply only while you stay at the bottom', () => {
-  const t = bootSelection();
-  const sc = { scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 };
-  const follows = () => vm.runInContext('following(sc)', Object.assign(t, { sc }));
-  assert.strictEqual(follows(), true);
-  t.trackFollow(sc);
-  assert.strictEqual(follows(), true);
-  sc.scrollTop = 1497; t.trackFollow(sc);
-  assert.strictEqual(follows(), false);
-  sc.scrollHeight = 2400; sc.scrollTop = 1499; t.trackFollow(sc);
-  assert.strictEqual(follows(), false);
-  sc.scrollTop = 1890; t.trackFollow(sc);
-  assert.strictEqual(follows(), true);
-  sc.scrollHeight = 1800; sc.scrollTop = 1300; t.trackFollow(sc);
-  assert.strictEqual(follows(), true);
+const bootFollow = () => {
+  const t = bootSelection(), on = {}, sized = [], nested = { scrollTop: 0, scrollHeight: 0, clientHeight: 0 };
+  t.ResizeObserver = class { constructor(fn) { sized.push(fn); } observe() {} };
+  t.getComputedStyle = () => ({ overflowY: 'auto' });
+  const sc = {
+    scrollHeight: 2000, clientHeight: 500, y: 1500,
+    get scrollTop() { return this.y; }, set scrollTop(v) { this.y = Math.max(0, Math.min(v, this.scrollHeight - this.clientHeight)); },
+    addEventListener: (ev, fn) => { on[ev] = fn; },
+  };
+  nested.parentElement = sc;
+  t.followChat(sc, {});
+  return {
+    sc, nested,
+    follows: () => vm.runInContext('following(sc)', Object.assign(t, { sc })),
+    fire: (ev, e = {}) => on[ev](e),
+    scroll: top => { sc.scrollTop = top; on.scroll(); },
+    grow: by => { sc.scrollHeight += by; sized.forEach(fn => fn()); on.scroll(); },
+  };
+};
+
+test('a chat follows a live reply as it grows and when the browser clamps a shrinking reply', () => {
+  const f = bootFollow();
+  f.grow(400);
+  assert.strictEqual(f.sc.scrollTop, 1900);
+  f.sc.scrollHeight = 2100; f.scroll(f.sc.scrollTop);
+  assert.strictEqual(f.follows(), true);
+  f.grow(300);
+  assert.strictEqual(f.sc.scrollTop, 1900);
+});
+
+test('scrolling up stops following at once, before the scroll lands, and reaching the bottom again resumes it', () => {
+  const f = bootFollow();
+  f.fire('wheel', { deltaY: -40, target: f.sc });
+  assert.strictEqual(f.follows(), false);
+  f.grow(200);
+  assert.strictEqual(f.sc.scrollTop, 1500);
+  f.scroll(1400);
+  f.scroll(f.sc.scrollHeight - f.sc.clientHeight - 2);
+  assert.strictEqual(f.follows(), true);
+  f.grow(100);
+  assert.strictEqual(f.sc.scrollTop, 1800);
+});
+
+test('a scroll up that never leaves the bottom does not resume following on its own', () => {
+  const f = bootFollow();
+  f.fire('wheel', { deltaY: -1, target: f.sc });
+  f.scroll(1499);
+  assert.strictEqual(f.follows(), false);
+  f.scroll(1500);
+  assert.strictEqual(f.follows(), false);
+});
+
+test('scrolling up inside a code block keeps following, a scrollbar drag up stops it', () => {
+  const f = bootFollow();
+  Object.assign(f.nested, { scrollTop: 20, scrollHeight: 400, clientHeight: 200 });
+  f.fire('wheel', { deltaY: -40, target: f.nested });
+  assert.strictEqual(f.follows(), true);
+  f.scroll(900);
+  assert.strictEqual(f.follows(), false);
+});
+
+test('a finger on the chat holds the follow scroll, and dragging the reply down stops following', () => {
+  const f = bootFollow();
+  f.fire('touchstart', { touches: [{ clientY: 300 }] });
+  assert.strictEqual(f.follows(), false);
+  f.grow(100);
+  assert.strictEqual(f.sc.scrollTop, 1500);
+  f.fire('touchmove', { touches: [{ clientY: 290 }], target: f.sc });
+  f.fire('touchend', { touches: [] });
+  assert.strictEqual(f.follows(), true);
+  f.fire('touchstart', { touches: [{ clientY: 300 }] });
+  f.fire('touchmove', { touches: [{ clientY: 320 }], target: f.sc });
+  f.fire('touchend', { touches: [] });
+  assert.strictEqual(f.follows(), false);
 });
 
 test('a chat that gets shorter or taller keeps its bottom edge where it was', () => {
   const t = bootSelection();
-  const sc = { scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 };
+  const sc = { scrollHeight: 2000, clientHeight: 500, scrollTop: 1500, _follow: false };
   t.keepBottom(sc);
   assert.strictEqual(sc.scrollTop, 1500);
   sc.clientHeight = 260; t.keepBottom(sc);
@@ -298,6 +357,8 @@ test('a chat that gets shorter or taller keeps its bottom edge where it was', ()
   assert.strictEqual(sc.scrollTop, 1200);
   sc.clientHeight = 260; t.keepBottom(sc);
   assert.strictEqual(sc.scrollTop, 1440);
+  sc._follow = true; sc.clientHeight = 400; t.keepBottom(sc);
+  assert.strictEqual(sc.scrollTop, 2000);
 });
 
 test('a selection in the composer does not hold the rebuild', () => {
