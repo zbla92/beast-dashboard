@@ -59,7 +59,7 @@ FEAT.home = (() => {
     return h('div', { class: 'hm-lg ' + cls + (L.stale ? ' stale' : ''), title: L.stale && L.fetchedAt ? `as of ${whenStr(L.fetchedAt)}` + (L.error ? ' · ' + L.error : ' · not refreshed since') : null },
       badge, h('div', { class: 'hm-mets', style: `--cols:${cols}` }, ...loginMeters(L), L.session ? null : h('span', { class: 'hm-err' }, 'no 5h session window')));
   }
-  const SP = { el: null, sig: '', shown: '', range: localStorage.getItem('bd.home.range') === 'day' ? 'day' : 'week', hist: null, histAt: 0, loading: false };
+  const SP = { el: null, sig: '', shown: '', range: localStorage.getItem('bd.home.range') === 'day' ? 'day' : 'week', hist: null, histAt: 0, loading: false, hov: null };
   const RANGES = [['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']];
   const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const daysBack = n => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - n); return isoDay(d); };
@@ -118,7 +118,7 @@ FEAT.home = (() => {
       cross, dots, tip);
     let hideAt = 0;
     const show = i => {
-      const p = D.pts[i]; const g = D.ghost?.[i]; clearTimeout(hideAt); box.classList.add('hov');
+      const p = D.pts[i]; const g = D.ghost?.[i]; clearTimeout(hideAt); box.classList.add('hov'); SP.hov = i;
       cross.style.left = dots.style.left = tip.style.left = X(i) / 10 + '%'; tip.classList.toggle('flip', X(i) > 560);
       dots.replaceChildren(...(p ? layers.map(l => h('i', { class: accCls(l.a), style: `top:${l.top[i]}%` })) : []));
       tip.replaceChildren(h('span', { class: 'hm-tt' }, D.tip(i)), h('b', { class: 'hm-tv' }, p ? usd(sum(p)) : '–'),
@@ -128,7 +128,8 @@ FEAT.home = (() => {
     const at = e => { const r = box.getBoundingClientRect(); return Math.min(D.n - 1, Math.max(0, Math.round((e.clientX - r.left) / r.width * (D.n - 1)))); };
     box.addEventListener('pointermove', e => show(at(e)));
     box.addEventListener('pointerdown', e => show(at(e)));
-    box.addEventListener('pointerleave', e => { hideAt = setTimeout(() => box.classList.remove('hov'), e.pointerType === 'touch' ? 2200 : 0); });
+    box.addEventListener('pointerleave', e => { hideAt = setTimeout(() => { box.classList.remove('hov'); SP.hov = null; }, e.pointerType === 'touch' ? 2200 : 0); });
+    if (SP.hov != null && SP.hov < D.n) show(SP.hov);
     const ax = h('div', { class: 'hm-ax' }, D.ticks.map(([i, t]) => h('span', { class: (i === 0 ? 'first' : i === D.n - 1 ? 'last' : '') + (i === last && D.n > 1 ? ' on' : ''), style: `left:${X(i) / 10}%` }, t)));
     return [box, ax];
   }
@@ -137,7 +138,7 @@ FEAT.home = (() => {
     api('usage/history').then(j => { SP.hist = j; }).catch(() => {}).finally(() => { SP.loading = false; SP.histAt = Date.now(); renderStats(); });
   }
   function pick(k) {
-    SP.range = k; if (k === 'day' || k === 'week') localStorage.setItem('bd.home.range', k);
+    SP.range = k; SP.hov = null; if (k === 'day' || k === 'week') localStorage.setItem('bd.home.range', k);
     renderStats();
   }
   function spend(u) {
@@ -158,7 +159,7 @@ FEAT.home = (() => {
         h('span', { class: 'hm-nt' }, h('span', { class: 'hm-nl' }, D.label), h('span', { class: 'hm-ns' }, usual ? `usual ${usd(usual)}` : D.perDay ? `${usd(total / D.perDay)} a day` : '')),
         h('span', { class: 'sp' }),
         h('div', { class: 'seg hm-rng' }, avail.map(([k, l]) => h('button', { class: 'segb' + (k === SP.range ? ' on' : ''), type: 'button', onclick: () => pick(k) }, l)))),
-      h('div', { class: 'hm-chart' + (enter ? ' enter' : '') }, plot(D)),
+      h('div', { class: 'hm-chart' + (enter ? ' enter' : ''), onanimationend: e => e.currentTarget.classList.remove('enter') }, plot(D)),
       h('div', { class: 'hm-sf' }, ...(per.length > 1 ? per.map(([a, v]) => h('span', { class: 'hm-lk ' + accCls(a), title: `${acct(a)} ${usd(v)}` }, h('i'), acctL(a), h('b', null, usd(v)))) : []),
         h('span', { class: 'sp' }), FEAT.subagents ? h('button', { class: 'hm-mdl', type: 'button', title: 'Cost by model and subagent', onclick: () => FEAT.subagents.models() }, 'Models', ico('chevronRight', 12)) : null));
     return SP.el;
