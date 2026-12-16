@@ -114,7 +114,7 @@ Rules that follow from the owner's decisions, used everywhere below:
 | `provider` | string | `claude` | `claude` (Claude Code), `openai` or `xai` (text-only chat, 8.3); `api`, `codex`, `grok` are reserved and refused with "not available yet" | yes |
 | `model` | string | `sonnet` | `claude`: pinned per bot: a stored `null` (older bots) reads and is written back as `sonnet`; `opus`, `sonnet`, `haiku`, `fable` (each optionally `[1m]`) or a full id `claude-…`. `openai` / `xai`: required, the provider's model id as one line of 1–128 chars (e.g. `gpt-5`, `grok-4`), not checked against the provider. For `claude`, `"default"` and `null` are stored as `sonnet` | yes |
 | `effort` | string | `high` | `low`, `medium`, `high`, `xhigh`, `max`; pinned per bot: `null` reads and is written back as `high` for `claude`. Ignored by `openai` / `xai` (kept as stored, may be `null`) | yes |
-| `account` | string | `personal` | `personal` (`~/.claude`) or `company` (`~/.claude-company`). Ignored by `openai` / `xai`: their runs are named and recorded as `personal` (kept as stored) | yes |
+| `account` | string | `personal` | `personal` (`~/.claude`) or `company` (`~/.claude-company`): the bot's own chat, teaching runs, and calls whose caller is not a known chat. A call from a chat runs on that chat's login (section 8.2). Ignored by `openai` / `xai`: their runs are named and recorded as `personal` (kept as stored) | yes |
 | `mode` | string | `run` | `run` or `thread`. Still validated and stored; **NEW (T2)** ignored everywhere (section 1 rule 3) | yes, never shown |
 | `permissionMode` | string | `bypassPermissions` | a `claude --permission-mode` value: `bypassPermissions`, `acceptEdits`, `auto`, `manual`, `dontAsk`, `plan`. Applies to the own chat and to calls. Ignored by `openai` / `xai` (kept as stored) | yes |
 | `use` | string | `agent` | always `agent`: agents call the bot with `bd-ask` / `bd-bot`. Any other value sent is 400 `use must be agent: a bot is always called as its own agent`; a stored `skill` / `both` or a missing key reads as `agent` and is written as `agent` with the next change | yes |
@@ -552,7 +552,10 @@ treat them as dashboard chats. The name rules of section 3 make every id parse b
 
 ### 8.2 Launch and lifecycle
 
-- A call is a headless chat in the bot folder on the bot's account, always with `--model` /
+- A call is a headless chat in the bot folder on the login of the chat that made it (the verified
+  caller's session record); without a known caller or login it runs on the bot's `account`. There
+  is no fallback to another login when that one is at a limit, and a bot run at a limit gets no
+  automatic "continue". Always with `--model` /
   `--effort` from the profile (section 3: pinned, `sonnet` / `high` when unset). `permissionMode` `bypassPermissions` keeps `--dangerously-skip-permissions`; any other value
   passes `--permission-mode <value>` and keeps `--permission-prompt-tool stdio`, so prompts reach
   the dashboard's permission UI (`lib/headless.js` `runnerArgs`). **NEW (T3)**: plus

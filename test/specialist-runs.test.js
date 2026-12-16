@@ -325,6 +325,19 @@ test('fake runner: a call that does not wait gets 30 minutes unless the caller s
   assert.deepStrictEqual(h.sent.map(m => /budget (\d+) min/.exec(m.text)[1]), ['30', '2']);
 });
 
+test('fake runner: a call runs on the login of the chat that made it; an unknown caller or login gets the bot\'s own', async () => {
+  const h = fakeHeadless();
+  const logins = { 'claude-chat-261111-0912-company': 'company', 'claude-chat-261111-0913': 'elsewhere' };
+  const runs = createRuns({ store, headless: h, tmuxHas: async name => h.up.has(name), claudeGet: name => logins[name] ? { account: logins[name] } : null, goneMs: 10 });
+  const p = fresh();
+  const company = await runs.ask(p.name, { text: 'go' }, { session: 'claude-chat-261111-0912-company', folder: '/work/repo' });
+  const unknown = await runs.ask(p.name, { text: 'go' }, { session: 'claude-chat-261111-0913', folder: '/work/repo' });
+  const outside = await runs.ask(p.name, { text: 'go' });
+  assert.deepStrictEqual(h.launched.map(l => l.account), ['company', 'personal', 'personal']);
+  assert.deepStrictEqual([company, unknown, outside].map(r => store.getRun(r.runId).account), ['company', 'personal', 'personal']);
+  assert.strictEqual(store.get(p.name).account, 'personal');
+});
+
 test('fake runner: permission prompts move the run to waiting and back; a runner gone without result is stopped with the transcript text', async () => {
   const h = fakeHeadless();
   const runs = createRuns({ store, headless: h, tmuxHas: async name => h.up.has(name), goneMs: 10 });

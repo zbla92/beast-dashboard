@@ -69,9 +69,10 @@ test('a chat in limit with a known reset gets one job a minute after the reset, 
   assert.strictEqual(plan().resetsAt, Date.UTC(2026, 10, 8, 10, 40));
 });
 
-test('no job when the setting is off, for a terminal session, outside a limit, without a reset time, or when the key was used', () => {
+test('no job when the setting is off, for a terminal session, a bot run, outside a limit, without a reset time, or when the key was used', () => {
   assert.strictEqual(plan({ enabled: false }), null);
   assert.strictEqual(plan({ rec: limitRec({ mode: undefined }) }), null);
+  assert.strictEqual(plan({ rec: limitRec({ specialist: 'communication' }) }), null);
   assert.strictEqual(plan({ rec: limitRec({ state: 'error' }) }), null);
   assert.strictEqual(plan({ rec: limitRec({ lastMessage: "You've hit your limit" }) }), null);
   const key = plan().key;
