@@ -335,10 +335,8 @@ Then: T7 Rate limits (Sonnet), T8 Feature flag (Haiku).
 
 Plans are read from the store (`BEAST_PLANS_DIR`, default `~/.beast/plans`).
 
-- `GET /api/plans` — unchanged legacy map `{ <projectId>: [{ topic, done, total, next, mtime }] }`.
-- `GET /api/plans?v=2` — `{ plans: [PlanSummary], legacy: <the legacy map> }`. Live plans plus
-  plans archived in the last 14 days (`&archived=1`: all).
-- `GET /api/plan/<projectId>?topic=<t>[&file=<rel>]` — unchanged legacy detail / file.
+- `GET /api/plans` (also `?v=2`) — `{ plans: [PlanSummary], requests: [PlanRequest] }`.
+  Live plans plus plans archived in the last 14 days (`&archived=1`: all).
 - `GET /api/plan/<repoDir>/<topic>` and `GET /api/plan/<repoDir>/_archive/<folder>` — `PlanDetail`,
   `404 {error:"no such plan"}`.
 
@@ -364,6 +362,17 @@ Plans are read from the store (`BEAST_PLANS_DIR`, default `~/.beast/plans`).
   errors: 0,
   loose: { reason: 'waiting', since: '<ISO>' } /* or null, below */ }
 ```
+
+`PlanRequest`, one per finished plan that waits for the archive decision (finished, live, not kept):
+
+```js
+{ kind: 'plan-finished', id: 'demo-docs/release-notes', topic, title, repoDir, projectId, done, total,
+  since: '<ISO finishedAt>' }
+```
+
+`loose` in the summaries and detail is computed with the live claimers: `claimers` are the sessions
+whose claim names the plan, `live` the sessions the dashboard lists, `newest` the newest `created`
+of the repo's other live plans.
 
 **Loose ends**: `summarize(doc, events, { now, claimers, live, newest })` says why a live plan
 needs a look. `claimers` = sessions that claim it, `live` = tmux sessions that exist (`null`: all
@@ -424,8 +433,18 @@ The task in `now` may carry `steps: [{ c, s }]` — the mapped session's latest 
   POST, so the Host, same-origin and `Sec-Fetch-Site` guards apply.
 - `POST /api/plan-finish` `{ id }` — `plan finish` on a live plan: `200 { ok: true, id }` with the
   same id, also when it was already finished.
-- `POST /api/plan-archive` `{ id }` — `plan archive` on a live plan: `200 { ok: true, id }` with the
-  new id `<repoDir>/_archive/<folder>`.
+- `POST /api/plan-archive` `{ id, outcome?, by? }` — `plan archive` on a live plan: `200 { ok: true, id }`
+  with the new id `<repoDir>/_archive/<folder>`. Without `outcome` it is set by task count. The panel's
+  Done sends `outcome: 'done'`, Drop `outcome: 'dropped'`; `by` (a plan topic) goes with
+  `superseded`. An outcome the tasks contradict (`done` with open tasks) → `409`, an unknown
+  outcome or `by` → `400`. Undo is `plan-restore` with the returned id.
+- `POST /api/plan-keep` `{ id, days? }` — `plan keep` on a live plan (`days` a whole number from 1 to
+  365, default `keepDays`): `200 { ok: true, id }`. Until `keepUntil` the plan is no loose end and no
+  request. There is no undo; keeping again moves the date.
+- `POST /api/plan-continue` `{ id, account? }` — starts a new chat in the plan's repo (the
+  `chat-new` code path) whose first message tells Claude to run `plan use <topic>` and
+  `plan context` and carry on: `200 { ok: true, id, session }`. Archived plan → `400`; a refused chat
+  start (bot folder, folder outside the dev folder) → its status and error.
 - `POST /api/plan-restore` `{ id }` — `plan restore` on an archived plan:
   `200 { ok: true, id }` with the new id `<repoDir>/<topic>`; topic taken → `409`.
 - `POST /api/plan-step` `{ id, task, done }` — the tick box of a step: `plan done` (`done: true`) or
@@ -442,9 +461,22 @@ The task in `now` may carry `steps: [{ c, s }]` — the mapped session's latest 
   `{ ok: false, error }`. Agents use the CLI; the panel only presses `plan-step`, `plan-complete`,
   `plan-restore` and `plan-answer`.
 
-**No auto-archive**: no timer and no sweep. A plan is archived only when the user presses Archive or
-says so. A plan with `status: active` and every task done stays as it is; `summarize` reports it as
-`finished`.
+**No auto-archive**: no timer archives anything. A plan is archived only when the user presses
+Archive or says so. A plan with `status: active` and every task done stays as it is; `summarize`
+reports it as `finished`.
+
+**Plan finished**: when the server first sees a live plan that is finished and not yet asked about
+(its last task was just ticked, or it was already finished when the server started), it sends one push
+(`kind: 'plan'`, `plan: <id>`, tag `plan-<id>`, opening `/?view=home&plan=<id>`) asking whether to
+archive it, and the plan stays in `requests` until the user archives it (`plan-archive`) or keeps it
+open (`plan-keep`). The push follows the notification settings and quiet hours; while they hold it
+back the plan stays unasked. The asked mark is kept in the dashboard's state (`plan-asked.json`)
+for as long as the plan stays finished: reopening it with an open task, archiving it or restoring it
+resets it, so the next finish asks again and one finish never asks twice.
+
+**Claims**: archiving removes every claim on the plan (`plan archive`). A claim whose session no
+longer exists in the dashboard (deleted chat, `Stop`, forgotten session) is released with a
+`session gone` event, right when the session is deleted and every minute.
 
 With `BD_TEST=1` all these endpoints answer `403 test copy has no plan store` unless `BEAST_PLANS_DIR`
 is set and is not the user's real store (`~/.beast/plans` or below it), so a test copy can never

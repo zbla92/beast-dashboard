@@ -46,8 +46,8 @@ const UPLOAD_MAX = 100e6;   // /api/paste-image: any file up to this, into <devR
 const pastedDir = () => path.join(settings.get().devRoot, '.pasted');
 const push = require('./lib/push');
 // Feature routes: plans, worktrees, subagents (stable API)
-const planStore = require('./lib/plans2').createPlanStore();
-const planOps = require('./lib/planops').createPlanOps({ store: planStore });
+const planStore = require('./lib/plans2').createPlanStore({ askedFile: path.join(STATE, 'plan-asked.json') });
+const planOps = require('./lib/planops').createPlanOps({ store: planStore, startChat: b => newChat(b) });
 const worktrees = require('./lib/worktrees');
 const roots = require('./lib/roots');
 const edits = require('./lib/edits');
@@ -194,6 +194,14 @@ const chatSend = async (name, text) => {
 const isBotSession = name => { const rec = claude.get(name); return !!((rec && rec.specialist) || specialists.specialistOfTmux(name)); };
 const BOT_STAYS = specialists.BOT_STAYS;
 const botFolder = cwd => specialists.inBotRoot(cwd);
+async function newChat(b) {
+  const cwd = b.cwd !== undefined ? roots.chatFolder(b.cwd, settings.get().devRoot, projects.map(p => p.path)) : targetCwd(b.target);
+  if (!cwd) return { status: 400, body: { ok: false, error: b.cwd !== undefined ? 'cwd must be an existing folder inside the dev folder' : 'unknown target' } };
+  if (botFolder(cwd)) return { status: 409, body: { ok: false, error: BOT_STAYS } };
+  const r = b.empty === true ? await headless.startEmptyChat(cwd, b.account) : await headless.startChat(cwd, b.account, b.text);
+  setTimeout(tick, 300);
+  return { status: r.ok ? 200 : r.status || 400, body: r };
+}
 async function restartChat(name) {
   SWITCHING.add(name);
   try {
@@ -860,6 +868,19 @@ const locateFile = abs => {
   return owner ? { id: owner.id, rel: path.relative(owner.path, abs) } : null;
 };
 const planSessions = () => Object.values(claude.all()).filter(r => r && !r.gone && r.cwd).map(r => ({ name: r.tmux, cwd: r.cwd }));
+function releaseGoneClaims() {
+  planStore.pruneClaims([...Object.keys(claude.all()), ...(snapshot?.sessions || []).map(x => x.name)]);
+}
+function planFinishedPush(r) {
+  if (!pushAllowed('plan')) return false;
+  push.notify({ title: `${r.title} · plan finished`, body: 'Archive it, or keep it open?', url: `/?view=home&plan=${encodeURIComponent(r.id)}`, tag: 'plan-' + r.id, kind: 'plan', plan: r.id }).catch(() => {});
+  return true;
+}
+function planSweep() {
+  if (!planOps.allowed()) return;
+  releaseGoneClaims();
+  planStore.sweep(planFinishedPush, { projects });
+}
 async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean).slice(1); // after 'api'
   const m = req.method;
@@ -971,7 +992,7 @@ async function api(req, res, url) {
     res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=3600', ...(type === 'application/octet-stream' ? { 'content-disposition': 'attachment' } : {}), ...(/html|svg/.test(type) ? { 'content-security-policy': 'sandbox' } : {}) }); return fs.createReadStream(fp).on('error', () => res.destroy()).pipe(res);
   }
   // ---- v1.4 features ----
-  if (m === 'GET' && parts[0] === 'plans' && !parts[1]) return json(res, 200, { plans: planStore.summaries({ projects, sessions: planSessions(), archived: url.searchParams.get('archived') === '1' }) });
+  if (m === 'GET' && parts[0] === 'plans' && !parts[1]) return json(res, 200, { plans: planStore.summaries({ projects, sessions: planSessions(), archived: url.searchParams.get('archived') === '1' }), requests: planStore.requests({ projects }) });
   if (m === 'GET' && parts[0] === 'plan' && parts[2]) {
     const segs = parts.slice(1).map(s => { try { return decodeURIComponent(s); } catch { return ''; } });
     const r = planStore.detail(segs.join('/'), { projects, sessions: planSessions() });
@@ -1130,7 +1151,7 @@ async function api(req, res, url) {
       if (b.id !== '_downloads' || !Array.isArray(b.paths)) return json(res, 400, { error: 'only ~/Downloads' });
       const r = files.remove(DOWNLOADS.path, b.paths.map(String)); return json(res, r.ok ? 200 : 207, r);
     }
-    case 'stop': { const r = await actions.stop(b.session, !!b.force); if (String(b.session).startsWith('claude-')) claude.forget(b.session); else if (r.ok) rt.setLabel(String(b.session), null); setTimeout(tick, 300); return json(res, 200, r); }
+    case 'stop': { const r = await actions.stop(b.session, !!b.force); if (String(b.session).startsWith('claude-')) { claude.forget(b.session); releaseGoneClaims(); } else if (r.ok) rt.setLabel(String(b.session), null); setTimeout(tick, 300); return json(res, 200, r); }
     case 'claude': {
       const p = proj(b.id); if (!p) return json(res, 404, { error: 'no project' });
       if (botFolder(p.path)) return json(res, 409, { ok: false, error: BOT_STAYS });
@@ -1148,7 +1169,7 @@ async function api(req, res, url) {
       for (const r of list) { const rec = claude.get(r.tmux); if (!rec) continue; out.push({ tmux: r.tmux, ...(await actions.restoreClaude(rec)) }); }
       setTimeout(tick, 1000); setTimeout(tick, 3000); return json(res, 200, { ok: true, restored: out });
     }
-    case 'claude-forget': { if (typeof b.tmux !== 'string') return json(res, 400, { error: 'tmux?' }); const r = claude.forget(b.tmux); setTimeout(tick, 100); return json(res, 200, r); }
+    case 'claude-forget': { if (typeof b.tmux !== 'string') return json(res, 400, { error: 'tmux?' }); const r = claude.forget(b.tmux); releaseGoneClaims(); setTimeout(tick, 100); return json(res, 200, r); }
     case 'claude-resume': {
       const { sessionId, cwd, account } = b;
       if (!/^[0-9a-f-]{36}$/.test(sessionId || '') && sessionId || typeof cwd !== 'string' || !path.isAbsolute(cwd) || !fs.existsSync(cwd)) return json(res, 400, { error: 'bad session / folder gone' });
@@ -1245,14 +1266,7 @@ async function api(req, res, url) {
       setTimeout(tick, 300); setTimeout(tick, 2500);
       return json(res, r.ok ? 200 : 500, { ...r, targets: job.targets, prompt: job.prompt });
     }
-    case 'chat-new': {
-      const cwd = b.cwd !== undefined ? roots.chatFolder(b.cwd, settings.get().devRoot, projects.map(p => p.path)) : targetCwd(b.target);
-      if (!cwd) return json(res, 400, { ok: false, error: b.cwd !== undefined ? 'cwd must be an existing folder inside the dev folder' : 'unknown target' });
-      if (botFolder(cwd)) return json(res, 409, { ok: false, error: BOT_STAYS });
-      const r = b.empty === true ? await headless.startEmptyChat(cwd, b.account) : await headless.startChat(cwd, b.account, b.text);
-      setTimeout(tick, 300);
-      return json(res, r.ok ? 200 : r.status || 400, r);
-    }
+    case 'chat-new': { const r = await newChat(b); return json(res, r.status, r.body); }
     case 'claude-settle': {
       const name = String(b.session || '');
       if (!claude.get(name) && !snapshot?.sessions?.some(s => s.name === name)) return json(res, 404, { ok: false, error: 'unknown session' });
@@ -1324,6 +1338,8 @@ async function api(req, res, url) {
     case 'plan-answer': { const r = await planOps.answer(b); return json(res, r.status, r.body); }
     case 'plan-finish': { const r = await planOps.finish(b); return json(res, r.status, r.body); }
     case 'plan-archive': { const r = await planOps.archive(b); return json(res, r.status, r.body); }
+    case 'plan-keep': { const r = await planOps.keep(b); return json(res, r.status, r.body); }
+    case 'plan-continue': { const r = await planOps.resume(b); return json(res, r.status, r.body); }
     case 'plan-restore': { const r = await planOps.restore(b); return json(res, r.status, r.body); }
     case 'plan-step': { const r = await planOps.step(b); return json(res, r.status, r.body); }
     case 'plan-complete': { const r = await planOps.complete(b); return json(res, r.status, r.body); }
@@ -1494,7 +1510,9 @@ async function bindTailnet(port) {
   history.refresh(true).catch(e => console.error('history', e));
   specialistRuns.boot().then(() => training.boot()).then(() => specialistSkills.boot()).catch(e => console.error('specialists', e));
   setPace();   // starts at the calm pace; the first client speeds it up
-  planStore.watch(ev => broadcast('plan', ev));
+  planStore.watch(ev => { broadcast('plan', ev); planSweep(); });
+  planSweep();
+  setInterval(planSweep, 60000);
   if (!TEST) {
     limits.start(() => pushState(false));   // plan limits (5 h / 7 d / Fable) per account, every minute
     setInterval(() => runSchedule().catch(e => console.error('schedule', e)), 5000);

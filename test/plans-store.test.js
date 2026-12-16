@@ -392,3 +392,78 @@ test('a restore sends removed for the archived id and an event for the live id',
   assert.ok(seen.some(e => e.id === 'demo-app/_archive/2026-10-28-onboarding' && e.removed));
   assert.ok(seen.some(e => e.id === 'demo-app/onboarding' && !e.removed));
 });
+
+
+function askedStore(t) {
+  const root = storeCopy(t);
+  const askedFile = path.join(tmp(t), 'asked.json');
+  return { root, store: createPlanStore({ root, askedFile }) };
+}
+
+test('a finished plan raises one request and one push, and is never archived by the sweep', t => {
+  const { root, store } = askedStore(t);
+  const ids = () => store.requests().map(r => r.id).sort();
+  const both = ['demo-docs/old-cleanup', 'demo-docs/release-notes', 'demo-docs/style-guide'];
+  assert.deepStrictEqual(ids(), both);
+  assert.strictEqual(store.requests()[0].kind, 'plan-finished');
+  const pushed = [];
+  const ask = r => { pushed.push(r.id); return true; };
+  assert.deepStrictEqual(store.sweep(ask).map(r => r.id).sort(), both);
+  assert.deepStrictEqual(store.sweep(ask), []);
+  assert.deepStrictEqual(pushed.sort(), both);
+  assert.deepStrictEqual(ids(), both);
+  assert.ok(fs.existsSync(path.join(root, 'demo-docs', 'release-notes', 'plan.md')));
+  assert.strictEqual(fs.existsSync(path.join(root, 'demo-docs', '_archive')), false);
+});
+
+test('a refused push leaves the plan unasked until the rules allow it', t => {
+  const { store } = askedStore(t);
+  assert.deepStrictEqual(store.sweep(() => false), []);
+  assert.strictEqual(store.sweep(() => true).length, 3);
+});
+
+test('archive and restore of an asked plan raise no second request or push; reopening does', t => {
+  const { root, store } = askedStore(t);
+  const pushed = [];
+  const ask = r => { pushed.push(r.id); return true; };
+  store.sweep(ask);
+  const dir = path.join(root, 'demo-docs', 'release-notes');
+  const archived = path.join(root, 'demo-docs', '_archive', '2026-11-04-release-notes');
+  fs.mkdirSync(path.dirname(archived), { recursive: true });
+  fs.renameSync(dir, archived);
+  assert.deepStrictEqual(store.sweep(ask), []);
+  fs.renameSync(archived, dir);
+  assert.deepStrictEqual(store.sweep(ask), []);
+  assert.strictEqual(pushed.filter(id => id === 'demo-docs/release-notes').length, 1);
+  const file = path.join(dir, 'plan.md');
+  const text = fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(file, text.replace('- [x] T2', '- [ ] T2').replace('status: finished', 'status: active'));
+  store.sweep(ask);
+  fs.writeFileSync(file, text);
+  assert.deepStrictEqual(store.sweep(ask).map(r => r.id), ['demo-docs/release-notes']);
+});
+
+test('keep takes the request away; new open tasks ask again', t => {
+  const { root, store } = askedStore(t);
+  store.sweep(() => true);
+  const dir = path.join(root, 'demo-docs', 'old-cleanup');
+  const { doc } = pf.readPlan(dir);
+  pf.keep(doc);
+  pf.writePlan(dir, doc);
+  assert.deepStrictEqual(store.requests().map(r => r.id), ['demo-docs/release-notes', 'demo-docs/style-guide']);
+  const file = path.join(dir, 'plan.md');
+  const kept = fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(file, kept.replace('- [x] T2', '- [ ] T2'));
+  store.sweep(() => true);
+  fs.writeFileSync(file, kept.replace(/^keep_until: .*\n/m, ''));
+  assert.deepStrictEqual(store.sweep(() => true).map(r => r.id), ['demo-docs/old-cleanup']);
+});
+
+test('claims of sessions that are gone are released, the others stay', t => {
+  const { root, store } = askedStore(t);
+  pf.writeClaim(root, 'claude-a', 'demo-app', 'search-v2');
+  pf.writeClaim(root, 'claude-b', 'demo-app', 'search-v2');
+  assert.deepStrictEqual(store.pruneClaims(['claude-a']).released, ['claude-b']);
+  assert.deepStrictEqual(pf.readClaims(root).map(c => c.session), ['claude-a']);
+  assert.ok(pf.readEvents(path.join(root, 'demo-app', 'search-v2')).events.some(e => e.type === 'release' && e.session === 'claude-b'));
+});

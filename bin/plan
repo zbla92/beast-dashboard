@@ -421,7 +421,7 @@ const commands = {
       if (fs.existsSync(target)) throw new PlanError(`plan ${doc.meta.topic} already exists for ${main}`);
       const files = pf.planFiles(dir);
       const eventsBefore = textOrNull(files.events);
-      const events = pf.restore(doc);
+      const events = pf.restore(doc, pf.readEvents(dir).events);
       const restored = pf.checkedPlanText(doc);
       moveTo(target);
       try {

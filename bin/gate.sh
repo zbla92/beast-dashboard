@@ -75,7 +75,7 @@ r="$(pa '{"id":"demo-app/search-v2","q":"q1","text":"--plan=x copy them"}' -H "O
 if [ "$r" = 200 ] && [ "$(jq_ 'd.ok===true&&d.id==="demo-app/search-v2"')" = true ] && tail -1 "$PLANS/demo-app/search-v2/events.jsonl" | grep -q '"type":"answer","q":"q1","text":"--plan=x copy them"'; then ok "POST plan-answer records the answer through bin/plan"; else fail "POST plan-answer -> $r $(head -c 200 /tmp/gate-$$.body)"; fi
 r="$(pa '{"id":"demo-app/search-v2","q":"q1","text":"again"}')"; [ "$r" = 409 ] && [ "$(jq_ 'd.error')" = "no open question q1" ] && ok "POST plan-answer twice -> 409 no open question" || fail "POST plan-answer twice -> $r $(head -c 200 /tmp/gate-$$.body)"
 pl() { local ep="$1" d="$2"; shift 2; curl -s -m 15 -o /tmp/gate-$$.body -w '%{http_code}' -X POST -H 'content-type: application/json' "$@" -d "$d" "$B/api/plan-$ep"; }
-for ep in finish archive restore; do
+for ep in finish archive keep continue restore; do
   for d in '{"id":"demo-docs/nope"}' '{"id":"../../etc"}' '{"id":5}' '{}'; do
     r="$(pl "$ep" "$d")"; [ "$r" = 404 ] && ok "POST plan-$ep $d -> 404" || fail "POST plan-$ep $d -> $r $(head -c 200 /tmp/gate-$$.body)"
   done

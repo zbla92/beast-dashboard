@@ -221,7 +221,7 @@ test('ops: setNext replaces the Next text, archive marks the plan done', () => {
   assert.match(pf.serialize(d), /## Next\n\nT7 Rate limits next\.\n\n## Waiting on you/);
   pf.setNext(d, '');
   assert.match(pf.serialize(d), /## Next\n\n## Waiting on you/);
-  assert.deepStrictEqual(pf.archive(d, new Date('2026-11-04T12:00:00Z')), [{ type: 'archive', text: 'partial' }]);
+  assert.deepStrictEqual(pf.archive(d, new Date('2026-11-04T12:00:00Z')), [{ type: 'archive', text: 'partial', was: { T5: 'failed', T6: 'doing', T7: 'todo', T8: 'todo', T9: 'blocked', T10: 'todo' } }]);
   assert.strictEqual(d.meta.status, 'done');
   assert.strictEqual(d.meta.archived, '2026-11-04T12:00:00Z');
   assert.strictEqual(d.meta.outcome, 'partial');

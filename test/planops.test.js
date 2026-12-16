@@ -323,7 +323,100 @@ test('a symlink to the real store does not get past the guard', { skip: !fs.exis
   assert.strictEqual(await guardAnswer({ BD_TEST: '1', BEAST_PLANS_DIR: link }), 403);
 });
 
-const ENDPOINTS = { answer: { id: ID, q: 'q1', text: 'x' }, finish: { id: ID }, archive: { id: ID }, restore: { id: ARCHIVED }, step: { id: ID, task: 'T1', done: false }, complete: { id: ID } };
+test('the sweep guard follows the same rule as the plan routes', () => {
+  const allowed = env => createPlanOps({ store: {}, root: '/nonexistent', env }).allowed();
+  assert.strictEqual(allowed({}), true);
+  assert.strictEqual(allowed({ BD_TEST: '1' }), false);
+  assert.strictEqual(allowed({ BD_TEST: '1', BEAST_PLANS_DIR: REAL_STORE }), false);
+  assert.strictEqual(allowed({ BD_TEST: '1', BEAST_PLANS_DIR: path.join(os.tmpdir(), 'bd-gate-x', 'plans-store') }), true);
+});
+
+test('archive and keep with expectFinished refuse a plan that has reopened and leave it alone', async t => {
+  const e = lifecycle(t);
+  for (const op of ['archive', 'keep']) {
+    const r = await e.ops[op]({ id: ID, expectFinished: true });
+    assert.deepStrictEqual(r, { status: 409, body: { ok: false, error: 'plan is not finished any more' } });
+  }
+  assert.strictEqual(e.meta(ID).status, 'active');
+  assert.strictEqual(e.meta(ID).keep_until, undefined);
+  assert.strictEqual((await e.ops.keep({ id: REL, expectFinished: true })).status, 200);
+  assert.strictEqual((await e.ops.archive({ id: 'demo-docs/style-guide', expectFinished: true })).status, 200);
+});
+
+test('restoring a partial archive gives every open task its old mark back', async t => {
+  const e = lifecycle(t);
+  const marks = id => pf.tasks(pf.readPlan(e.dir(id)).doc).map(x => x.status);
+  const before = marks(ID);
+  assert.ok(before.includes('doing'));
+  const a = await e.ops.archive({ id: ID });
+  assert.ok(marks(a.body.id).includes('skipped'));
+  await e.ops.restore({ id: a.body.id });
+  assert.deepStrictEqual(marks(ID), before);
+});
+
+function chatStub(reply = { status: 200, body: { ok: true, name: 'claude-chat-1' } }) {
+  const calls = [];
+  return { calls, start: async b => { calls.push(b); return reply; } };
+}
+
+test('plan-archive with an outcome: Done and Drop archive, restore undoes them', async t => {
+  const e = lifecycle(t);
+  const done = await e.ops.archive({ id: 'demo-docs/release-notes', outcome: 'done' });
+  assert.strictEqual(done.status, 200);
+  assert.ok(done.body.id.startsWith('demo-docs/_archive/'));
+  assert.strictEqual(pf.readPlan(e.dir(done.body.id)).doc.meta.outcome, 'done');
+  const back = await e.ops.restore({ id: done.body.id });
+  assert.deepStrictEqual(back, { status: 200, body: { ok: true, id: 'demo-docs/release-notes' } });
+  assert.strictEqual(e.meta('demo-docs/release-notes').outcome, undefined);
+  pf.writeClaim(e.root, 'claude-a', 'demo-app', 'search-v2');
+  const dropped = await e.ops.archive({ id: ID, outcome: 'dropped' });
+  assert.deepStrictEqual(pf.readClaims(e.root), []);
+  assert.strictEqual(dropped.status, 200);
+  const meta = pf.readPlan(e.dir(dropped.body.id)).doc.meta;
+  assert.strictEqual(meta.outcome, 'dropped');
+  assert.strictEqual((await e.ops.restore({ id: dropped.body.id })).body.id, ID);
+  assert.strictEqual(e.meta(ID).status, 'active');
+});
+
+test('plan-archive refuses a bad outcome, a done outcome with open tasks, and a stray successor', async t => {
+  const e = lifecycle(t);
+  for (const body of [{ outcome: 'nope' }, { outcome: 7 }, { by: 'x' }, { outcome: 'superseded', by: '../x' }, { outcome: 'dropped', by: 'x' }]) {
+    const r = await e.ops.archive({ id: ID, ...body });
+    assert.ok([400, 409].includes(r.status), JSON.stringify(body));
+    assert.strictEqual(r.body.ok, false);
+  }
+  assert.strictEqual((await e.ops.archive({ id: ID, outcome: 'done' })).status, 409);
+  assert.strictEqual(e.meta(ID).status, 'active');
+});
+
+test('plan-keep sets keep_until, with the default or the given days, and refuses bad days', async t => {
+  const e = lifecycle(t);
+  assert.deepStrictEqual(await e.ops.keep({ id: ID }), { status: 200, body: { ok: true, id: ID } });
+  const first = Date.parse(e.meta(ID).keep_until);
+  assert.ok(first > Date.now() + 6 * 86400000);
+  assert.strictEqual((await e.ops.keep({ id: ID, days: 30 })).status, 200);
+  assert.ok(Date.parse(e.meta(ID).keep_until) > first + 20 * 86400000);
+  for (const days of [0, 400, 1.5, '3']) assert.strictEqual((await e.ops.keep({ id: ID, days })).status, 400, String(days));
+  assert.strictEqual((await e.ops.keep({ id: ARCHIVED })).status, 400);
+  assert.strictEqual((await e.ops.keep({ id: 'demo-app/nope' })).status, 404);
+});
+
+test('plan-continue starts a chat in the plan repo that tells it to continue', async t => {
+  const e = lifecycle(t);
+  const chat = chatStub();
+  const ops = createPlanOps({ store: e.store, startChat: chat.start, root: e.root });
+  assert.deepStrictEqual(await ops.resume({ id: ID, account: 'work' }), { status: 200, body: { ok: true, id: ID, session: 'claude-chat-1' } });
+  assert.strictEqual(chat.calls.length, 1);
+  assert.strictEqual(chat.calls[0].cwd, pf.readPlan(e.dir(ID)).doc.meta.repo);
+  assert.strictEqual(chat.calls[0].account, 'work');
+  assert.ok(chat.calls[0].text.includes('plan use search-v2'));
+  assert.strictEqual((await ops.resume({ id: ARCHIVED })).status, 400);
+  assert.strictEqual(chat.calls.length, 1);
+  const failing = createPlanOps({ store: e.store, startChat: chatStub({ status: 409, body: { ok: false, error: 'no' } }).start, root: e.root });
+  assert.deepStrictEqual(await failing.resume({ id: ID }), { status: 409, body: { ok: false, error: 'no' } });
+});
+
+const ENDPOINTS = { answer: { id: ID, q: 'q1', text: 'x' }, finish: { id: ID }, archive: { id: ID }, keep: { id: ID }, resume: { id: ID }, restore: { id: ARCHIVED }, step: { id: ID, task: 'T1', done: false }, complete: { id: ID } };
 
 for (const [op, body] of Object.entries(ENDPOINTS)) {
   test(`plan-${op}: a test copy without its own store gets 403 and nothing is written; with its own store it runs`, async t => {
@@ -336,7 +429,7 @@ for (const [op, body] of Object.entries(ENDPOINTS)) {
     const real = createPlanOps({ store: e.store, root: e.root, env: { BD_TEST: '1', BEAST_PLANS_DIR: REAL_STORE } });
     assert.deepStrictEqual(await real[op](body), NO_STORE);
     assert.deepStrictEqual(stateOf(), before);
-    const own = createPlanOps({ store: e.store, root: e.root, env: { BD_TEST: '1', BEAST_PLANS_DIR: e.root } });
+    const own = createPlanOps({ store: e.store, root: e.root, startChat: chatStub().start, env: { BD_TEST: '1', BEAST_PLANS_DIR: e.root } });
     assert.strictEqual((await own[op](body)).status, 200);
   });
 }
