@@ -184,6 +184,8 @@ textarea:has(+ .recbar:not(.leaving)) { display: none; }
 .recbar-st .spin { width: 11px; height: 11px; }
 .recbar-lang { flex: none; height: 26px; min-width: 34px; padding: 0 7px; border: 0; border-radius: 8px; background: var(--fill); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; cursor: pointer; }
 .recbar-lang:hover { background: var(--fill2); color: var(--text); }
+.recbar-lang.sr { background: var(--signal); color: var(--on-signal); }
+.recbar-lang.sr:hover { background: var(--signal); filter: brightness(1.1); }
 .recbar-stop { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: var(--red); cursor: pointer; transition: transform .12s ease, filter .12s ease; }
 .recbar-stop:hover { filter: brightness(1.12); }
 .recbar-stop:active { transform: scale(.92); }
@@ -202,7 +204,7 @@ textarea:has(+ .recbar:not(.leaving)) { display: none; }
 @keyframes recbar-shine { from { background-position: 110% 0; } to { background-position: -110% 0; } }
 body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .2s ease; }
 @media (prefers-reduced-motion: reduce) { .recbar-dot::after, .recbar-writing { animation: none; } .recbar-writing { color: var(--muted); } .recwave i { transition: none; } }
-@media (max-width: 900px) { .recbar { gap: 10px; padding-left: 14px; } .recbar-stop { width: 38px; height: 38px; } }
+@media (max-width: 900px) { .recbar { gap: 10px; padding-left: 14px; } .recbar-stop { width: 38px; height: 38px; } .recbar-lang { height: 32px; min-width: 40px; } }
 
 .cfoot { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 8px; padding: 8px 0 0; border-top: 1px solid var(--line); }
 .cfoot .mpick { min-width: 0; gap: 6px; }

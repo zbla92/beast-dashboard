@@ -2,7 +2,8 @@
 
 POST /transcribe  (body = the recorded audio: webm / mp4 / m4a / wav — whatever the browser's MediaRecorder made)
   ?lang=en|sr|...  optional; default = auto-detect (limited to WHISPER_LANGS when that is set)
-  -> {"text": "...", "lang": "sr", "prob": 0.97, "secs": 12.3, "took": 0.8}
+  -> {"text": "...", "lang": "sr", "prob": 0.97, "secs": 12.3, "took": 0.8, "hint": "sr"}
+  hint is only there when the audio was forced to English but sounds Serbian (the client offers to redo it as sr)
 GET /health -> {"ok": true, "model": "..."}
 
 Listens on 127.0.0.1 only; beast-dash proxies /api/transcribe to it.
@@ -13,7 +14,10 @@ Configuration: environment, usually from whisper/whisper.env (see whisper.env.ex
   WHISPER_MODEL      large-v3-turbo (default) · small · medium · …
   WHISPER_DEVICE     auto (default: CUDA when there is an NVIDIA GPU, else CPU int8) · cuda · cpu
   WHISPER_LANGS      e.g. "sr,en": auto-detect only picks among these (Croatian / Bosnian / … count as Serbian)
-  WHISPER_PROMPT     words / style to nudge spelling (names, jargon)
+  WHISPER_PROMPT_EN  words / style to nudge English spelling (default: none)
+  WHISPER_PROMPT_SR  words / style to nudge Serbian spelling (default: WHISPER_PROMPT)
+  WHISPER_PROMPT     words / style for every other language, and the fallback for Serbian
+  WHISPER_HINT_PROB  Serbian probability from which English-forced audio gets hint "sr" (default 0.9)
   WHISPER_FIXES      "regex=>replacement;;regex=>replacement" applied to the text (words it keeps mishearing)
   WHISPER_SR_LATIN   1 (default): Serbian comes out in Latin script, 0: leave Cyrillic
   WHISPER_IDLE_EXIT  seconds without work before the service exits (default 60)
@@ -72,6 +76,11 @@ def fix(t):
     for rx, rep in FIX: t = rx.sub(rep, t)
     return t
 PROMPT = os.environ.get('WHISPER_PROMPT', '') or None
+PROMPT_EN = os.environ.get('WHISPER_PROMPT_EN', '') or None
+PROMPT_SR = os.environ.get('WHISPER_PROMPT_SR', '') or PROMPT
+try: HINT_PROB = float(os.environ.get('WHISPER_HINT_PROB', '0.9'))
+except ValueError: HINT_PROB = 0.9
+def prompt_for(lang): return PROMPT_EN if lang == 'en' else PROMPT_SR if lang in SR_FAMILY else PROMPT
 
 
 class H(BaseHTTPRequestHandler):
@@ -90,19 +99,23 @@ class H(BaseHTTPRequestHandler):
         audio = self.rfile.read(n)
         from urllib.parse import urlparse, parse_qs
         q = parse_qs(urlparse(self.path).query); lang = (q.get('lang') or [None])[0] or None
-        prompt = (q.get('prompt') or [None])[0] or PROMPT
+        asked = lang
         global last_use
         t0 = last_use = time.time()
         try:
             with gpu:
                 audio_in = io.BytesIO(audio)
-                if not lang and len(LANGS) > 1:
-                    # detect only among the configured languages (never a random third one); the Serbian family counts as sr
+                if asked == 'en' or (not lang and len(LANGS) > 1):
                     audio_in = decode_audio(io.BytesIO(audio), sampling_rate=16000)
                     _, _, probs = model.detect_language(audio_in, vad_filter=True); p = dict(probs)
-                    score = {l: (sum(p.get(k, 0) for k in SR_FAMILY) if l == 'sr' else p.get(l, 0)) for l in LANGS}
+                    serbian = sum(p.get(k, 0) for k in SR_FAMILY)
+                if not lang and len(LANGS) > 1:
+                    # detect only among the configured languages (never a random third one); the Serbian family counts as sr
+                    score = {l: (serbian if l == 'sr' else p.get(l, 0)) for l in LANGS}
                     lang = max(score, key=score.get)
                 elif not lang and len(LANGS) == 1: lang = LANGS[0]
+                prompt = (q.get('prompt') or [None])[0] or prompt_for(lang)
+                hint = 'sr' if asked == 'en' and serbian >= HINT_PROB else None
                 segs, info = model.transcribe(audio_in, language=lang, beam_size=5, vad_filter=True,
                                               condition_on_previous_text=False, initial_prompt=prompt)
                 text = ' '.join(s.text.strip() for s in segs).strip()
@@ -112,8 +125,8 @@ class H(BaseHTTPRequestHandler):
             return self._json(422, {'error': str(e)[:300]})
         last_use = time.time()
         lag = (q.get('lag') or ['?'])[0]
-        print(f'{info.duration:5.1f}s audio · lang {lang or info.language} · took {time.time() - t0:.2f}s · mic lag {lag} ms · {len(audio) // 1024} KB · "{text[:50]}"', flush=True)
-        self._json(200, {'text': text, 'lang': info.language, 'prob': round(info.language_probability, 3), 'secs': round(info.duration, 2), 'took': round(time.time() - t0, 2)})
+        print(f'{info.duration:5.1f}s audio · lang {lang or info.language}{" · hint " + hint if hint else ""} · took {time.time() - t0:.2f}s · mic lag {lag} ms · {len(audio) // 1024} KB · "{text[:50]}"', flush=True)
+        self._json(200, {'text': text, 'lang': info.language, 'prob': round(info.language_probability, 3), 'secs': round(info.duration, 2), 'took': round(time.time() - t0, 2), **({'hint': hint} if hint else {})})
 
     def log_message(self, *a): pass
 

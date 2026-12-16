@@ -1773,11 +1773,13 @@ function voiceButton(ta, chatKey) {
   const b = h('button', { class: 'btn sm ghost qk mic', title: 'record — tap, talk, then Stop (the text lands in the message box; you send it)' }, ico('mic', 18));
   let rec = null, final = '', interim = '', active = false, restarts = [], settle = null;
   let ov = null, ovText = null, ovTime = null, ovTimer = null, t0 = 0, ovStatus = null;
-  // spoken language: Settings → voiceLangs (e.g. ['sr', 'en']) — the sheet toggles between them, remembered per chat
-  // (falls back to the last one picked anywhere, then the first). Empty list: no toggle, Whisper detects the language.
-  const LANGS = () => (Array.isArray(S.settings?.voiceLangs) ? S.settings.voiceLangs : []).filter(x => /^[a-z]{2,3}$/.test(x)); const lk = 'bd.vlang.' + (chatKey || '_');
-  const vlang = () => { const L = LANGS(); if (!L.length) return ''; try { const v = localStorage.getItem(lk) || localStorage.getItem('bd.vlang'); return L.includes(v) ? v : L[0]; } catch { return L[0]; } };
-  const setVlang = v => { try { localStorage.setItem(lk, v); localStorage.setItem('bd.vlang', v); } catch {} };
+  const lk = 'bd.vlang.' + (chatKey || '_');
+  const fresh = chatKey === '_new';
+  let chosen = 'en';
+  const vlang = () => { if (fresh) return chosen; try { return localStorage.getItem(lk) === 'sr' ? 'sr' : 'en'; } catch { return 'en'; } };
+  const setVlang = v => { if (fresh) { chosen = v; return; } try { v === 'sr' ? localStorage.setItem(lk, v) : localStorage.removeItem(lk); } catch {} };
+  b.moveLang = name => { if (fresh && chosen === 'sr') try { localStorage.setItem('bd.vlang.' + name, 'sr'); } catch {} };
+  const speechLang = () => vlang() === 'sr' ? 'sr-RS' : 'en-US';
   const boxNow = () => ta.isConnected ? ta : [...document.querySelectorAll('[data-chat] .creply')].find(x => x.closest('[data-chat]').dataset.chat === chatKey);
   const placeBar = () => {
     if (!ov) return;
@@ -1798,10 +1800,9 @@ function voiceButton(ta, chatKey) {
   const openBar = () => {
     ovText = h('div', { class: 'recbar-text' }, canRec && WHISPER.ok ? null : h('span', { class: 'dim' }, 'Listening…')); ovTime = h('span', { class: 'recbar-time mono' }, '0:00'); t0 = Date.now();
     ovStatus = h('span', { class: 'recbar-st' }, canRec && WHISPER.ok ? '' : 'browser speech');
-    const langs = canRec && WHISPER.ok && LANGS().length > 1;
     ov = h('div', { class: 'recbar', role: 'status' },
       h('span', { class: 'recbar-dot' }), ovTime, ovText, ovStatus,
-      langs ? h('button', { class: 'recbar-lang mono', title: 'language you speak in this chat — tap to switch (' + LANGS().join(' / ') + ', remembered per chat)', onclick: ev => { const L = LANGS(); const n = L[(L.indexOf(vlang()) + 1) % L.length]; setVlang(n); ev.currentTarget.textContent = n.toUpperCase(); } }, vlang().toUpperCase()) : null,
+      h('button', { class: 'recbar-lang mono' + (vlang() === 'sr' ? ' sr' : ''), title: 'English — tap to speak Serbian in this chat', onclick: ev => { const n = vlang() === 'sr' ? 'en' : 'sr'; const el = ev.currentTarget; setVlang(n); if (rec) rec.lang = speechLang(); el.textContent = n.toUpperCase(); el.classList.toggle('sr', n === 'sr'); el.title = n === 'sr' ? 'Serbian in this chat — tap to go back to English' : 'English — tap to speak Serbian in this chat'; } }, vlang().toUpperCase()),
       h('button', { class: 'recbar-stop', title: 'Stop recording (Esc) — the text lands in the message box', 'aria-label': 'Stop recording', onclick: () => finish() }, h('span', { class: 'sq' })));
     placeBar();
     document.activeElement && document.activeElement.blur && document.activeElement.blur();
@@ -1821,8 +1822,8 @@ function voiceButton(ta, chatKey) {
     if (ovText) { const said = (final + interim).trim(); ovText.replaceChildren(said ? h('span', null, final, h('span', { class: 'dim' }, interim)) : h('span', { class: 'dim' }, 'Listening…')); ovText.scrollTop = ovText.scrollHeight; }
   };
   const ensure = () => {
-    if (rec) return rec;
-    rec = new SR(); rec.lang = navigator.language || 'en-US'; rec.interimResults = true; rec.continuous = true;
+    if (rec) { rec.lang = speechLang(); return rec; }
+    rec = new SR(); rec.lang = speechLang(); rec.interimResults = true; rec.continuous = true;
     rec.onresult = e => { interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) final += r[0].transcript.trim() + ' '; else interim += r[0].transcript; } show(); };
     rec.onerror = e => {
       if (e.error === 'no-speech' || e.error === 'aborted') return;           // silence / our own restart: onend takes it from here
@@ -1848,17 +1849,18 @@ function voiceButton(ta, chatKey) {
   // ---- Whisper engine: record the whole thing with MediaRecorder; on Stop the one audio file goes to the server and
   // the text lands in the message box to check / fix / send. No live preview: re-transcribing a half-finished
   // recording every few seconds showed wrong words and kept the GPU busy while you talked. ----
-  let stream = null, mr = null, chunks = [], mime = '', gen = 0, whisperOn = false;
-  const whisperSend = async retry => {
-    const blob = new Blob(chunks, { type: mime || 'audio/webm' }); if (blob.size < 2000) return null;
-    const r = await fetch('/api/transcribe?lag=' + lag + (vlang() ? '&lang=' + vlang() : '') + (retry ? '&retry=1' : ''), { method: 'POST', body: blob, headers: { 'content-type': 'application/octet-stream' } });
+  let stream = null, mr = null, chunks = [], mime = '', gen = 0, whisperOn = false, soundedSerbian = false;
+  const whisperSend = async (retry, lang = vlang(), parts = chunks) => {
+    const blob = new Blob(parts, { type: mime || 'audio/webm' }); if (blob.size < 2000) return null;
+    const r = await fetch('/api/transcribe?lag=' + lag + '&lang=' + lang + (retry ? '&retry=1' : ''), { method: 'POST', body: blob, headers: { 'content-type': 'application/octet-stream' } });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || 'HTTP ' + r.status), { status: r.status, installed: j.installed }); return j;
   };
-  const sendSurvivingHiccup = retry => whisperSend(retry).catch(async e => { if (e.status) throw e; await new Promise(r => setTimeout(r, 1500)); return whisperSend(retry); });
+  const sendSurvivingHiccup = (...args) => whisperSend(...args).catch(async e => { if (e.status) throw e; await new Promise(r => setTimeout(r, 1500)); return whisperSend(...args); });
   const transcribeKept = async (my, retry) => {
+    soundedSerbian = false;
     try {
       const j = await sendSurvivingHiccup(retry);
-      if (my === gen && j) { final = j.text ? j.text + ' ' : ''; interim = ''; chunks = []; WHISPER.ok = true; WHISPER.at = Date.now(); }
+      if (my === gen && j) { final = j.text ? j.text + ' ' : ''; interim = ''; soundedSerbian = j.hint === 'sr'; if (!soundedSerbian) chunks = []; WHISPER.ok = true; WHISPER.at = Date.now(); }
       return null;
     } catch (e) {
       if (e.status === 503) whisperDown();
@@ -1944,8 +1946,22 @@ function voiceButton(ta, chatKey) {
     if (ovStatus) ovStatus.replaceChildren();
     if (ovText) ovText.replaceChildren(h('span', { class: 'recbar-writing' }, 'Writing it down…'));
   };
+  const redoAsSerbian = async (text, parts) => {
+    const j = await sendSurvivingHiccup(false, 'sr', parts).catch(() => null);
+    const box = boxNow();
+    if (!j || !box) { toast('Not transcribed — try again', 'err'); return; }
+    const at = box.value.lastIndexOf(text);
+    if (at < 0) { toast('The text was already changed, so it was left as it is', 'err'); return; }
+    box.value = box.value.slice(0, at) + j.text + box.value.slice(at + text.length);
+    box.dispatchEvent(new Event('input'));
+  };
+  const offerRedo = () => {
+    const text = final.trim(), parts = chunks;
+    const note = h('div', { class: 'toast' }, 'Sounded Serbian', h('button', { class: 'btn sm', title: 'send the recording again as Serbian', onclick: () => { note.remove(); redoAsSerbian(text, parts); } }, 'Redo'));
+    $('#toasts').append(note); setTimeout(() => note.remove(), 12000);
+  };
   const afterTranscribe = failure => {
-    if (!failure) { done(); settleText(); return; }
+    if (!failure) { done(); settleText(); if (soundedSerbian) offerRedo(); return; }
     if (ov) { failedBar(failure); return; }
     toast('Whisper: ' + failure.message, 'err');
   };

@@ -148,6 +148,7 @@
         const message = firstMessage(text);
         const r = await api('chat-new', message ? { text: message, account: ST.acct, target: targetOf(c) } : { empty: true, account: ST.acct, target: targetOf(c) });
         localStorage.setItem('bd.ns.tab', 'new');
+        mic?.moveLang(r.name);
         if (!message) toast(`Empty chat opened in ${c.name} (${ST.acct})`, 'ok');
         else if (!r.sent) { saveDraft(r.name, message); toast('Chat started, but the first message did not arrive (' + (r.error || 'runner not ready') + '). It is in the chat box — press Send.', 'err'); }
         else toast(`Chat started in ${c.name} (${ST.acct})`, 'ok');
@@ -160,7 +161,8 @@
     sendBtn.onclick = go;
     ta.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && ((e.metaKey || e.ctrlKey) || (!IS_PHONE && !e.shiftKey))) { e.preventDefault(); if (ta.value.trim() || G.files.length) go(); } };
 
-    const newBody = h('div', { class: 'ns-new' }, ta, filesBox, fileIn, h('div', { class: 'ns-bar' }, chip, h('span', { class: 'sp' }), clipBtn, voiceButton(ta, '_new'), sendBtn), hint, pick, status);
+    const mic = voiceButton(ta, '_new');
+    const newBody = h('div', { class: 'ns-new' }, ta, filesBox, fileIn, h('div', { class: 'ns-bar' }, chip, h('span', { class: 'sp' }), clipBtn, mic, sendBtn), hint, pick, status);
 
     const hq = h('input', { class: 'txt', placeholder: 'Search past conversations — title, prompt, project, folder…', autocomplete: 'off' });
     const hlist = h('div', { class: 'ntlist ns-hist' });

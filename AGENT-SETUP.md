@@ -116,7 +116,6 @@ Open the dashboard and use ⚙ Settings; it writes `state/settings.json`. Worth 
 - `autoRestore` — bring Claude sessions back after a reboot.
 - Notification rules (events, quiet hours, per-session mute) — only relevant once push works.
 - `serverName` — the name in system push titles (CPU too hot, memory, runaway process).
-- `voiceLangs` — only if the user wants voice input in more than one language, e.g. `["en", "de"]`.
 
 ## Voice input (optional)
 

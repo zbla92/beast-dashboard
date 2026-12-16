@@ -25,7 +25,6 @@ Everything lives in `state/` (gitignored) and is edited through ⚙ Settings, wh
 | `shutdownButton` | `false` | show the Shut down button ([below](#shut-down-button-optional)) |
 | `notify` | all on | which events push, quiet hours |
 | `serverName` | hostname | name in system push titles (*"myserver CPU 92 °C"*) |
-| `voiceLangs` | `[]` | languages the mic toggles between, e.g. `["en", "de"]` (first = default); empty = auto |
 | `deviceCache` | `true` | over HTTPS, phones and laptops keep the app files and open without waiting for the network; `false` clears that cache on every device (read on each request, no restart) |
 | `plans` | `false` | agents keep plans outside your repos and sessions show them; turning it on links the `plan` command and adds its hook — see [Plans](plans.md) |
 | `pastedGuard` | `true` | the hook that stops a search of the whole upload folder or another project's folder; change it with `node bin/install-hooks.js --no-pasted-guard` or `--pasted-guard` — see [Uploaded files](claude-code.md#uploaded-files) |
@@ -96,7 +95,11 @@ recording is buffered), and it exits a minute after the last use, so the GPU isn
 
 - Settings in `whisper/whisper.env` (from `whisper.env.example`): model, device (`auto` = GPU if there is one,
   else CPU int8 — use `small` there), the languages you speak (detection never picks a third one), a prompt
-  with your jargon, regex fixes for words it keeps mishearing.
+  per language (`WHISPER_PROMPT_EN`, none by default; `WHISPER_PROMPT_SR`, falling back to
+  `WHISPER_PROMPT`, which also serves every other language), regex fixes for words it keeps mishearing.
+- The mic speaks English by default. The **EN** pill in the recording bar switches that chat to Serbian (**SR**,
+  remembered per chat; a new chat starts in English again) and the browser speech fallback follows it. When English
+  audio sounds Serbian (`WHISPER_HINT_PROB`), a *Sounded Serbian* note offers **Redo** with the kept recording.
 - On a GPU (`large-v3-turbo`) a 30 s recording transcribes in well under a second; idle, the loaded model
   costs a few hundred MB of RAM and ~2 GB of VRAM, nothing else.
 - The recording sheet covers the page: *Starting mic…* until the microphone is really live, then a beep —
