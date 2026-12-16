@@ -121,6 +121,14 @@ r="$(pl complete '{"id":"demo-docs/release-notes"}' -H "Origin: $B")"
 [ "$r" = 200 ] && [ "$(jq_ 'd.id.startsWith("demo-docs/_archive/")')" = true ] && [ ! -e "$PLANS/demo-docs/release-notes" ] && ok "POST plan-complete -> archived" || fail "POST plan-complete -> $r $(head -c 200 /tmp/gate-$$.body)"
 json /api/worktrees
 [ -n "$GITP" ] && json "/api/worktrees/$GITP"
+if [ -n "$GITP" ]; then
+  json "/api/paths/$GITP"
+  [ "$(jq_ 'Array.isArray(d.paths)&&d.paths.length>0&&typeof d.truncated==="boolean"')" = true ] && ok "GET /api/paths lists files" || fail "GET /api/paths -> $(head -c 200 /tmp/gate-$$.body)"
+  r=""; for q in '..%2F..%2Fetc%2Fpasswd' 'a%00b' '%2Fetc%2Fpasswd'; do r="$r $(curl -s -m 5 -o /dev/null -w '%{http_code}' "$B/api/read/$GITP?path=$q") $(curl -s -m 5 -o /dev/null -w '%{http_code}' "$B/api/download/$GITP?path=$q")"; done
+  [ "$r" = " 400 400 400 400 400 404" ] && ok "read / download outside the root -> refused" || fail "read / download outside the root ->$r"
+fi
+r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{"id":"gate-nope","path":"x","text":"x","create":true}' "$B/api/savefile") $(curl -s -m 5 -o /dev/null -w '%{http_code}' "$B/api/paths/gate-nope")"
+[ "$r" = "404 404" ] && ok "savefile / paths unknown project -> 404" || fail "savefile / paths unknown project -> $r"
 json "/api/usage/models?days=7"
 if [ -n "$CLS" ]; then json "/api/subagents/$CLS" 200 404; else ok "no claude session for /api/subagents"; fi
 json "/api/history-last?id=gate-nope" 404

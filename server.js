@@ -946,6 +946,10 @@ async function api(req, res, url) {
     if (r.error) return json(res, 404, { error: r.error });
     return json(res, 200, { id: hit.id, rel: r.path, name: path.basename(r.path), size: r.size, mtime: r.mtime });
   }
+  if (m === 'GET' && parts[0] === 'paths' && parts[1]) {
+    const p = await fsRoot(parts[1]); if (!p) return json(res, 404, { error: 'no project' });
+    return json(res, 200, await files.paths(p.path));
+  }
   if (m === 'GET' && parts[0] === 'read' && parts[1]) { // file content for the preview / editor
     const p = await fsRoot(parts[1]); if (!p) return json(res, 404, { error: 'no project' });
     const r = files.read(p.path, url.searchParams.get('path') || ''); return json(res, r.error ? 400 : 200, r);
@@ -1308,7 +1312,7 @@ async function api(req, res, url) {
     case 'savefile': { // editor save; refuses if the file changed since it was loaded
       const p = await roots.rootOf(b.id); if (!p) return json(res, 404, { error: 'no project' });
       if (typeof b.path !== 'string' || typeof b.text !== 'string') return json(res, 400, { error: 'path + text' });
-      const r = files.save(p.path, b.path, b.text, +b.mtime || 0); if (r.ok) refreshGitOne(p.isGit ? p.id : p.parent).then(() => pushState(false)).catch(e => console.error('savefile:', e.message)); return json(res, r.ok ? 200 : 409, r);
+      const r = files.save(p.path, b.path, b.text, +(b.baseMtime ?? b.mtime) || 0, { create: b.create === true, force: b.force === true }); if (r.ok) refreshGitOne(p.isGit ? p.id : p.parent).then(() => pushState(false)).catch(e => console.error('savefile:', e.message)); return json(res, r.ok ? 200 : r.conflict ? 409 : 400, r);
     }
     case 'send': { // type into a tmux session (quick reply from the card / phone)
       if (typeof b.session !== 'string' || typeof b.text !== 'string') return json(res, 400, { error: 'session + text' });

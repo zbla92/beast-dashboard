@@ -24,3 +24,26 @@ bin/                 hook script + installer, HTTPS setup, icon generator,
 The dashboard never runs a command in its own process: everything goes through
 `tmux new-session … bash -ic`, so `nvm`, `.bashrc` and your environment are exactly what a manual
 terminal would have, and it all keeps running if the dashboard restarts.
+
+## File routes
+
+`<id>` is a project id (`_downloads` and `_pasted` also work for the GET routes). Every `path` is
+relative to that root and resolved by `lib/files.js`: `..` segments, NUL bytes, symlinks (also
+dangling ones, also in a parent folder) that lead out of the root and paths through a file are
+`bad path`; a leading `/` is the root itself, and `%2F` or `\` stay plain characters of a name.
+
+- `GET /api/tree/<id>?path=<dir>` — one folder level: `{ path, entries: [{ name, type, path, size?, mtime, status?, changed?, skip? }], git, sub }`.
+- `GET /api/read/<id>?path=<file>` — `{ path, size, mtime, binary, truncated, text }` (text up to 2 MB, `null` when binary).
+- `GET /api/download/<id>?path=<file>[&inline=1]` — the raw bytes, byte ranges answered; `GET /api/zip/<id>?path=a&path=b` — one zip.
+- `GET /api/paths/<id>` — quick open: `{ paths: [rel], truncated, git }`, sorted. Tracked + untracked,
+  not ignored, not deleted (`git ls-files`); outside git a breadth-first walk that skips the noise
+  folders and symlinks. Capped at 20 000 paths, `truncated: true` past that.
+- `POST /api/savefile` `{ id, path, text, baseMtime?, create?, force? }` (`mtime` is the old name of `baseMtime`)
+  - `200 { ok: true, path, mtime, size, created }`.
+  - `create: true` writes a new file and makes its parent folders; a normal save needs the file to exist.
+    Without `baseMtime` a normal save skips the mtime check.
+  - `409` conflict, nothing written: `{ ok: false, conflict: true, exists, error, path, mtime, text, size?, binary?, truncated? }`
+    with what is on disk now. `exists: true`: `baseMtime` is not the file's mtime (±1 ms), or `create`
+    found the name taken; `exists: false`: the file was deleted (`mtime: 0`, `text: null`).
+  - `force: true` writes anyway ("keep mine"), also over a taken name or a deleted file.
+  - `400 { ok: false, error }` for `bad path`, `is a directory` or a failed write.
