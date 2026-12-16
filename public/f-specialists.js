@@ -4,16 +4,21 @@ FEAT.specialists = (() => {
   const threadRe = () => new RegExp('^claude-spec-([a-z0-9][a-z0-9-]{0,31}?)' + acctSuffix() + '?$');
   const PROVIDERS = [['claude', 'Claude'], ['openai', 'OpenAI'], ['xai', 'xAI']];
   const MODEL_HINT = { openai: 'model id, e.g. gpt-5', xai: 'model id, e.g. grok-4' };
-  const CALL_STATE = { starting: 'working', working: 'working', waiting: 'permission', done: 'idle', error: 'error', stopped: 'idle' };
   const FINAL_RUN = ['done', 'error', 'stopped'];
-  const RAIL_CALLS = 5;
   const CALL_TITLE_MAX = 80;
   const LIVE_HINT = 'This call is still working. You can reply once it has a result.';
+  const CALL_CMD_RE = /\bbd-(?:bot|ask)\s+(?:--\S+\s+)*([a-z0-9][a-z0-9-]*)\b/;
+  const CARD_STATE = { starting: 'working', working: 'working', waiting: 'waiting', done: 'done', error: 'error', stopped: 'stopped' };
+  const CARD_RUNS = 50;
+  const CARD_TTL = 10000;
+  const CARD_TASK_MAX = 140;
+  const MATCH_CHARS = 60;
   const TILE_PX = { sm: 24, md: 36 };
   const V = { list: [], at: 0, busy: false, ok: false, sig: '' };
   const CALLS = new Map();
   const ASKED = new Set();
   const PHANTOM = new Map();
+  const BOT_RUNS = new Map();
   const SEEN_KEY = 'bd.spec.seen';
   const SINCE_KEY = 'bd.spec.since';
   const SEEN_CAP = 200;
@@ -35,15 +40,6 @@ FEAT.specialists = (() => {
   const modelLabel = (m, provider) => isApi(provider) ? m || providerLabel(provider) : m ? modelName(m) : 'Default';
   const sessionSig = () => S.runtime.sessions.filter(runOf).map(s => s.name + ':' + (s.claude?.state || '')).join(',');
   const isFinal = r => FINAL_RUN.includes(r.state);
-  const byName = list => [...list].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-
-  function stateOf(p) {
-    if (p.error) return 'error';
-    const live = runSessions(p.name).map(s => s.claude);
-    if (live.some(c => c && c.state === 'permission')) return 'permission';
-    if (live.some(c => c && c.state === 'working') || p.thread?.state === 'working' || p.active > 0) return 'working';
-    return 'idle';
-  }
 
   function kindOf(tmux) {
     const s = typeof tmux === 'string' ? tmux : '';
@@ -56,7 +52,6 @@ FEAT.specialists = (() => {
   const callTitle = r => cut(firstLine(r.task) || r.runId, CALL_TITLE_MAX);
   const callerTitle = tmux => { const s = S.runtime.sessions.find(x => x.name === tmux); return (s && sessTitle(s)) || tmux; };
   const calledFrom = r => r.caller ? 'called from ' + callerTitle(r.caller) : 'called from outside the dashboard';
-  const callsOf = p => (p.recentCalls || []).filter(r => r.mode === 'run' && !isFinal(r)).slice(0, RAIL_CALLS);
 
   function loadCall(id) {
     if (ASKED.has(id)) return;
@@ -124,13 +119,7 @@ FEAT.specialists = (() => {
   }
 
   const fallbackTile = (p, px) => h('span', { class: 'sp-tile', style: `width:${px}px;height:${px}px;background:${p.iconColor || `hsl(${hue(p.name)} 40% 45%)`}` }, p.iconGlyph || p.name.slice(0, 1).toUpperCase());
-  const botMark = () => window.BOT_ICON?.svg ? window.BOT_ICON.svg('robot', 15) : null;
   const tile = (p, size = 'sm') => window.BOT_ICON?.tile ? window.BOT_ICON.tile(p, TILE_PX[size]) : fallbackTile(p, TILE_PX[size]);
-
-  function repaint() {
-    renderRail();
-    if (IS_PHONE && TERM.open && TERM.showList) renderTermPanel(true);
-  }
 
   async function refresh(force) {
     if (V.busy || (!force && Date.now() - V.at < 4000)) return;
@@ -145,7 +134,6 @@ FEAT.specialists = (() => {
     const before = finKey();
     try { await gather(); } catch {}
     V.busy = false; V.at = Date.now();
-    repaint();
     if (finalsBefore !== finals() && TERM.open) renderChatPane(false);
     if (before !== finKey()) announce();
   }
@@ -163,14 +151,7 @@ FEAT.specialists = (() => {
   const runLabel = s => firstLine(s.claude?.title || s.claude?.firstPrompt || s.claude?.label) || s.name;
   const runState = cl => { const st = cl?.state || 'unknown'; return st === 'needs-you' ? 'idle' : st; };
 
-  async function openBot(name) {
-    if (FEAT.bots?.openChat) return FEAT.bots.openChat(name);
-    try {
-      const r = await api('specialist/' + enc(name) + '/chat', {});
-      await refresh(true);
-      openTerm(r.thread.tmux, { chat: true });
-    } catch (e) { toast(e.message, 'err'); }
-  }
+  const openBot = name => FEAT.bots?.openDetail(name);
 
   function openRun(r) {
     if (isFinal(r)) dismissRun(r.runId);
@@ -179,59 +160,6 @@ FEAT.specialists = (() => {
   }
 
   const create = () => FEAT.bots?.create();
-
-  function callRow(r, cls) {
-    const st = CALL_STATE[r.state] || 'idle';
-    const on = TERM.open && TERM.active === r.runId;
-    return h('button', { class: 'rrow k-spec-run st-' + st + (on ? ' on' : '') + (st === 'permission' ? ' need' : ''), title: r.runId, onclick: () => openRun(r) },
-      h('i', { class: 'rdot' }),
-      h('span', { class: 'rtx' }, h('span', { class: 'rnm' }, h('b', null, callTitle(r))), h('span', { class: 'rln2' }, h('span', { class: 'rsub' }, calledFrom(r)))));
-  }
-
-  function railRow(p) {
-    if (p.error) return h('button', { class: 'rrow k-spec st-error', title: p.error, onclick: () => toast(p.name + ': ' + p.error, 'err') },
-      h('i', { class: 'rdot' }), h('span', { class: 'rtx' }, h('span', { class: 'rnm' }, h('b', null, p.name)), h('span', { class: 'rln2' }, h('span', { class: 'rsub' }, 'profile has an error'))));
-    const st = stateOf(p);
-    return h('button', { class: 'rrow k-spec st-' + st + (TERM.open && p.thread?.tmux && TERM.active === p.thread.tmux ? ' on' : ''), title: p.description || p.name, onclick: () => openBot(p.name) },
-      h('span', { class: 'rav' }, tile(p), h('i', { class: 'rdot' })),
-      h('span', { class: 'rtx' }, h('span', { class: 'rnm' }, h('b', null, p.title || p.name), h('em', null, modelLabel(p.model, p.provider).toLowerCase())),
-        p.description ? h('span', { class: 'rln2' }, h('span', { class: 'rsub' }, p.description)) : null),
-      p.active > 0 ? h('span', { class: 'rage', title: plural(p.active, 'open call') }, p.active) : null);
-  }
-
-  function listCall(r) {
-    const st = CALL_STATE[r.state] || 'idle';
-    return h('div', { class: 'titem claude sub st-' + st + (TERM.active === r.runId ? ' on' : ''), title: r.runId, onclick: () => openRun(r) },
-      h('span', { class: 'dot' }),
-      h('div', { class: 'tt' }, h('div', { class: 'tn' }, h('span', { class: 'nm' }, callTitle(r))), h('div', { class: 'ts' }, h('span', { class: 'dim' }, calledFrom(r)))));
-  }
-
-  function listRow(p) {
-    if (p.error) return h('div', { class: 'titem other st-error', onclick: () => toast(p.name + ': ' + p.error, 'err') }, h('span', { class: 'dot' }), h('div', { class: 'tt' }, h('div', { class: 'tn' }, h('span', { class: 'nm' }, p.name)), h('div', { class: 't3' }, h('span', { class: 'ttl dim' }, p.error))));
-    const st = stateOf(p);
-    return h('div', { class: 'titem claude spec st-' + st, title: p.description || p.name, onclick: () => openBot(p.name) },
-      tile(p),
-      h('div', { class: 'tt' },
-        h('div', { class: 'tn' }, h('span', { class: 'nm' }, p.title || p.name)),
-        h('div', { class: 'ts' }, h('span', { class: 'cst mini ' + st }, gico(STATE_ICON[st] || '·', 10), ' ', STATE_LABEL[st] || st), h('span', { class: 'mdl' }, modelLabel(p.model, p.provider)), p.active > 0 ? h('span', { class: 'grp' }, plural(p.active, 'call')) : null),
-        p.description ? h('div', { class: 't3' }, h('span', { class: 'ttl dim' }, p.description)) : null));
-  }
-
-  function railSection(kind) {
-    if (kind === 'list' && !IS_PHONE || kind === 'rail' && S.settings?.hiddenNav?.includes('botsList')) return null;
-    const rows = [];
-    for (const p of byName(V.list)) {
-      const calls = valid(p) ? callsOf(p) : [];
-      if (kind === 'rail') rows.push(railRow(p), ...calls.map(r => callRow(r)));
-      else rows.push(listRow(p), ...calls.map(listCall));
-    }
-    const add = h('button', { class: 'rail-add', title: 'New bot', 'aria-label': 'New bot', onclick: () => create() }, ico('plus', 16));
-    const head = kind === 'rail'
-      ? h('div', { class: 'rail-head sp-head' }, h('span', { class: 'rail-t' }, botMark(), 'Bots ', h('span', { class: 'n' }, V.list.length)), add)
-      : h('div', { class: 'tsec sp-head' }, botMark(), 'Bots', h('span', { class: 'n' }, V.list.length), h('span', { class: 'sp' }), add);
-    const empty = !V.list.length ? h('div', { class: kind === 'rail' ? 'rempty' : 'note sp-empty' }, V.ok ? 'No bots yet.' : 'Bots are not available.') : null;
-    return [head, ...rows, empty];
-  }
 
   function paletteItems() {
     const out = [];
@@ -304,7 +232,7 @@ FEAT.specialists = (() => {
     if (k.call) return [chip];
     return [chip,
       h('button', { class: 'btn sm ghost sp-barbtn', title: 'Every call to this bot', onclick: ev => openCalls(ev, k.p) }, ico('clock', 14), h('span', { class: 'desk' }, 'Calls')),
-      h('button', { class: 'btn sm ghost sp-barbtn', title: 'Bot settings', 'aria-label': 'Bot settings', onclick: () => FEAT.botSettings?.open(k.p.name) }, ico('gear', 14))];
+      h('button', { class: 'btn sm ghost sp-barbtn', title: 'Bot settings', 'aria-label': 'Bot settings', onclick: () => FEAT.botSettings?.open(k.p.name, 'about') }, ico('gear', 14))];
   }
   const termBarKey = () => keyOf();
 
@@ -333,5 +261,38 @@ FEAT.specialists = (() => {
     return api('specialist/run/' + enc(r.runId) + '/send', { text, wait: false }).then(x => { CALLS.set(r.runId, { ...r, ...x }); refresh(true); return x; });
   }
 
-  return { phantom, termTitle, termTile, termBar, termBarKey, chatBar, composerShown, sendCall, onState, railSection, paletteItems, homeTiles, unseenRuns, dismissRun, markSeen: seenByUser, trimSeen, openRun, create, refresh };
+  function loadBotRuns(name) {
+    const cur = BOT_RUNS.get(name);
+    if (cur && Date.now() - cur.at < CARD_TTL) return;
+    BOT_RUNS.set(name, { at: Date.now(), runs: cur?.runs || [] });
+    api('specialist/' + enc(name) + '?runs=' + CARD_RUNS).then(r => { BOT_RUNS.set(name, { at: Date.now(), runs: r.runs || [] }); renderChatPane(false); }, () => {});
+  }
+
+  function matchRun(cmd, runs, session) {
+    return runs.find(r => {
+      if (session && r.caller && r.caller !== session) return false;
+      const needle = firstLine(r.task).replace(/^Teach: /, '').slice(0, MATCH_CHARS);
+      return cmd.includes(r.runId) || !!needle && cmd.includes(needle);
+    });
+  }
+
+  function toolCard(t, ctx) {
+    if (t.name !== 'Bash') return null;
+    const name = CALL_CMD_RE.exec(t.cmd || '')?.[1];
+    const p = name && V.list.find(x => x.name === name && valid(x));
+    if (!p) return null;
+    loadBotRuns(name);
+    const found = matchRun(t.cmd, BOT_RUNS.get(name).runs, ctx.session);
+    if (!found) return null;
+    const r = { ...found, ...CALLS.get(found.runId) };
+    const st = CARD_STATE[r.state] || 'working';
+    const took = isFinal(r) ? r.endedAt - r.startedAt : Date.now() - r.startedAt;
+    return h('button', { class: 'bot-call st-' + st, title: r.runId, onclick: () => FEAT.bots?.openDetail(name, 'calls', r.runId) },
+      tile(p, 'md'),
+      h('span', { class: 'bc-body' },
+        h('span', { class: 'bc-head' }, h('b', null, p.title || p.name), h('i', { class: 'bc-dot' }), h('span', { class: 'bc-state' }, st === 'error' ? 'failed' : st), h('span', { class: 'bc-time mono' }, durTxt(took))),
+        h('span', { class: 'bc-task' }, cut(firstLine(r.task).replace(/^Teach: /, ''), CARD_TASK_MAX))));
+  }
+
+  return { phantom, termTitle, termTile, termBar, termBarKey, chatBar, composerShown, sendCall, onState, paletteItems, homeTiles, unseenRuns, dismissRun, markSeen: seenByUser, trimSeen, openRun, create, refresh, callTitle, calledFrom, toolCard };
 })();

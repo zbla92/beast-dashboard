@@ -131,7 +131,7 @@ test('walking to Done stores version 1, closes and removes the key handler', () 
   press(sb, 'ArrowRight');
   assert.ok(text(sb.modal).includes('Passwords and keys'));
   press(sb, 'ArrowLeft');
-  assert.ok(text(sb.modal).includes('own chat'));
+  assert.ok(text(sb.modal).includes('own memory'));
   nextButton(sb).attrs.onclick();
   nextButton(sb).attrs.onclick();
   nextButton(sb).attrs.onclick();

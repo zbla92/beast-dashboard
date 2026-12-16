@@ -1048,7 +1048,7 @@ function renderRailUsage() {
     ...(L.weekly ? feat('limitPace', L.weekly, 'week', L, 'rail') : []),
   ].filter(Boolean));
 }
-const NAV_ITEMS = [['code', 'Code'], ['bots', 'Bots'], ['downloads', 'Downloads'], ['botsList', 'Bots in the session list']];
+const NAV_ITEMS = [['code', 'Code'], ['bots', 'Bots'], ['downloads', 'Downloads']];
 const NAV_SEL = { downloads: '#btn-downloads, #btn-downloads-m' };
 function applyNav() {
   const off = S.settings?.hiddenNav || [];
@@ -1705,6 +1705,7 @@ function toolDetailView(d) {
   return [d.input && d.input !== '{}' ? pre(d.input) : null, d.out ? pre(d.out) : d.image ? h('div', { class: 'dim tnone' }, 'image') : null];
 }
 function toolRow(t, ctx) {
+  const card = feat('toolCard', t, ctx)[0]; if (card) return card;
   const L = toolLook(t); const key = t.id; const open = CHAT.open.has(key);
   const st = !t.done && !t.stale ? h('span', { class: 'spin' }) : t.error ? h('span', { class: 'terrx' }, ico('x', 13)) : null;
   const body = h('div', { class: 'tr-body' });

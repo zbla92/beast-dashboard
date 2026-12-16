@@ -42,6 +42,7 @@ const build = (p, extra = {}) => {
       calls.push([path, body]);
       if (path === 'specialists') return { ok: true, iconKeys: ['database', 'chat', 'mail'], palette: ['#4f7cff', '#64748b'] };
       if (path === 'specialist/db') return { ok: true, specialist: p };
+      if (path === 'specialist/db/teach') return { ok: true, state: 'done', text: 'Noted: use the replica.' };
       if (path === 'specialist/db/accesses' && !body) return { ok: true, usedByRuns: true, accesses: [{ name: 'DB_URL', note: 'replica', bytes: 12, updatedAt: 'x' }] };
       if (path.startsWith('specialist/db/train/history')) return { ok: true, more: false, commits: [
         { id: 'a'.repeat(40), short: 'aaaaaaa', message: 'Use the replica', source: 'chat', at: 1762850040000, undone: false, files: [{ path: 'knowledge/replica.md', change: 'added' }] },
@@ -179,15 +180,17 @@ test('Model sends effort and account changes for a Claude bot', async () => {
   assert.deepStrictEqual(updates(sb)[0][1], { model: 'opus', effort: 'high', account: 'company', ifUpdatedAt: 'T1' });
 });
 
-test('Advanced sends use and permission mode for a Claude bot and has no instructions editor', async () => {
+test('Advanced sends the permission mode for a Claude bot, has no Use select and no instructions editor', async () => {
   const sb = await opened(profile(), 'advanced');
   const pane = section(sb.shown, 'advanced');
   assert.strictEqual(find(pane, n => n.tag === 'textarea').length, 0);
-  const [use, perm] = find(pane, n => n.tag === 'select');
-  use.value = 'both'; perm.value = 'plan';
+  const [perm, ...rest] = find(pane, n => n.tag === 'select');
+  assert.strictEqual(rest.length, 0);
+  assert.doesNotMatch(text(pane), /Skill|Both/);
+  perm.value = 'plan';
   press(buttonByText(pane, 'Save'));
   await settle();
-  assert.deepStrictEqual(updates(sb)[0][1], { use: 'both', permissionMode: 'plan', ifUpdatedAt: 'T1' });
+  assert.deepStrictEqual(updates(sb)[0][1], { permissionMode: 'plan', ifUpdatedAt: 'T1' });
 });
 
 test('the instructions editor exists only for openai and xai bots and sends the new text', async () => {
@@ -254,10 +257,20 @@ test('an undo refusal shows as a readable message', async () => {
 test('there is no feedback or train section', async () => {
   const sb = await opened(profile(), 'about');
   const tabs = find(sb.shown, n => n.attrs.role === 'tab').map(text);
-  assert.deepStrictEqual(tabs, ['About', 'Model', 'Credentials', 'Memory', 'Advanced']);
+  assert.deepStrictEqual(tabs, ['Calls', 'Memory', 'Access', 'Teach', 'About', 'Model', 'Advanced']);
 });
 
 test('a source with no secrets in storage: nothing writes values to storage or URLs', () => {
   assert.doesNotMatch(src, /localStorage|sessionStorage|console\./);
   assert.doesNotMatch(src, /\/\/ |\/\*/);
+});
+
+test('Teach posts the text to the teach endpoint and shows the reply', async () => {
+  const sb = await opened(profile(), 'teach');
+  const pane = section(sb.shown, 'teach');
+  find(pane, n => n.tag === 'textarea')[0].value = ' remember the replica ';
+  press(buttonByText(pane, 'Teach'));
+  await settle();
+  assert.deepStrictEqual(posts(sb).find(([p]) => p === 'specialist/db/teach'), ['specialist/db/teach', { text: 'remember the replica', wait: true, timeoutSec: 120 }]);
+  assert.match(text(pane), /Noted: use the replica/);
 });

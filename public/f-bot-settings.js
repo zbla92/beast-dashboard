@@ -1,29 +1,26 @@
 'use strict';
 FEAT.botSettings = (() => {
-  const SECTIONS = [['about', 'About'], ['model', 'Model'], ['credentials', 'Credentials'], ['memory', 'Memory'], ['advanced', 'Advanced']];
+  const SECTIONS = [['calls', 'Calls'], ['memory', 'Memory'], ['credentials', 'Access'], ['teach', 'Teach'], ['about', 'About'], ['model', 'Model'], ['advanced', 'Advanced']];
   const MODELS = [['', 'Default'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku'], ['fable', 'Fable']];
   const EFFORTS = [['', 'Default'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra high'], ['max', 'Max']];
   const PERMS = [['bypassPermissions', 'Bypass'], ['acceptEdits', 'Accept edits'], ['auto', 'Auto'], ['manual', 'Manual'], ['dontAsk', 'Do not ask'], ['plan', 'Plan']];
   const PROVIDERS = [['claude', 'Claude'], ['openai', 'OpenAI'], ['xai', 'xAI']];
   const MODEL_HINT = { openai: 'model id, e.g. gpt-5', xai: 'model id, e.g. grok-4' };
-  const USES = [['skill', 'Skill'], ['agent', 'Separate agent'], ['both', 'Both']];
   const reloadLists = () => { FEAT.specialists?.refresh?.(true); FEAT.bots?.refresh?.(true); };
-  const USE_NOTE = {
-    skill: 'Agents load its profile into their own chat and do the work themselves, so nothing gets lost in a handoff.',
-    agent: 'Agents send it a task and get its answer back (bd-ask). Use for its own accesses, another provider or an independent view.',
-    both: 'Agents load it as a skill by default and ask it separately only when the work needs isolation.'
-  };
-  const SOURCE_LABEL = { chat: 'learned in chat', upload: 'upload', profile: 'instructions', outside: 'outside change', undo: 'undo', trainer: 'trainer' };
+  const SOURCE_LABEL = { chat: 'learned in chat', teach: 'taught in a call', upload: 'upload', profile: 'instructions', outside: 'outside change', undo: 'undo', trainer: 'trainer' };
+  const CALL_STATE_LABEL = { starting: 'starting', working: 'working', waiting: 'needs an answer', done: 'done', error: 'failed', stopped: 'stopped' };
+  const FINAL_RUN = ['done', 'error', 'stopped'];
+  const TEACH_WAIT_SEC = 120;
+  const CALLS_SHOWN = 50;
   const CHANGE_LABEL = { added: 'added', modified: 'changed', deleted: 'deleted' };
   const HIDDEN_SOURCES = new Set(['start', 'preamble']);
   const ACCESS_RE = /^[A-Z][A-Z0-9_]{1,63}$/;
   const AUTO_ICONS = new Set(['', 'auto', '◆']);
   const PAGE = 50;
 
-  const D = { name: null, p: null, keys: [], palette: [], onEsc: null, token: 0, section: 'about', paint: null };
+  const D = { name: null, p: null, keys: [], palette: [], onEsc: null, token: 0, section: 'calls', focus: null, paint: null };
   const enc = encodeURIComponent;
   const isApi = provider => Object.hasOwn(MODEL_HINT, provider || '');
-  const useOf = p => Object.hasOwn(USE_NOTE, p?.use) ? p.use : 'agent';
   const fail = (el, msg) => { el.replaceChildren(msg || ''); el.classList.toggle('hidden', !msg); };
   const url = path => 'specialist/' + enc(D.name) + path;
   const ownsSession = tmux => typeof tmux === 'string' && (tmux === 'claude-spec-' + D.name || acctIds().some(a => a !== 'personal' && tmux === 'claude-spec-' + D.name + '-' + a) || tmux.startsWith('claude-spec-' + D.name + '-') && /^\d{6}-\d{4}/.test(tmux.slice(('claude-spec-' + D.name + '-').length)));
@@ -52,7 +49,7 @@ FEAT.botSettings = (() => {
     fail(err, ''); btn.disabled = true;
     try { await run(); } catch (e) {
       fail(err, e.message);
-      if (e.status === 409) err.append(h('button', { class: 'btn sm ghost bs-reload', type: 'button', onclick: () => open(D.name, D.section) }, 'Reload'));
+      if (e.status === 409) err.append(h('button', { class: 'btn sm ghost bs-reload', type: 'button', onclick: () => open(D.name, D.section, D.focus) }, 'Reload'));
     }
     btn.disabled = false;
   };
@@ -256,19 +253,68 @@ FEAT.botSettings = (() => {
     };
   }
 
+  function callsPane() {
+    const C = { runs: [], ready: false };
+    const list = h('div', { class: 'bs-list' });
+    const err = h('div', { class: 'ns-status hidden' });
+    const row = r => {
+      const took = r.endedAt ? ' · ' + durTxt(r.endedAt - r.startedAt) : '';
+      return h('button', { class: 'bs-call' + (r.runId === D.focus ? ' on' : ''), type: 'button', 'data-run': r.runId, onclick: () => { close(); FEAT.specialists.openRun(r); } },
+        h('i', { class: 'sp-dot rs-' + r.state }),
+        h('span', { class: 'bs-calltx' },
+          h('span', { class: 'bs-callt' }, r.kind === 'teach' ? h('span', { class: 'badge tag' }, 'teach') : null, FEAT.specialists.callTitle(r)),
+          h('span', { class: 'dim sp-cs' }, FEAT.specialists.calledFrom(r), ' · ', CALL_STATE_LABEL[r.state] || r.state, took, ' · ', ago(r.startedAt), ' ago')));
+    };
+    const paint = () => {
+      list.replaceChildren(...(C.runs.length ? C.runs.map(row) : [h('div', { class: 'dim sp-none' }, C.ready ? 'No calls yet.' : 'Loading…')]));
+      list.querySelector('.bs-call.on')?.scrollIntoView({ block: 'center' });
+    };
+    const load = async () => {
+      try { const r = await api(url('?runs=' + CALLS_SHOWN)); C.runs = r.runs || []; C.ready = true; fail(err, ''); } catch (e) { fail(err, e.message); }
+      paint();
+    };
+    paint();
+    return {
+      first: null, load,
+      el: h('div', { class: 'bs-pane' }, h('div', { class: 'bs-scroll' }, h('div', { class: 'dim sp-note' }, 'Every call to this bot, newest first. Open one to read its answer.'), h('div', { class: 'bs-listbox' }, list), err))
+    };
+  }
+
+  function teachPane() {
+    const text = h('textarea', { class: 'txt', rows: 6, placeholder: 'Remember that …', spellcheck: 'false' });
+    const reply = h('div', { class: 'bs-reply hidden' });
+    const err = h('div', { class: 'ns-status hidden' });
+    const send = h('button', { class: 'btn primary ns-send', type: 'button' }, 'Teach');
+    const finished = r => r.state === 'done' ? r.text || 'Done.' : FINAL_RUN.includes(r.state) ? 'It did not finish: ' + (r.error || r.state) : 'Still learning. Follow it in Calls.';
+    send.onclick = saver(err, send, async () => {
+      if (!text.value.trim()) return;
+      reply.classList.add('hidden');
+      const r = await api(url('/teach'), { text: text.value.trim(), wait: true, timeoutSec: TEACH_WAIT_SEC });
+      text.value = '';
+      reply.replaceChildren(finished(r));
+      reply.classList.remove('hidden');
+      reloadLists();
+    });
+    return {
+      first: text,
+      el: h('div', { class: 'bs-pane' },
+        h('div', { class: 'bs-scroll' },
+          h('div', { class: 'dim sp-note' }, 'Tell the bot what to remember or do differently. It learns in a one-off run and saves what it learned to Memory.'),
+          text, reply, err),
+        h('div', { class: 'sp-foot' }, h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { close(); FEAT.bots?.openChat(D.name); } }, 'Open its chat'), h('span', { class: 'sp' }), send))
+    };
+  }
+
   function advancedPane() {
     const p = D.p;
     const apiBot = isApi(p.provider);
-    const use = select(USES, useOf(p));
-    const useNote = h('div', { class: 'dim sp-note' }, USE_NOTE[use.value] || '');
-    use.onchange = () => { useNote.textContent = USE_NOTE[use.value] || ''; };
     const perm = select(PERMS, p.permissionMode);
     const ins = apiBot ? h('textarea', { class: 'sp-ins', spellcheck: 'false' }) : null;
     if (ins) ins.value = p.instructions || '';
     const err = h('div', { class: 'ns-status hidden' });
     const save = h('button', { class: 'btn primary ns-send', type: 'button' }, 'Save');
     save.onclick = saver(err, save, async () => {
-      const body = apiBot ? {} : changed({ use: use.value, permissionMode: perm.value }, { use: useOf(D.p), permissionMode: D.p.permissionMode });
+      const body = apiBot ? {} : changed({ permissionMode: perm.value }, { permissionMode: D.p.permissionMode });
       if (ins && ins.value !== (D.p.instructions || '')) body.instructions = ins.value;
       await update(body);
     });
@@ -293,10 +339,9 @@ FEAT.botSettings = (() => {
     };
     plain();
     return {
-      first: ins || use,
+      first: ins || perm,
       el: h('div', { class: 'bs-pane' },
         h('div', { class: 'bs-scroll' },
-          apiBot ? null : field('Use', use), apiBot ? null : useNote,
           apiBot ? null : field('Permission mode', perm),
           skillWarn,
           ins ? field('Instructions (CLAUDE.md)', ins) : null, err),
@@ -314,7 +359,7 @@ FEAT.botSettings = (() => {
     const m = $('#modal');
     if (D.onEsc) document.removeEventListener('keydown', D.onEsc, true);
     m.classList.remove('hidden');
-    const panes = { about: aboutPane(), model: modelPane(), credentials: credentialsPane(), memory: memoryPane(), advanced: advancedPane() };
+    const panes = { calls: callsPane(), memory: memoryPane(), credentials: credentialsPane(), teach: teachPane(), about: aboutPane(), model: modelPane(), advanced: advancedPane() };
     const loaded = new Set();
     const tabs = SECTIONS.map(([id, label]) => h('button', { class: 'bs-tab', type: 'button', role: 'tab', 'data-section': id, onclick: () => show(id) }, label));
     const secs = SECTIONS.map(([id]) => h('div', { class: 'bs-sec hidden', 'data-section': id, role: 'tabpanel' }, panes[id].el));
@@ -345,15 +390,15 @@ FEAT.botSettings = (() => {
     D.onEsc = onEsc; document.addEventListener('keydown', onEsc, true);
     m.onclick = e => { if (e.target === m) close(); };
     m.replaceChildren(box);
-    show(SECTIONS.some(([id]) => id === section) ? section : 'about');
+    show(SECTIONS.some(([id]) => id === section) ? section : 'calls');
   }
 
-  async function open(name, section = 'about') {
+  async function open(name, section = 'calls', focus = null) {
     const token = ++D.token;
     try {
       const [detail, all] = await Promise.all([api('specialist/' + enc(name)), api('specialists')]);
       if (token !== D.token) return;
-      D.name = name; D.p = detail.specialist;
+      D.name = name; D.p = detail.specialist; D.focus = focus;
       D.keys = all.iconKeys || window.BOT_ICON?.keys || [];
       D.palette = all.palette || [];
       mount(section);

@@ -90,7 +90,7 @@ test('hiddenNav takes only known sidebar ids and is empty by default', () => {
   assert.deepStrictEqual(t.settings.get().hiddenNav, []);
   assert.strictEqual(t.settings.checkNav({}), null);
   assert.strictEqual(t.settings.checkNav({ hiddenNav: [] }), null);
-  assert.strictEqual(t.settings.checkNav({ hiddenNav: ['code', 'botsList'] }), null);
+  assert.strictEqual(t.settings.checkNav({ hiddenNav: ['code', 'downloads'] }), null);
   assert.match(t.settings.checkNav({ hiddenNav: ['home'] }), /hiddenNav must be a list of/);
   assert.match(t.settings.checkNav({ hiddenNav: 'code' }), /hiddenNav must be a list of/);
   t.done();

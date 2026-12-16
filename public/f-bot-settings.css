@@ -35,3 +35,8 @@
   .bsbox .sp-accform .btn { height: 40px; }
   .bsbox .sp-foot { flex-wrap: wrap; }
 }
+.bs-call { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: var(--r); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.bs-call:hover, .bs-call.on { background: var(--fill); }
+.bs-calltx { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.bs-callt { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bs-reply { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--fill); font-size: var(--fs-md); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -44,24 +44,53 @@ const build = (list, extra = {}) => {
 
 const B = (name, o = {}) => ({ name, title: name, description: 'does ' + name, active: 0, recentCalls: [], thread: null, iconColor: '#4f7cff', iconGlyph: null, ...o });
 const settle = () => new Promise(r => setImmediate(r));
-const botCards = sb => find(sb.els['#bots'], n => cls(n, 'bt-card') && !cls(n, 'bt-new'));
+const botRows = sb => find(sb.els['#bots'], n => cls(n, 'bt-row') && !cls(n, 'bt-new'));
 
-test('cards are sorted by name and the count follows the list', async () => {
+test('rows are sorted by name and the count follows the list', async () => {
   const sb = build([B('writer'), B('db'), B('editor')]);
   await settle();
-  assert.deepStrictEqual(botCards(sb).map(c => text(find(c, n => cls(n, 'bt-nm'))[0])), ['db', 'editor', 'writer']);
+  assert.deepStrictEqual(botRows(sb).map(c => text(find(c, n => cls(n, 'bt-nm'))[0])), ['db', 'editor', 'writer']);
   assert.strictEqual(find(sb.els['#bots'], n => cls(n, 'bt-new')).length, 1);
   assert.strictEqual(sb.els['#bots-count'].textContent, 3);
   assert.strictEqual(sb.FEAT.bots.all().length, 3);
 });
 
-test('open calls and the state dot show on the card', async () => {
+test('open calls and the state dot show on the row', async () => {
   const sb = build([B('a', { active: 2, thread: { state: 'working' } }), B('b', { recentCalls: [{ state: 'waiting' }] }), B('c'), { name: 'd', error: 'bad json' }]);
   await settle();
-  const cards = botCards(sb);
-  assert.match(text(cards[0]), /2 open calls/);
-  assert.match(text(cards[2]), /no open calls/);
-  assert.deepStrictEqual(cards.map(c => find(c, n => cls(n, 'bt-dot'))[0].attrs.class), ['bt-dot st-working', 'bt-dot st-waiting', 'bt-dot st-idle', 'bt-dot st-error']);
+  const rows = botRows(sb);
+  assert.match(text(rows[0]), /2 open calls/);
+  assert.match(text(rows[2]), /does c/);
+  assert.deepStrictEqual(rows.map(c => find(c, n => cls(n, 'bt-dot'))[0].attrs.class), ['bt-dot st-working', 'bt-dot st-waiting', 'bt-dot st-idle', 'bt-dot st-error']);
+});
+
+test('a row shows the pinned model and effort, calls in 7 days, median duration, last call and a red dot for a failed last call', async () => {
+  const now = Date.now();
+  const run = (id, o) => ({ runId: id, mode: 'run', state: 'done', startedAt: now - 3600e3, endedAt: now - 3600e3 + 10000, ...o });
+  const runs = [run('r1', { state: 'error', startedAt: now - 60e3, endedAt: now - 50e3 }), run('r2', { endedAt: now - 3600e3 + 20000 }), run('r3', { endedAt: now - 3600e3 + 30000 }), run('r5', {}), run('r4', { startedAt: now - 9 * 86400e3, endedAt: now - 9 * 86400e3 + 1000 })];
+  const sb = build([B('writer', { model: 'opus', effort: 'xhigh' })], { durTxt: ms => Math.round(ms / 1000) + 's', ago: () => '1m', api: async p => p === 'specialists' ? { ok: true, specialists: [B('writer', { model: 'opus', effort: 'xhigh' })] } : { ok: true, runs } });
+  await settle();
+  const [r] = botRows(sb);
+  assert.match(text(find(r, n => cls(n, 'bt-pin'))[0]), /opus · xhigh/);
+  assert.deepStrictEqual(find(r, n => cls(n, 'bt-stat')).map(n => text(n.kids[0])), ['4', '20s', '1m ago']);
+  assert.strictEqual(find(r, n => cls(n, 'bt-dot'))[0].attrs.class, 'bt-dot st-error');
+});
+
+test('a bot that runs as a subagent is a muted row without a call action', async () => {
+  const sb = build([B('db', { retired: 'subagent' })]);
+  await settle();
+  const [r] = botRows(sb);
+  assert.match(text(r), /runs as a subagent/);
+  assert.strictEqual(r.attrs.onclick, undefined);
+});
+
+test('opening a bot opens its detail on the Calls tab and clears its new runs', async () => {
+  const opened = [], dismissed = [];
+  const sb = build([B('db')], { FEAT: { botSettings: { open: (...a) => opened.push(a) }, specialists: { unseenRuns: () => [{ runId: 'x', specialist: 'db' }, { runId: 'y', specialist: 'other' }], dismissRun: id => dismissed.push(id) } } });
+  await settle();
+  botRows(sb)[0].attrs.onclick();
+  assert.deepStrictEqual(opened, [['db', 'calls', null]]);
+  assert.deepStrictEqual(dismissed, ['x']);
 });
 
 test('the fallback tile uses the glyph or the first letter, coloured from iconColor', async () => {
@@ -83,14 +112,15 @@ test('BOT_ICON.tile is used when present', async () => {
 test('openChat posts to the chat endpoint and opens the thread session', async () => {
   const sb = build([B('db')]);
   await sb.FEAT.bots.openChat('db');
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(sb.calls.at(-1))), ['specialist/db/chat', {}]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sb.calls.find(c => c[0] === 'specialist/db/chat'))), ['specialist/db/chat', {}]);
   assert.strictEqual(sb.opened, 'claude-spec-db');
 });
 
-test('create sends only what the user set and then opens the chat', async () => {
-  const sb = build([]);
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(sb.FEAT.bots.createBody({ name: ' My Bot ', description: ' x ', model: '', account: 'personal', use: 'skill', permissionMode: 'bypassPermissions' }))), { name: 'my-bot', template: 'blank', description: 'x' });
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(sb.FEAT.bots.createBody({ name: 'a', description: '', model: 'opus', account: 'company', use: 'both', permissionMode: 'plan' }))), { name: 'a', template: 'blank', model: 'opus', account: 'company', use: 'both', permissionMode: 'plan' });
+test('create sends only what the user set and then opens the bot on the Teach tab', async () => {
+  const opened = [];
+  const sb = build([], { FEAT: { botSettings: { open: (...a) => opened.push(a) } } });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sb.FEAT.bots.createBody({ name: ' My Bot ', description: ' x ', model: '', account: 'personal', permissionMode: 'bypassPermissions' }))), { name: 'my-bot', template: 'blank', description: 'x' });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sb.FEAT.bots.createBody({ name: 'a', description: '', model: 'opus', account: 'company', permissionMode: 'plan' }))), { name: 'a', template: 'blank', model: 'opus', account: 'company', permissionMode: 'plan' });
   sb.FEAT.bots.create();
   const box = sb.els['#modal'].kids[0];
   const inputs = find(box, n => n.tag === 'input');
@@ -100,7 +130,7 @@ test('create sends only what the user set and then opens the chat', async () => 
   assert.strictEqual(go.disabled, false);
   await go.onclick(); await settle();
   assert.deepStrictEqual(JSON.parse(JSON.stringify(sb.calls.find(c => c[0] === 'specialist'))), ['specialist', { name: 'writer', template: 'blank', description: 'drafts' }]);
-  assert.strictEqual(sb.opened, 'claude-spec-writer');
+  assert.deepStrictEqual(opened, [['writer', 'teach', null]]);
 });
 
 test('a refused send removes its local echo from the transcript', () => {

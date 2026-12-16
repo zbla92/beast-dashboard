@@ -23,7 +23,6 @@ const node = (tag, attrs, kids) => {
 const text = n => typeof n === 'string' || typeof n === 'number' ? String(n) : n == null ? '' : (n.kids || []).map(text).join(' ');
 const walk = (n, fn) => { if (n && typeof n === 'object') { fn(n); (n.kids || []).forEach(k => walk(k, fn)); } };
 const find = (n, pred) => { const out = []; walk(n, x => { if (pred(x)) out.push(x); }); return out; };
-const railRows = els => find({ attrs: {}, kids: els }, n => /(^| )rrow( |$)/.test(n.attrs.class || ''));
 
 const build = (list, sessions, phone = false, extra = {}) => {
   const calls = [];
@@ -54,20 +53,6 @@ const build = (list, sessions, phone = false, extra = {}) => {
 
 const P = (name, o = {}) => ({ name, title: name[0].toUpperCase() + name.slice(1), icon: '✎', description: 'does ' + name, model: 'sonnet', mode: 'run', active: 0, lastRun: null, thread: null, ...o });
 
-test('the phone list section is only built on the phone', async () => {
-  assert.strictEqual(build([P('writer')], [], false).FEAT.specialists.railSection('list'), null);
-  const sb = build([P('writer')], [], true);
-  await sb.FEAT.specialists.refresh(true);
-  assert.ok(sb.FEAT.specialists.railSection('list').length > 1);
-});
-
-test('an invalid profile shows as an error row', async () => {
-  const sb = build([{ name: 'broken', dir: '/x', error: 'bad json' }], []);
-  await sb.FEAT.specialists.refresh(true);
-  const rows = railRows(sb.FEAT.specialists.railSection('rail'));
-  assert.match(rows[0].attrs.class, /st-error/);
-  assert.strictEqual(rows[0].attrs.title, 'bad json');
-});
 test('the rail key changes with the data it renders', async () => {
   const keyOf = async (list, sessions) => { const sb = build(list, sessions); await sb.FEAT.specialists.refresh(true); return JSON.stringify(sb.FEAT.specialists.termBarKey()); };
   const base = await keyOf([P('writer')], []);
@@ -85,66 +70,12 @@ test('run sessions are kept out of the Sessions list and its count, by the speci
 
 const TMUX = 'claude-spec-writer-261111-0930';
 const call = (id, o = {}) => ({ runId: id, specialist: 'writer', tmux: id, mode: 'run', state: 'done', task: 'Reply to Ana\nmore', caller: null, startedAt: Date.now(), endedAt: Date.now() + 5000, ...o });
-const callRows = els => railRows(els).filter(r => /k-spec-run/.test(r.attrs.class));
-const botRows = els => railRows(els).filter(r => !/k-spec-run/.test(r.attrs.class));
-const rowTitle = r => text(r.kids.find(k => k.attrs.class === 'rtx').kids[0].kids[0]);
 const withSession = (sessions, extra = {}) => ({ sessTitle: s => 'Title of ' + s.name, ...extra, S: { runtime: { sessions } } });
 
-test('the rail section is Bots, alphabetical by name whatever the state, with model chip and open call count', async () => {
-  const sb = build([P('writer', { active: 2, model: 'opus', thread: { tmux: 'claude-spec-writer', state: 'working' } }), P('editor'), P('arch', { thread: { tmux: 'claude-spec-arch', state: 'idle' } })], []);
-  await sb.FEAT.specialists.refresh(true);
-  const els = sb.FEAT.specialists.railSection('rail');
-  const rows = botRows(els);
-  assert.deepStrictEqual(rows.map(rowTitle), ['Arch', 'Editor', 'Writer']);
-  assert.match(text(rows[2]), /opus/);
-  assert.strictEqual(find(rows[2], n => n.attrs.class === 'rage').length, 1);
-  assert.strictEqual(find(rows[0], n => n.attrs.class === 'rage').length, 0);
-  assert.match(text(els[0]), /Bots\s+3/);
-  assert.doesNotMatch(text(els[0]), /Specialists/);
-});
-
-test('a bot row opens its chat through the bots feature and falls back to the chat route', async () => {
-  const opened = [];
-  const withBots = build([P('writer')], [], false, { FEAT: { bots: { openChat: n => opened.push(n) } } });
-  await withBots.FEAT.specialists.refresh(true);
-  botRows(withBots.FEAT.specialists.railSection('rail'))[0].attrs.onclick();
-  assert.deepStrictEqual(opened, ['writer']);
-  const sb = build([P('writer')], [], false, { openTerm: n => { sb.session = n; } });
-  sb.api = async (p, body) => { sb.calls.push([p, body]); return p === 'specialists' ? { ok: true, specialists: [P('writer')], templates: [] } : { ok: true, started: true, thread: { tmux: 'claude-spec-writer' } }; };
-  await sb.FEAT.specialists.refresh(true);
-  botRows(sb.FEAT.specialists.railSection('rail'))[0].attrs.onclick();
-  await new Promise(r => setTimeout(r, 10));
-  assert.ok(sb.calls.some(c => c[0] === 'specialist/writer/chat'));
-  assert.strictEqual(sb.session, 'claude-spec-writer');
-});
-
-test('under a bot the rail shows at most 5 live calls from recentCalls in the given order, as two-line rows, and no finished ones', async () => {
-  const recent = Array.from({ length: 8 }, (_, i) => call('claude-spec-writer-26111' + i + '-0930', { task: 'Task number ' + i, state: i === 0 ? 'starting' : 'working' }));
-  const finishedCall = call('claude-spec-writer-261119-0930', { task: 'Finished', state: 'done' });
-  const sb = build([P('writer', { recentCalls: [finishedCall, ...recent, call('claude-spec-writer', { mode: 'thread', state: 'working' })] }), P('arch', { recentCalls: [call('claude-spec-arch-261111-0930', { specialist: 'arch', task: 'Other', state: 'working' }), call('claude-spec-arch-261111-0931', { specialist: 'arch', task: 'Old' })] })], []);
-  await sb.FEAT.specialists.refresh(true);
-  const rows = railRows(sb.FEAT.specialists.railSection('rail'));
-  assert.deepStrictEqual(rows.map(r => /k-spec-run/.test(r.attrs.class) ? 'call' : 'bot'), ['bot', 'call', 'bot', 'call', 'call', 'call', 'call', 'call']);
-  const writerCalls = rows.slice(3).map(r => text(r.kids.find(k => k.attrs.class === 'rtx').kids[0]).trim());
-  assert.deepStrictEqual(writerCalls, ['Task number 0', 'Task number 1', 'Task number 2', 'Task number 3', 'Task number 4']);
-  assert.match(rows[3].attrs.class, /st-working/);
-  assert.match(rows[4].attrs.class, /st-working/);
-  assert.strictEqual(find(rows[3], n => n.attrs.class === 'rln2').length, 1);
-});
-
-test('a call row opens the call as a chat under its run id', async () => {
-  const sb = build([P('writer', { recentCalls: [call(TMUX, { state: 'working' })] })], []);
-  await sb.FEAT.specialists.refresh(true);
-  callRows(sb.FEAT.specialists.railSection('rail'))[0].attrs.onclick();
-  assert.strictEqual(sb.opened, TMUX);
-});
-
-test('the called from line uses the caller title, falls back to the tmux name and says outside the dashboard for no caller', async () => {
+test('the chat bar says who called, using the caller title, falls back to the tmux name and says outside the dashboard for no caller', async () => {
   const list = [P('writer', { recentCalls: [call(TMUX, { caller: 'claude-ana', state: 'working' }), call('claude-spec-writer-261111-0931', { caller: 'claude-gone', state: 'working' }), call('claude-spec-writer-261111-0932', { state: 'working' })] })];
   const sb = build(list, [], false, withSession([{ name: 'claude-ana' }]));
   await sb.FEAT.specialists.refresh(true);
-  const subs = callRows(sb.FEAT.specialists.railSection('rail')).map(r => text(find(r, n => n.attrs.class === 'rsub')[0]));
-  assert.deepStrictEqual(subs, ['called from Title of claude-ana', 'called from claude-gone', 'called from outside the dashboard']);
   const bar = name => text(sb.FEAT.specialists.chatBar(name));
   assert.strictEqual(bar(TMUX), 'called from Title of claude-ana');
   assert.strictEqual(bar('claude-spec-writer-261111-0931'), 'called from claude-gone');
@@ -408,3 +339,35 @@ test('the home tile lists active runs and is hidden without them', async () => {
   assert.strictEqual(sb.opened, 'claude-spec-writer-1');
 });
 
+
+const bashTool = cmd => ({ k: 'tool', id: 'tu1', name: 'Bash', cmd, done: true });
+const cardBuild = (runs, extra = {}) => build([P('writer')], [], false, { durTxt: ms => Math.round(ms / 1000) + 's', cut: undefined, api: async p => p === 'specialists' ? { ok: true, specialists: [P('writer')], templates: [] } : { ok: true, runs }, ...extra });
+
+test('a bd-bot call renders as a bot card matched by its task, and opens the run in the bot detail', async () => {
+  const opened = [];
+  const sb = cardBuild([call(TMUX, { state: 'working', caller: 'claude-ana', task: 'Reply to Ana\nmore' })], { FEAT: { bots: { openDetail: (...a) => opened.push(a) } } });
+  await sb.FEAT.specialists.refresh(true);
+  const t = bashTool('bd-bot writer "Reply to Ana"');
+  assert.strictEqual(sb.FEAT.specialists.toolCard(t, { session: 'claude-ana' }), null);
+  await new Promise(r => setTimeout(r, 10));
+  const card = sb.FEAT.specialists.toolCard(t, { session: 'claude-ana' });
+  assert.match(card.attrs.class, /bot-call st-working/);
+  assert.match(text(card), /Writer/);
+  assert.match(text(card), /Reply to Ana/);
+  card.attrs.onclick();
+  assert.deepStrictEqual(opened, [['writer', 'calls', TMUX]]);
+});
+
+test('a Bash call that matches no run, no bot or another caller stays a plain card', async () => {
+  const sb = cardBuild([call(TMUX, { caller: 'claude-ana', task: 'Reply to Ana' })]);
+  await sb.FEAT.specialists.refresh(true);
+  sb.FEAT.specialists.toolCard(bashTool('bd-bot writer "Reply to Ana"'), { session: 'claude-ana' });
+  await new Promise(r => setTimeout(r, 10));
+  const card = (cmd, ctx = { session: 'claude-ana' }, name = 'Bash') => sb.FEAT.specialists.toolCard({ ...bashTool(cmd), name }, ctx);
+  assert.ok(card('bd-bot writer "Reply to Ana"'));
+  assert.strictEqual(card('bd-bot writer "Something else"'), null);
+  assert.strictEqual(card('bd-bot nobody "Reply to Ana"'), null);
+  assert.strictEqual(card('bd-bot --list'), null);
+  assert.strictEqual(card('bd-bot writer "Reply to Ana"', { session: 'claude-bob' }), null);
+  assert.strictEqual(card('bd-bot writer "Reply to Ana"', { session: 'claude-ana' }, 'Read'), null);
+});

@@ -11,8 +11,8 @@ FEAT.botsIntro = (() => {
   };
   const STEPS = [
     {
-      title: 'A bot is a helper with its own chat',
-      body: 'Each bot keeps its own instructions, its own memory and its own plan. Give it one job and it gets better at that job the more you use it.',
+      title: 'A bot is a helper with its own memory',
+      body: 'Each bot keeps its own instructions, its own memory. Give it one job and it gets better at that job the more you use it.',
       bots: ['db', 'writer', 'reviewer']
     },
     {
@@ -22,12 +22,12 @@ FEAT.botsIntro = (() => {
     },
     {
       title: 'Use a bot from any chat',
-      body: 'In any chat, say "ask the db bot how many people signed up today". In a terminal, run bd-bot. Every call opens as its own chat under the bot, and you can pick it up and continue it.',
+      body: 'In any chat, say "ask the db bot how many people signed up today". In a terminal, run bd-bot. Every call is listed in the bot\'s Calls, and you can open it to read the answer.',
       bots: ['helper', 'db']
     },
     {
-      title: 'Teach it by talking',
-      body: 'In the bot\'s own chat, just say "remember that we always use UTC". It writes the note itself. Changed your mind? Undo it in the bot\'s settings.',
+      title: 'Teach it by telling it',
+      body: 'On the bot\'s Teach tab, just say "remember that we always use UTC". It writes the note itself. Changed your mind? Undo it in Memory.',
       bots: ['writer']
     }
   ];
