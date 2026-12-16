@@ -698,7 +698,7 @@ test('done on the last task finishes the plan, in the same line and log', t => {
   assert.deepStrictEqual(lifecycleEvents(e), []);
   const r = e.run(['done', 'T5']);
   assert.equal(r.code, 0);
-  assert.equal(r.out, 'T5 done · Runbook · phase 2 complete · plan finished. Ask the user whether to archive it; do not archive without asking.\n');
+  assert.equal(r.out, 'T5 done · Runbook · phase 2 complete · plan finished. The user decides in the dashboard whether to archive it; archive only when the user says so.\n');
   assert.equal(statusOf(e), 'finished');
   const last = e.events('search-v2').slice(-3).map(x => x.type);
   assert.deepStrictEqual(last, ['done', 'phase', 'finish']);
@@ -851,7 +851,7 @@ test('finish marks an active plan with open tasks; a second finish writes nothin
   seed(e);
   const r = e.run(['finish']);
   assert.equal(r.code, 0, r.err);
-  assert.equal(r.out, 'search-v2 · plan finished. Ask the user whether to archive it; do not archive without asking.\n');
+  assert.equal(r.out, 'search-v2 · plan finished. The user decides in the dashboard whether to archive it; archive only when the user says so.\n');
   assert.equal(statusOf(e), 'finished');
   assert.deepStrictEqual(lifecycleEvents(e).map(x => [x.type, x.text]), [['finish', 'marked finished']]);
   const file = path.join(e.planDir('search-v2'), 'plan.md');
@@ -944,10 +944,10 @@ fs.appendFileSync = () => { throw new Error('disk full'); };
 `);
 });
 
-const FINISHED_LINE = 'This plan is finished. Ask the user whether to archive it; do not archive without asking.';
+const FINISHED_LINE = 'This plan is finished. The user decides in the dashboard whether to archive it; archive only when the user says so.';
 const contextOf = e => e.run(['context', ...SESSION], { input: JSON.stringify({ session_id: 's', cwd: e.repo, hook_event_name: 'SessionStart', source: 'startup' }) }).out;
 
-test('plan context tells Claude to ask before archiving a finished plan, and only then', t => {
+test('plan context says a finished plan waits for the user\'s archive decision, and only then', t => {
   const e = env(t);
   seed(e);
   assert.ok(!contextOf(e).includes(FINISHED_LINE));
@@ -1237,4 +1237,107 @@ fs.renameSync = (from, to) => {
   assert.equal(e.run(['archive'], { env: { NODE_OPTIONS: `--require ${hook}` } }).code, 1);
   assert.ok(!fs.existsSync(events));
   assert.equal(statusOf(e), 'active');
+});
+
+const archivedDoc = (e, topic = 'search-v2') => {
+  const dir = path.join(e.root, 'demo-app', '_archive', `${pf.iso().slice(0, 10)}-${topic}`);
+  return { doc: pf.parse(fs.readFileSync(path.join(dir, 'plan.md'), 'utf8')), events: pf.readEvents(dir).events };
+};
+
+test('archive by task count: open tasks are skipped, the outcome is written and logged, the output line is unchanged', t => {
+  const e = env(t);
+  seed(e);
+  e.run(['done', 'T1']);
+  const r = e.run(['archive', ...SESSION]);
+  assert.equal(r.code, 0);
+  assert.equal(r.out, `archived search-v2 -> demo-app/_archive/${pf.iso().slice(0, 10)}-search-v2\n`);
+  const { doc, events } = archivedDoc(e);
+  assert.equal(doc.meta.outcome, 'partial');
+  assert.deepStrictEqual(pf.tasks(doc).map(x => x.status), ['done', 'skipped', 'skipped', 'skipped', 'skipped']);
+  assert.match(pf.serialize(doc), /^- \[-\] T2 Contract tests · Sonnet$/m);
+  assert.deepStrictEqual(events.slice(-1).map(x => [x.type, x.text, x.session]), [['archive', 'partial', 'claude-test']]);
+  assert.equal(e.run(['validate', path.join(e.root, 'demo-app', '_archive', `${pf.iso().slice(0, 10)}-search-v2`, 'plan.md')]).code, 0);
+});
+
+test('archive --outcome and --by: dropped and superseded are kept, wrong ones are refused and change nothing', t => {
+  const e = env(t);
+  seed(e);
+  const before = e.planText('search-v2');
+  const refused = [
+    [['archive', '--outcome', 'done'], 1, /T1, T2, T3, T4, T5 still open; the outcome is partial/],
+    [['archive', '--outcome', 'gone'], 2, /outcome must be one of done, partial, dropped, superseded/],
+    [['archive', '--by', 'search-v3'], 2, /a successor plan goes with the outcome superseded/],
+    [['archive', '--outcome', 'superseded', '--by', '../x'], 2, /bad/],
+    [['archive', '--outcome'], 2, /--outcome needs a value/],
+  ];
+  for (const [args, code, err] of refused) {
+    const r = e.run(args);
+    assert.equal(r.code, code, args.join(' '));
+    assert.match(r.err, err, args.join(' '));
+  }
+  assert.equal(e.planText('search-v2'), before);
+  assert.equal(e.run(['archive', '--outcome', 'superseded', '--by', 'search-v3']).code, 0);
+  const { doc } = archivedDoc(e);
+  assert.deepStrictEqual([doc.meta.outcome, doc.meta.superseded_by], ['superseded', 'search-v3']);
+  seed(e, 'docs');
+  assert.equal(e.run(['archive', '--outcome', 'dropped']).code, 0);
+  assert.equal(archivedDoc(e, 'docs').doc.meta.outcome, 'dropped');
+  assert.equal(pf.findTask(archivedDoc(e, 'docs').doc, 'T1').status, 'todo');
+});
+
+test('archive with every task done refuses --outcome partial and writes done', t => {
+  const e = env(t);
+  seed(e);
+  for (const id of ['T1', 'T2', 'T3', 'T4', 'T5']) e.run(['done', id]);
+  const r = e.run(['archive', '--outcome', 'partial']);
+  assert.equal(r.code, 1);
+  assert.equal(e.run(['archive']).code, 0);
+  assert.equal(archivedDoc(e).doc.meta.outcome, 'done');
+});
+
+test('archive clears every claim on the plan and leaves other claims alone', t => {
+  const e = env(t);
+  seed(e);
+  seed(e, 'docs');
+  assert.equal(e.run(['use', 'search-v2', '--session', 'claude-a']).code, 0);
+  assert.equal(e.run(['use', 'docs', '--session', 'claude-b']).code, 0);
+  assert.equal(e.run(['archive', '--plan', 'search-v2', ...SESSION]).code, 0);
+  assert.deepStrictEqual(pf.readClaims(e.root).map(c => [c.session, c.topic]), [['claude-b', 'docs'], ['claude-test', 'docs']]);
+});
+
+test('new and use moving to another plan, and use --clear, log a release on the plan left behind', t => {
+  const e = env(t);
+  seed(e);
+  seed(e, 'docs');
+  const releases = topic => e.events(topic).filter(x => x.type === 'release').map(x => [x.session, x.text]);
+  assert.deepStrictEqual(releases('search-v2'), [['claude-test', 'moved to demo-app/docs']]);
+  assert.equal(e.run(['use', 'search-v2', ...SESSION]).code, 0);
+  assert.deepStrictEqual(releases('docs'), [['claude-test', 'moved to demo-app/search-v2']]);
+  assert.equal(e.run(['use', 'search-v2', ...SESSION]).code, 0);
+  assert.equal(releases('search-v2').length, 1);
+  assert.equal(e.run(['use', '--clear', ...SESSION]).out, 'claim cleared\n');
+  assert.deepStrictEqual(releases('search-v2'), [['claude-test', 'moved to demo-app/docs'], ['claude-test', 'claim cleared']]);
+  assert.equal(pf.readClaim(e.root, 'claude-test'), null);
+  assert.equal(e.run(['use', '--clear', ...SESSION]).code, 0);
+  assert.equal(releases('search-v2').length, 2);
+});
+
+test('keep sets keep_until, logs it and takes the plan out of the loose ends; bad days exit 2', t => {
+  const e = env(t);
+  seed(e);
+  const r = e.run(['keep', ...SESSION]);
+  assert.equal(r.code, 0);
+  const doc = pf.parse(e.planText('search-v2'));
+  assert.equal(r.out, `search-v2 kept until ${doc.meta.keep_until}\n`);
+  const days = (Date.parse(doc.meta.keep_until) - Date.now()) / 86400000;
+  assert.ok(days > 6.9 && days <= 7, String(days));
+  assert.deepStrictEqual(e.events('search-v2').slice(-1).map(x => [x.type, x.text, x.session]), [['keep', doc.meta.keep_until, 'claude-test']]);
+  assert.strictEqual(pf.summarize(doc, e.events('search-v2'), { now: Date.now() + 5 * 86400000 }).loose, null);
+  assert.equal(pf.summarize(doc, e.events('search-v2'), { now: Date.now() + 8 * 86400000 }).loose.reason, 'quiet');
+  assert.equal(e.run(['keep', '--days', '30']).code, 0);
+  assert.ok(Date.parse(pf.parse(e.planText('search-v2')).meta.keep_until) - Date.now() > 29 * 86400000);
+  const before = e.planText('search-v2');
+  for (const bad of ['0', '366', '1.5', 'soon']) assert.equal(e.run(['keep', '--days', bad]).code, 2, bad);
+  assert.equal(e.planText('search-v2'), before);
+  assert.match(e.run(['help']).out, /keep \[--days 7\]/);
 });

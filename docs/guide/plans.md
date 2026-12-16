@@ -64,6 +64,12 @@ line). Unknown keys are kept as they are.
 | `status` | yes | `active`, `finished` or `done`, table below; anything else is a validation error |
 | `created` | yes | ISO time, UTC, `2026-11-03T07:58:00Z` |
 | `archived` | no | ISO time, set by `plan archive` |
+| `outcome` | no | archived plans only: `done`, `partial`, `dropped` or `superseded`, set by `plan archive` |
+| `superseded_by` | no | archived plans only, with `outcome: superseded`: the topic of the plan that took over |
+| `keep_until` | no | ISO time, set by `plan keep`: until then the plan is no loose end |
+
+A plan archived before `outcome` existed has none; readers take `done` when every task is done,
+else `partial`.
 
 | Status | Meaning | Set by |
 |---|---|---|
@@ -97,6 +103,7 @@ Waiting on you, then you add phases.
 | `[x]` | `done` | finished |
 | `[?]` | `blocked` | needs you (usually blocked by an open question) |
 | `[!]` | `failed` | the gate failed; the task is still open |
+| `[-]` | `skipped` | left open when the plan was archived `partial`; only an archived plan has it |
 
 - `id`: `T` + number, optional lowercase letter for an insert (`T3`, `T3a`); unique in the plan.
 - Fields are separated by ` · ` (space, U+00B7 middle dot, space). Segments after the title are
@@ -130,7 +137,9 @@ can't start until it is answered. `asked` is required.
   1…N, unknown marker, task without id or title, duplicate task or question ids, unknown task
   field, bad gate syntax, text between tasks that is not indented, tab-indented card lines,
   question without `asked`, `blocks` naming a task that does not exist, `## Next` or
-  `## Waiting on you` missing or repeated. The CLI refuses to change a plan with errors and prints
+  `## Waiting on you` missing or repeated, `outcome` not one of the four or on a plan that is not
+  archived, `superseded_by` without `outcome: superseded`, a `[-]` task on a plan that is not
+  archived. The CLI refuses to change a plan with errors and prints
   them; the server still serves it (best effort) with the errors attached.
 
 ## 2. `events.jsonl`
@@ -149,13 +158,16 @@ this order and are omitted when empty:
 | `task` | task id | start, done, undo, fail; optional on note |
 | `q` | question id | ask, answer |
 | `phase` | phase number | phase |
-| `session` | tmux session name of the writer, if any | optional |
-| `text` | string | create: title · ask: question · answer: the answer · note: the note · phase: phase name · finish: `all tasks done` or `marked finished` |
+| `session` | tmux session name of the writer, if any | optional; required on release (the session that let go) |
+| `text` | string | create: title · ask: question · answer: the answer · note: the note · phase: phase name · finish: `all tasks done` or `marked finished` · archive: the outcome · release: why (`moved to <repoDir>/<topic>`, `claim cleared`, `session gone`, …) · keep: the new `keep_until` |
 | `gate` | `{ ok: boolean, text: string }` | done (optional), fail (required, `ok: false`) |
 
 Types: `create` (plan made or imported), `start`, `done`, `undo` (a task went back to open), `fail`, `ask`, `answer`, `note`, `phase`
 (every task of phase N is done; written by `plan done` when it completes a phase), `finish`
-(the plan became finished), `reopen` (a finished plan went back to active), `archive`, `restore`.
+(the plan became finished), `reopen` (a finished plan went back to active), `archive`, `restore`,
+`release` (a session's claim on the plan ended: it moved to another plan, dropped the claim, or the
+session is gone) and `keep` (`plan keep`). `release` and `keep` are not work: they never count as
+the plan's last activity for loose ends.
 `plan next` and hand edits write no event. Readers skip lines that are not valid JSON or fail
 validation and report how many they skipped.
 
@@ -187,12 +199,20 @@ $BEAST_PLANS_DIR                      default ~/.beast/plans
 - **Collisions**: the folder belongs to the repo written in its `.repo`. Another repo with the same
   basename takes `<name>-2`, `<name>-3`, … (first free slot, created with an exclusive write).
   Moving a repo does not move its plans: rename the folder or edit `.repo` by hand.
-- **Archive**: `plan archive` sets `status: done` and `archived:`, logs `archive`, and moves the
-  folder to `<repoDir>/_archive/<date>-<topic>` (`-2`… if taken). The topic is then free again.
+- **Archive**: `plan archive` sets `status: done`, `archived:` and `outcome:`, marks the open
+  tasks of a `partial` plan `[-]`, drops `keep_until`, logs `archive` with the outcome as text, and
+  moves the folder to `<repoDir>/_archive/<date>-<topic>` (`-2`… if taken). Then it removes every
+  session's claim on the plan. The topic is free again.
   A failed move puts `plan.md` and `events.jsonl` back, so the plan stays live as it was.
+- **Outcome**: by default `done` when every task is done, else `partial`. `--outcome dropped`
+  (given up, open tasks stay as they were) and `--outcome superseded --by <topic>` (another plan
+  took over) are the owner's call. Refused: `done` with open tasks and `partial` with none (exit 1),
+  an unknown outcome, `--by` without `superseded` or a bad topic (exit 2).
 - **Restore**: `plan restore <folder>` moves `<repoDir>/_archive/<folder>` back to
-  `<repoDir>/<topic>` (topic from the frontmatter), drops `archived:`, sets `status: finished` if
-  the plan has tasks and all are done, else `active`, and logs `restore`.
+  `<repoDir>/<topic>` (topic from the frontmatter), drops `archived:`, `outcome:` and
+  `superseded_by:`, opens skipped tasks again (`[?]` when an open question blocks them, `[!]` when
+  their gate failed, else `[ ]`), sets `status: finished` if the plan has tasks and all are done,
+  else `active`, and logs `restore`.
 - Plan **ids** (API and SSE): `<repoDir>/<topic>`, archived: `<repoDir>/_archive/<folder>`.
 - Folders and files are only read when they are real directories/files (symlinks are skipped).
 
@@ -213,7 +233,9 @@ ends the flags: every argument after it is text, even one that starts with `--`
 A session that has no live claim also claims the plan it acted on with a command that changes it
 (`start`, `done`, `undo`, `fail`, `ask`, `answer`, `next`, `note`, `finish`), so a chat that works on a plan
 keeps it. A live claim is never taken away this way, not even with `--plan` on another plan.
-Read-only commands claim nothing.
+Read-only commands claim nothing. When a session's claim moves from one live plan to another
+(`new`, `use`), the plan it left gets a `release` event (`moved to <repoDir>/<topic>`); `use --clear`
+logs `claim cleared`.
 
 | Command | Does | Event |
 |---|---|---|
@@ -223,17 +245,18 @@ Read-only commands claim nothing.
 | `path` | prints the absolute `plan.md` path (for hand edits) | |
 | `validate [file]` | parses the plan (or a file) and prints errors and warnings | |
 | `context` | SessionStart hook mode, below | |
-| `use <topic>` / `use --clear` | the session claims a plan of this repo / drops its claim | |
+| `use <topic>` / `use --clear` | the session claims a plan of this repo / drops its claim | release on the plan left |
 | `start <T>` | → doing. Refused if done or blocked by an open question | start |
-| `done <T> [--gate "<text>"]` | → done, gate `✓ <text>` (no `--gate` clears the gate). Refused if blocked. The last open task adds ` · plan finished. Ask the user whether to archive it; do not archive without asking.` to the output | done (+ phase, finish) |
+| `done <T> [--gate "<text>"]` | → done, gate `✓ <text>` (no `--gate` clears the gate). Refused if blocked. The last open task adds ` · plan finished. The user decides in the dashboard whether to archive it; archive only when the user says so.` to the output | done (+ phase, finish) |
 | `undo <T>` | → open (`[ ]`, gate gone; `[?]` when an open question still blocks it). On a finished plan also → active. Already open or blocked: exit 0, `already open`, nothing written | undo (+ reopen) |
 | `fail <T> --gate "<text>"` | → failed, gate `✗ <text>` | fail |
 | `ask "<question>" [--blocks T5,T6] [--detail "<text>"]` | adds the next `qN` to Waiting on you; named tasks → blocked (done tasks refused) | ask |
 | `answer <qN> "<answer>"` | removes the question; tasks it blocked go back to todo unless another question still blocks them | answer |
 | `next "<text>"` | replaces the `## Next` text (`""` empties it) | |
 | `note "<text>" [--task T]` | logs a note only | note |
-| `finish` | active → finished, also with open tasks, and prints `<topic> · plan finished. Ask the user whether to archive it; do not archive without asking.` Already finished: exit 0, `already finished`, nothing written | finish |
-| `archive` | archives the plan, active or finished (see §3) | archive |
+| `finish` | active → finished, also with open tasks, and prints `<topic> · plan finished. The user decides in the dashboard whether to archive it; archive only when the user says so.` Already finished: exit 0, `already finished`, nothing written | finish |
+| `keep [--days N]` | sets `keep_until` N days ahead (default 7, 1–365), prints `<topic> kept until <ISO>` | keep |
+| `archive [--outcome done\|partial\|dropped\|superseded] [--by <topic>]` | archives the plan, active or finished, and clears its claims (see §3). Prints `archived <topic> -> <repoDir>/_archive/<folder>` | archive |
 | `restore <folder>` | brings an archived plan of this repo back (see §3). Topic taken: exit 1, `plan <topic> already exists for <repo>` | restore |
 | `import <dir> [--topic <name>]` | copies a legacy `docs/<topic>/` (PLAN.md + PROGRESS.md) into the store, below | create |
 | `help` | usage | |
@@ -247,8 +270,9 @@ Read-only commands claim nothing.
   - `start`, `fail`, `ask --blocks`, `undo`, or a `done` that leaves a task open, on a `finished` plan →
     `active`, event `reopen`. A task added by hand does not reopen the plan; its `start` does.
     `ask` without `--blocks`, `answer`, `next` and `note` leave the status alone.
-- **Archiving is never automatic.** When a plan becomes finished, Claude asks the user whether to
-  archive it: the output of `plan done` and `plan finish` says so, and so does `plan context`.
+- **Archiving is never automatic.** A finished plan waits for the user's decision in the
+  dashboard: the output of `plan done` and `plan finish` says so, and so does `plan context`. An
+  agent archives only when the user says so.
 - Output: one short line on success (`T6 doing · Query endpoint`), errors on stderr as
   `plan: <message>`. `--json` output is the API shape.
 - **Exit codes**: `0` ok · `1` refused (bad state change, unknown task or question, plan has
@@ -298,8 +322,8 @@ Next: T6 Query endpoint: finish cursor pagination (`after` param), then run the 
 Then: T7 Rate limits (Sonnet), T8 Feature flag (Haiku).
 ```
 
-  A finished plan gains the line `This plan is finished. Ask the user whether to archive it; do not
-  archive without asking.` after the second line.
+  A finished plan gains the line `This plan is finished. The user decides in the dashboard whether
+  to archive it; archive only when the user says so.` after the second line.
   Lines without content are left out; `Next:` is clipped to 600 chars, `Then:` lists up to 3 todo
   tasks after `now`. `Answered:` lists up to 3 `answer` events newer than the plan's last `start`
   event, oldest first, as `qN "<question, clipped to 80>" → <answer, clipped to 160>`, joined
@@ -325,7 +349,9 @@ Plans are read from the store (`BEAST_PLANS_DIR`, default `~/.beast/plans`).
   sessions: ['claude-search'] /* tmux sessions that claimed this plan */,
   offered: ['claude-other'] /* sessions in this repo with no claim, when this is its only unfinished live plan */,
   mtime: 1762166460000 /* plan.md, ms */,
-  topic, title, repo, status: 'active', created, archived: null, updated,
+  topic, title, repo, status: 'active', created, archived: null,
+  outcome: null /* archived: the frontmatter outcome, else done/partial by task count */,
+  supersededBy: null, keepUntil: null, updated,
   done: 4, total: 10, pct: 40, complete: false,
   finished: false /* status finished, or active with every task done */,
   finishedAt: null /* status finished: last finish event; else, when finished: latest task finish; else null */,
@@ -335,8 +361,36 @@ Plans are read from the store (`BEAST_PLANS_DIR`, default `~/.beast/plans`).
   nextNote: '<## Next, max 300 chars>',
   waiting: [{ id: 'q1', q: '…?', blocks: ['T9'], asked: '<ISO>' }],
   lastGate: { ok: false, text: 'lint · 2 errors', task: 'T5', at: '<ISO>' },
-  errors: 0 }
+  errors: 0,
+  loose: { reason: 'waiting', since: '<ISO>' } /* or null, below */ }
 ```
+
+**Loose ends**: `summarize(doc, events, { now, claimers, live, newest })` says why a live plan
+needs a look. `claimers` = sessions that claim it, `live` = tmux sessions that exist (`null`: all
+claimers count as alive), `newest` = `created` of the newest other plan of the repo. Activity is the
+last event that is not `release` or `keep` (else `created`). The first rule that holds wins:
+
+| `reason` | When | `since` |
+|---|---|---|
+| `finished` | the plan is finished and waits for the archive decision | `finishedAt` |
+| `waiting` | a question has waited `waitingDays` | the oldest `asked` |
+| `idle` | a live session claims it, no activity for `quietDays` (a live claimer otherwise means no loose end) | activity |
+| `gone` | every session that claims it is gone | activity |
+| `released` | the last claim event is a `release` after the last activity | the release |
+| `nearly` | at most `nearlyOpen` tasks open, at least `nearlyPct` % done, no activity for `quietDays` | activity |
+| `replaced` | a newer plan of the repo exists and no activity for `replacedDays` | activity |
+| `quiet` | no activity for `quietDays` | activity |
+
+`loose` is `null` for an archived plan, before `keep_until`, and when no rule holds. The thresholds
+are `LOOSE` in `lib/planfile.js`: `waitingDays` 1, `quietDays` 3, `replacedDays` 7, `nearlyOpen` 2,
+`nearlyPct` 85, `keepDays` 7 (the `plan keep` default). Examples: `test/fixtures/plans/loose/`.
+
+**Claim cleanup** (`lib/planfile.js`, for the server when a session is deleted or archived):
+`readClaims(root)` → `[{ session, repoDir, topic, at }]`; `takeClaim(root, session, repoDir, topic)`
+and `releaseClaim(root, session, text)` log `release` on the live plan left and return its id or
+`null`; `clearClaimsOn(root, repoDir, topic)` removes every claim on a plan and returns the sessions;
+`pruneClaims(root, { live })` removes claims on plans that are no longer live (`dropped`) and claims
+of sessions not in `live`, with a `session gone` release (`released`), and returns `{ dropped, released }`.
 
 `PlanDetail` = `detail()` plus the same server fields: the summary, with `nextNote` in full and
 

@@ -6,12 +6,12 @@ const { execFileSync } = require('child_process');
 const pf = require('../lib/planfile');
 
 const { PlanError } = pf;
-const MARK = { todo: ' ', doing: '~', done: 'x', blocked: '?', failed: '!' };
+const MARK = { todo: ' ', doing: '~', done: 'x', blocked: '?', failed: '!', skipped: '-' };
 const CONTEXT_MAX = 1600;
 const NEXT_MAX = 600;
 const ANSWERED_MAX = 3;
-const ASK_TO_ARCHIVE = 'Ask the user whether to archive it; do not archive without asking.';
-const VALUE_FLAGS = ['plan', 'repo', 'session', 'title', 'goal', 'gate', 'blocks', 'detail', 'task', 'topic'];
+const ARCHIVE_DECISION = 'The user decides in the dashboard whether to archive it; archive only when the user says so.';
+const VALUE_FLAGS = ['plan', 'repo', 'session', 'title', 'goal', 'gate', 'blocks', 'detail', 'task', 'topic', 'outcome', 'by', 'days'];
 const BOOL_FLAGS = ['all', 'json', 'clear'];
 const GLOBAL_FLAGS = ['plan', 'repo', 'session'];
 const COMMANDS = {
@@ -31,7 +31,8 @@ const COMMANDS = {
   next: { min: 1, max: 1, flags: [] },
   note: { min: 1, max: 1, flags: ['task'] },
   finish: { min: 0, max: 0, flags: [] },
-  archive: { min: 0, max: 0, flags: [] },
+  keep: { min: 0, max: 0, flags: ['days'] },
+  archive: { min: 0, max: 0, flags: ['outcome', 'by'] },
   restore: { min: 1, max: 1, flags: [] },
   import: { min: 1, max: 1, flags: ['topic'] },
   help: { min: 0, max: 0, flags: [] },
@@ -44,7 +45,7 @@ const USAGE = `usage: plan <command> [args] [flags]
   path                                       absolute path of plan.md
   validate [file]                            check plan.md (or a file)
   context                                    SessionStart hook output (reads hook JSON on stdin)
-  use <topic> | use --clear                  claim a plan for this session / drop the claim
+  use <topic> | use --clear                  claim a plan for this session / drop the claim (logs release)
   start <T>                                  task -> doing
   done <T> [--gate "<text>"]                 task -> done
   undo <T>                                   task -> open again, gate gone
@@ -54,7 +55,9 @@ const USAGE = `usage: plan <command> [args] [flags]
   next "<text>"                              replace the ## Next text
   note "<text>" [--task T]                   log a note
   finish                                     mark the plan finished
-  archive                                    archive the plan
+  keep [--days 7]                            leave it out of the loose ends for N days
+  archive [--outcome done|partial|dropped|superseded] [--by <topic>]
+                                             archive the plan (outcome default: by task count)
   restore <folder>                           bring back _archive/<folder>
   import <dir> [--topic <name>]              copy a legacy docs/<topic>/ into the store
 
@@ -180,7 +183,7 @@ function claimIfUnclaimed(ctx, plan) {
     const claim = pf.readClaim(ctx.root, ctx.session);
     const live = claim && pf.activeTopics(ctx.root, claim.repoDir).includes(claim.topic);
     if (live && !(plan.source === 'single' && !ctx.repo && claim.repoDir !== plan.repoDir)) return;
-    pf.writeClaim(ctx.root, ctx.session, plan.repoDir, plan.topic);
+    pf.takeClaim(ctx.root, ctx.session, plan.repoDir, plan.topic);
   } catch {}
 }
 
@@ -233,7 +236,7 @@ const commands = {
       pf.writePlan(dir, doc);
       pf.appendEvent(dir, stamp(ctx, [{ type: 'create', text: title.trim() }])[0]);
     }, { create: true });
-    if (ctx.session) pf.writeClaim(ctx.root, ctx.session, repoDir, topic);
+    if (ctx.session) pf.takeClaim(ctx.root, ctx.session, repoDir, topic);
     return pf.planFiles(dir).plan;
   },
 
@@ -287,14 +290,14 @@ const commands = {
     requireSession(ctx);
     if (ctx.flags.clear) {
       if (topic) throw usage('use --clear takes no topic');
-      pf.clearClaim(ctx.root, ctx.session);
+      pf.releaseClaim(ctx.root, ctx.session, 'claim cleared');
       return 'claim cleared';
     }
     if (!topic) throw usage('use needs a topic (or --clear)');
     const plan = pf.resolvePlan({ root: ctx.root, cwd: ctx.cwd, repo: ctx.repo, topic });
     if (plan.error) throw noPlan(plan.error);
     if (!pf.activeTopics(ctx.root, plan.repoDir).includes(topic)) throw new PlanError(`plan ${topic} is not active`);
-    pf.writeClaim(ctx.root, ctx.session, plan.repoDir, topic);
+    pf.takeClaim(ctx.root, ctx.session, plan.repoDir, topic);
     return `${ctx.session} -> ${plan.repoDir}/${topic}`;
   },
 
@@ -310,7 +313,7 @@ const commands = {
     const r = mutate(ctx, locate(ctx), doc => ({ events: [...pf.finish(doc, id, ctx.flags.gate), ...pf.settleAfterDone(doc)], title: pf.findTask(doc, id).title }));
     const phase = r.events.find(e => e.type === 'phase');
     const finished = r.events.some(e => e.type === 'finish');
-    return `${id} done · ${r.title}${phase ? ` · phase ${phase.phase} complete` : ''}${finished ? ` · plan finished. ${ASK_TO_ARCHIVE}` : ''}`;
+    return `${id} done · ${r.title}${phase ? ` · phase ${phase.phase} complete` : ''}${finished ? ` · plan finished. ${ARCHIVE_DECISION}` : ''}`;
   },
 
   undo(ctx, [id]) {
@@ -368,17 +371,25 @@ const commands = {
   finish(ctx) {
     const plan = locate(ctx);
     const r = mutate(ctx, plan, doc => (doc.meta.status === 'finished' ? { events: [], unchanged: true } : { events: pf.markFinished(doc) }));
-    return r.unchanged ? 'already finished' : `${plan.topic} · plan finished. ${ASK_TO_ARCHIVE}`;
+    return r.unchanged ? 'already finished' : `${plan.topic} · plan finished. ${ARCHIVE_DECISION}`;
+  },
+
+  keep(ctx) {
+    const days = ctx.flags.days === undefined ? pf.LOOSE.keepDays : Number(ctx.flags.days);
+    const plan = locate(ctx);
+    const r = mutate(ctx, plan, doc => ({ events: pf.keep(doc, days) }));
+    return `${plan.topic} kept until ${r.events[0].text}`;
   },
 
   archive(ctx) {
     const plan = locate(ctx);
     const now = new Date();
+    const { outcome, by } = ctx.flags;
     const target = pf.withLock(plan.dir, moveTo => {
       const { doc, text } = loadValid(plan.dir);
       const files = pf.planFiles(plan.dir);
       const eventsBefore = textOrNull(files.events);
-      const events = pf.archive(doc, now);
+      const events = pf.archive(doc, now, { outcome, by });
       const to = pf.archiveTarget(ctx.root, plan.repoDir, plan.topic, now);
       try {
         pf.writePlan(plan.dir, doc);
@@ -391,6 +402,7 @@ const commands = {
       }
       return to;
     });
+    pf.clearClaimsOn(ctx.root, plan.repoDir, plan.topic);
     return `archived ${plan.topic} -> ${plan.repoDir}/_archive/${path.basename(target)}`;
   },
 
@@ -476,7 +488,7 @@ function contextText(plan) {
   const lines = [
     `Plan ${s.topic} "${clipText(s.title, 80)}" (${plan.repoDir}): ${s.done}/${s.total} tasks done${phase}. File: ${pf.planFiles(plan.dir).plan}`,
     'Status changes go through the plan CLI: plan start|done|fail|ask|answer|next|note (plan help).',
-    ...(s.finished ? [`This plan is finished. ${ASK_TO_ARCHIVE}`] : []),
+    ...(s.finished ? [`This plan is finished. ${ARCHIVE_DECISION}`] : []),
   ];
   if (s.now && s.now.status === 'doing') {
     const since = s.now.since ? new Date(s.now.since).toISOString().slice(11, 16) : null;

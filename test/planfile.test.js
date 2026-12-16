@@ -221,9 +221,10 @@ test('ops: setNext replaces the Next text, archive marks the plan done', () => {
   assert.match(pf.serialize(d), /## Next\n\nT7 Rate limits next\.\n\n## Waiting on you/);
   pf.setNext(d, '');
   assert.match(pf.serialize(d), /## Next\n\n## Waiting on you/);
-  assert.deepStrictEqual(pf.archive(d, new Date('2026-11-04T12:00:00Z')), [{ type: 'archive' }]);
+  assert.deepStrictEqual(pf.archive(d, new Date('2026-11-04T12:00:00Z')), [{ type: 'archive', text: 'partial' }]);
   assert.strictEqual(d.meta.status, 'done');
   assert.strictEqual(d.meta.archived, '2026-11-04T12:00:00Z');
+  assert.strictEqual(d.meta.outcome, 'partial');
   assert.deepStrictEqual(pf.parse(pf.serialize(d)).errors, []);
 });
 
@@ -618,4 +619,165 @@ test('undo returns no event for an open or blocked task and a done task with a l
   assert.deepStrictEqual(pf.undo(doc, 'T1'), [{ type: 'undo', task: 'T1' }]);
   assert.strictEqual(pf.findTask(doc, 'T1').status, 'blocked');
   assert.throws(() => pf.undo(doc, 'T9'));
+});
+
+const NOW = new Date('2026-11-20T12:00:00Z');
+const fixture = name => {
+  const dir = path.join(FIX, name);
+  return { dir, doc: pf.readPlan(dir).doc, events: pf.readEvents(dir).events };
+};
+const looseOf = (name, opts = {}, events) => {
+  const f = fixture(name);
+  return pf.summarize(f.doc, events || f.events, { now: NOW, ...opts }).loose;
+};
+const LOOSE_CASES = [
+  ['finished', {}, { reason: 'finished', since: '2026-11-18T11:00:00.000Z' }],
+  ['waiting', {}, { reason: 'waiting', since: '2026-11-18T09:00:00Z' }],
+  ['idle', { claimers: ['claude-a'], live: ['claude-a'] }, { reason: 'idle', since: '2026-11-15T10:00:00.000Z' }],
+  ['gone', { claimers: ['claude-b'], live: ['claude-a'] }, { reason: 'gone', since: '2026-11-19T10:00:00.000Z' }],
+  ['released', {}, { reason: 'released', since: '2026-11-19T09:00:00.000Z' }],
+  ['nearly', {}, { reason: 'nearly', since: '2026-11-14T10:00:00.000Z' }],
+  ['replaced', { newest: '2026-11-11T09:00:00Z' }, { reason: 'replaced', since: '2026-11-10T10:00:00.000Z' }],
+  ['quiet', {}, { reason: 'quiet', since: '2026-11-16T10:00:00.000Z' }],
+  ['kept', {}, null],
+];
+
+test('loose and outcome fixtures are canonical and their events valid', () => {
+  for (const name of [...LOOSE_CASES.map(c => `loose/${c[0]}`), 'outcomes/partial', 'outcomes/superseded']) {
+    const r = pf.readPlan(path.join(FIX, name));
+    assert.deepStrictEqual(r.doc.errors, [], name);
+    assert.deepStrictEqual(r.doc.warnings, [], name);
+    assert.strictEqual(pf.serialize(r.doc), r.text, name);
+    assert.strictEqual(pf.readEvents(path.join(FIX, name)).bad, 0, name);
+  }
+});
+
+test('loose: every reason from its fixture, with the thresholds in one place', () => {
+  assert.deepStrictEqual(pf.LOOSE, { waitingDays: 1, quietDays: 3, replacedDays: 7, nearlyOpen: 2, nearlyPct: 85, keepDays: 7 });
+  for (const [name, opts, want] of LOOSE_CASES) assert.deepStrictEqual(looseOf(`loose/${name}`, opts), want, name);
+});
+
+test('loose: thresholds, live claimers and later work decide; archived plans have none', () => {
+  assert.deepStrictEqual(looseOf('loose/idle'), { reason: 'quiet', since: '2026-11-15T10:00:00.000Z' });
+  assert.strictEqual(looseOf('loose/gone', { claimers: ['claude-b'], live: ['claude-b'] }), null);
+  assert.strictEqual(looseOf('loose/gone', { claimers: ['claude-b'] }), null);
+  assert.strictEqual(looseOf('loose/quiet', { now: new Date('2026-11-19T09:59:00Z') }), null);
+  assert.strictEqual(looseOf('loose/nearly', { now: new Date('2026-11-17T09:00:00Z') }), null);
+  assert.strictEqual(looseOf('loose/waiting', { now: new Date('2026-11-19T08:59:00Z') }), null);
+  assert.strictEqual(looseOf('loose/replaced', { newest: '2026-11-10T09:00:00Z' }).reason, 'quiet');
+  assert.strictEqual(looseOf('loose/replaced', { newest: '2026-11-11T09:00:00Z', now: new Date('2026-11-16T12:00:00Z') }).reason, 'quiet');
+  const released = fixture('loose/released').events;
+  assert.strictEqual(looseOf('loose/released', {}, [...released, { ts: '2026-11-19T10:00:00.000Z', type: 'note', text: 'back on it' }]), null);
+  assert.deepStrictEqual(looseOf('loose/kept', { now: new Date('2026-11-26T00:00:00Z') }), { reason: 'quiet', since: '2026-11-16T10:00:00.000Z' });
+  assert.strictEqual(looseOf('outcomes/partial'), null);
+  assert.strictEqual(looseOf('loose/quiet', { now: Date.parse('2026-11-20T12:00:00Z') }).reason, 'quiet');
+});
+
+test('outcome: written by archive, read by task count for plans archived without one', () => {
+  const of = name => { const f = fixture(name); return pf.summarize(f.doc, f.events); };
+  assert.deepStrictEqual([of('outcomes/partial').outcome, of('outcomes/partial').done, of('outcomes/partial').total], ['partial', 2, 4]);
+  assert.deepStrictEqual([of('outcomes/superseded').outcome, of('outcomes/superseded').supersededBy], ['superseded', 'search-v3']);
+  assert.strictEqual(pf.summarize(pf.readPlan(ARCH).doc).outcome, 'done');
+  const old = pf.parse(midText().replace('status: active', 'status: done\narchived: 2026-11-04T12:00:00Z'));
+  assert.deepStrictEqual(old.errors, []);
+  assert.strictEqual(pf.summarize(old).outcome, 'partial');
+  assert.deepStrictEqual([pf.summarize(mid()).outcome, pf.summarize(mid()).supersededBy, pf.summarize(mid()).keepUntil], [null, null, null]);
+});
+
+test('archive: outcome by count, open tasks of a partial plan skipped, explicit outcomes and refusals', () => {
+  const at = new Date('2026-11-04T12:00:00Z');
+  const done = docsPlan('old-cleanup').doc;
+  assert.deepStrictEqual(pf.archive(done, at), [{ type: 'archive', text: 'done' }]);
+  assert.strictEqual(done.meta.outcome, 'done');
+  const partial = mid();
+  pf.archive(partial, at);
+  assert.deepStrictEqual(pf.tasks(partial).map(x => x.status), ['done', 'done', 'done', 'done', 'skipped', 'skipped', 'skipped', 'skipped', 'skipped', 'skipped']);
+  assert.match(pf.serialize(partial), /^- \[-\] T5 Contract tests · Sonnet · gate ✗ lint · 2 errors$/m);
+  assert.deepStrictEqual(pf.parse(pf.serialize(partial)).errors, []);
+  const dropped = mid();
+  assert.deepStrictEqual(pf.archive(dropped, at, { outcome: 'dropped' }), [{ type: 'archive', text: 'dropped' }]);
+  assert.strictEqual(pf.findTask(dropped, 'T7').status, 'todo');
+  const superseded = mid();
+  pf.archive(superseded, at, { outcome: 'superseded', by: 'search-v3' });
+  assert.deepStrictEqual([superseded.meta.outcome, superseded.meta.superseded_by], ['superseded', 'search-v3']);
+  assert.deepStrictEqual(pf.parse(pf.serialize(superseded)).errors, []);
+  assert.throws(() => pf.archive(mid(), at, { outcome: 'done' }), e => e.code === 1 && /T5, T6, T7, T8, T9, T10 still open/.test(e.message));
+  assert.throws(() => pf.archive(docsPlan('old-cleanup').doc, at, { outcome: 'partial' }), e => e.code === 1);
+  assert.throws(() => pf.archive(mid(), at, { outcome: 'gone' }), e => e.code === 2);
+  assert.throws(() => pf.archive(mid(), at, { by: 'search-v3' }), e => e.code === 2);
+  assert.throws(() => pf.archive(mid(), at, { outcome: 'superseded', by: '../x' }), e => e.code === 2);
+  const kept = mid();
+  pf.keep(kept, 7, at);
+  pf.archive(kept, at, { outcome: 'dropped' });
+  assert.ok(!Object.hasOwn(kept.meta, 'keep_until'));
+});
+
+test('restore: skipped tasks open again (failed when their gate failed, blocked when a question blocks them), outcome gone', () => {
+  const doc = mid();
+  pf.archive(doc, new Date('2026-11-04T12:00:00Z'));
+  pf.restore(doc);
+  assert.deepStrictEqual(pf.tasks(doc).map(x => x.status), ['done', 'done', 'done', 'done', 'failed', 'todo', 'todo', 'todo', 'blocked', 'todo']);
+  assert.deepStrictEqual([doc.meta.status, doc.meta.outcome, doc.meta.archived], ['active', undefined, undefined]);
+  const s = fixture('outcomes/superseded').doc;
+  pf.restore(s);
+  assert.ok(!Object.hasOwn(s.meta, 'superseded_by'));
+  assert.deepStrictEqual(pf.parse(pf.serialize(s)).errors, []);
+});
+
+test('validation: outcome, superseded_by, keep_until and skipped tasks', () => {
+  const live = midText();
+  const errs = text => pf.parse(text).errors.map(x => x.msg).join('\n');
+  assert.match(errs(live.replace('status: active', 'status: active\noutcome: done')), /outcome belongs to an archived plan/);
+  assert.match(errs(live.replace('status: active', 'status: done\noutcome: maybe')), /outcome must be done, partial, dropped, superseded/);
+  assert.match(errs(live.replace('status: active', 'status: done\noutcome: dropped\nsuperseded_by: x')), /superseded_by needs 'outcome: superseded'/);
+  assert.match(errs(live.replace('status: active', 'status: active\nkeep_until: soon')), /keep_until needs an ISO time/);
+  assert.match(errs(live.replace('- [ ] T7', '- [-] T7')), /T7 is skipped, but only an archived plan has skipped tasks/);
+  assert.strictEqual(errs(live.replace('status: active', 'status: done').replace('- [ ] T7', '- [-] T7')), '');
+});
+
+test('keep: sets keep_until N days ahead and logs it; days must be 1-365', () => {
+  const doc = mid();
+  assert.deepStrictEqual(pf.keep(doc, undefined, NOW), [{ type: 'keep', text: '2026-11-27T12:00:00Z' }]);
+  assert.strictEqual(doc.meta.keep_until, '2026-11-27T12:00:00Z');
+  assert.strictEqual(pf.summarize(doc, [], { now: NOW }).keepUntil, '2026-11-27T12:00:00Z');
+  pf.keep(doc, 1, NOW);
+  assert.strictEqual(doc.meta.keep_until, '2026-11-21T12:00:00Z');
+  for (const bad of [0, 366, 1.5, NaN]) assert.throws(() => pf.keep(mid(), bad, NOW), e => e.code === 2, String(bad));
+  assert.deepStrictEqual(pf.parse(pf.serialize(doc)).errors, []);
+});
+
+test('events: release needs its session, keep passes', () => {
+  assert.strictEqual(pf.eventError(pf.makeEvent({ type: 'release', session: 'claude-x', text: 'session gone' })), null);
+  assert.strictEqual(pf.eventError(pf.makeEvent({ type: 'release' })), 'release needs session');
+  assert.strictEqual(pf.eventError(pf.makeEvent({ type: 'keep', text: '2026-11-27T12:00:00Z' })), null);
+});
+
+test('claims: take logs release on the plan left behind, release and prune clean up, archive clears', t => {
+  const root = tmp(t);
+  const main = repo(t);
+  const repoDir = makePlan(root, main, 'a');
+  makePlan(root, main, 'b');
+  makePlan(root, main, 'old', 'done');
+  const releases = topic => pf.readEvents(pf.planDir(root, repoDir, topic)).events.filter(e => e.type === 'release');
+  assert.strictEqual(pf.takeClaim(root, 'claude-x', repoDir, 'a', NOW), null);
+  assert.strictEqual(pf.takeClaim(root, 'claude-x', repoDir, 'a', NOW), null);
+  assert.strictEqual(pf.takeClaim(root, 'claude-x', repoDir, 'b', NOW), 'demo-app/a');
+  assert.deepStrictEqual(releases('a'), [{ ts: NOW.toISOString(), type: 'release', session: 'claude-x', text: 'moved to demo-app/b' }]);
+  assert.strictEqual(pf.readClaim(root, 'claude-x').topic, 'b');
+  pf.writeClaim(root, 'claude-y', repoDir, 'b');
+  pf.writeClaim(root, 'claude-z', repoDir, 'old');
+  pf.writeClaim(root, '../odd', repoDir, 'a');
+  fs.writeFileSync(path.join(root, '.claims', 'broken.json'), '{');
+  assert.deepStrictEqual(pf.readClaims(root).map(c => [c.session, c.topic]), [['../odd', 'a'], ['claude-x', 'b'], ['claude-y', 'b'], ['claude-z', 'old']]);
+  assert.strictEqual(pf.releaseClaim(root, 'claude-y', 'session deleted', NOW), 'demo-app/b');
+  assert.strictEqual(releases('b')[0].text, 'session deleted');
+  assert.strictEqual(pf.readClaim(root, 'claude-y'), null);
+  assert.strictEqual(pf.releaseClaim(root, 'claude-y'), null);
+  assert.deepStrictEqual(pf.pruneClaims(root, { live: ['claude-x'], now: NOW }), { dropped: ['claude-z'], released: ['../odd'] });
+  assert.strictEqual(releases('a')[1].text, 'session gone');
+  assert.deepStrictEqual(pf.readClaims(root).map(c => c.session), ['claude-x']);
+  assert.deepStrictEqual(pf.pruneClaims(root), { dropped: [], released: [] });
+  assert.deepStrictEqual(pf.clearClaimsOn(root, repoDir, 'b'), ['claude-x']);
+  assert.deepStrictEqual(pf.readClaims(root), []);
+  assert.deepStrictEqual(pf.readClaims(tmp(t)), []);
 });
