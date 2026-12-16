@@ -86,6 +86,8 @@ const HELP = [
           '- Nothing to say, Plans off or any error: it prints nothing and never blocks the start.',
           '',
           'The pick is stored per tmux session, so it survives `/clear`: the next session reads the Next note and carries on.',
+          '',
+          'When Claude\'s last reply in a chat on a plan asks you to `/clear`, a **Clear and continue** card appears under it: it queues `/clear` and, once that is done, "Continue the plan <topic>".',
         ].join('\n'),
       },
       {

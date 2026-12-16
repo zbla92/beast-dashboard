@@ -206,6 +206,26 @@
     try { return await sendToSession({ sessions: [name] }, text); } finally { SENDING.delete(key); }
   }
 
+  const clearJob = name => ((S.claude && S.claude.schedule) || []).find(j => j.session === name && j.prompts[0] === '/clear' && j.state !== 'done' && j.state !== 'failed');
+  const lastWords = t => { const last = t && t.turns[t.turns.length - 1]; return last && last.role === 'assistant' ? (last.steps || []).filter(st => st.k === 'text').map(st => st.text).join('\n') : ''; };
+
+  async function clearAndContinue(name, p) {
+    const key = name + '|/clear';
+    if (SENDING.has(key)) return;
+    SENDING.add(key);
+    try { await api('schedule', { session: name, at: Date.now(), prompts: ['/clear', continueMsg(p.topic)], whenFree: true }); toast('Clearing, then continuing ' + p.topic, 'ok'); } catch (e) { toast(e.message, 'err'); } finally { SENDING.delete(key); }
+  }
+
+  function convTail(name, lv, t) {
+    const p = enabled() ? planFor(ST.sums, name) : null; const cl = claudeOf(name);
+    if (!p || !cl || cl.mode !== 'chat' || !restingState(cl) || (lv && lv.turn) || clearJob(name) || !/\/clear\b/.test(lastWords(t))) return [];
+    return [h('div', { class: 'fp2-fc' },
+      h('div', { class: 'fp2-fc-h' }, ico('play', 14), h('b', null, 'Fresh context, same plan')),
+      h('div', { class: 'fp2-fc-t' }, h('span', { class: 'fp2-cn' }, p.topic), p.title && p.title !== p.topic ? h('span', { class: 'fp2-fc-n' }, p.title) : null),
+      h('div', { class: 'fp2-fc-m' }, 'Clears this chat, then carries on with the plan from its Next note.'),
+      h('div', { class: 'fp2-lr-b' }, h('button', { class: 'btn primary', onclick: () => clearAndContinue(name, p) }, 'Clear and continue')))];
+  }
+
   async function saveAnswer(id, q, text) {
     try { await api('plan-answer', { id, q, text }); } catch (e) { toast(e.message, 'err'); return false; }
     toast(`${q} saved into the plan`, 'ok');
@@ -1223,5 +1243,5 @@
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.open) openFromLink(ev.data.open); });
   try { new BroadcastChannel('bd-nav').onmessage = ev => { if (ev.data && ev.data.open) openFromLink(ev.data.open); }; } catch {}
 
-  FEAT.plan2 = { requests, rightOpen, onState, termShown, termBar, termBarKey, termItem, plan: onPlan, live, sessMenu, planFor, readOpen, ringMarkup, bucketEvents, orgPlans, planNames, answerMsg, answerChip, finishedCard, openLoose, closing, answersSent, answersBack, updateMsg, makeMsg, continueMsg, leaveMsg, finishedWhen, openMake, actionsMenu, questionsRow, sheet, sendToSession, saveAnswer, phaseSheet, taskSheet, archivedOf };
+  FEAT.plan2 = { requests, convTail, rightOpen, onState, termShown, termBar, termBarKey, termItem, plan: onPlan, live, sessMenu, planFor, readOpen, ringMarkup, bucketEvents, orgPlans, planNames, answerMsg, answerChip, finishedCard, openLoose, closing, answersSent, answersBack, updateMsg, makeMsg, continueMsg, leaveMsg, finishedWhen, openMake, actionsMenu, questionsRow, sheet, sendToSession, saveAnswer, phaseSheet, taskSheet, archivedOf };
 })();
