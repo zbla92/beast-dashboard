@@ -2176,7 +2176,7 @@ function keysStayOnPage(frame) {
   addEventListener('blur', pull);
   return frame;
 }
-const OVERLAY_OPEN = { drawer: () => !!UI.drawer, modal: modalOpen, palette: () => PAL.open, tip: () => !!FEAT.help?.tipOpen(), help: () => !!FEAT.help?.layerOpen() };   // the Code steps are judged by FEAT.code
+const OVERLAY_OPEN = { drawer: () => !!UI.drawer, modal: modalOpen, palette: () => PAL.open, tip: () => !!FEAT.help?.tipOpen(), help: () => !!FEAT.help?.layerOpen(), peek: () => !!FEAT.code?.sheetOpen() };   // the Code steps are judged by FEAT.code
 function curLoc() { return { v: UI.view, t: TERM.open ? (IS_PHONE && TERM.showList ? '' : TERM.active || '') : null }; }
 const sameLoc = (a, b) => !!a && !!b && a.v === b.v && a.t === b.t;
 const isEntry = s => !!s && typeof s === 'object' && typeof s.depth === 'number' && typeof s.bd === 'string';
@@ -2283,6 +2283,7 @@ function closeOverlays(left) {
       // pushState here has no user gesture, and Chrome would then make the next Back jump over the entry below.
       if (modalOpen()) { if (one) { LAYERS.modal = true; LAYERS.depth++; LAYERS.reuse = false; layerForward(); return true; } $('#modal').classList.add('hidden'); }
     }
+    else if (FEAT.code?.sheetOpen()) FEAT.code.closeSheet();
     else if (UI.drawer) closeDrawer(false);
     else if (left[0] && left[0].bd === 'term' && TERM.open) closeTermPanel(false);   // an entry from before pages were entries (a reload onto an update)
     else if (one && (!left[0] || left[0].bd === 'code' || left[0].bd === 'layer') && UI.view === 'code' && !TERM.open) { if (feat('back').some(Boolean)) return true; break; }
