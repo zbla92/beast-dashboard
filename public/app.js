@@ -286,13 +286,15 @@ async function renderChatPane(force) {
   if (document.body.classList.contains('recording')) return;   // never rebuild the reply box under a running recording; the next poll catches up
   if (!opening && chatSelected(pane)) { TERM.chatEv.held = true; return; }
   TERM.chatEv.held = false;
-  const cl = claudeOf(name) || {}; const key = [name, t.sig, t.total, cl.state, stateKey(cl), cl.lastTool, TERM.chatN, (PENDING[name] || []).length, queuedKey(name), t.pending || '', liveKey(name), cl.ask ? cl.ask.rid : '', cl.model, cl.effort].join(':');
+  const cl = claudeOf(name) || {}; const key = [name, t.sig, t.total, cl.state, stateKey(cl), cl.lastTool, TERM.chatN, (PENDING[name] || []).length, queuedKey(name), t.pending || '', liveKey(name), tailKey(name), cl.ask ? cl.ask.rid : '', cl.model, cl.effort].join(':');
   if (!force && TERM.chatEv.key === key) { return; }
   TERM.chatEv.key = key;
   renderConversation(pane, name, t, { n: TERM.chatN, more: () => { TERM.chatN = Math.min(200, TERM.chatN * 2); renderChatPane(true); }, refresh: () => renderChatPane(false) });
 }
-function chatLiveKey(name) { const cl = claudeOf(name) || {}; return [cl.state, stateKey(cl), cl.lastTool, (PENDING[name] || []).length, queuedKey(name), liveKey(name), cl.ask ? cl.ask.rid : '', cl.model, cl.effort].join(':'); }
-const HL = { name: null, es: null, snap: null, timer: 0, seen: new Set() };
+function chatLiveKey(name) { const cl = claudeOf(name) || {}; return [cl.state, stateKey(cl), cl.lastTool, (PENDING[name] || []).length, queuedKey(name), liveKey(name), tailKey(name), cl.ask ? cl.ask.rid : '', cl.model, cl.effort].join(':'); }
+const tailKey = name => [...(S.secrets || []).filter(c => c.session === name).map(c => 's' + c.id), ...(S.problems || []).filter(p => p.session === name).map(p => 'p' + p.id)].join(',');
+const HL = { name: null, es: null, snap: null, up: false, at: 0, timer: 0, heal: 0, retry: 0, seen: new Set() };
+const HL_QUIET = 40000;
 function liveWanted() {
   if (document.hidden) return null;
   const n = TERM.active; if (TERM.open && n && chatMode(n) && isChatSess(n)) return n;
@@ -300,34 +302,46 @@ function liveWanted() {
   return d && isChatSess(d) ? d : null;
 }
 const liveRender = force => { renderChatPane(force); if (HL.name && UI.drawer === 'session:' + HL.name && SESS.name === HL.name) renderSessionDrawer(false); };
-function liveStream(name) {
-  if (HL.name === name) return;
+function liveStream(name, again) {
+  if (HL.name === name && !again) return;
   if (HL.es) HL.es.close();
-  clearTimeout(HL.timer);
-  Object.assign(HL, { name, es: null, snap: null, timer: 0, seen: new Set() });
+  clearTimeout(HL.timer); clearTimeout(HL.heal);
+  Object.assign(HL, { name, es: null, snap: null, up: false, at: Date.now(), timer: 0, heal: 0 }, again ? {} : { retry: 0, seen: new Set() });
   if (!name) return;
   const es = HL.es = new EventSource('/api/hl-live/' + encodeURIComponent(name));
-  const on = (ev, fn) => es.addEventListener(ev, e => { if (HL.es !== es) return; let o; try { o = JSON.parse(e.data); } catch { return; } fn(o); });
+  const on = (ev, fn) => es.addEventListener(ev, e => { if (HL.es !== es) return; HL.at = Date.now(); let o; try { o = JSON.parse(e.data); } catch { return; } fn(o); });
   const turn = () => { if (!HL.snap) HL.snap = { state: 'working', pending: [] }; if (!HL.snap.turn) HL.snap.turn = { startedAt: (HL.snap.state === 'working' && HL.snap.since) || Date.now(), text: '', tools: [] }; return HL.snap.turn; };
   const saw = list => { for (const m of list) HL.seen.add(m.id); };
-  on('snapshot', o => { HL.snap = { ...o, pending: o.pending || [], inbox: o.inbox || [] }; saw(HL.snap.inbox); liveRender(true); });
+  on('ping', () => {});
+  on('snapshot', o => { HL.snap = { ...o, pending: o.pending || [], inbox: o.inbox || [] }; HL.up = true; HL.retry = 0; saw(HL.snap.inbox); paintRequests(name); liveRender(true); });
   on('inbox', o => { if (!HL.snap) HL.snap = { pending: [] }; const gone = (HL.snap.inbox || []).some(m => !o.inbox.some(x => x.id === m.id)); HL.snap.inbox = o.inbox || []; saw(HL.snap.inbox); liveRender(false); if (gone) setTimeout(() => liveRender(false), 900); });
   on('gone', () => { if (HL.snap) HL.snap.stale = true; });
   on('delta', o => { const t = turn(); if (t.text.length < 200 * 1024) t.text += o.text; paintLive(); });
   on('block', () => { const t = HL.snap && HL.snap.turn; if (t && t.text) t.text += '\n\n'; });
   on('tool', o => { turn().tools.push({ id: o.id, name: o.name, what: o.what, done: false, at: o.at || Date.now() }); paintLive(); });
   on('tool-done', o => { const x = HL.snap && HL.snap.turn && HL.snap.turn.tools.find(y => y.id === o.id); if (x) { x.done = true; x.error = !!o.error; } paintLive(); });
-  on('pending', o => { if (!HL.snap) HL.snap = { pending: [] }; HL.snap.pending = [...HL.snap.pending.filter(x => x.rid !== o.req.rid), o.req]; liveRender(false); });
-  on('resolved', o => { if (HL.snap) HL.snap.pending = HL.snap.pending.filter(x => x.rid !== o.rid); liveRender(false); });
-  on('state', o => { if (!HL.snap) HL.snap = { pending: [] }; HL.snap.state = o.state; HL.snap.since = o.since; if (o.state !== 'working') { HL.snap.pending = []; HL.snap.turn = null; } liveRender(false); });
+  on('pending', o => { if (!HL.snap) HL.snap = { pending: [] }; HL.snap.pending = [...HL.snap.pending.filter(x => x.rid !== o.req.rid), o.req]; paintRequests(name); liveRender(false); });
+  on('resolved', o => { if (HL.snap) HL.snap.pending = HL.snap.pending.filter(x => x.rid !== o.rid); paintRequests(name); liveRender(false); });
+  on('state', o => { if (!HL.snap) HL.snap = { pending: [] }; HL.snap.state = o.state; HL.snap.since = o.since; if (o.state !== 'working') HL.snap.turn = null; liveRender(false); });
   const livePills = () => { renderRail(); if (TERM.open) renderTermPanel(); feat('onState'); };
   on('result', o => { if (HL.snap) { HL.snap.turn = null; HL.snap.lastResult = { at: Date.now(), end: o.end || 'turn', interrupted: !!o.interrupted, isError: !!o.isError, subtype: o.subtype, reason: o.reason, wakeOutcome: o.wake ? o.wake.outcome : null }; } liveRender(false); livePills(); });
   on('tasks', o => { if (!HL.snap) HL.snap = { pending: [] }; if (Array.isArray(o.tasks)) HL.snap.tasks = o.tasks; livePills(); });
   on('wake', o => { if (!HL.snap) HL.snap = { pending: [] }; HL.snap.wake = o.wake || null; livePills(); });
   for (const ev of ['shell', 'shell-out', 'shells']) on(ev, o => { if (!HL.snap) HL.snap = { pending: [] }; feat('liveEvent', ev, o, HL.snap); if (ev !== 'shell-out') liveRender(false); });
-  es.addEventListener('error', () => { if (HL.es === es && es.readyState === EventSource.CLOSED) setTimeout(() => { if (HL.es === es && !document.hidden) { HL.name = null; liveStream(name); } }, 2000); });
+  es.addEventListener('error', () => { if (HL.es !== es) return; if (HL.up) { HL.up = false; paintRequests(name); liveRender(false); } if (es.readyState === EventSource.CLOSED) liveHeal(); });
 }
-const liveOf = name => HL.name === name && HL.snap ? HL.snap : null;
+function liveHeal(now) {
+  const es = HL.es;
+  if (!es || (es.readyState !== EventSource.CLOSED && Date.now() - HL.at < HL_QUIET) || (HL.heal && !now)) return;
+  clearTimeout(HL.heal); HL.heal = 0;
+  if (now) return liveStream(HL.name, true);
+  const name = HL.name;
+  HL.heal = setTimeout(() => { HL.heal = 0; if (HL.name === name && !document.hidden) liveStream(name, true); }, LIVE_BACKOFF[Math.min(HL.retry++, LIVE_BACKOFF.length - 1)]);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) liveHeal(true); });
+window.addEventListener('online', () => liveHeal(true));
+setInterval(() => { if (!document.hidden) liveHeal(); }, 5000);
+const liveOf = name => HL.name === name && HL.up && HL.snap ? HL.snap : null;
 const turnAt = lv => !lv ? 0 : lv.state === 'working' && lv.since ? lv.since : lv.turn ? lv.turn.startedAt : 0;
 const waitingIn = lv => turnAt(lv) ? (lv.inbox || []).filter(m => m.at > turnAt(lv) + 1500) : [];
 function liveKey(name) { const l = liveOf(name); return l ? [l.state, l.turn ? 1 : 0, l.pending.map(x => x.rid).join(','), l.error || '', (l.inbox || []).map(x => x.id).join(','), (l.shells || []).map(x => x.id + x.state).join(',')].join('/') : ''; }
@@ -370,12 +384,8 @@ function fillLive(el, turn) {
     now.parentElement.classList.remove('hidden');
   }
 }
-// one card per conversation box: the chat pane and the session drawer can show the same request, and a shared node
-// would move into whichever rendered last (a closed drawer keeps it, and the chat loses its Allow / Deny)
-const ASKC = new WeakMap();   // box -> { rid, el }
-function askCard(box, name, req, done) {
-  const planText = req.input && typeof req.input.plan === 'string' ? req.input.plan.trim() : '';
-  const kept = ASKC.get(box); if (kept && kept.rid === req.rid && kept.planText === planText) return kept.el;
+function askCard(name, req, done) {
+  const planText = planOf(req);
   let sending = false, card;
   const reply = async (decision, answers, message) => {
     if (sending) return; sending = true; card.classList.add('busy');
@@ -415,8 +425,36 @@ function askCard(box, name, req, done) {
     card = h('div', { class: 'turn assistant cmenu ask' }, h('div', { class: 'who' }, gl('⚠ Claude is asking')), ...blocks,
       h('div', { class: 'askrow' }, submit, h('button', { class: 'btn sm ghost', onclick: () => reply('deny', null, 'The user dismissed the question without answering.') }, 'Skip')));
   }
-  ASKC.set(box, { rid: req.rid, planText, el: card });
   return card;
+}
+const planOf = req => req.input && typeof req.input.plan === 'string' ? req.input.plan.trim() : '';
+function requests(name, done) {
+  const cl = claudeOf(name) || {}, lv = liveOf(name);
+  const asks = cl.mode === 'chat' ? (lv ? lv.pending : cl.ask ? [cl.ask] : []) : [];
+  return [...asks.map(req => ({ id: 'q:' + req.rid, at: req.at || 0, sig: planOf(req), card: () => askCard(name, req, done) })), ...feat('requests', name, lv)].sort((a, b) => (a.at || 0) - (b.at || 0));
+}
+// one card per conversation box: the chat pane and the session drawer can show the same request, and a shared node
+// would move into whichever rendered last (a closed drawer keeps it, and the chat loses its Allow / Deny)
+const REQS = new WeakMap();
+function requestTail(box, name, refresh) {
+  let r = REQS.get(box);
+  if (!r || r.name !== name) REQS.set(box, r = { name, el: h('div', { class: 'reqs', style: 'display:contents' }), nodes: new Map() });
+  if (refresh) r.refresh = refresh;
+  const list = requests(name, () => { for (const ms of [300, 1200]) setTimeout(r.refresh || (() => liveRender(false)), ms); });
+  for (const id of r.nodes.keys()) if (!list.some(x => x.id === id)) r.nodes.delete(id);
+  syncChildren(r.el, list.map(x => {
+    const kept = r.nodes.get(x.id); if (kept && kept.sig === (x.sig || '')) return kept.el;
+    const el = x.card(); r.nodes.set(x.id, { sig: x.sig || '', el }); return el;
+  }));
+  return r.el;
+}
+function paintRequests(name) {
+  for (const b of document.querySelectorAll('[data-chat]')) {
+    const r = REQS.get(b); if ((name && b.dataset.chat !== name) || !r || !r.el.isConnected) continue;
+    const sc = b.querySelector('.cscroll'), stuck = sc && following(sc);
+    requestTail(b, b.dataset.chat);
+    if (stuck) sc.scrollTop = sc.scrollHeight;
+  }
 }
 // Poll while a conversation is on screen (panel chat or session drawer): the transcript grows while Claude writes
 // text, and no hook fires for that — 2 s is fast enough to feel live and cheap (a tail read of one file).
@@ -1414,7 +1452,7 @@ async function renderSessionDrawer(full = true) {
     if (req !== SESS.req || SESS.name !== name) return;
     chatOffline(body, !t); if (!t) return;
     if (document.body.classList.contains('recording')) return;   // same as the chat pane: not while recording
-    const key = [name, t.sig, t.total, cl.state, stateKey(cl), cl.lastTool, SESS.n, (PENDING[name] || []).length, queuedKey(name), t.pending || '', liveKey(name), cl.model, cl.effort].join(':'); if (SESS.key === key) return; SESS.key = key;
+    const key = [name, t.sig, t.total, cl.state, stateKey(cl), cl.lastTool, SESS.n, (PENDING[name] || []).length, queuedKey(name), t.pending || '', liveKey(name), tailKey(name), cl.ask ? cl.ask.rid : '', cl.model, cl.effort].join(':'); if (SESS.key === key) return; SESS.key = key;
     renderConversation(body, name, t, { n: SESS.n, more: () => { SESS.n = Math.min(200, SESS.n * 2); renderSessionDrawer(); }, refresh: () => renderSessionDrawer(false) });
     return;
   }
@@ -1545,9 +1583,7 @@ function renderConversation(box, name, t, o) {
   if (busy || justSent) items.push(liveEl = h('div', { class: 'turn assistant live' }, h('div', { class: 'who' }, gl('✦ claude'), h('span', { class: 'dim' }, displayState(cl) === 'background' ? ' waiting on ' + (waitingParts(cl).join(' · ') || 'a background task') : busy ? ' working' : ' starting'), since ? h('span', { class: 'dim mono' }, h('span', { class: 'wtimer', 'data-since': since }, elapsedTxt(since))) : h('span', { class: 'dim mono' }, '…'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost stopb', title: cl.mode === 'chat' ? 'interrupt (Esc) — messages already sent stay with Claude and run next' : 'interrupt (Esc) — your message goes back into the box', onclick: C.stop }, gl('■ Stop'))), h('div', { class: 'ag-now' }, h('span', { class: 'spin' }), h('span', { class: 'mono' }, displayState(cl) === 'background' ? 'waiting on a background task' : busy ? (cl.state === 'working' ? cl.lastTool || t.pending || 'thinking…' : t.pending || cl.lastTool || 'working…') : 'sending to Claude…'))));
   if (liveEl && lv) { liveEl.insertBefore(h('div', { class: 'ltools' }), liveEl.children[1]); liveEl.insertBefore(h('div', { class: 'ttext ltext hidden' }), liveEl.children[2]); fillLive(liveEl, lv.turn); }
   if (lv && lv.error && !busy) items.push(h('div', { class: 'turn assistant' }, h('div', { class: 'who' }, gl('⚠ chat runner')), h('div', { class: 'mono dim' }, lv.error)));
-  const ask = cl.mode === 'chat' ? (lv ? lv.pending[0] : cl.ask) : null;
-  if (ask) items.push(askCard(box, name, ask, () => { for (const ms of [300, 1200]) setTimeout(o.refresh, ms); }));
-  items.push(...feat('convTail', name, lv));
+  items.push(requestTail(box, name, o.refresh), ...feat('convTail', name, lv));
   syncChildren(conv, items);
   feat('conversation', name, conv, box, o, t);
   if (same) scroller.firstElementChild.replaceWith(bar);
@@ -2449,6 +2485,7 @@ function render() {
   if (TERM.open) { renderTermPanel(); const ck = TERM.active && chatMode(TERM.active) ? [TERM.active, chatLiveKey(TERM.active)].join(':') : ''; if (ck !== TERM.chatEv.sk) { TERM.chatEv.sk = ck; renderChatPane(false); } } else $('#term-count').textContent = sessCount();
   if (PAL.open) renderPalette();
   feat('onState');
+  paintRequests();
 }
 // Home tiles from feature modules (cost by model). Features hand back the same nodes every
 // time, so the section is only rebuilt when the set of tiles changes — images don't reload, nothing flickers.

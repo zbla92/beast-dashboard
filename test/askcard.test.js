@@ -5,32 +5,41 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
-const cardSrc = appSrc.slice(appSrc.indexOf('const ASKC = new WeakMap()'), appSrc.indexOf('// Poll while a conversation is on screen'));
+const cardSrc = appSrc.slice(appSrc.indexOf('function askCard('), appSrc.indexOf('// Poll while a conversation is on screen'));
 const textOf = n => n == null || n === false ? '' : typeof n !== 'object' ? String(n) : Array.isArray(n) ? n.map(textOf).join('') : n.kids.map(textOf).join('');
 const findAll = (n, pred, out = []) => {
   if (Array.isArray(n)) for (const x of n) findAll(x, pred, out);
   else if (n && typeof n === 'object') { if (pred(n)) out.push(n); findAll(n.kids, pred, out); }
   return out;
 };
-const boot = () => {
-  const calls = [];
+const boot = (o = {}) => {
+  const calls = [], boxes = [];
   const ctx = {
-    WeakMap,
-    h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids, classList: { add() {}, remove() {}, toggle() {} }, innerHTML: '' }),
+    WeakMap, Map,
+    h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids, isConnected: true, classList: { add() {}, remove() {}, toggle() {} }, innerHTML: '' }),
     gl: x => x,
     mdLite: t => 'MD:' + t,
     toast() {},
     api: async (ep, body) => { calls.push({ ep, body }); return { ok: true }; },
+    claudeOf: () => o.cl || { mode: 'chat' },
+    liveOf: () => o.lv || null,
+    feat: (hook, ...a) => hook === 'requests' && o.extra ? o.extra(...a) : [],
+    liveRender() {},
+    following: sc => !!sc._follow,
+    syncChildren: (parent, items) => { parent.kids = [...items]; },
+    document: { querySelectorAll: () => boxes },
+    setTimeout,
   };
-  vm.runInNewContext(cardSrc + '; this.askCard = askCard;', ctx);
-  return { askCard: ctx.askCard, calls };
+  vm.runInNewContext(cardSrc + '; this.askCard = askCard; this.requestTail = requestTail; this.paintRequests = paintRequests;', ctx);
+  return { askCard: ctx.askCard, requestTail: ctx.requestTail, paintRequests: ctx.paintRequests, calls, boxes };
 };
 const buttons = card => findAll(card, n => n.tag === 'button');
 const press = (card, label) => buttons(card).find(b => textOf(b) === label).attrs.onclick();
+const box = (chat = 'claude-x') => ({ dataset: { chat } });
 
 test('a plan approval shows the plan and two working buttons, and no empty question form', async () => {
   const { askCard, calls } = boot();
-  const card = askCard({}, 'claude-x', { rid: 'r1', kind: 'question', tool: 'ExitPlanMode', input: { plan: '# Do it' } }, () => {});
+  const card = askCard('claude-x', { rid: 'r1', kind: 'question', tool: 'ExitPlanMode', input: { plan: '# Do it' } }, () => {});
   assert.deepStrictEqual(buttons(card).map(textOf), ['Approve and start', 'Keep planning']);
   assert.strictEqual(findAll(card, n => n.attrs.class === 'ttext askplan')[0].innerHTML, 'MD:# Do it');
   assert.ok(!textOf(card).includes('Send answers'));
@@ -40,26 +49,28 @@ test('a plan approval shows the plan and two working buttons, and no empty quest
 
 test('Keep planning declines with a message Claude can read', async () => {
   const { askCard, calls } = boot();
-  const card = askCard({}, 'claude-x', { rid: 'r2', kind: 'question', tool: 'ExitPlanMode', input: { plan: 'p' } }, () => {});
+  const card = askCard('claude-x', { rid: 'r2', kind: 'question', tool: 'ExitPlanMode', input: { plan: 'p' } }, () => {});
   await press(card, 'Keep planning');
   assert.strictEqual(calls[0].body.decision, 'deny');
   assert.strictEqual(calls[0].body.message, 'The user wants to keep planning.');
 });
 
 test('a plan approval without plan text still has its buttons, and gains the text when the live stream brings it', () => {
-  const { askCard } = boot();
-  const box = {};
-  const bare = askCard(box, 'claude-x', { rid: 'r3', kind: 'question', tool: 'ExitPlanMode' }, () => {});
+  const o = { lv: { pending: [{ rid: 'r3', kind: 'question', tool: 'ExitPlanMode' }] } };
+  const { requestTail } = boot(o);
+  const b = box();
+  const [bare] = requestTail(b, 'claude-x').kids;
   assert.deepStrictEqual(buttons(bare).map(textOf), ['Approve and start', 'Keep planning']);
-  assert.strictEqual(askCard(box, 'claude-x', { rid: 'r3', kind: 'question', tool: 'ExitPlanMode' }, () => {}), bare);
-  const full = askCard(box, 'claude-x', { rid: 'r3', kind: 'question', tool: 'ExitPlanMode', input: { plan: 'p' } }, () => {});
+  assert.strictEqual(requestTail(b, 'claude-x').kids[0], bare);
+  o.lv = { pending: [{ rid: 'r3', kind: 'question', tool: 'ExitPlanMode', input: { plan: 'p' } }] };
+  const [full] = requestTail(b, 'claude-x').kids;
   assert.notStrictEqual(full, bare);
   assert.strictEqual(findAll(full, n => n.attrs.class === 'ttext askplan')[0].innerHTML, 'MD:p');
 });
 
 test('any other tool in that shape gets Allow and Deny with its name', () => {
   const { askCard } = boot();
-  const card = askCard({}, 'claude-x', { rid: 'r4', kind: 'question', tool: 'Mystery', what: 'Mystery' }, () => {});
+  const card = askCard('claude-x', { rid: 'r4', kind: 'question', tool: 'Mystery', what: 'Mystery' }, () => {});
   assert.deepStrictEqual(buttons(card).map(textOf), ['Allow', 'Deny']);
   assert.ok(textOf(card).includes('Claude wants to use Mystery'));
 });
@@ -67,6 +78,64 @@ test('any other tool in that shape gets Allow and Deny with its name', () => {
 test('a real question keeps its options and Skip', () => {
   const { askCard } = boot();
   const q = { question: 'Which?', options: [{ label: 'A' }, { label: 'B' }], multiSelect: true };
-  const labels = buttons(askCard({}, 'claude-x', { rid: 'r5', kind: 'question', tool: 'AskUserQuestion', questions: [q] }, () => {})).map(textOf);
+  const labels = buttons(askCard('claude-x', { rid: 'r5', kind: 'question', tool: 'AskUserQuestion', questions: [q] }, () => {})).map(textOf);
   assert.deepStrictEqual(labels, ['A', 'B', 'Send answers', 'Skip']);
+});
+
+const perm = (rid, at) => ({ rid, kind: 'permission', tool: 'Bash', what: 'run ' + rid, at });
+
+test('bug D: every pending request gets its own card, oldest first', () => {
+  const { requestTail } = boot({ lv: { pending: [perm('b', 20), perm('a', 10)] } });
+  const cards = requestTail(box(), 'claude-x').kids;
+  assert.strictEqual(cards.length, 2);
+  assert.deepStrictEqual(cards.map(c => textOf(c).includes('run a') ? 'a' : 'b'), ['a', 'b']);
+});
+
+test('bug D: a repaint keeps one node per request and drops only the answered one', () => {
+  const o = { lv: { pending: [perm('a', 10), perm('b', 20)] } };
+  const { requestTail } = boot(o);
+  const b = box();
+  const [a1, b1] = requestTail(b, 'claude-x').kids;
+  assert.deepStrictEqual(requestTail(b, 'claude-x').kids, [a1, b1]);
+  o.lv = { pending: [perm('b', 20)] };
+  assert.deepStrictEqual(requestTail(b, 'claude-x').kids, [b1]);
+});
+
+test('the chat pane and the session drawer each get their own card for the same request', () => {
+  const { requestTail } = boot({ lv: { pending: [perm('a', 10)] } });
+  const [pane] = requestTail(box(), 'claude-x').kids, [drawer] = requestTail(box(), 'claude-x').kids;
+  assert.notStrictEqual(pane, drawer);
+});
+
+test('while the live stream is down the global ask is shown', () => {
+  const { requestTail } = boot({ lv: null, cl: { mode: 'chat', ask: perm('g', 5) } });
+  const cards = requestTail(box(), 'claude-x').kids;
+  assert.strictEqual(cards.length, 1);
+  assert.ok(textOf(cards[0]).includes('run g'));
+  assert.strictEqual(boot({ cl: { mode: 'terminal', ask: perm('g', 5) } }).requestTail(box(), 'claude-x').kids.length, 0);
+});
+
+test('a request kind registered by a feature joins the list in time order and is built once', () => {
+  let built = 0;
+  const node = { tag: 'div', attrs: {}, kids: ['Plan finished'] };
+  const { requestTail } = boot({ lv: { pending: [perm('a', 10), perm('b', 30)] }, extra: name => name === 'claude-x' ? [{ id: 'plan:x', at: 20, card: () => { built++; return node; } }] : [] });
+  const b = box();
+  const cards = requestTail(b, 'claude-x').kids;
+  assert.strictEqual(cards[1], node);
+  assert.strictEqual(requestTail(b, 'claude-x').kids[1], node);
+  assert.strictEqual(built, 1);
+});
+
+test('bug A: a request that arrives through global state is painted into the chat without a transcript render', () => {
+  const o = { lv: { pending: [] } };
+  const { requestTail, paintRequests, boxes } = boot(o);
+  const sc = { _follow: true, scrollTop: 0, scrollHeight: 900 };
+  const b = { dataset: { chat: 'claude-x' }, querySelector: () => sc };
+  boxes.push(b, { dataset: { chat: 'claude-y' }, querySelector: () => null });
+  const tail = requestTail(b, 'claude-x');
+  assert.strictEqual(tail.kids.length, 0);
+  o.extra = () => [{ id: 's:1', at: 1, card: () => ({ tag: 'div', attrs: {}, kids: ['Claude needs FOO'] }) }];
+  paintRequests();
+  assert.deepStrictEqual(tail.kids.map(textOf), ['Claude needs FOO']);
+  assert.strictEqual(sc.scrollTop, 900);
 });

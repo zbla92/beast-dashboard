@@ -9,7 +9,7 @@ FEAT.side = (() => {
     } catch { return {}; }
   };
   const SHOWN = readShown();
-  const ST = { parent: null, name: null, es: null, turns: [], pending: [], text: '', busy: false, asked: '', queued: '', confirm: false, put: new Set(), sig: '', view: null, composer: null, pop: null, seq: 0 };
+  const ST = { parent: null, name: null, es: null, turns: [], pending: [], card: null, text: '', busy: false, asked: '', queued: '', confirm: false, put: new Set(), sig: '', view: null, composer: null, pop: null, seq: 0 };
 
   const isPhone = () => matchMedia('(max-width: 900px)').matches;
   const sideOf = parent => ((S.runtime && S.runtime.sides) || {})[parent] || null;
@@ -19,7 +19,7 @@ FEAT.side = (() => {
 
   function closeStream() {
     if (ST.es) ST.es.close();
-    Object.assign(ST, { es: null, name: null, turns: [], pending: [], text: '', busy: false, asked: '', confirm: false });
+    Object.assign(ST, { es: null, name: null, turns: [], pending: [], card: null, text: '', busy: false, asked: '', confirm: false });
     ST.put.clear();
   }
 
@@ -94,11 +94,16 @@ FEAT.side = (() => {
         h('span', { class: 'dim side-hint' }, 'whole answer · select text to put a part')));
   }
 
+  function askEl(req) {
+    if (!ST.card || ST.card.rid !== req.rid || ST.card.plan !== planOf(req)) ST.card = { rid: req.rid, plan: planOf(req), el: askCard(ST.name, req, refresh) };
+    return ST.card.el;
+  }
+
   function bodyItems() {
     const items = ST.turns.map((t, i) => t.role === 'assistant' && !(ST.busy && i === ST.turns.length - 1) ? answerBlock(t) : convTurn(t, ST.name));
     if (ST.asked) items.push(h('div', { class: 'turn user' }, h('div', { class: 'ttext', html: mdLite(ST.asked) })));
     if (ST.text) items.push(h('div', { class: 'turn assistant' }, h('div', { class: 'ttext', html: mdLite(ST.text) })));
-    if (ST.pending[0]) items.push(askCard(ST.view, ST.name, ST.pending[0], refresh));
+    if (ST.pending[0]) items.push(askEl(ST.pending[0]));
     else if (ST.busy || ST.asked) items.push(h('div', { class: 'side-meta' }, h('span', { class: 'spin' }), 'Answering…'));
     if (!items.length) items.push(h('div', { class: 'dim side-empty' }, 'Ask a quick question. It runs in a copy of this chat and nothing is written back to it.'));
     return items;

@@ -904,7 +904,7 @@ async function api(req, res, url) {
     const out = o => { try { res.write(`event: ${o.ev}\ndata: ${JSON.stringify(o)}\n\n`); if (o.forgotten) res.end(); } catch {} };
     const snap = headless.live(name); if (snap) out(snap);
     const off = headless.subscribe(name, out);
-    const ka = setInterval(() => { try { res.write(': ka\n\n'); } catch {} }, 20000);
+    const ka = setInterval(() => { try { res.write('event: ping\ndata: 1\n\n'); } catch {} }, 15000);
     req.on('close', () => { off(); clearInterval(ka); });
     return;
   }

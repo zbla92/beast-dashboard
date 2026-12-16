@@ -50,3 +50,133 @@ test('nothing inside an unclosed code fence is finished', () => {
   assert.strictEqual(liveCut(text, 0), 'one\n\n'.length);
   assert.strictEqual(liveCut(text + '```\n\nnext', 0), (text + '```\n\n').length);
 });
+
+const liveSrc = appSrc.slice(appSrc.indexOf('function chatLiveKey('), appSrc.indexOf('function paintLive()'));
+const liveBoot = () => {
+  const streams = [], timers = [], docOn = {}, winOn = {}, clock = { now: 1e6, hidden: false };
+  class ES {
+    constructor(url) { this.url = url; this.readyState = 0; this.on = {}; streams.push(this); }
+    addEventListener(ev, fn) { (this.on[ev] = this.on[ev] || []).push(fn); }
+    close() { this.readyState = 2; }
+    emit(ev, data) { if (ev !== 'error') this.readyState = 1; for (const fn of this.on[ev] || []) fn({ data: JSON.stringify(data) }); }
+    fail(closed) { this.readyState = closed ? 2 : 0; this.emit('error'); }
+  }
+  ES.CLOSED = 2;
+  const add = (fn, ms, every) => { timers.push({ fn, at: clock.now + (ms || 0), every }); return timers.length; };
+  const S = { secrets: [], problems: [] };
+  const ctx = vm.createContext({
+    EventSource: ES, Date: { now: () => clock.now }, S, PENDING: {}, TERM: { open: true, active: 'claude-x' }, UI: {}, SESS: {},
+    setTimeout: (fn, ms) => add(fn, ms), clearTimeout: id => { if (id && timers[id - 1]) timers[id - 1].fn = null; }, setInterval: (fn, ms) => add(fn, ms, ms),
+    document: { get hidden() { return clock.hidden; }, addEventListener: (ev, fn) => (docOn[ev] = docOn[ev] || []).push(fn) },
+    window: { addEventListener: (ev, fn) => (winOn[ev] = winOn[ev] || []).push(fn) },
+    claudeOf: () => ({ mode: 'chat', state: 'idle' }), stateKey: () => '', queuedKey: () => '', chatMode: () => true, isChatSess: () => true,
+    renderChatPane() {}, renderSessionDrawer() {}, paintRequests() {}, paintLive() {}, renderRail() {}, renderTermPanel() {}, feat: () => [],
+    LIVE_BACKOFF: [1000, 2000, 5000, 10000],
+  });
+  vm.runInContext(liveSrc + ';this.HL = HL; this.liveStream = liveStream; this.liveOf = liveOf; this.chatLiveKey = chatLiveKey;', ctx);
+  const advance = ms => {
+    const end = clock.now + ms;
+    for (;;) {
+      const due = timers.filter(t => t.fn && t.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!due) break;
+      clock.now = Math.max(clock.now, due.at);
+      const fn = due.fn; if (due.every) due.at += due.every; else due.fn = null;
+      fn();
+    }
+    clock.now = end;
+  };
+  const fire = (on, ev) => { for (const fn of on[ev] || []) fn(); };
+  return { ctx, S, streams, clock, advance, visible: () => { clock.hidden = false; fire(docOn, 'visibilitychange'); }, online: () => fire(winOn, 'online') };
+};
+const ask = { rid: 'r1', kind: 'question', tool: 'AskUserQuestion', questions: [{ question: 'Which?', options: [] }], at: 1 };
+const rids = ctx => [...ctx.liveOf('claude-x').pending].map(x => x.rid);
+const snapshot = (pending = []) => ({ ev: 'snapshot', state: 'working', since: 1, pending, inbox: [] });
+
+test('bug A: a secret or a problem that arrives after the last render changes the chat render key', () => {
+  const { ctx, S } = liveBoot();
+  const before = ctx.chatLiveKey('claude-x');
+  S.secrets.push({ id: 'k1', session: 'claude-other' });
+  assert.strictEqual(ctx.chatLiveKey('claude-x'), before);
+  S.secrets.push({ id: 'k2', session: 'claude-x' });
+  const withSecret = ctx.chatLiveKey('claude-x');
+  assert.notStrictEqual(withSecret, before);
+  S.problems.push({ id: 'p1', session: 'claude-x' });
+  assert.notStrictEqual(ctx.chatLiveKey('claude-x'), withSecret);
+});
+
+test('bug B: a stream that died while the page was hidden reopens when the page is shown', () => {
+  const { ctx, streams, clock, advance, visible } = liveBoot();
+  ctx.liveStream('claude-x');
+  streams[0].emit('snapshot', snapshot());
+  clock.hidden = true;
+  streams[0].fail(true);
+  advance(60000);
+  assert.strictEqual(streams.length, 1);
+  visible();
+  assert.strictEqual(streams.length, 2);
+  streams[1].emit('snapshot', snapshot([ask]));
+  assert.deepStrictEqual(rids(ctx), ['r1']);
+});
+
+test('bug B: the watchdog replaces a silent stream and keeps one that gets the server ping', () => {
+  const { ctx, streams, advance } = liveBoot();
+  ctx.liveStream('claude-x');
+  streams[0].emit('snapshot', snapshot());
+  for (let i = 0; i < 6; i++) { advance(15000); streams[0].emit('ping', 1); }
+  assert.strictEqual(streams.length, 1);
+  advance(50000);
+  assert.strictEqual(streams.length, 2);
+  assert.strictEqual(streams[0].readyState, 2);
+});
+
+test('bug B: a closed stream is retried after 1, 2, 5 and then every 10 s, and a snapshot resets the backoff', () => {
+  const { ctx, streams, advance } = liveBoot();
+  ctx.liveStream('claude-x');
+  const waits = [];
+  for (let i = 0; i < 5; i++) {
+    streams[streams.length - 1].fail(true);
+    const n = streams.length; let ms = 0;
+    while (streams.length === n && ms < 20000) { advance(250); ms += 250; }
+    waits.push(ms);
+  }
+  assert.deepStrictEqual(waits, [1000, 2000, 5000, 10000, 10000]);
+  streams[streams.length - 1].emit('snapshot', snapshot());
+  streams[streams.length - 1].fail(true);
+  const n = streams.length; advance(1000);
+  assert.strictEqual(streams.length, n + 1);
+});
+
+test('bug B: coming back online reopens a dead stream at once', () => {
+  const { ctx, streams, online } = liveBoot();
+  ctx.liveStream('claude-x');
+  streams[0].fail(true);
+  online();
+  assert.strictEqual(streams.length, 2);
+});
+
+test('while the stream is down the chat uses the global state, and the next snapshot brings the live view back', () => {
+  const { ctx, streams } = liveBoot();
+  ctx.liveStream('claude-x');
+  assert.strictEqual(ctx.liveOf('claude-x'), null);
+  streams[0].emit('snapshot', snapshot([ask]));
+  assert.ok(ctx.liveOf('claude-x'));
+  streams[0].fail(false);
+  assert.strictEqual(ctx.liveOf('claude-x'), null);
+  streams[0].emit('snapshot', snapshot([ask]));
+  assert.deepStrictEqual(rids(ctx), ['r1']);
+});
+
+test('bug C: a state change keeps pending requests; only resolved or a fresh snapshot removes them', () => {
+  const { ctx, streams } = liveBoot();
+  ctx.liveStream('claude-x');
+  const es = streams[0];
+  es.emit('snapshot', snapshot());
+  es.emit('pending', { ev: 'pending', req: ask });
+  es.emit('pending', { ev: 'pending', req: { ...ask, rid: 'r2' } });
+  es.emit('state', { ev: 'state', state: 'idle', since: 2 });
+  assert.deepStrictEqual(rids(ctx), ['r1', 'r2']);
+  es.emit('resolved', { ev: 'resolved', rid: 'r1' });
+  assert.deepStrictEqual(rids(ctx), ['r2']);
+  es.emit('snapshot', snapshot());
+  assert.deepStrictEqual(rids(ctx), []);
+});
