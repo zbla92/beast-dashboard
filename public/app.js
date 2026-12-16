@@ -444,7 +444,7 @@ function requestTail(box, name, refresh) {
   for (const id of r.nodes.keys()) if (!list.some(x => x.id === id)) r.nodes.delete(id);
   syncChildren(r.el, list.map(x => {
     const kept = r.nodes.get(x.id); if (kept && kept.sig === (x.sig || '')) return kept.el;
-    const el = x.card(); r.nodes.set(x.id, { sig: x.sig || '', el }); return el;
+    const el = x.card(box); r.nodes.set(x.id, { sig: x.sig || '', el }); return el;
   }));
   return r.el;
 }

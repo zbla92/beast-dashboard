@@ -1,67 +1,70 @@
 'use strict';
 FEAT.secret = (() => {
-  const cards = new Map();
-  const answered = new Map();
-  const KEEP_MS = 6000;
+  const done = new Map();
+  const KEEP_MS = 6000, ELSEWHERE_MS = 2000;
+  const ELSEWHERE = 'Answered on another device';
 
   const pending = () => S.secrets || [];
+  const titleOf = c => c.kind === 'sudo' ? 'Claude needs your sudo password' : 'Claude needs ' + c.name;
+  const frame = (c, ...body) => h('div', { class: 'turn assistant cmenu scard', 'data-id': c.id }, h('div', { class: 'who' }, ico('lock', 14), titleOf(c)), ...body);
+  const answeredElsewhere = e => e.status === 404 || e.status === 409;
 
-  function build(c, inbox) {
+  function settle(c, text, ms) {
+    const d = { card: c, text, left: false };
+    done.set(c.id, d);
+    paintRequests(c.session);
+    setTimeout(() => { d.left = true; paintRequests(c.session); }, ms);
+  }
+
+  function build(c) {
     const sudo = c.kind === 'sudo';
     let busy = false;
     const input = h('input', { class: 'txt scinput', type: 'password', autocomplete: 'new-password', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'aria-label': sudo ? 'sudo password' : c.name, placeholder: sudo ? 'sudo password' : 'Value' });
     const toggle = h('button', { class: 'btn sm ghost scshow', type: 'button', onclick: () => { const hidden = input.type === 'password'; input.type = hidden ? 'text' : 'password'; toggle.textContent = hidden ? 'Hide' : 'Show'; } }, 'Show');
     const saveBtn = h('button', { class: 'btn sm primary scbtn', type: 'button', onclick: () => send() }, sudo ? 'Send' : 'Save');
     const declineBtn = h('button', { class: 'btn sm scbtn', type: 'button', onclick: () => decline() }, 'Decline');
-    const status = h('div', { class: 'scstatus hidden' });
-    const form = h('div', { class: 'scform' }, h('div', { class: 'scfield' }, input, toggle), h('div', { class: 'scacts' }, saveBtn, declineBtn));
     const lock = on => { busy = on; for (const el of [input, toggle, saveBtn, declineBtn]) el.disabled = on; };
-    const finish = text => {
-      answered.set(c.id, { card: c, inbox: !!inbox, until: Date.now() + KEEP_MS });
-      status.textContent = text; status.classList.remove('hidden'); form.classList.add('hidden');
-    };
     const send = async () => {
       if (busy || !input.value) return;
       lock(true);
       const sending = api(`secret/${c.id}/answer`, { value: input.value });
       input.value = ''; input.type = 'password'; toggle.textContent = 'Show';
-      try { await sending; finish(sudo ? 'sent' : 'saved'); } catch (e) { toast(e.message, 'err'); lock(false); input.focus(); }
+      try { await sending; settle(c, sudo ? 'sent' : 'saved', KEEP_MS); } catch (e) {
+        if (answeredElsewhere(e)) return settle(c, ELSEWHERE, ELSEWHERE_MS);
+        toast(e.message, 'err'); lock(false); input.focus();
+      }
     };
     const decline = async () => {
       if (busy) return;
       lock(true);
-      try { await api(`secret/${c.id}/decline`, {}); finish('declined'); } catch (e) { toast(e.message, 'err'); lock(false); }
+      try { await api(`secret/${c.id}/decline`, {}); settle(c, 'declined', KEEP_MS); } catch (e) {
+        if (answeredElsewhere(e)) return settle(c, ELSEWHERE, ELSEWHERE_MS);
+        toast(e.message, 'err'); lock(false);
+      }
     };
     input.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') { ev.preventDefault(); send(); } });
-    const title = sudo ? 'Claude needs your sudo password' : 'Claude needs ' + c.name;
-    const head = inbox
-      ? h('div', { class: 'ibx-head' }, h('div', { class: 'ibx-id' }, h('span', { class: 'ibx-proj' }, claudeOf(c.session)?.label || c.session), h('span', { class: 'badge tag' }, sudo ? 'sudo' : 'secret')))
-      : h('div', { class: 'who' }, ico('lock', 14), title);
-    return h('div', { class: (inbox ? 'ibx-row' : 'turn assistant cmenu') + ' scard', 'data-id': c.id },
-      head,
-      inbox ? h('div', { class: 'sctitle' }, title) : null,
+    return frame(c,
       sudo ? h('div', { class: 'cmenu-q mono sccmd' }, c.command) : null,
       c.note ? h('div', { class: 'scnote' }, c.note) : null,
       h('div', { class: 'scwhere dim' }, sudo ? 'Runs in ' + c.cwd : 'Saved to ' + c.file),
-      form, status);
+      h('div', { class: 'scform' }, h('div', { class: 'scfield' }, input, toggle), h('div', { class: 'scacts' }, saveBtn, declineBtn)));
   }
 
-  function list(where, mine) {
-    const now = Date.now();
-    for (const [id, a] of answered) if (a.until < now) answered.delete(id);
+  const row = c => frame(c, h('div', { class: 'scrow' }, h('span', { class: 'dim' }, 'Waiting for you in the chat'),
+    h('button', { class: 'btn sm', type: 'button', onclick: () => { closeDrawer(); openTerm(c.session); } }, 'Open chat')));
+
+  function cardFor(c, box) {
+    const d = done.get(c.id);
+    if (d) return frame(c, h('div', { class: 'scstatus' + (d.text === ELSEWHERE ? ' elsewhere' : '') }, d.text));
+    return box.closest('#drawer') ? row(c) : build(c);
+  }
+
+  function requests(name) {
     const open = pending();
-    const live = open.filter(mine);
-    for (const [id, a] of answered) if (a.inbox === (where === 'inbox') && mine(a.card) && !open.some(c => c.id === id)) live.push(a.card);
-    const kept = cards.get(where) || new Map();
-    for (const id of kept.keys()) if (!live.some(c => c.id === id)) kept.delete(id);
-    if (!live.length) { cards.delete(where); return []; }
-    cards.set(where, kept);
-    return live.map(c => { if (!kept.has(c.id)) kept.set(c.id, build(c, where === 'inbox')); return kept.get(c.id); });
+    for (const [id, d] of done) if (d.left && !open.some(c => c.id === id)) done.delete(id);
+    const shown = [...open.filter(c => !done.has(c.id)), ...[...done.values()].filter(d => !d.left).map(d => d.card)];
+    return shown.filter(c => c.session === name).map(c => ({ id: 's:' + c.id, at: c.at, sig: done.get(c.id)?.text || '', card: box => cardFor(c, box) }));
   }
 
-  return {
-    convTail: name => list(name, c => c.session === name),
-    inboxCards: () => list('inbox', () => true),
-    count: () => pending().length,
-  };
+  return { requests };
 })();

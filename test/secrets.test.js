@@ -166,6 +166,7 @@ test('an ask from outside a chat or from a terminal session is refused', async t
   d.peer.pids = [];
   const r1 = await post(d.port, '/api/secret/ask', { kind: 'secret', name: 'KEY', file: path.join(dir, '.env') });
   assert.equal(r1.status, 403);
+  assert.match(r1.body.error, /^this is not running inside a chat the dashboard runs/);
   d.peer.pids = [5000];
   assert.equal((await post(d.port, '/api/secret/ask', { kind: 'secret', name: 'KEY', file: path.join(dir, '.env') })).status, 403);
   d.peer.pids = [4242, 5000];
@@ -298,6 +299,108 @@ test('decline, timeout and a closed CLI all drop the card', async t => {
   c.req.destroy();
   await until(() => d.s.pending().length === 0);
   assert.ok(!fs.existsSync(path.join(dir, '.env')));
+});
+
+test('bug E1: a repeat ask for the same chat, name and file joins the open card and every caller gets the reply', async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir);
+  const file = path.join(dir, '.env');
+  const a = ask(d.port, { kind: 'secret', name: 'KEY', file });
+  await until(() => a.events.length === 1);
+  const b = ask(d.port, { kind: 'secret', name: 'KEY', file, note: 'again' });
+  const c = ask(d.port, { kind: 'secret', name: 'OTHER', file });
+  await until(() => b.events.length === 1 && c.events.length === 1);
+  assert.equal(b.events[0].id, a.events[0].id);
+  assert.notEqual(c.events[0].id, a.events[0].id);
+  assert.deepEqual(d.s.pending().map(p => p.name), ['KEY', 'OTHER']);
+  assert.deepEqual(d.asked.map(p => p.name), ['KEY', 'OTHER']);
+  d.peer.pids = [];
+  assert.equal((await post(d.port, `/api/secret/${a.events[0].id}/answer`, { value: VALUE })).status, 200);
+  await until(() => a.ended && b.ended);
+  for (const x of [a, b]) assert.deepEqual(x.events.at(-1), { state: 'saved', file });
+  assert.ok(!a.text.includes(VALUE) && !b.text.includes(VALUE));
+  assert.deepEqual(d.s.pending().map(p => p.name), ['OTHER']);
+  assert.equal(fs.readFileSync(file, 'utf8'), `KEY=${VALUE}\n`);
+});
+
+test('bug E1: a caller that goes away leaves the card to the others, the last one takes it down', async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir);
+  const body = { kind: 'secret', name: 'KEY', file: path.join(dir, '.env') };
+  const a = ask(d.port, body);
+  await until(() => a.events.length === 1);
+  const b = ask(d.port, body);
+  await until(() => b.events.length === 1);
+  a.req.destroy();
+  await until(() => a.ended);
+  await new Promise(r => setTimeout(r, 50));
+  assert.equal(d.s.pending().length, 1);
+  b.req.destroy();
+  await until(() => d.s.pending().length === 0);
+});
+
+test('bug E1: joining gives the card a fresh time limit and the timeout reaches every caller', async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir, { timeoutMs: 600 });
+  const body = { kind: 'secret', name: 'KEY', file: path.join(dir, '.env') };
+  const a = ask(d.port, body);
+  await until(() => a.events.length === 1);
+  await new Promise(r => setTimeout(r, 400));
+  const b = ask(d.port, body);
+  await until(() => b.events.length === 1);
+  await new Promise(r => setTimeout(r, 400));
+  assert.equal(d.s.pending().length, 1);
+  assert.ok(!a.ended);
+  await until(() => a.ended && b.ended);
+  for (const x of [a, b]) assert.deepEqual(x.events.at(-1), { state: 'timeout' });
+  assert.deepEqual(d.s.pending(), []);
+});
+
+test('bug E1: the same sudo command joins and both callers get its output, another command gets its own card', async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir, { sudo: fakeSudo(dir) });
+  const body = { kind: 'sudo', argv: ['echo', 'hi'], cwd: '/' };
+  const a = ask(d.port, body);
+  await until(() => a.events.length === 1);
+  const b = ask(d.port, body);
+  const c = ask(d.port, { ...body, argv: ['echo', 'other'] });
+  await until(() => b.events.length === 1 && c.events.length === 1);
+  assert.equal(b.events[0].id, a.events[0].id);
+  assert.deepEqual(d.s.pending().map(p => p.command), ['echo hi', 'echo other']);
+  d.peer.pids = [];
+  assert.equal((await post(d.port, `/api/secret/${a.events[0].id}/answer`, { value: PASSWORD })).status, 200);
+  await until(() => a.ended && b.ended);
+  for (const x of [a, b]) {
+    assert.deepEqual(x.events.at(-1), { state: 'exit', code: 0, signal: null });
+    assert.equal(x.events.filter(e => e.out).map(e => e.out).join(''), 'hi\n');
+    assert.ok(!x.text.includes(PASSWORD));
+  }
+  assert.deepEqual(d.s.pending().map(p => p.command), ['echo other']);
+});
+
+test('the same name and file from another chat, and the same sudo command from another folder, each get their own card', async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir, {
+    panes: async () => new Map([[100, 'chat-a'], [300, 'chat-c']]),
+    ppid: p => ({ 4242: 4000, 4000: 100, 4243: 4001, 4001: 300 })[p] || 1,
+    sessionOf: n => ({ cwd: dir, name: n }),
+    sudo: fakeSudo(dir),
+  });
+  const body = { kind: 'secret', name: 'KEY', file: path.join(dir, '.env') };
+  const a = ask(d.port, body);
+  await until(() => a.events.length === 1);
+  d.peer.pids = [4243];
+  const b = ask(d.port, body);
+  await until(() => b.events.length === 1);
+  assert.notEqual(b.events[0].id, a.events[0].id);
+  assert.deepEqual(d.s.pending().map(p => p.session), ['chat-a', 'chat-c']);
+  const sudo = { kind: 'sudo', argv: ['echo', 'hi'], cwd: '/' };
+  const c = ask(d.port, sudo);
+  await until(() => c.events.length === 1);
+  const e = ask(d.port, { ...sudo, cwd: os.tmpdir() });
+  await until(() => e.events.length === 1);
+  assert.notEqual(e.events[0].id, c.events[0].id);
+  assert.equal(d.s.pending().length, 4);
 });
 
 function fakeSudo(dir) {
@@ -447,7 +550,9 @@ test('declined, timeout, refused, dropped and unreachable map to their exit code
   const ref = io();
   assert.equal(await main(['K'], envOf(await fakeStream(t, 403, { ok: false, error: 'run this from a chat the dashboard runs' })), ref, 'bd-secret'), 1);
   assert.match(ref.errs.join('\n'), /bd-secret: run this from a chat/);
-  assert.equal(await main(['K'], envOf(await fakeStream(t, 200, [{ state: 'pending' }], { drop: true })), io(), 'bd-secret'), 1);
+  const drop = io();
+  assert.equal(await main(['K'], envOf(await fakeStream(t, 200, [{ state: 'pending' }], { drop: true })), drop, 'bd-secret'), 1);
+  assert.match(drop.errs.at(-1), /closed the connection before the end \(it may have restarted\)/);
   const closed = net.createServer();
   await new Promise(r => closed.listen(0, '127.0.0.1', r));
   const free = closed.address().port;

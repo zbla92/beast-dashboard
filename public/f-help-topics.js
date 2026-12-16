@@ -505,12 +505,12 @@ const HELP = [
       {
         h: 'How it works',
         md: [
-          'An agent runs `bd-secret NAME` or `bd-sudo <command>`. A card appears in that chat and in the **Inbox** with what is asked, why, and where it goes: the file the key is written to, or the folder the command runs in.',
+          'An agent runs `bd-secret NAME` or `bd-sudo <command>`. A card appears in that chat with what is asked, why, and where it goes: the file the key is written to, or the folder the command runs in.',
           '',
           '- Type the value in the masked box (**Show** reveals it) and press **Save** (or **Send** for sudo). **Decline** tells the agent no.',
           '- A key is written into the project\'s `.env` (or the file the agent named) with mode 0600. The sudo password goes straight to `sudo`.',
           '- The box clears the moment you send. The value is never shown again, stored in the browser or logged.',
-          '- A card you do not answer expires after 10 minutes.',
+          '- A card you do not answer expires after 10 minutes. If the agent asks again for the same thing, it waits on the same card.',
         ].join('\n'),
       },
     ],

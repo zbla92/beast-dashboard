@@ -73,9 +73,14 @@ line:
 | `{"state":"timeout"}` | no answer in 10 minutes (last line) |
 | `{"state":"error","error":"<text>"}` | the write or the start of sudo failed (last line) |
 
-If the command goes away (Ctrl-C, Bash timeout) while the card waits, the card is removed. If it goes away while
-sudo runs, the server sends `SIGTERM` to `sudo`, which passes it on to the command (the server cannot signal a root
-process itself).
+One ask, one card: an ask from the same chat with the same kind, name and file (for sudo: the same command and
+folder) while a card for it is open joins that card instead of adding one. It gets the same `pending` line with the
+same id and every line after it, the card's `expiresAt` moves to 10 minutes after the newest ask, and the note stays
+the first one. A retried or backgrounded `bd-secret` therefore never leaves a second card.
+
+If a command goes away (Ctrl-C, Bash timeout) while the card waits, the card stays for the others that wait on it
+and is removed when the last one is gone. If they all go away while sudo runs, the server sends `SIGTERM` to `sudo`,
+which passes it on to the command (the server cannot signal a root process itself).
 
 ### Exit codes
 
@@ -123,8 +128,14 @@ process itself).
 | `cwd` | `null` | where it runs |
 | `at`, `expiresAt` | ms since epoch; `expiresAt` = `at` + 10 minutes | same |
 
-A card leaves the list the moment it is answered, declined, timed out or its command went away. A sudo card leaves
-when the password is accepted for the run, not when the command ends.
+A card leaves the list the moment it is answered, declined, timed out or every command waiting on it went away. A
+sudo card leaves when the password is accepted for the run, not when the command ends.
+
+The chat draws its cards through the request list (`FEAT.secret.requests`, ids `s:<id>`), so a card appears without
+waiting for the transcript to change. The chat pane shows the input; the session drawer shows a row that points to
+the chat and never a second input. After Save, Send or Decline the card shows `saved`, `sent` or `declined` for
+6 seconds and then leaves on its own timer, even before the state update arrives. A 404 or 409 on answer means
+another device answered first: the card says "Answered on another device" for 2 seconds and leaves, with no error.
 
 When a card appears the server also sends the `ding` event (`{ tmux, state: "permission", title }`) and a push
 (`kind: "secret"`, tag `secret-<id>`, link `/?term=<session>`) whose text holds the chat, the variable name and file
