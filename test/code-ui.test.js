@@ -79,11 +79,45 @@ test('every code view uses the shared line renderer', () => {
   }
 });
 
+const editSandbox = { DIFF_CELLS: 4000000, DIFF_CONTEXT: 3 };
+vm.runInNewContext(['fuzzyScore', 'sharedEnds', 'changedLines', 'lineOps', 'diffHunks'].map(fnSource).join('\n') + '\nObject.assign(globalThis, { fuzzyScore, changedLines, diffHunks });', editSandbox);
+const { fuzzyScore, changedLines, diffHunks } = editSandbox;
+const plain = v => JSON.parse(JSON.stringify(v));
+
+test('quick open matches letters in order and ranks file names and boundaries first', () => {
+  assert.strictEqual(fuzzyScore('xyz', 'lib/files.js'), -1);
+  assert.ok(fuzzyScore('fcode', 'public/f-code.js') > 0);
+  assert.ok(fuzzyScore('files', 'lib/files.js') > fuzzyScore('files', 'docs/guide/profiles-and-more.md'));
+  assert.ok(fuzzyScore('app', 'public/app.js') > fuzzyScore('app', 'public/f-preview-app-extra.js'));
+});
+
+test('changed lines are the 1-based new lines between the shared head and tail', () => {
+  assert.deepStrictEqual(plain([...changedLines('a\nb\nc', 'a\nX\nY\nc')]), [2, 3]);
+  assert.deepStrictEqual(plain([...changedLines('a\nb', 'a\nb')]), []);
+  assert.deepStrictEqual(plain([...changedLines('a', 'a\nb')]), [2]);
+});
+
+test('the conflict compare lists changed lines with a few lines of context', () => {
+  const from = Array.from({ length: 20 }, (_, i) => 'line ' + (i + 1)).join('\n');
+  const to = from.replace('line 10', 'ten');
+  const hunks = plain(diffHunks(from, to));
+  assert.strictEqual(hunks.length, 1);
+  assert.deepStrictEqual(hunks[0].lines, [' line 7', ' line 8', ' line 9', '-line 10', '+ten', ' line 11', ' line 12', ' line 13']);
+  assert.strictEqual(hunks[0].o, 7);
+  assert.strictEqual(hunks[0].n, 7);
+  assert.deepStrictEqual(plain(diffHunks('same', 'same')), []);
+});
+
 test('discard keeps the repo it asked about', () => {
   const discard = src.slice(src.indexOf('async function discard(f)'), src.indexOf('function hotFile()'));
   assert.ok(discard.indexOf('const id = C.root') < discard.indexOf('await confirmBox'));
   assert.match(discard, /rowOp\(id, f, 'changes'/);
   assert.doesNotMatch(discard.slice(discard.indexOf('await confirmBox')), /C\.root/);
+});
+
+test('a kept new-file draft is saved as a create, never against a base time', () => {
+  const edit = src.slice(src.indexOf('function editView()'), src.indexOf('async function save(force)'));
+  assert.match(edit, /if \(kept && kept\.isNew\) content\.isNew = true;/);
 });
 
 test('the tool card open button opens the file as a plain path', () => {

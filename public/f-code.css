@@ -423,6 +423,30 @@ a.cv-ib { color: var(--dim); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cv-skel i, .cv-spin, .cv-dot.hot { animation: none; }
+  .cv-skel i, .cv-spin, .cv-dot.hot, .cvl.flash { animation: none; }
   .cvd-caret, .cv-grip::after { transition: none; }
 }
+
+.ed { --ed-fs: 12.5px; --ed-lh: 20px; flex: 1; min-height: 0; display: flex; background: var(--code-bg); font: var(--ed-fs)/var(--ed-lh) var(--mono); }
+.ed-gut { flex: none; box-sizing: content-box; width: var(--nw, 2ch); padding: 10px 8px 40px 6px; overflow: hidden; text-align: right; white-space: pre; color: var(--dim); opacity: .75; user-select: none; box-shadow: inset -1px 0 var(--line); }
+.ed-stage { position: relative; flex: 1; min-width: 0; }
+.ed-hl, .ed-ta { position: absolute; inset: 0; box-sizing: border-box; margin: 0; padding: 10px 16px 40px 12px; border: 0; font: inherit; letter-spacing: 0; tab-size: 4; white-space: pre; }
+.ed-hl { overflow: hidden; pointer-events: none; color: var(--text); }
+.ed-ta { overflow: auto; resize: none; outline: 0; background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--text); }
+.ed-ta::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); -webkit-text-fill-color: transparent; }
+.ed.plain .ed-hl { display: none; }
+.ed.plain .ed-ta { color: var(--text); -webkit-text-fill-color: var(--text); }
+.fedbar.conflict { background: color-mix(in srgb, var(--red) 9%, transparent); border-bottom-color: color-mix(in srgb, var(--red) 28%, transparent); flex-wrap: wrap; }
+.ed-cmp { flex: none; max-height: 40%; overflow: auto; border-bottom: 1px solid var(--line); background: var(--code-bg); }
+.ed-cmph { padding: 6px 12px; font-size: var(--fs-xs); color: var(--dim); }
+.pk-dirty { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
+.cv-tabacts { display: flex; align-items: center; gap: 2px; }
+.frow .fplus { all: unset; flex: none; display: none; place-items: center; width: 22px; height: 22px; margin-left: auto; border-radius: 6px; color: var(--dim); cursor: pointer; }
+.frow:hover .fplus, .frow .fplus:focus-visible { display: grid; }
+.frow .fplus:hover { background: var(--fill2); color: var(--text); }
+.frow .fplus:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: none) { .frow .fplus { display: grid; } }
+@media (pointer: coarse) { .ed { --ed-fs: 16px; --ed-lh: 24px; } }
+.cvl.flash { animation: cv-flash 1.2s ease-out; }
+@keyframes cv-flash { from { background: color-mix(in srgb, var(--cyan) 28%, transparent); } to { background: transparent; } }
+.cv-pop.cv-qopop { left: 50% !important; top: 12vh !important; width: min(560px, calc(100vw - 20px)) !important; transform: translateX(-50%); max-height: 70vh !important; }

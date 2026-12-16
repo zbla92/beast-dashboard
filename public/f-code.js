@@ -9,6 +9,9 @@ FEAT.code = (() => {
   const touch = () => matchMedia('(hover: none)').matches;
   const WS = { on: !phone() && localStorage.getItem('bd.code.ws') === '1', w: +localStorage.getItem('bd.code.wsw') || 460, size: 'side', layer: false, host: null, ret: null, handle: null };
   const readPrefs = () => { try { return JSON.parse(localStorage.getItem('bd.code.prefs')) || {}; } catch { return {}; } };
+  const readDrafts = () => { try { return JSON.parse(sessionStorage.getItem('bd.code.drafts')) || []; } catch { return []; } };
+  const DRAFTS = new Map(readDrafts());
+  const PATHS = new Map();
   const readOpenFolders = () => { try { return JSON.parse(localStorage.getItem('bd.code.fopen') || '[]'); } catch { return []; } };
   const PREF = { layout: 'auto', wrapLines: null, ws: false, scope: 'all', tab: 'changes', panelTab: 'changes', w: 340, ...readPrefs() };
   const savePrefs = () => localStorage.setItem('bd.code.prefs', JSON.stringify(PREF));
@@ -18,6 +21,11 @@ FEAT.code = (() => {
   const PIN_MS = 2500;
   const MAX_KEPT = 5;
   const SPLIT_MIN = 700;
+  const MAX_OVERLAY = 60000;
+  const MAX_RESULTS = 50;
+  const DIFF_CELLS = 4000000;
+  const DIFF_CONTEXT = 3;
+  const PATHS_MS = 30000;
   const LAYOUTS = { auto: 'Auto', unified: 'Unified', split: 'Split' };
   const SCOPES = { all: 'Uncommitted', staged: 'Staged', unstaged: 'Unstaged' };
   const TABS = [['changes', 'Changes', 'diff'], ['files', 'Files', 'folder'], ['history', 'History', 'clock'], ['worktrees', 'Worktrees', 'fork'], ['preview', 'Preview', 'screen']];
@@ -317,8 +325,125 @@ FEAT.code = (() => {
 
   function codeEl(text, lang, o = {}) {
     const clipped = text.split('\n').map(l => (l.length > MAX_LINE ? l.slice(0, MAX_LINE) + ` … [${l.length - MAX_LINE} more characters hidden]` : l)).join('\n');
-    const rows = hlLines(clipped, lang).map((l, i) => `<div class="cvl${i + 1 === o.line ? ' hit' : ''}"><span class="cvn" data-n="${i + 1}"></span><span class="cvc">${l || ' '}</span></div>`);
+    const rows = hlLines(clipped, lang).map((l, i) => `<div class="cvl${i + 1 === o.line ? ' hit' : ''}${o.flash?.has(i + 1) ? ' flash' : ''}"><span class="cvn" data-n="${i + 1}"></span><span class="cvc">${l || ' '}</span></div>`);
     return h('div', { class: 'cvd-lines cvd-file' + (o.wrap ?? wrapOn() ? ' wrap' : ''), 'data-rel': o.rel, 'data-root': o.root, html: `<div class="cvd-uni" style="--nw:${String(rows.length).length + 1}ch">${rows.join('')}</div>` });
+  }
+
+  function fuzzyScore(query, path) {
+    const low = path.toLowerCase();
+    const base = low.lastIndexOf('/') + 1;
+    const hits = [];
+    for (const ch of query.toLowerCase()) {
+      const at = low.indexOf(ch, (hits.at(-1) ?? -1) + 1);
+      if (at < 0) return -1;
+      hits.push(at);
+    }
+    const score = hits.reduce((sum, at, i) => sum + 1 + (at === hits[i - 1] + 1 ? 8 : 0) + (at === 0 || '/-_. '.includes(low[at - 1]) ? 6 : 0) + (at >= base ? 3 : 0), 0);
+    return score - low.length / 20;
+  }
+
+  function sharedEnds(a, b) {
+    const most = Math.min(a.length, b.length);
+    let head = 0;
+    while (head < most && a[head] === b[head]) head++;
+    let tail = 0;
+    while (tail < most - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+    return { head, tail };
+  }
+
+  function changedLines(from, to) {
+    const a = from.split('\n'); const b = to.split('\n');
+    const { head, tail } = sharedEnds(a, b);
+    return new Set(Array.from({ length: b.length - head - tail }, (_, i) => head + i + 1));
+  }
+
+  function lineOps(a, b) {
+    if (a.length * b.length > DIFF_CELLS) return [...a.map(l => ['-', l]), ...b.map(l => ['+', l])];
+    const w = b.length + 1;
+    const len = new Uint32Array((a.length + 1) * w);
+    for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) len[i * w + j] = a[i] === b[j] ? len[(i + 1) * w + j + 1] + 1 : Math.max(len[(i + 1) * w + j], len[i * w + j + 1]);
+    const ops = [];
+    let i = 0; let j = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { ops.push([' ', a[i]]); i++; j++; }
+      else if (len[(i + 1) * w + j] >= len[i * w + j + 1]) ops.push(['-', a[i++]]);
+      else ops.push(['+', b[j++]]);
+    }
+    return [...ops, ...a.slice(i).map(l => ['-', l]), ...b.slice(j).map(l => ['+', l])];
+  }
+
+  function diffHunks(from, to) {
+    const a = from.split('\n'); const b = to.split('\n');
+    const { head, tail } = sharedEnds(a, b);
+    const rows = [
+      ...a.slice(0, head).map(l => [' ', l]),
+      ...lineOps(a.slice(head, a.length - tail), b.slice(head, b.length - tail)),
+      ...a.slice(a.length - tail).map(l => [' ', l]),
+    ];
+    const near = rows.map((_, i) => rows.slice(Math.max(0, i - DIFF_CONTEXT), i + DIFF_CONTEXT + 1).some(r => r[0] !== ' '));
+    const hunks = [];
+    let o = 1; let n = 1;
+    rows.forEach(([t, l], i) => {
+      if (near[i]) {
+        if (!near[i - 1]) hunks.push({ o, n, lines: [] });
+        hunks.at(-1).lines.push(t + l);
+      }
+      if (t !== '+') o++;
+      if (t !== '-') n++;
+    });
+    return hunks;
+  }
+
+  const fileKey = (id, path) => id + '|' + path;
+  const keepDrafts = () => { try { sessionStorage.setItem('bd.code.drafts', JSON.stringify([...DRAFTS])); } catch { return; } };
+  const setDraft = (key, draft) => { DRAFTS.set(key, draft); keepDrafts(); };
+  const dropDraft = key => { DRAFTS.delete(key); keepDrafts(); };
+
+  async function saveFile(body) {
+    const r = await fetch('/api/savefile', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 409 && j.conflict) return j;
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    return j;
+  }
+
+  async function loadPaths(id) {
+    const hit = PATHS.get(id);
+    if (hit && Date.now() - hit.at < PATHS_MS) return hit.data;
+    const data = await api('paths/' + enc(id));
+    PATHS.set(id, { at: Date.now(), data });
+    return data;
+  }
+
+  function editorEl(text, lang, o) {
+    const plain = text.length > MAX_OVERLAY;
+    const gutter = h('div', { class: 'ed-gut', 'aria-hidden': 'true' });
+    const lit = h('pre', { class: 'ed-hl', 'aria-hidden': 'true' });
+    const area = h('textarea', {
+      class: 'ed-ta', wrap: 'off', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', 'aria-label': 'Edit ' + o.name,
+      oninput: () => { paint(); o.onInput(area.value); },
+      onscroll: () => align(),
+      onkeydown: ev => {
+        ev.stopPropagation();
+        if (ev.key === 'Escape') area.blur();
+        else if (ev.key === 'Tab' && !ev.shiftKey) { ev.preventDefault(); area.setRangeText('  ', area.selectionStart, area.selectionEnd, 'end'); paint(); o.onInput(area.value); }
+        else if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 's') { ev.preventDefault(); o.onSave(); }
+      },
+    });
+    const align = () => { gutter.scrollTop = area.scrollTop; lit.scrollTop = area.scrollTop; lit.scrollLeft = area.scrollLeft; };
+    const paint = () => {
+      const count = area.value.split('\n').length;
+      if (gutter.dataset.n !== String(count)) {
+        gutter.dataset.n = String(count);
+        gutter.textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n');
+        gutter.style.setProperty('--nw', String(count).length + 'ch');
+      }
+      if (!plain) lit.innerHTML = hlLines(area.value, lang).join('\n') + '\n';
+      align();
+    };
+    area.value = text;
+    paint();
+    return { el: h('div', { class: 'ed' + (plain ? ' plain' : '') }, gutter, h('div', { class: 'ed-stage' }, lit, area)), area, paint };
   }
 
   function statEl(add, del) {
@@ -533,7 +658,7 @@ FEAT.code = (() => {
     const HIST = { root: null, sig: null, commits: [], more: false, loading: false, tok: 0, err: null };
     const D = { focusBtns: [] };
     const PK = { tabs: [], key: '' };
-    const stamp = { tree: null, frame: null, commitTok: 0, avatar: '', arrows: '', empty: '', meta: '', pk: '', wide: null, sized: false };
+    const stamp = { tree: null, live: '', frame: null, commitTok: 0, avatar: '', arrows: '', empty: '', meta: '', pk: '', wide: null, sized: false };
     const rowBusy = new Set();
     const busyBy = new Map();
     const errBy = new Map();
@@ -866,19 +991,73 @@ FEAT.code = (() => {
 
     function buildFiles() {
       D.treeHost = h('div', { class: 'cv-scroll cv-tree' });
+      D.findBtn = h('button', { class: 'cv-ib', title: 'Find or create a file (Ctrl+P)', 'aria-label': 'Find or create a file', onclick: () => quickOpen() }, ic('search', 15));
       return h('div', { class: 'cv-tab' },
         h('div', { class: 'cv-tabbar' }, h('span', { class: 'cv-sect' }, 'Files'), typeof helpTip === 'function' ? helpTip('files') : null,
-          h('button', { class: 'cv-ib', title: 'Reload the file tree', 'aria-label': 'Reload the file tree', onclick: () => { stamp.tree = null; paintTree(); } }, ic('refresh', 15))),
+          h('span', { class: 'cv-tabacts' }, D.findBtn, h('button', { class: 'cv-ib', title: 'Reload the file tree', 'aria-label': 'Reload the file tree', onclick: () => { stamp.tree = null; paintTree(); } }, ic('refresh', 15)))),
         D.treeHost);
+    }
+
+    function liveRefresh() {
+      const sig = sigOf(C.root);
+      if (stamp.live === sig) return;
+      stamp.live = sig;
+      TREE.refresh?.();
+    }
+
+    function fileChanged() {
+      const t = PK.tabs.find(x => x.rel === TREE.sel);
+      if (t && !t.kept && DRAFTS.has(fileKey(C.root, t.rel))) { keepTab(t); return; }
+      stamp.pk = null;
+      if (panel) paintPeek();
+    }
+
+    function createFile(rel) {
+      setDraft(fileKey(C.root, rel), { text: '', mtime: 0, isNew: true });
+      openFile(rel, 'content');
+    }
+
+    function quickOpen(prefill = '') {
+      const id = C.root;
+      if (!id) return;
+      openPop(D.findBtn, 'cv-qopop', el => {
+        const data = { list: null, truncated: false, error: null };
+        const opt = (icon, label, sub, onclick) => h('button', { class: 'cv-opt', role: 'option', onclick: () => { closePop(); onclick(); } },
+          h('span', { class: 'cv-optic' }, ic(icon, 15)),
+          h('span', { class: 'cv-optt' }, h('span', { class: 'cv-optn1' }, label), sub ? h('span', { class: 'cv-optn2' }, sub) : null));
+        const fileOpt = rel => opt('file', baseOf(rel), dirOf(rel), () => openFile(rel));
+        const rows = q => {
+          if (data.error) return [h('div', { class: 'cv-optnone' }, data.error)];
+          if (!data.list) return [h('div', { class: 'cv-skel rows' }, skelBars(5, 40, 50))];
+          const path = q.replace(/^\/+/, '');
+          const needle = q.replace(/\s+/g, '');
+          const hits = needle
+            ? data.list.map(rel => ({ rel, score: fuzzyScore(needle, rel) })).filter(x => x.score >= 0).sort((a, b) => b.score - a.score).slice(0, MAX_RESULTS).map(x => x.rel)
+            : [...new Set([...PK.tabs.map(t => t.rel), ...data.list])].slice(0, MAX_RESULTS);
+          return [
+            ...hits.map(fileOpt),
+            path && !path.endsWith('/') && !data.list.includes(path) ? opt('plus', `Create ${path}`, null, () => createFile(path)) : null,
+            path.endsWith('/') ? h('div', { class: 'cv-optnone' }, `Type a name to create a file in ${path}`) : null,
+            !hits.length && !path ? h('div', { class: 'cv-optnone' }, 'No files found') : null,
+            data.truncated ? h('div', { class: 'cv-optnone' }, 'Showing the first files only.') : null,
+          ].filter(Boolean);
+        };
+        const refill = comboBox(el, 'Find a file or type a new path', rows);
+        if (prefill) { el.querySelector('.cv-search').value = prefill; refill(); }
+        loadPaths(id)
+          .then(d => { data.list = d.paths; data.truncated = !!d.truncated; }, e => { data.error = e.message; })
+          .then(() => { if (el.isConnected) refill(); });
+      });
     }
 
     function paintTree() {
       const r = info();
-      if (!r || !D.treeHost || stamp.tree === C.root) return;
-      stamp.tree = C.root;
+      if (!r || !D.treeHost) return;
+      if (stamp.tree === C.root) { liveRefresh(); return; }
+      stamp.tree = C.root; stamp.live = sigOf(C.root);
       const box = h('div', { class: 'cv-treebox' });
       D.treeHost.replaceChildren(box);
-      tabFiles(box, { id: C.root, isGit: true, name: r.name, rel: '', path: r.path }, { st: TREE, key: 'bd.code.fopen' });
+      tabFiles(box, { id: C.root, isGit: true, name: r.name, rel: '', path: r.path }, { st: TREE, key: 'bd.code.fopen', newIn: dir => quickOpen(dir + '/'), changed: fileChanged });
       D.fileV.replaceChildren(box.querySelector('.fprev'));
       box.addEventListener('click', ev => { if (ev.target.closest('.frow.file') && single()) { enterView(); paint(); } });
     }
@@ -1161,7 +1340,13 @@ FEAT.code = (() => {
       paintPeek();
     }
 
-    function closeTab(t) {
+    async function closeTab(t) {
+      const key = fileKey(C.root, t.rel);
+      if (DRAFTS.has(key)) {
+        const yes = await confirmBox({ title: `Discard changes in ${baseOf(t.rel)}?`, text: 'Your unsaved edits to this file will be lost.', ok: 'Discard changes', danger: true });
+        if (!yes) return;
+        dropDraft(key);
+      }
       const at = PK.tabs.indexOf(t);
       PK.tabs.splice(at, 1);
       if (t.rel === peekRel()) showRel(PK.tabs[Math.min(at, PK.tabs.length - 1)].rel);
@@ -1185,7 +1370,8 @@ FEAT.code = (() => {
       D.pkFile.classList.toggle('on', !diffOn);
       D.pkWrap.setAttribute('aria-pressed', String(wrapOn()));
       show(D.pkTabs, PK.tabs.length > 1);
-      const key = PK.tabs.map(t => t.rel + (t.kept ? '!' : '')).join('|') + '@' + rel;
+      const dirty = t => DRAFTS.has(fileKey(C.root, t.rel));
+      const key = PK.tabs.map(t => t.rel + (t.kept ? '!' : '') + (dirty(t) ? '*' : '')).join('|') + '@' + rel;
       if (stamp.pk === key) return;
       stamp.pk = key;
       fill(D.pkTabs, ...PK.tabs.map(t => h('div', {
@@ -1193,7 +1379,7 @@ FEAT.code = (() => {
         onclick: () => { if (t.rel === rel) keepTab(t); else showRel(t.rel); },
         ondblclick: () => keepTab(t),
         onkeydown: onActivate(() => showRel(t.rel)),
-      }, h('span', null, baseOf(t.rel)), h('button', { class: 'pk-x', title: 'Close this tab', 'aria-label': 'Close this tab', onclick: ev => { ev.stopPropagation(); closeTab(t); } }, ic('x', 11)))));
+      }, h('span', null, baseOf(t.rel)), dirty(t) ? h('i', { class: 'pk-dirty', title: 'Unsaved changes' }) : null, h('button', { class: 'pk-x', title: 'Close this tab', 'aria-label': 'Close this tab', onclick: ev => { ev.stopPropagation(); closeTab(t); } }, ic('x', 11)))));
     }
 
     function applyView() {
@@ -1691,7 +1877,9 @@ FEAT.code = (() => {
 
     const step = dir => { if (C.tab === 'changes' && C.one) stepFile(dir); };
 
-    return { C, paint, back, open, openPath, openTurn, leave, step };
+    const edit = () => { if (!TREE.edit) return false; TREE.edit(); return true; };
+
+    return { C, paint, back, open, openPath, openTurn, leave, step, quickOpen, edit };
   }
 
   const V = make('view');
@@ -1786,6 +1974,11 @@ FEAT.code = (() => {
       if (WS.on) WS.host.focus({ preventScroll: true });
       return;
     }
+    if (mod && !ev.altKey && !ev.shiftKey && ev.code === 'KeyP' && panelOn()) {
+      ev.preventDefault(); ev.stopPropagation();
+      P.quickOpen();
+      return;
+    }
     const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
     if (!panelOn() || typing || mod || ev.altKey || !WS.host.contains(document.activeElement)) return;
     if (ev.key === 'Escape' && !POP.close && !UI.menuOpen && $('#modal').classList.contains('hidden')) {
@@ -1794,6 +1987,8 @@ FEAT.code = (() => {
     } else if (ev.key === '[' || ev.key === ']') {
       ev.preventDefault(); ev.stopPropagation();
       P.step(ev.key === ']' ? 1 : -1);
+    } else if (ev.key.toLowerCase() === 'e' && P.edit()) {
+      ev.preventDefault(); ev.stopPropagation();
     }
   }
   document.addEventListener('keydown', peekKey, true);
@@ -1907,25 +2102,119 @@ FEAT.code = (() => {
         if (e.type === 'dir') {
           const kids = h('div', { class: 'fkids' }); const isOpen = st.open.has(e.path);
           const row = h('div', { class: 'frow dir' + (e.changed ? ' has' : '') + (e.skip ? ' skip' : ''), style: `padding-left:${8 + depth * 14}px`, title: e.skip ? 'build / dependency folder' : e.path, 'data-path': e.path },
-            chk(e.path), h('span', { class: 'fcaret' }, ico(isOpen ? 'chevronDown' : 'chevronRight', 12)), h('span', { class: 'fico' }, ico(isOpen ? 'folderOpen' : 'folder', 15)), h('span', { class: 'fname' }, e.name), e.changed ? h('span', { class: 'fchg', title: e.changed + ' changed files inside' }, e.changed) : null);
+            chk(e.path), h('span', { class: 'fcaret' }, ico(isOpen ? 'chevronDown' : 'chevronRight', 12)), h('span', { class: 'fico' }, ico(isOpen ? 'folderOpen' : 'folder', 15)), h('span', { class: 'fname' }, e.name), o.newIn ? h('button', { class: 'fplus', title: 'New file in ' + e.path, 'aria-label': 'New file in ' + e.path, onclick: ev => { ev.stopPropagation(); o.newIn(e.path); } }, ico('plus', 13)) : null, e.changed ? h('span', { class: 'fchg', title: e.changed + ' changed files inside' }, e.changed) : null);
           row.onclick = () => { const now = !st.open.has(e.path); if (now) st.open.add(e.path); else st.open.delete(e.path); localStorage.setItem(okey, JSON.stringify([...st.open].slice(-200))); row.querySelector('.fcaret').replaceChildren(ico(now ? 'chevronDown' : 'chevronRight', 12)); row.querySelector('.fico').replaceChildren(ico(now ? 'folderOpen' : 'folder', 15)); kids.classList.toggle('hidden', !now); if (now && !kids.childElementCount) loadDir(e.path, kids, depth + 1); };
           if (!isOpen) kids.classList.add('hidden'); else loadDir(e.path, kids, depth + 1);
           box.append(row, kids);
         } else {
           const row = h('div', { class: 'frow file' + (e.status ? ' has st' + (e.status === '?' ? 'Q' : e.status) : '') + (st.sel === e.path ? ' on' : ''), style: `padding-left:${8 + depth * 14}px`, title: e.path + ' · ' + fmtB(e.size) + (e.status ? ' · ' + (STATUS_TITLE[e.status] || e.status) : ''), 'data-path': e.path },
             chk(e.path), h('span', { class: 'fcaret' }), h('span', { class: 'fico' }, fileIcon(e.name)), h('span', { class: 'fname' }, e.name), e.status ? h('span', { class: 'chst s' + (e.status === '?' ? 'Q' : e.status), title: STATUS_TITLE[e.status] || e.status }, e.status) : null, h('span', { class: 'fsize mono' }, fmtB(e.size) + (o.newest && e.mtime ? ' · ' + ago(e.mtime) : '')));
-          row.onclick = () => { if (st.editing && !confirm('Discard unsaved edits?')) return; st.editing = false; if (st.sel !== e.path) { st.mode = 'auto'; st.line = 0; } st.sel = e.path; for (const x of tree.querySelectorAll('.frow.file.on')) x.classList.remove('on'); row.classList.add('on'); showFile(e); };
+          row.onclick = () => { st.editing = false; if (st.sel !== e.path) { st.mode = 'auto'; st.line = 0; } st.sel = e.path; for (const x of tree.querySelectorAll('.frow.file.on')) x.classList.remove('on'); row.classList.add('on'); showFile(e); };
           box.append(row);
         }
       }
     };
-    const showFile = async (e) => {
-      prev.innerHTML = ''; prev.append(h('div', { class: 'dim', style: 'padding:20px' }, 'loading…'));
+    const cur = { e: null, mtime: 0, text: null };
+    const reveal = path => { path.split('/').slice(0, -1).forEach((_, i, dirs) => st.open.add(dirs.slice(0, i + 1).join('/'))); loadDir('', tree, 0); };
+    const showFile = async (e, flash, keepView) => {
+      const dk = fileKey(p.id, e.path);
+      const draft = keepView ? null : DRAFTS.get(dk);
+      if (draft) { st.mode = 'content'; st.editing = true; }
+      const top = flash ? prev.querySelector('.cvd-file, .fdiff')?.scrollTop : 0;
+      if (!flash) { prev.innerHTML = ''; prev.append(h('div', { class: 'dim', style: 'padding:20px' }, 'loading…')); cur.e = e; st.edit = null; }
       const status = e.status; const wantDiff = status && status !== '?' && status !== 'A' ? (st.mode === 'auto' || st.mode === 'diff') : st.mode === 'diff' && status === '?';
       let content = null, diff = null;
-      try { content = await api(`read/${p.id}?path=${encodeURIComponent(e.path)}`); } catch (err) { content = { error: err.message }; }
+      if (e.isNew) content = { text: '', mtime: 0, size: 0, isNew: true };
+      else try { content = await api(`read/${p.id}?path=${encodeURIComponent(e.path)}`); } catch (err) { content = { error: err.message }; }
       if (status && gitTarget) { try { const sub = (p.isGit ? '' : p.rel.slice(gitTarget.rel.length + 1) + '/'); diff = await api(`git/${gitTarget.id}/headdiff?file=${encodeURIComponent(sub + e.path)}&untracked=${status === '?' ? 1 : 0}`); } catch (err) { diff = { error: err.message }; } }
+      if (flash && (cur.e !== e || st.editing || DRAFTS.has(dk))) return;
+      cur.mtime = content.mtime; cur.text = content.text;
+      const canEdit = !o.noEdit && !content.error && !content.binary && !content.truncated;
+      const startEdit = () => { if (st.editing) return; st.mode = 'content'; st.editing = true; render(); };
+      st.edit = canEdit ? startEdit : null;
       render();
+      const box = prev.querySelector('.cvd-file, .fdiff');
+      if (top && box) box.scrollTop = top;
+      function editView() {
+        const kept = DRAFTS.get(dk);
+        if (kept && kept.isNew) content.isNew = true;
+        const base = { mtime: kept ? kept.mtime : content.mtime };
+        const state = { conflict: null, saving: false };
+        const editor = editorEl(kept ? kept.text : content.text, langOf(e.name), { name: e.name, onInput: () => changed(), onSave: () => save(false) });
+        const note = h('span', { class: 'dim' });
+        const discardBtn = h('button', { class: 'btn sm ghost', onclick: () => discard() });
+        const saveBtn = h('button', { class: 'btn sm primary', onclick: () => save(false) }, gl('💾 Save (⌘S)'));
+        const strip = h('div', { class: 'fedbar conflict', hidden: true });
+        const cmp = h('div', { class: 'ed-cmp', hidden: true });
+        const isDirty = () => !!content.isNew || editor.area.value !== content.text;
+        function paintBar() {
+          const dirty = isDirty();
+          note.textContent = content.isNew ? 'New file. Nothing is written until you save.' : dirty ? 'Unsaved changes' : 'No changes';
+          saveBtn.disabled = !dirty || state.saving;
+          discardBtn.textContent = dirty ? 'Discard' : 'Close';
+        }
+        function changed() {
+          const was = DRAFTS.has(dk);
+          if (isDirty()) setDraft(dk, { text: editor.area.value, mtime: base.mtime, isNew: !!content.isNew }); else dropDraft(dk);
+          paintBar();
+          if (was !== DRAFTS.has(dk)) o.changed?.();
+        }
+        function discard() {
+          const gone = content.isNew;
+          dropDraft(dk); st.editing = false; o.changed?.();
+          if (!gone) { showFile(e, null, true); return; }
+          st.sel = null;
+          prev.replaceChildren(h('div', { class: 'dim fempty', style: 'padding:20px' }, 'Pick a file.'));
+        }
+        function takeTheirs() {
+          e.isNew = false; dropDraft(dk); st.editing = false; o.changed?.();
+          showFile(e, null, true);
+        }
+        function compare() {
+          cmp.hidden = !cmp.hidden;
+          if (cmp.hidden) return;
+          const hunks = diffHunks(state.conflict.text, editor.area.value);
+          cmp.replaceChildren(h('div', { class: 'ed-cmph' }, 'Red is on disk now, green is what you typed'), hunks.length ? hunksEl(hunks, langOf(e.name)) : h('div', { class: 'cvd-note' }, h('span', null, 'The text is the same.')));
+        }
+        function setConflict(c) {
+          state.conflict = c;
+          cmp.hidden = true;
+          strip.hidden = !c;
+          if (!c) return;
+          strip.replaceChildren(
+            h('span', null, !c.exists ? 'Deleted on disk while you edited' : content.isNew ? 'This file already exists' : 'Changed on disk while you edited'),
+            h('span', { class: 'sp' }),
+            c.exists && c.text != null ? h('button', { class: 'btn sm', onclick: compare }, 'Compare') : null,
+            h('button', { class: 'btn sm', onclick: () => save(true) }, 'Keep mine'),
+            h('button', { class: 'btn sm', onclick: takeTheirs }, 'Take theirs'));
+        }
+        async function save(force) {
+          if (state.saving || (!isDirty() && !force)) return;
+          state.saving = true; paintBar();
+          const text = editor.area.value;
+          try {
+            const r = await saveFile({ id: p.id, path: e.path, text, ...(content.isNew ? { create: true } : { baseMtime: base.mtime }), ...(force ? { force: true } : {}) });
+            if (r.conflict) { setConflict(r); return; }
+            const created = content.isNew;
+            content.isNew = false; e.isNew = false;
+            content.mtime = r.mtime; content.size = r.size; content.text = text;
+            base.mtime = r.mtime; cur.mtime = r.mtime; cur.text = text;
+            setConflict(null);
+            changed();
+            toast('Saved ' + e.name, 'ok');
+            if (created) { PATHS.delete(p.id); reveal(e.path); }
+          } catch (err) { toast('save failed: ' + err.message, 'err'); } finally { state.saving = false; paintBar(); }
+        }
+        paintBar();
+        prev.append(h('div', { class: 'fedbar' }, note, h('span', { class: 'sp' }), discardBtn, saveBtn), strip, cmp, editor.el);
+        setTimeout(() => {
+          const line = st.line || 0;
+          const at = line > 1 ? editor.area.value.split('\n').slice(0, line - 1).join('\n').length + 1 : 0;
+          if (!kept || !touch()) editor.area.focus({ preventScroll: true });
+          editor.area.setSelectionRange(at, at);
+          editor.area.scrollTop = Math.max(0, line - 4) * parseFloat(getComputedStyle(editor.area).lineHeight);
+        }, 0);
+      }
       function render() {
         prev.innerHTML = '';
         const showDiff = wantDiff && diff && !diff.error && diff.text;
@@ -1935,22 +2224,15 @@ FEAT.code = (() => {
           status ? h('span', { class: 'chst s' + (status === '?' ? 'Q' : status), title: STATUS_TITLE[status] || status }, status) : null,
           h('span', { class: 'dim mono', style: 'font-size:11px' }, fmtB(content.size || e.size)),
           h('span', { class: 'sp' }),
-          status ? h('button', { class: 'btn sm fmode' + (showDiff ? ' primary' : ''), title: 'show what changed', onclick: () => { st.mode = 'diff'; showFile(e); } }, gl('± diff')) : null,
-          o.select ? null : h('button', { class: 'btn sm fmode' + (!showDiff && !st.editing ? ' primary' : ''), title: 'show the whole file', onclick: () => { st.mode = 'content'; st.editing = false; showFile(e); } }, gl('▤ content')),
+          status ? h('button', { class: 'btn sm fmode' + (showDiff ? ' primary' : ''), title: 'show what changed', onclick: () => { st.mode = 'diff'; st.editing = false; showFile(e, null, true); } }, gl('± diff')) : null,
+          o.select ? null : h('button', { class: 'btn sm fmode' + (!showDiff && !st.editing ? ' primary' : ''), title: 'show the whole file', onclick: () => { st.mode = 'content'; st.editing = false; showFile(e, null, true); } }, gl('▤ content')),
           isHtml && !showDiff && !st.editing ? h('button', { class: 'btn sm', title: htmlSource ? 'show the page rendered' : 'show the HTML source', onclick: () => { st.mode = htmlSource ? 'content' : 'source'; render(); } }, gl(htmlSource ? '◫ rendered' : '‹› source')) : null,
-          !o.noEdit && !content.error && !content.binary && !content.truncated ? h('button', { class: 'btn sm' + (st.editing ? ' primary' : ''), title: 'edit in place (simple text editor)', onclick: () => { st.mode = 'content'; st.editing = true; render(); } }, gl('✎ edit')) : null,
+          canEdit ? h('button', { class: 'btn sm' + (st.editing ? ' primary' : ''), title: 'edit this file (E)', onclick: startEdit }, gl('✎ edit')) : null,
           h('a', { class: 'btn sm', href: `/api/download/${p.id}?path=${encodeURIComponent(e.path)}&inline=1`, target: '_blank', rel: 'noopener', title: 'open in a new tab' }, gl(o.select ? '↗ Open' : '↗ open')),
           h('a', { class: 'btn sm' + (o.select ? ' primary' : ''), href: `/api/download/${p.id}?path=${encodeURIComponent(e.path)}`, download: e.name, title: 'download this file' }, gl(o.select ? '⇩ Download' : '⇩ download')),
           h('button', { class: 'btn sm ghost', title: st.wide ? 'show tree' : 'hide tree', onclick: () => { st.wide = !st.wide; !o.st && localStorage.setItem('bd.fwide', st.wide ? '1' : '0'); el.querySelector('.fwrap').classList.toggle('wide', st.wide); } }, gico(st.wide ? '⇤' : '⇥', 15)));
         prev.append(bar);
-        if (st.editing && content && !content.error && !content.binary) {
-          const ta = h('textarea', { class: 'fedit', spellcheck: false }); ta.value = content.text;
-          ta.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Tab') { ev.preventDefault(); const s0 = ta.selectionStart; ta.setRangeText('  ', s0, ta.selectionEnd, 'end'); } if ((ev.metaKey || ev.ctrlKey) && ev.key === 's') { ev.preventDefault(); saveBtn.click(); } });
-          const saveBtn = h('button', { class: 'btn sm primary', onclick: async () => { try { const r = await api('savefile', { id: p.id, path: e.path, text: ta.value, mtime: content.mtime }); content.mtime = r.mtime; content.size = r.size; content.text = ta.value; st.editing = false; toast('saved ' + e.name, 'ok'); showFile(e); } catch (err) { toast('save failed: ' + err.message, 'err'); } } }, gl('💾 Save (⌘S)'));
-          prev.append(h('div', { class: 'fedbar' }, h('span', { class: 'dim' }, 'Editing in place. Save refuses if the file changed on disk meanwhile (a Claude session may be working here).'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost', onclick: () => { st.editing = false; render(); } }, 'Cancel'), saveBtn), ta);
-          setTimeout(() => { ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 0);
-          return;
-        }
+        if (st.editing && canEdit) { editView(); return; }
         if (showDiff) { prev.append(h('div', { class: 'fdiff', 'data-root': (gitTarget || p).path, 'data-rel': repoRel(e.path) }, diffEl(diff.text, langOf(e.name)))); return; }
         if (content.error) { prev.append(h('div', { class: 'dim', style: 'padding:20px' }, content.error)); return; }
         const media = mediaOf(e.name), raw = `/api/download/${p.id}?path=${encodeURIComponent(e.path)}&inline=1`;
@@ -1960,11 +2242,19 @@ FEAT.code = (() => {
         if (isHtml && !htmlSource) { const frame = h('iframe', { class: 'fmedia pdf', title: e.name }); frame.setAttribute('sandbox', ''); frame.src = raw; prev.append(keysStayOnPage(frame)); return; }
         if (content.binary) { prev.append(h('div', { class: 'dim', style: 'padding:20px' }, 'binary file — use download')); return; }
         if (status && diff && diff.error) prev.append(h('div', { class: 'dim', style: 'padding:6px 12px' }, 'diff: ' + diff.error));
-        prev.append(codeEl(content.text, langOf(e.name), { wrap: o.select || wrapOn(), line: st.line, rel: repoRel(e.path), root: gitTarget?.path }), content.truncated ? h('div', { class: 'dim' }, '… truncated (2 MB shown) — download for the whole file') : null);
+        prev.append(codeEl(content.text, langOf(e.name), { wrap: o.select || wrapOn(), line: st.line, rel: repoRel(e.path), root: gitTarget?.path, flash }));
+        if (content.truncated) prev.append(h('div', { class: 'dim' }, '… truncated (2 MB shown) — download for the whole file'));
         prev.querySelector('.cvl.hit')?.scrollIntoView({ block: 'center' });
       }
     };
-    loadDir('', tree, 0).then(() => { if (st.sel) { const row = tree.querySelector(`.frow.file[data-path="${CSS.escape(st.sel)}"]`); if (row) row.click(); else { const parts = st.sel.split('/'); if (parts.length > 1) { for (let i = 1; i < parts.length; i++) st.open.add(parts.slice(0, i).join('/')); loadDir('', tree, 0).then(() => setTimeout(() => { const r2 = tree.querySelector(`.frow.file[data-path="${CSS.escape(st.sel)}"]`); if (r2) r2.click(); }, 400)); } } } else if (o.newest && !IS_PHONE) tree.querySelector('.frow.file')?.click(); });
+    st.refresh = async () => {
+      const e = cur.e;
+      if (!e || e.isNew || st.editing || DRAFTS.has(fileKey(p.id, e.path))) return;
+      const next = await api(`read/${p.id}?path=${encodeURIComponent(e.path)}`).catch(() => null);
+      if (!next || next.error || cur.e !== e || st.editing || next.mtime === cur.mtime) return;
+      showFile(e, next.binary || cur.text == null || next.text == null ? new Set() : changedLines(cur.text, next.text));
+    };
+    loadDir('', tree, 0).then(() => { if (st.sel) { const row = tree.querySelector(`.frow.file[data-path="${CSS.escape(st.sel)}"]`); if (row) row.click(); else if (DRAFTS.get(fileKey(p.id, st.sel))?.isNew) showFile({ name: st.sel.split('/').pop(), path: st.sel, size: 0, isNew: true }); else { const parts = st.sel.split('/'); if (parts.length > 1) { for (let i = 1; i < parts.length; i++) st.open.add(parts.slice(0, i).join('/')); loadDir('', tree, 0).then(() => setTimeout(() => { const r2 = tree.querySelector(`.frow.file[data-path="${CSS.escape(st.sel)}"]`); if (r2) r2.click(); }, 400)); } } } else if (o.newest && !IS_PHONE) tree.querySelector('.frow.file')?.click(); });
   }
 
   return { tabFiles, diff: diffEl, hunks: hunksEl, lines: codeEl, open: V.open, back: V.back, onState, rightOpen, filesOn, deepLink, termBar, termBarKey, toolOpen, showFiles, openFile: openAbs, peek, openDiff, sheetOpen, closeSheet, setSize, toChat, state: V.C };
