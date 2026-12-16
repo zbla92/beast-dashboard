@@ -130,8 +130,24 @@ body.chat-wide { --chat-col: 100%; --chat-user-max: 100%; }
 .ltool .spin { width: 11px; height: 11px; }
 .ltool .ic { color: var(--chat-tool); }
 
-.turn.assistant.cmenu { padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--signal) 42%, transparent); border-radius: 16px; background: color-mix(in srgb, var(--signal) 9%, rgba(26,29,34,.86)); box-shadow: var(--hl-soft); }
-.turn.assistant.cmenu > .who { font-size: var(--fs-sm); font-weight: 600; }
+.conv .reqs > .rq { --rq: var(--signal); position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 14px 12px 16px; border: 1px solid var(--line); border-left: 3px solid var(--rq); border-radius: var(--r-lg); background: var(--glass-2); box-shadow: var(--hl-soft); animation: rq-in .18s var(--ease); }
+.conv .reqs > .rq-q { --rq: var(--signal); }
+.conv .reqs > .rq-perm { --rq: var(--perm); }
+.conv .reqs > .rq-prob { --rq: var(--red); }
+.conv .reqs > .rq-ok { --rq: var(--green); }
+.conv .reqs > .rq-settled { opacity: .7; }
+.conv .reqs > .rq > .rq-h,.conv .reqs > .rq > .fp2-fc-h { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+.rq-h > .ico, .reqs > .rq > .fp2-fc-h > .ico { flex: none; color: var(--rq); }
+.rq-h .sp { flex: 1; }
+.rq-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rq-age { flex: none; font-family: var(--mono); font-size: var(--fs-2xs); font-weight: 400; color: var(--dim); }
+@keyframes rq-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .conv .reqs > .rq { animation: none; } }
+.rqpill-wrap { position: sticky; bottom: 10px; z-index: 2; display: flex; justify-content: center; height: 0; max-width: none; pointer-events: none; }
+.rqpill-wrap:has(.rqpill:not(.hidden)) { height: 48px; }
+.rqpill { align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; height: 34px; margin-bottom: 4px; padding: 0 14px 0 10px; border: 1px solid color-mix(in srgb, var(--signal) 55%, transparent); border-radius: var(--r-pill); background: var(--glass-solid); box-shadow: 0 10px 26px -8px rgba(0,0,0,.6); color: var(--signal); font: inherit; font-size: var(--fs-md); font-weight: 600; cursor: pointer; pointer-events: auto; touch-action: manipulation; animation: rq-in .18s var(--ease); }
+.rqpill:hover, .rqpill:focus-visible { background: color-mix(in srgb, var(--signal) 14%, var(--glass-solid)); }
+@media (prefers-reduced-motion: reduce) { .rqpill { animation: none; } }
 .cmenu-q.mono { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #0e0f12; font-size: 12.5px; }
 .cmenu-opts .cmenu-opt { border-radius: 12px; }
 .turn.ask .askrow .btn { border-radius: var(--r-pill); }
@@ -299,6 +315,10 @@ body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .
   .cctx .ctxm { height: 32px; font-size: var(--fs-sm); }
   .qstack, .qchips { padding: 6px 10px 0; }
   .qpin { --pin-side: 12px; font-size: 14px; }
+  .conv .reqs > .rq { padding: 12px 12px 12px 14px; }
+  .conv .reqs > .rq .btn { min-height: 44px; }
+  .conv .reqs > .rq .askrow { flex-wrap: wrap; }
+  .rqpill { height: 40px; }
   .titem .tn { font-size: var(--fs-lg); }
 }
 

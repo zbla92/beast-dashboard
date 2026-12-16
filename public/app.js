@@ -384,6 +384,7 @@ function fillLive(el, turn) {
     now.parentElement.classList.remove('hidden');
   }
 }
+const requestHead = (icon, text, at) => h('div', { class: 'who rq-h' }, ico(icon, 14), h('span', { class: 'rq-t' }, text), h('span', { class: 'sp' }), at ? h('span', { class: 'rq-age' }, ago(at)) : null);
 function askCard(name, req, done) {
   const planText = planOf(req);
   let sending = false, card;
@@ -396,12 +397,12 @@ function askCard(name, req, done) {
     const isPlan = req.tool === 'ExitPlanMode';
     const planBody = planText ? h('div', { class: 'ttext askplan' }) : null;
     if (planBody) planBody.innerHTML = mdLite(planText);
-    card = h('div', { class: 'turn assistant cmenu ask' }, h('div', { class: 'who' }, isPlan ? 'Claude has a plan ready' : 'Claude wants to use ' + (req.tool || 'a tool')),
+    card = h('div', { class: 'turn assistant cmenu ask rq ' + (isPlan ? 'rq-q' : 'rq-perm') }, requestHead(isPlan ? 'fileText' : 'alert', isPlan ? 'Claude has a plan ready' : 'Claude wants to use ' + (req.tool || 'a tool'), req.at),
       planBody || (isPlan ? null : h('div', { class: 'cmenu-q mono' }, req.what || req.tool || '')),
       h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', onclick: () => reply('allow', {}) }, isPlan ? 'Approve and start' : 'Allow'),
         h('button', { class: 'btn sm', onclick: () => reply('deny', null, isPlan ? 'The user wants to keep planning.' : 'The user denied this.') }, isPlan ? 'Keep planning' : 'Deny')));
   } else if (req.kind !== 'question') {
-    card = h('div', { class: 'turn assistant cmenu ask' }, h('div', { class: 'who' }, gl('⚠ Claude wants to use ' + (req.tool || 'a tool'))), h('div', { class: 'cmenu-q mono' }, req.what || req.tool || ''),
+    card = h('div', { class: 'turn assistant cmenu ask rq rq-perm' }, requestHead('alert', 'Claude wants to use ' + (req.tool || 'a tool'), req.at), h('div', { class: 'cmenu-q mono' }, req.what || req.tool || ''),
       h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', onclick: () => reply('allow') }, 'Allow'), h('button', { class: 'btn sm', onclick: () => reply('deny', null, 'The user denied this.') }, 'Deny')));
   } else {
     const qs = req.questions || []; const picked = qs.map(() => new Set()); const other = qs.map(() => '');
@@ -422,7 +423,7 @@ function askCard(name, req, done) {
       const inp = h('input', { class: 'txt askother', placeholder: 'Other…', oninput: e => { other[i] = e.target.value; sync(); }, onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter' && ready()) reply('allow', answersOf()); } });
       return h('div', { class: 'askq' }, h('div', { class: 'cmenu-q' }, q.header ? h('span', { class: 'ag-tag' }, q.header) : null, ' ', q.question, q.multiSelect ? h('span', { class: 'dim' }, '  (pick any)') : null), h('div', { class: 'cmenu-opts' }, btns), inp);
     });
-    card = h('div', { class: 'turn assistant cmenu ask' }, h('div', { class: 'who' }, gl('⚠ Claude is asking')), ...blocks,
+    card = h('div', { class: 'turn assistant cmenu ask rq rq-q' }, requestHead('chat', 'Claude is asking', req.at), ...blocks,
       h('div', { class: 'askrow' }, submit, h('button', { class: 'btn sm ghost', onclick: () => reply('deny', null, 'The user dismissed the question without answering.') }, 'Skip')));
   }
   return card;
@@ -454,6 +455,7 @@ function paintRequests(name) {
     const sc = b.querySelector('.cscroll'), stuck = sc && following(sc);
     requestTail(b, b.dataset.chat);
     if (stuck) sc.scrollTop = sc.scrollHeight;
+    feat('requestsShown', b);
   }
 }
 // Poll while a conversation is on screen (panel chat or session drawer): the transcript grows while Claude writes

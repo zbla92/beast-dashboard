@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
-const cardSrc = appSrc.slice(appSrc.indexOf('function askCard('), appSrc.indexOf('// Poll while a conversation is on screen'));
+const cardSrc = appSrc.slice(appSrc.indexOf('const requestHead = '),appSrc.indexOf('// Poll while a conversation is on screen'));
 const textOf = n => n == null || n === false ? '' : typeof n !== 'object' ? String(n) : Array.isArray(n) ? n.map(textOf).join('') : n.kids.map(textOf).join('');
 const findAll = (n, pred, out = []) => {
   if (Array.isArray(n)) for (const x of n) findAll(x, pred, out);
@@ -18,6 +18,8 @@ const boot = (o = {}) => {
     WeakMap, Map,
     h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids, isConnected: true, classList: { add() {}, remove() {}, toggle() {} }, innerHTML: '' }),
     gl: x => x,
+    ico: () => null,
+    ago: () => '2m',
     mdLite: t => 'MD:' + t,
     toast() {},
     api: async (ep, body) => { calls.push({ ep, body }); return { ok: true }; },

@@ -15,6 +15,7 @@ const el = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids, disabled: 
 const boot = problems => {
   const calls = [];
   const opened = [];
+  const painted = [];
   const ctx = {
     FEAT: { inbox: { close() {} } },
     S: { problems },
@@ -27,9 +28,10 @@ const boot = problems => {
     $: () => ({ classList: { add() {}, remove() {} }, replaceChildren() {} }),
     openTerm: name => opened.push(name),
     api: async ep => { calls.push(ep); return { ok: true }; },
+    paintRequests: name => painted.push(name),
   };
   vm.runInNewContext(src, ctx);
-  return { problems: ctx.FEAT.problems, calls, opened, state: ctx.S };
+  return { problems: ctx.FEAT.problems, calls, opened, painted, state: ctx.S };
 };
 const report = { id: 'p1', at: 1, session: 'claude-a', cwd: '/p', kind: 'missing-file', text: 'no .env here', seen: false };
 const HEADER = '[unattended run] started 2026-04-09 14:05, budget 60 min, finish by 2026-04-09 15:05 (local time)';
@@ -37,24 +39,24 @@ const NOTE = [HEADER, 'Nobody is watching this run.', 'If something is broken, r
 
 test('a problem card shows the chat, the kind, the time and the text', () => {
   const { problems } = boot([report]);
-  const [card] = problems.inboxCards();
-  const text = textOf(card);
+  const text = textOf(problems.card(report));
   assert.ok(text.includes('Shop') && text.includes('missing file') && text.includes('2m') && text.includes('no .env here'));
 });
 
-test('the inbox gets every unseen report and keeps the same node between updates', () => {
-  const { problems, state } = boot([report, { ...report, id: 'p2', session: 'claude-b' }]);
-  const first = problems.inboxCards();
-  assert.strictEqual(first.length, 2);
-  assert.strictEqual(problems.inboxCards()[0], first[0]);
-  assert.strictEqual(problems.count(), 2);
-  state.problems = [report];
-  assert.strictEqual(problems.inboxCards().length, 1);
+test('a chat gets one request per unseen report of its own, oldest first, and seen ones leave', async () => {
+  const { problems, painted, state } = boot([{ ...report, id: 'p2', at: 5 }, report, { ...report, id: 'p3', session: 'claude-b' }]);
+  assert.deepStrictEqual(problems.requests('claude-a').map(r => [r.id, r.at]), [['p:p2', 5], ['p:p1', 1]]);
+  assert.strictEqual(problems.count(), 3);
+  const card = problems.requests('claude-a')[1].card();
+  assert.ok(!textOf(card).includes('Open chat'));
+  await findAll(card, n => n.tag === 'button' && textOf(n) === 'Seen')[0].attrs.onclick();
+  assert.deepStrictEqual(state.problems.map(r => r.id), ['p2', 'p3']);
+  assert.deepStrictEqual(painted, ['claude-a']);
 });
 
 test('Seen posts to the seen route and Open chat opens the chat', async () => {
   const { problems, calls, opened } = boot([report]);
-  const [card] = problems.inboxCards();
+  const card = problems.card(report);
   await findAll(card, n => n.tag === 'button' && textOf(n) === 'Seen')[0].attrs.onclick();
   assert.deepStrictEqual(calls, ['problem/p1/seen']);
   findAll(card, n => n.tag === 'button' && textOf(n) === 'Open chat')[0].attrs.onclick();

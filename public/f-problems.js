@@ -3,7 +3,6 @@ FEAT.problems = (() => {
   const HEAD = /^\[unattended run\] started \d{4}-\d{2}-\d{2} \d{2}:\d{2}, budget (\d+) min, finish by \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(local time\)(?=\s|$)/;
   const TAIL = 'carry on with what you can.';
   const KINDS = { 'missing-file': 'missing file', credential: 'credential', tool: 'tool', task: 'task', other: 'other' };
-  const cards = new Map();
 
   const unseen = () => S.problems || [];
   const noteLabel = minutes => `Unattended run · ${minutes} min budget`;
@@ -32,22 +31,24 @@ FEAT.problems = (() => {
       n.rest.trim() ? h('div', { class: 'ttext', html: mdLite(n.rest) }) : null);
   }
 
-  function build(r, done) {
+  function build(r, done, inChat) {
     const seen = h('button', { class: 'btn ghost ibx-btn', type: 'button', title: 'mark as seen', onclick: async () => {
       seen.disabled = true;
       try { await api(`problem/${r.id}/seen`, {}); if (done) done(); } catch (e) { toast(e.message, 'err'); seen.disabled = false; }
     } }, 'Seen');
     const open = h('button', { class: 'btn primary ibx-btn', type: 'button', title: 'open the chat', onclick: () => { $('#modal').classList.add('hidden'); openTerm(r.session); } }, ico('chat', 15), 'Open chat');
-    return h('div', { class: 'ibx-row prcard', 'data-id': r.id },
-      h('div', { class: 'ibx-head' }, h('div', { class: 'ibx-id' }, h('span', { class: 'ibx-proj' }, claudeOf(r.session)?.label || r.session), h('span', { class: 'badge tag' }, KINDS[r.kind] || r.kind)), h('span', { class: 'sp' }), h('span', { class: 'dim prwhen' }, ago(r.at))),
+    return h('div', { class: 'ibx-row prcard rq rq-prob', 'data-id': r.id },
+      h('div', { class: 'ibx-head rq-h' }, ico('alert', 14), h('span', { class: 'rq-t' }, claudeOf(r.session)?.label || r.session), h('span', { class: 'badge tag' }, KINDS[r.kind] || r.kind), h('span', { class: 'sp' }), h('span', { class: 'rq-age' }, ago(r.at))),
       h('div', { class: 'prtext' }, r.text),
-      h('div', { class: 'ibx-acts' }, h('span', { class: 'sp' }), seen, open));
+      h('div', { class: 'ibx-acts' }, h('span', { class: 'sp' }), seen, inChat ? null : open));
   }
 
-  function inboxCards() {
-    const open = unseen();
-    for (const id of cards.keys()) if (!open.some(r => r.id === id)) cards.delete(id);
-    return open.map(r => { if (!cards.has(r.id)) cards.set(r.id, build(r)); return cards.get(r.id); });
+  function requests(name) {
+    return unseen().filter(r => r.session === name).map(r => ({
+      id: 'p:' + r.id,
+      at: r.at,
+      card: () => build(r, () => { S.problems = unseen().filter(x => x.id !== r.id); paintRequests(name); }, true),
+    }));
   }
 
   function openDialog(name) {
@@ -69,5 +70,5 @@ FEAT.problems = (() => {
     return h('button', { class: 'btn sm prmark', type: 'button', title: 'This chat reported a problem', onclick: () => openDialog(name) }, ico('alert', 13), mine.length > 1 ? mine.length + ' problems' : 'Problem');
   }
 
-  return { chatBar, inboxCards, count: () => unseen().length, split, bodyOf, previewOf, userBody };
+  return { chatBar, requests, card: build, count: () => unseen().length, split, bodyOf, previewOf, userBody };
 })();

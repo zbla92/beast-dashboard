@@ -6,7 +6,7 @@ FEAT.secret = (() => {
 
   const pending = () => S.secrets || [];
   const titleOf = c => c.kind === 'sudo' ? 'Claude needs your sudo password' : 'Claude needs ' + c.name;
-  const frame = (c, ...body) => h('div', { class: 'turn assistant cmenu scard', 'data-id': c.id }, h('div', { class: 'who' }, ico('lock', 14), titleOf(c)), ...body);
+  const frame = (c, ...body) => h('div', { class: 'turn assistant cmenu scard rq rq-perm' + (done.has(c.id) ? ' rq-settled' : ''), 'data-id': c.id }, requestHead('lock', titleOf(c), c.at), ...body);
   const answeredElsewhere = e => e.status === 404 || e.status === 409;
 
   function settle(c, text, ms) {
@@ -63,7 +63,7 @@ FEAT.secret = (() => {
     const open = pending();
     for (const [id, d] of done) if (d.left && !open.some(c => c.id === id)) done.delete(id);
     const shown = [...open.filter(c => !done.has(c.id)), ...[...done.values()].filter(d => !d.left).map(d => d.card)];
-    return shown.filter(c => c.session === name).map(c => ({ id: 's:' + c.id, at: c.at, sig: done.get(c.id)?.text || '', card: box => cardFor(c, box) }));
+    return shown.filter(c => c.session === name).map(c => ({ id: 's:' + c.id, at: c.at, sig: done.get(c.id)?.text || '', settled: done.has(c.id), card: box => cardFor(c, box) }));
   }
 
   return { requests };

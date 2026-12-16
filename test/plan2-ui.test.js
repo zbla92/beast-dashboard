@@ -11,6 +11,7 @@ const boot = (extra = {}) => {
     FEAT, ICONS: {}, S: { settings: { plans: true }, runtime: { sessions: [] } }, TERM: { open: false },
     localStorage: { getItem: () => null, setItem() {} },
     document: { addEventListener() {}, getElementById: () => null },
+    paintRequests() {},
     addEventListener() {}, setInterval() {}, matchMedia: () => ({ matches: false }), $: () => null, renderTermPanel() {},
     location: { search: '', origin: 'http://x' }, navigator: {}, URL, URLSearchParams,
     ...extra,
@@ -118,6 +119,20 @@ test('a new session name or cwd triggers a reload, an unchanged list does not', 
   p.onState();
   await new Promise(r => setImmediate(r));
   assert.strictEqual(calls, 2);
+});
+
+test('a finished plan is a request only in the chat that holds the plan', async () => {
+  const painted = [];
+  const finished = { kind: 'plan-finished', id: 'r/done', topic: 'done', title: 'Done', since: '2026-12-01T10:00:00.000Z', done: 3, total: 3 };
+  const S = { settings: { plans: true }, runtime: { sessions: [] } };
+  const p = boot({ S, h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids, classList: { add(...c) { this.added = c; } } }), ico: () => null, ago: () => '', paintRequests: () => painted.push(1), api: async () => ({ plans: [{ id: 'r/done', archived: null, sessions: ['claude-a'], offered: [] }, { id: 'r/other', archived: null, sessions: ['claude-b'], offered: [] }], requests: [finished] }) });
+  p.onState();
+  await new Promise(r => setImmediate(r));
+  assert.strictEqual(painted.length, 1);
+  assert.deepStrictEqual(p.requests('claude-a').map(r => r.id), ['plan:r/done']);
+  assert.deepStrictEqual(p.requests('claude-b'), []);
+  assert.deepStrictEqual(p.requests('claude-c'), []);
+  assert.deepStrictEqual(p.requests('claude-a')[0].card().classList.added, ['rq', 'rq-ok']);
 });
 
 const projects = [

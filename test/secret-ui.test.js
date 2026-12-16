@@ -16,6 +16,7 @@ const boot = (secrets, answer = async () => ({ ok: true })) => {
   const calls = [], painted = [], timers = [], toasts = [], went = [];
   const ctx = {
     FEAT: {}, S: { secrets }, h: el, ico: () => null,
+    requestHead: (icon, text) => el('div', { class: 'who rq-h' }, text),
     toast: (m, kind) => toasts.push({ m, kind }),
     api: async (ep, body) => { calls.push({ ep, value: body?.value }); return answer(ep); },
     paintRequests: name => painted.push(name),

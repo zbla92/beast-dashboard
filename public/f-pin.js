@@ -47,8 +47,55 @@
     return st;
   }
 
+  const EDGE = 24;
+  const waiting = name => requests(name, () => {}).filter(x => !x.settled).length;
+  const openCards = scroller => [...scroller.querySelectorAll('.reqs > .rq:not(.rq-settled)')];
+  const outOfView = scroller => {
+    const sr = scroller.getBoundingClientRect();
+    const inset = parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0;
+    return card => { const cr = card.getBoundingClientRect(); return !(cr.top < sr.bottom - EDGE && cr.bottom > sr.top + inset + EDGE); };
+  };
+
+  function attachPill(box, scroller) {
+    const txt = h('span', { class: 'rqpill-t' });
+    const go = () => {
+      const cards = openCards(scroller), card = cards.find(outOfView(scroller)) || cards[0];
+      if (!card) return;
+      card.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      card.querySelector('.scinput, .btn.primary, button, input, textarea')?.focus({ preventScroll: true });
+    };
+    const pill = h('button', { class: 'rqpill hidden', type: 'button', title: 'scroll to the oldest request', onclick: go }, ico('arrowDown', 14), txt);
+    const wrap = h('div', { class: 'rqpill-wrap' }, pill);
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const n = waiting(box.dataset.chat);
+      const hidden = !n || !scroller.getBoundingClientRect().height || !openCards(scroller).some(outOfView(scroller));
+      pill.classList.toggle('hidden', hidden);
+      const s = `${n} waiting on you`; if (txt.textContent !== s) txt.textContent = s;
+    };
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(update); };
+    const ro = new ResizeObserver(schedule);
+    scroller.addEventListener('scroll', schedule, { passive: true });
+    ro.observe(scroller);
+    scroller.append(wrap);
+    return { scroller, wrap, schedule, stop() { cancelAnimationFrame(raf); ro.disconnect(); scroller.removeEventListener('scroll', schedule); wrap.remove(); } };
+  }
+
+  function mark(box) {
+    const scroller = box.querySelector(':scope > .cscroll');
+    if (!scroller) return;
+    let st = box._rqpill;
+    if (st && (st.scroller !== scroller || !st.wrap.isConnected)) { st.stop(); st = null; }
+    if (!st) box._rqpill = st = attachPill(box, scroller);
+    st.schedule();
+  }
+
   FEAT.pin = {
+    waiting,
+    requestsShown: mark,
     conversation(name, conv, box) {
+      queueMicrotask(() => mark(box));
       const st = box._qpin;
       if (st && st.conv === conv) { st.schedule(); return; }
       if (st) st.stop();   // another chat in the same pane

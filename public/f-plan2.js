@@ -84,6 +84,7 @@
       pruneSent();
       pruneAnswers();
       sync();
+      paintRequests();
       if (DEEP.id) openLoose(DEEP.id);
       DEEP.id = null;
       if (TERM.open) renderTermPanel();
@@ -575,6 +576,16 @@
       h('div', { class: 'fp2-lr-b' },
         h('button', { class: 'btn primary', onclick: () => archivePlan(req) }, 'Archive'),
         h('button', { class: 'btn', onclick: () => keepPlan(req) }, 'Keep open')));
+  }
+
+  function requests(name) {
+    if (!enabled()) return [];
+    return ST.requests.filter(r => ST.sums.some(p => p.id === r.id && p.sessions.includes(name))).map(r => ({
+      id: 'plan:' + r.id,
+      at: Date.parse(r.since) || 0,
+      sig: JSON.stringify(r),
+      card: () => { const el = finishedCard(r); el.classList.add('rq', 'rq-ok'); return el; },
+    }));
   }
 
   const keepButton = p => h('button', { class: 'btn ghost', title: 'Hide it for a week', onclick: () => keepPlan(p) }, 'Keep');
@@ -1212,5 +1223,5 @@
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.open) openFromLink(ev.data.open); });
   try { new BroadcastChannel('bd-nav').onmessage = ev => { if (ev.data && ev.data.open) openFromLink(ev.data.open); }; } catch {}
 
-  FEAT.plan2 = { rightOpen, onState, termShown, termBar, termBarKey, termItem, plan: onPlan, live, sessMenu, planFor, readOpen, ringMarkup, bucketEvents, orgPlans, planNames, answerMsg, answerChip, finishedCard, openLoose, closing, answersSent, answersBack, updateMsg, makeMsg, continueMsg, leaveMsg, finishedWhen, openMake, actionsMenu, questionsRow, sheet, sendToSession, saveAnswer, phaseSheet, taskSheet, archivedOf };
+  FEAT.plan2 = { requests, rightOpen, onState, termShown, termBar, termBarKey, termItem, plan: onPlan, live, sessMenu, planFor, readOpen, ringMarkup, bucketEvents, orgPlans, planNames, answerMsg, answerChip, finishedCard, openLoose, closing, answersSent, answersBack, updateMsg, makeMsg, continueMsg, leaveMsg, finishedWhen, openMake, actionsMenu, questionsRow, sheet, sendToSession, saveAnswer, phaseSheet, taskSheet, archivedOf };
 })();
