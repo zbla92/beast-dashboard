@@ -24,6 +24,10 @@
 .timg { display: block; width: 96px; height: 64px; margin: 2px 0 6px 26px; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--chat-pill); cursor: pointer; }
 .timg img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .trow:has(> .tr-open) > .timg { grid-column: 1 / -1; }
+.cvd-tfile { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 10px; font-size: var(--fs-sm); color: var(--accent2); cursor: pointer; border-bottom: 1px solid var(--card-edge); }
+.cvd-tfile span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cvd-tfile:hover { background: var(--fill2); }
+.cvd-tfile:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 @media (max-width: 900px) {
   .modal .box.fpv { position: relative; background: var(--glass-solid); backdrop-filter: none; -webkit-backdrop-filter: none; }

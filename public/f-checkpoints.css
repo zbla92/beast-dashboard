@@ -12,11 +12,11 @@
 .ckp-row.undone .ckp-sum { opacity: .75; text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
 .ckp-row.undone .ckp-tag { text-decoration: none; }
 
-.modal .box.ckp-box { width: min(980px, 96vw); max-height: 90vh; }
+.modal .box.ckp-box { width: min(620px, 96vw); max-height: 90vh; }
 .ckp-sub { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; font-size: var(--fs-sm); color: var(--muted); min-width: 0; }
 .ckp-prompt { flex: 1 1 260px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ckp-tot { font-size: var(--fs-sm); white-space: nowrap; }
-.ckp-body { display: grid; grid-template-columns: minmax(220px, 34%) 1fr; gap: 12px; padding-top: 12px; padding-bottom: 12px; min-height: 0; }
+.ckp-body { display: grid; gap: 12px; padding-top: 12px; padding-bottom: 12px; min-height: 0; }
 .ckp-files { display: flex; flex-direction: column; gap: 12px; min-width: 0; overflow: auto; max-height: 64vh; }
 .ckp-repo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ckp-rh { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-sm); min-width: 0; }
@@ -24,10 +24,7 @@
 .ckp-top { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .ckp-file { padding: 6px 8px; gap: 8px; }
 .ckp-file .chpath { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
-.ckp-file.on { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
 .ckp-more { font-size: var(--fs-sm); padding: 2px 8px; }
-.ckp-diff { margin: 0; max-height: 64vh; min-width: 0; }
-.ckp-pick { padding: 12px; font-family: var(--sans, inherit); }
 .ckp-warn { margin: 6px 0 0; padding: 7px 10px; border-radius: var(--r); font-size: var(--fs-sm); line-height: 1.45; color: var(--amber); background: color-mix(in srgb, var(--amber) 10%, transparent); }
 .box.confirm p.ckp-warn { color: var(--amber); }
 
@@ -50,9 +47,6 @@
 .ckp-li.undone .ckp-pr { text-decoration: line-through; color: var(--muted); }
 
 @media (max-width: 900px) {
-  .ckp-body { grid-template-columns: 1fr; }
-  .ckp-files { max-height: 32vh; }
-  .ckp-diff { max-height: 46vh; }
   .ckp-row .btn.sm { height: 32px; }
   .ckp-sum { min-height: 32px; }
 }

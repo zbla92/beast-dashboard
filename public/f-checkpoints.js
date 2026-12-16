@@ -27,7 +27,7 @@
         t.add ? h('b', { class: 'ckp-a' }, '+' + t.add) : null, t.del ? h('b', { class: 'ckp-d' }, '−' + t.del) : null,
         e.repos.length > 1 ? h('span', { class: 'ckp-n' }, e.repos.length + ' repos') : null,
         u ? h('span', { class: 'ckp-tag' }, 'undone ' + hm(u.startAt)) : null),
-      h('button', { class: 'btn sm ghost', onclick: () => openTurn(name, e.id) }, 'Diff'),
+      h('button', { class: 'btn sm ghost', onclick: () => peekTurn(name, e, e.repos[0]) }, 'Diff'),
       u ? h('button', { class: 'btn sm ghost', disabled: busy, title: busy ? 'wait until Claude is done' : 'put the changes back', onclick: () => undo(name, u.id, true) }, 'Redo')
         : h('button', { class: 'btn sm ghost', disabled: busy, title: busy ? 'wait until Claude is done' : 'put the files this turn changed back the way they were before it', onclick: () => undo(name, e.id, false) }, ico('undo', 13), 'Undo'));
   }
@@ -74,30 +74,26 @@
     return close;
   }
 
+  function peekTurn(name, e, x, file) {
+    const title = e.kind === 'undo' ? 'Undo at ' + hm(e.startAt) : `Turn #${e.n} · ${hm(e.startAt)}`;
+    if (!FEAT.code.openDiff({ session: name, id: e.id, top: x.top, files: x.list, file, title })) toast('Could not open this turn in the viewer', 'err');
+  }
+
   async function openTurn(name, id) {
     const c = await fetchCk(name); const e = c.items.find(x => x.id === id);
     if (!e) return toast('that checkpoint is gone', 'err');
     const t = totals(e); const u = e.kind === 'turn' ? undoneBy(c.items, e) : null;
-    const diffBox = h('div', { class: 'cvd-box ckp-diff', 'data-session': name }, h('div', { class: 'dim ckp-pick' }, 'Pick a file to see its diff.'));
-    let sel = null;
-    const show = async (x, file, row) => {
-      if (sel) sel.classList.remove('on'); sel = row; if (row) row.classList.add('on');
-      diffBox.dataset.root = x.top; diffBox.textContent = 'loading…';
-      try {
-        const r = await api(`checkpoint-diff?session=${enc(name)}&id=${enc(e.id)}&top=${enc(x.top)}${file ? '&file=' + enc(file) : ''}`);
-        diffBox.replaceChildren(...[r.truncated ? h('div', { class: 'cvd-note' }, '(truncated at 600 KB)') : null, FEAT.code.diff(r.text)].filter(Boolean));
-      } catch (err) { diffBox.textContent = err.message; }
-    };
+    let close = null;
+    const show = (x, file) => { close(); peekTurn(name, e, x, file); };
     const repos = e.repos.map(x => h('div', { class: 'ckp-repo' },
       h('div', { class: 'ckp-rh' }, ico('folder', 13), h('span', { class: 'mono ckp-top', title: x.top }, home(x.top)), h('span', { class: 'sp' }),
-        h('button', { class: 'btn sm ghost', onclick: ev => show(x, '', ev.currentTarget) }, 'All files')),
+        h('button', { class: 'btn sm ghost', onclick: () => show(x) }, 'All files')),
       x.others && x.others.length ? h('div', { class: 'ckp-warn' }, 'Also working in this repo during this turn: ' + x.others.join(', ')) : null,
-      x.list.map(f => { const row = h('div', { class: 'chfile ckp-file', title: f.f, onclick: () => show(x, f.f, row) },
+      x.list.map(f => h('div', { class: 'chfile ckp-file', title: f.f, onclick: () => show(x, f.f) },
         h('span', { class: 'chst s' + f.s }, f.s), fileIcon(f.f), h('span', { class: 'chpath' }, f.f),
-        f.a ? h('span', { class: 'chnum add' }, '+' + f.a) : null, f.d ? h('span', { class: 'chnum del' }, '−' + f.d) : null); return row; }),
+        f.a ? h('span', { class: 'chnum add' }, '+' + f.a) : null, f.d ? h('span', { class: 'chnum del' }, '−' + f.d) : null)),
       x.files > x.list.length ? h('div', { class: 'dim ckp-more' }, `… ${x.files - x.list.length} more — see All files`) : null));
     const busy = busyOf(name);
-    let close = null;
     const act = e.kind === 'undo' ? h('button', { class: 'btn', disabled: busy, onclick: () => { close(); undo(name, e.id, true); } }, 'Redo')
       : u ? h('button', { class: 'btn', disabled: busy, onclick: () => { close(); undo(name, u.id, true); } }, 'Redo')
       : h('button', { class: 'btn primary', disabled: busy, title: busy ? 'wait until Claude is done' : '', onclick: () => { close(); undo(name, e.id, false); } }, ico('undo', 14), 'Undo this turn');
@@ -106,10 +102,9 @@
         h('div', { class: 'ckp-sub' }, e.prompt ? h('span', { class: 'ckp-prompt' }, e.prompt) : null,
           h('span', { class: 'mono ckp-tot' }, plural(t.files, 'file'), ' ', h('b', { class: 'ckp-a' }, '+' + t.add), ' ', h('b', { class: 'ckp-d' }, '−' + t.del)),
           u ? h('span', { class: 'ckp-tag' }, 'undone ' + hm(u.startAt)) : null)),
-      h('div', { class: 'sbody ckp-body' }, h('div', { class: 'ckp-files' }, repos), diffBox),
+      h('div', { class: 'sbody ckp-body' }, h('div', { class: 'ckp-files' }, repos)),
       h('div', { class: 'foot' }, h('button', { class: 'btn ghost', onclick: () => openList(name) }, 'All turns'), h('span', { class: 'sp' }), h('button', { class: 'btn ghost', onclick: () => close() }, 'Close'), act));
     close = modal(box);
-    const first = e.repos[0]; if (first && first.list.length === 1) show(first, first.list[0].f, box.querySelector('.ckp-file'));
   }
 
   async function openList(name) {

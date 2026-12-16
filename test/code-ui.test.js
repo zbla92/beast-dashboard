@@ -85,3 +85,7 @@ test('discard keeps the repo it asked about', () => {
   assert.match(discard, /rowOp\(id, f, 'changes'/);
   assert.doesNotMatch(discard.slice(discard.indexOf('await confirmBox')), /C\.root/);
 });
+
+test('the tool card open button opens the file as a plain path', () => {
+  assert.match(src, /openAbs\(t\.file\); \}/);
+});

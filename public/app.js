@@ -1699,7 +1699,7 @@ function toolDetailView(d) {
   if (d.error && !d.name) return h('div', { class: 'dim' }, d.error);
   const pre = (txt, cls = '') => h('pre', { class: 'mcode tout ' + cls }, txt);
   if (d.name === 'Bash' || d.name === 'PowerShell') return [pre('$ ' + d.cmd, 'tcmd'), d.out ? pre(d.out) : h('div', { class: 'dim tnone' }, d.done ? 'no output' : 'running…')];
-  if (d.hunks) return [h('div', { class: 'cvd-box cvd-tool' }, FEAT.code.hunks(d.hunks, langOf(d.file)), d.more ? h('div', { class: 'dim tnone' }, '… more changes not shown') : null), d.out ? pre(d.out, 'terr') : null];
+  if (d.hunks) return [h('div', { class: 'cvd-box cvd-tool' }, d.file ? h('button', { class: 'cvd-tfile', title: d.file, onclick: ev => { ev.stopPropagation(); FEAT.code.openFile(d.file); } }, fileIcon(d.file), h('span', null, d.file.split('/').pop())) : null, FEAT.code.hunks(d.hunks, langOf(d.file)), d.more ? h('div', { class: 'dim tnone' }, '… more changes not shown') : null), d.out ? pre(d.out, 'terr') : null];
   if (d.name === 'Agent' || d.name === 'Task') return [h('details', { class: 'tprompt' }, h('summary', null, 'prompt'), pre(d.prompt)), d.out ? h('div', { class: 'ttext tans', html: mdLite(d.out) }) : h('div', { class: 'dim tnone' }, 'working…')];
   if (d.qa) return h('div', { class: 'tqa' }, d.qa.map(x => h('div', null, h('div', { class: 'q' }, x.q), h('div', { class: 'a' }, x.a || '—'))));
   return [d.input && d.input !== '{}' ? pre(d.input) : null, d.out ? pre(d.out) : d.image ? h('div', { class: 'dim tnone' }, 'image') : null];

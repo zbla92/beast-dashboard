@@ -102,7 +102,9 @@ FEAT.preview = (() => {
     const hit = ev.target.closest?.('.mcopy, .mpath'); if (!hit) return;
     ev.preventDefault(); ev.stopPropagation();
     if (hit.classList.contains('mcopy')) { copyBlock(hit); return; }
-    open(hit.dataset.path, +hit.dataset.line || 0, imagesOf(hit));
+    const path = hit.dataset.path, line = +hit.dataset.line || 0;
+    if (!mediaOf(path) && !isHtml(path) && FEAT.code.peek(path, line)) return;
+    open(path, line, imagesOf(hit));
   }, true);
 
   const isPicture = path => /\.(png|jpe?g|gif|webp)$/i.test(path);

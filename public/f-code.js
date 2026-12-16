@@ -827,6 +827,7 @@ FEAT.code = (() => {
     }
 
     function openRow(f, sec) {
+      C.turn = null;
       C.sel = sec + ':' + f.rel;
       if (single()) { C.one = f.rel; enterView(); paint(); return; }
       if ((PREF.scope === 'staged' && !isStaged(f)) || (PREF.scope === 'unstaged' && !isChange(f))) setScope('all');
@@ -847,6 +848,7 @@ FEAT.code = (() => {
     }
 
     function openFile(rel, mode = 'auto', line = 0) {
+      C.turn = null;
       TREE.sel = rel; TREE.mode = mode; TREE.line = line; TREE.editing = false;
       stamp.tree = null;
       setTab('files');
@@ -1247,7 +1249,24 @@ FEAT.code = (() => {
 
     const bigSkel = () => [h('div', { class: 'cv-skel big' }, skelBars(10, 30, 60))];
 
+    function paintTurnView() {
+      const t = C.turn;
+      const items = t.files.map(f => {
+        const url = `checkpoint-diff?session=${enc(t.session)}&id=${enc(t.id)}&top=${enc(t.top)}&file=${enc(f.f)}`;
+        return { key: f.f, rel: f.f, letter: f.s, add: f.a || 0, del: f.d || 0, binary: false, url, sig: url };
+      });
+      const one = single() ? C.one : null;
+      show(D.vScope, false); show(D.vPos, false); show(D.vPrev, false); show(D.vNext, false);
+      show(D.vMeta, false); stamp.meta = '';
+      setText(D.vLabel, one ? baseOf(one) : t.title);
+      D.vLabel.title = one || t.title;
+      D.stack.set(one ? items.filter(i => i.rel === one) : items, 'turn|' + t.id);
+      paintStat();
+      paintEmpty('', null);
+    }
+
     function paintChangesView() {
+      if (C.turn?.root === C.root) { paintTurnView(); return; }
       const d = detail();
       show(D.vScope, true);
       setText(D.vScopeT, SCOPES[PREF.scope]);
@@ -1437,7 +1456,7 @@ FEAT.code = (() => {
       D.branchAhead = h('span', { class: 'cv-arrow', hidden: true, title: 'Commits to push' });
       D.branchBehind = h('span', { class: 'cv-arrow', hidden: true, title: 'Commits to pull' });
       D.branchBtn = h('button', { class: 'cv-branch', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', title: 'Switch or create a branch', onclick: openBranches }, ic('branch', 15), D.branchName, D.branchAhead, D.branchBehind, h('span', { class: 'cv-chev' }, ic('chevronDown', 14)));
-      const pickTab = key => { if (stacked() && C.step === 'view') { closeView(); dropViewLayer(); } if (panel) { PREF.panelTab = key; savePrefs(); } setTab(key); paint(); };
+      const pickTab = key => { C.turn = null; if (stacked() && C.step === 'view') { closeView(); dropViewLayer(); } if (panel) { PREF.panelTab = key; savePrefs(); } setTab(key); paint(); };
       const moreMenu = ev => openMenu(ev, [
         ...TABS.slice(2).map(([key, label]) => ({ label, cur: C.tab === key, onclick: () => pickTab(key) })),
         'sep',
@@ -1501,6 +1520,7 @@ FEAT.code = (() => {
 
     function select(id) {
       if (C.root === id) { paint(); return; }
+      if (C.turn?.root !== id) C.turn = null;
       C.root = id; C.sel = null; C.one = null; C.commit = null; C.commitData = null; C.port = null;
       stamp.tree = null; stamp.frame = null; TREE.sel = null;
       if (!panel && id) localStorage.setItem('bd.code.root', id);
@@ -1533,7 +1553,7 @@ FEAT.code = (() => {
     function resolveWant() {
       const w = C.want;
       if (!w || w.root !== C.root || !detail()) return;
-      C.want = null;
+      C.want = null; C.turn = null;
       const f = files().find(x => x.rel === w.rel);
       if (!f || w.line) { openFile(w.rel, w.line ? 'content' : 'auto', w.line); return; }
       C.sel = secOf(f) + ':' + f.rel;
@@ -1625,6 +1645,14 @@ FEAT.code = (() => {
       if (C.root !== root) select(root); else paint();
     }
 
+    function openTurn(root, turn) {
+      C.turn = { ...turn, root }; C.pin = root; C.want = null;
+      C.one = turn.file || null; C.sel = null;
+      setTab('changes');
+      if (single()) enterView();
+      if (C.root !== root) select(root); else paint();
+    }
+
     async function open(o = {}) {
       closePop();
       const fromTerm = TERM.open ? TERM.active : null;
@@ -1663,7 +1691,7 @@ FEAT.code = (() => {
 
     const step = dir => { if (C.tab === 'changes' && C.one) stepFile(dir); };
 
-    return { C, paint, back, open, openPath, leave, step };
+    return { C, paint, back, open, openPath, openTurn, leave, step };
   }
 
   const V = make('view');
@@ -1795,16 +1823,30 @@ FEAT.code = (() => {
 
   function toolOpen(t, ctx) {
     if (!t || !t.file || !['Edit', 'MultiEdit', 'Write'].includes(t.name)) return null;
-    return h('button', { class: 'tr-open', title: 'open ' + t.file + ' in the viewer', onclick: ev => { ev.stopPropagation(); openAbs(t.file, ctx && ctx.session); } }, 'open');
+    return h('button', { class: 'tr-open', title: 'open ' + t.file + ' in the viewer', onclick: ev => { ev.stopPropagation(); openAbs(t.file); } }, 'open');
   }
 
-  function openAbs(abs, line = 0) {
+  function peek(abs, line = 0) {
     const hit = rootForPath(abs);
-    if (!hit) { toast('Not inside a known git repo: ' + abs, 'err'); return; }
-    if (!TERM.open || !sessOf(TERM.active)?.claude) { V.open({ root: hit.root, file: hit.rel }); return; }
+    if (!hit) return false;
+    if (!TERM.open || !sessOf(TERM.active)?.claude) { V.open({ root: hit.root, file: hit.rel }); return true; }
     if (!WS.on) toggleWs(true);
     P.C.sess = TERM.active;
     P.openPath(hit.root, hit.rel, line);
+    return true;
+  }
+
+  function openDiff(turn) {
+    const hit = rootForPath(turn.top + '/');
+    if (!hit || !TERM.open || !sessOf(TERM.active)?.claude) return false;
+    if (!WS.on) toggleWs(true);
+    P.C.sess = TERM.active;
+    P.openTurn(hit.root, turn);
+    return true;
+  }
+
+  function openAbs(abs, line = 0) {
+    if (!peek(abs, line)) toast('Not inside a known git repo: ' + abs, 'err');
   }
 
   function onState() {
@@ -1918,5 +1960,5 @@ FEAT.code = (() => {
     loadDir('', tree, 0).then(() => { if (st.sel) { const row = tree.querySelector(`.frow.file[data-path="${CSS.escape(st.sel)}"]`); if (row) row.click(); else { const parts = st.sel.split('/'); if (parts.length > 1) { for (let i = 1; i < parts.length; i++) st.open.add(parts.slice(0, i).join('/')); loadDir('', tree, 0).then(() => setTimeout(() => { const r2 = tree.querySelector(`.frow.file[data-path="${CSS.escape(st.sel)}"]`); if (r2) r2.click(); }, 400)); } } } else if (o.newest && !IS_PHONE) tree.querySelector('.frow.file')?.click(); });
   }
 
-  return { tabFiles, diff: diffEl, hunks: hunksEl, lines: codeEl, open: V.open, back: V.back, onState, rightOpen, filesOn, deepLink, termBar, termBarKey, toolOpen, showFiles, openFile: openAbs, sheetOpen, closeSheet, setSize, state: V.C };
+  return { tabFiles, diff: diffEl, hunks: hunksEl, lines: codeEl, open: V.open, back: V.back, onState, rightOpen, filesOn, deepLink, termBar, termBarKey, toolOpen, showFiles, openFile: openAbs, peek, openDiff, sheetOpen, closeSheet, setSize, state: V.C };
 })();
