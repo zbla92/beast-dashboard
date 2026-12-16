@@ -8,13 +8,14 @@ FEAT.code = (() => {
   const WS = { on: localStorage.getItem('bd.code.ws') === '1', w: +localStorage.getItem('bd.code.wsw') || 460, host: null };
   const readPrefs = () => { try { return JSON.parse(localStorage.getItem('bd.code.prefs')) || {}; } catch { return {}; } };
   const readOpenFolders = () => { try { return JSON.parse(localStorage.getItem('bd.code.fopen') || '[]'); } catch { return []; } };
-  const PREF = { split: false, wrap: false, ws: false, scope: 'all', tab: 'changes', panelTab: 'changes', w: 340, ...readPrefs() };
+  const PREF = { layout: 'auto', wrapLines: null, ws: false, scope: 'all', tab: 'changes', panelTab: 'changes', w: 340, ...readPrefs() };
   const savePrefs = () => localStorage.setItem('bd.code.prefs', JSON.stringify(PREF));
 
   const LARGE_LINES = 3000;
   const MAX_FETCHES = 4;
   const PIN_MS = 2500;
   const SPLIT_MIN = 700;
+  const LAYOUTS = { auto: 'Auto', unified: 'Unified', split: 'Split' };
   const SCOPES = { all: 'Uncommitted', staged: 'Staged', unstaged: 'Unstaged' };
   const TABS = [['changes', 'Changes', 'diff'], ['files', 'Files', 'folder'], ['history', 'History', 'clock'], ['worktrees', 'Worktrees', 'fork'], ['preview', 'Preview', 'screen']];
   const LOCAL_ICONS = {
@@ -262,6 +263,63 @@ FEAT.code = (() => {
     return `<div class="cvd-cols">${col(0, 'o')}${col(1, 'n')}</div>`;
   }
 
+  const wrapOn = () => PREF.wrapLines ?? phone();
+  const splitFor = width => PREF.layout === 'split' || (PREF.layout === 'auto' && width >= SPLIT_MIN);
+  const linesEl = (p, split, wrap) => h('div', { class: 'cvd-lines' + (wrap ? ' wrap' : ''), html: diffHtml(p, split, wrap) });
+  const noteEl = text => h('div', { class: 'cvd-note' }, h('span', null, text));
+
+  function emptyReason(p) {
+    if (p.meta.some(l => l.startsWith('rename'))) return 'Renamed with no content changes.';
+    if (p.meta.some(l => l.startsWith('old mode'))) return 'File mode changed, no content changes.';
+    if (p.meta.some(l => l.startsWith('Binary'))) return 'Binary file, no text diff to show.';
+    return 'No text changes to show.';
+  }
+
+  function fitEl(p) {
+    const box = h('div', { class: 'cvd-fit' });
+    let key = '';
+    new ResizeObserver(() => {
+      const split = splitFor(box.clientWidth);
+      const wrap = wrapOn();
+      if (!box.clientWidth || key === split + '|' + wrap) return;
+      key = split + '|' + wrap;
+      box.replaceChildren(linesEl(p, split, wrap));
+    }).observe(box);
+    return box;
+  }
+
+  function diffEl(text, lang) {
+    const sections = String(text || '').split(/^(?=diff --git )/m);
+    return h('div', { class: 'cvd-secs' }, sections.map(sec => {
+      const p = parseDiff(sec);
+      const name = /^diff --git a\/.* b\/(.*)$/m.exec(sec)?.[1];
+      highlight(p, lang || langOf(name));
+      return h('div', { class: 'cvd-sec' },
+        sections.length > 1 && name ? h('div', { class: 'cvd-fh' }, name) : null,
+        p.hunks.length ? fitEl(p) : noteEl(emptyReason(p)),
+        p.truncated ? noteEl('This diff was cut off because it is too long.') : null);
+    }));
+  }
+
+  function hunksEl(hunks, lang) {
+    const p = parseDiff('');
+    p.hunks = hunks.map(hk => {
+      const at = { o: hk.o, n: hk.n };
+      const num = k => (hk.o || hk.n ? at[k]++ : '');
+      const row = (t, l) => ({ t, o: t === 'add' ? '' : num('o'), n: t === 'del' ? '' : num('n'), s: l.slice(1) });
+      return { head: '@@ line ' + (hk.n || hk.o || 1), rows: hk.lines.map(l => row(l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : 'ctx', l)) };
+    });
+    p.top = Math.max(0, ...p.hunks.flatMap(x => x.rows.map(r => Math.max(+r.o || 0, +r.n || 0))));
+    highlight(p, lang);
+    return h('div', { class: 'cvd-secs' }, h('div', { class: 'cvd-sec' }, fitEl(p)));
+  }
+
+  function codeEl(text, lang, o = {}) {
+    const clipped = text.split('\n').map(l => (l.length > MAX_LINE ? l.slice(0, MAX_LINE) + ` … [${l.length - MAX_LINE} more characters hidden]` : l)).join('\n');
+    const rows = hlLines(clipped, lang).map((l, i) => `<div class="cvl${i + 1 === o.line ? ' hit' : ''}"><span class="cvn" data-n="${i + 1}"></span><span class="cvc">${l || ' '}</span></div>`);
+    return h('div', { class: 'cvd-lines cvd-file' + (o.wrap ?? wrapOn() ? ' wrap' : ''), html: `<div class="cvd-uni" style="--nw:${String(rows.length).length + 1}ch">${rows.join('')}</div>` });
+  }
+
   function statEl(add, del) {
     const a = h('span', { class: 'cv-add' }); const d = h('span', { class: 'cv-del' });
     const el = h('span', { class: 'cv-stat' }, a, d);
@@ -301,22 +359,16 @@ FEAT.code = (() => {
 
     const loadAnyway = b => h('button', { class: 'btn sm', onclick: () => { b.force = true; if (b.parsed) paintBlock(b); else { b.state = 'idle'; pump(); } } }, 'Load anyway');
 
-    function emptyReason(p) {
-      if (p.meta.some(l => l.startsWith('rename'))) return 'Renamed with no content changes.';
-      if (p.meta.some(l => l.startsWith('old mode'))) return 'File mode changed, no content changes.';
-      if (p.meta.some(l => l.startsWith('Binary'))) return 'Binary file, no text diff to show.';
-      return 'No text changes to show.';
-    }
-
     function paintBlock(b) {
       const p = b.parsed;
       if (!p) return;
       if (!p.hunks.length) { note(b, emptyReason(p)); return; }
       if (p.lines > LARGE_LINES && !b.force) { note(b, `Large diff: ${p.lines.toLocaleString()} lines.`, loadAnyway(b)); return; }
       highlight(p, langOf(baseOf(b.item.rel)));
-      const split = opts.split();
-      fill(b.body, h('div', { class: 'cvd-lines', html: diffHtml(p, split, PREF.wrap) }), p.truncated ? h('div', { class: 'cvd-note' }, h('span', null, 'This diff was cut off because it is too long.')) : null);
-      b.painted = split + '|' + PREF.wrap;
+      const split = splitFor(scroller.clientWidth);
+      const wrap = wrapOn();
+      fill(b.body, linesEl(p, split, wrap), p.truncated ? noteEl('This diff was cut off because it is too long.') : null);
+      b.painted = split + '|' + wrap;
     }
 
     function skeleton(item) {
@@ -405,7 +457,7 @@ FEAT.code = (() => {
     return {
       list, set,
       repaintAll() {
-        const key = opts.split() + '|' + PREF.wrap;
+        const key = splitFor(scroller.clientWidth) + '|' + wrapOn();
         for (const b of blocks.values()) if (b.parsed && b.painted !== key) paintBlock(b);
       },
       reload() { for (const b of blocks.values()) { if (b.state === 'loading') b.ctl?.abort(); b.state = 'idle'; } pump(); },
@@ -1035,8 +1087,8 @@ FEAT.code = (() => {
       D.vScopeT = h('span');
       D.vScope = h('button', { class: 'cv-scope', 'aria-haspopup': 'menu', title: 'Which changes to show', onclick: scopeMenu }, D.vScopeT, ic('chevronDown', 14));
       const tool = (name, label, onclick) => h('button', { class: 'cv-ib', title: label, 'aria-label': label, onclick }, ic(name, 16));
-      D.tSplit = tool('split', 'Split view', () => { PREF.split = !PREF.split; savePrefs(); applyView(); });
-      D.tWrap = tool('wrap', 'Wrap long lines', () => { PREF.wrap = !PREF.wrap; savePrefs(); applyView(); });
+      D.tSplit = tool('split', 'Diff layout', layoutMenu);
+      D.tWrap = tool('wrap', 'Wrap long lines', () => { PREF.wrapLines = !wrapOn(); savePrefs(); applyView(); });
       D.tWs = tool('space', 'Ignore whitespace', () => { PREF.ws = !PREF.ws; savePrefs(); applyView(); paint(); });
       D.tAll = tool('collapseAll', 'Collapse all files', () => { D.stack.setAll(D.stack.allClosed()); paintTools(); });
       D.tRefresh = tool('refresh', 'Refresh', () => { if (C.root) loadDetail(C.root, true); D.stack.reload(); });
@@ -1044,7 +1096,7 @@ FEAT.code = (() => {
       D.vMeta = h('div', { class: 'cv-cmeta', hidden: true });
       D.vEmpty = h('div', { class: 'cv-empty big', hidden: true });
       D.vScroll = h('div', { class: 'cv-vbody' });
-      D.stack = makeStack({ scroller: D.vScroll, split: splitOn, onStat: paintStat, onOpen: item => openFile(item.rel) });
+      D.stack = makeStack({ scroller: D.vScroll, onStat: paintStat, onOpen: item => openFile(item.rel) });
       D.vScroll.append(D.vMeta, D.vEmpty, D.stack.list);
       D.stackV = h('div', { class: 'cv-stackv' }, D.vHead, D.vScroll);
       D.fileV = h('div', { class: 'cv-filev' });
@@ -1061,10 +1113,7 @@ FEAT.code = (() => {
       return h('section', { class: 'cv-pane cv-main' }, D.stackV, D.fileWrap, D.frameV);
     }
 
-    function splitOn() { return PREF.split && D.vScroll.clientWidth >= SPLIT_MIN; }
-
     function applyView() {
-      D.vScroll.classList.toggle('wrap', PREF.wrap);
       paintTools();
       D.stack.repaintAll();
     }
@@ -1078,11 +1127,10 @@ FEAT.code = (() => {
     function labelBtn(btn, label) { btn.title = label; btn.setAttribute('aria-label', label); }
 
     function paintTools() {
-      const canSplit = D.vScroll.clientWidth >= SPLIT_MIN;
-      D.tSplit.disabled = !canSplit;
-      labelBtn(D.tSplit, !canSplit ? 'Split view needs a wider pane' : splitOn() ? 'Switch to unified view' : 'Switch to split view');
-      swapIcon(D.tSplit, splitOn() ? 'unified' : 'split');
-      D.tWrap.setAttribute('aria-pressed', String(PREF.wrap));
+      const split = splitFor(D.vScroll.clientWidth);
+      labelBtn(D.tSplit, 'Diff layout: ' + LAYOUTS[PREF.layout]);
+      swapIcon(D.tSplit, split ? 'split' : 'unified');
+      D.tWrap.setAttribute('aria-pressed', String(wrapOn()));
       D.tWs.setAttribute('aria-pressed', String(PREF.ws));
       const closed = D.stack.allClosed();
       labelBtn(D.tAll, closed ? 'Expand all files' : 'Collapse all files');
@@ -1091,6 +1139,10 @@ FEAT.code = (() => {
     }
 
     function paintStat() { const t = D.stack.total(); D.vStat.set(t.add, t.del); }
+
+    function layoutMenu(ev) {
+      openMenu(ev, Object.entries(LAYOUTS).map(([k, label]) => ({ label, cur: PREF.layout === k, onclick: () => { PREF.layout = k; savePrefs(); applyView(); } })));
+    }
 
     function scopeMenu(ev) {
       openMenu(ev, Object.entries(SCOPES).map(([k, label]) => ({ label, cur: PREF.scope === k, onclick: () => { setScope(k); paint(); } })));
@@ -1602,5 +1654,99 @@ FEAT.code = (() => {
   const rightOpen = which => { if (which !== 'files' && panelOn()) toggleWs(false); };
   const filesOn = panelOn;
 
-  return { open: V.open, back: V.back, onState, rightOpen, filesOn, deepLink, termBar, termBarKey, toolOpen, showFiles, openFile: openAbs, state: V.C };
+  const STATUS_TITLE = { M: 'modified', A: 'added', D: 'deleted', R: 'renamed', '?': 'untracked', U: 'conflict' };
+  // o: { st: own state (open folders / selection), key: localStorage key for open folders, select: checkboxes + bulk
+  // download (zip) / delete, noEdit, newest: files newest-first }. Projects use the defaults; ~/Downloads passes all of them.
+  function tabFiles(el, p, o = {}) {
+    const st = o.st || FILES; const okey = o.key || 'bd.fopen';
+    el.classList.add('files-tab');
+    const tree = h('div', { class: 'ftree' }); const prev = h('div', { class: 'fprev' }, h('div', { class: 'dim fempty', style: 'padding:20px' }, o.select ? 'Pick a file to preview it. Select several to download them as one .zip.' : 'Pick a file. Changed files are marked; the preview shows their diff against HEAD.'));
+    // selection (Downloads): a checkbox per row, a sticky bar with Download (one file direct, more / folders as .zip) and Delete
+    const picked = st.picked || (st.picked = new Set());
+    const selBar = o.select ? h('div', { class: 'fselbar' }) : null;
+    const renderSel = () => {
+      if (!selBar) return; const n = picked.size; tree.classList.toggle('picking', n > 0); const ps = [...picked];
+      const one = n === 1 && tree.querySelector(`.frow.file[data-path="${CSS.escape(ps[0])}"]`);
+      const href = one ? `/api/download/${p.id}?path=${encodeURIComponent(ps[0])}` : `/api/zip/${p.id}?` + ps.map(x => 'path=' + encodeURIComponent(x)).join('&');
+      selBar.replaceChildren(...[
+        h('button', { class: 'btn sm ghost', title: n ? 'clear selection' : 'select everything at the top level', onclick: () => { if (n) picked.clear(); else for (const r of tree.querySelectorAll(':scope > .frow')) picked.add(r.dataset.path); syncChecks(); } }, n ? gl('☐ Clear') : gl('☑ Select all')),
+        h('span', { class: 'sp' }),
+        h('button', { class: 'btn sm ghost', title: 'reload', onclick: () => loadDir('', tree, 0) }, gl('↻')),
+        n ? h('button', { class: 'btn sm ghost danger', title: 'delete the selected files / folders from the server', onclick: async () => { if (!confirm(`Delete ${n} item${n > 1 ? 's' : ''} from ${o.rootLabel || 'here'}?\n\n` + ps.slice(0, 12).join('\n') + (n > 12 ? '\n…' : ''))) return; try { const r = await api('rmpaths', { id: p.id, paths: ps }); toast(r.failed?.length ? 'some failed: ' + r.failed[0] : 'deleted ' + n, r.failed?.length ? 'err' : 'ok'); } catch (e) { toast(e.message, 'err'); } picked.clear(); renderSel(); if (ps.includes(st.sel)) { st.sel = null; prev.replaceChildren(h('div', { class: 'dim fempty', style: 'padding:20px' }, 'Pick a file.')); } loadDir('', tree, 0); } }, gl('🗑')) : null,
+        n ? h('a', { class: 'btn sm primary', href, download: one ? ps[0].split('/').pop() : '', title: one ? 'download' : 'download as one .zip' }, one ? gl('⬇ Download') : gl(`⬇ Download ${n} (.zip)`)) : null].filter(Boolean));
+    };
+    const syncChecks = () => { for (const c of tree.querySelectorAll('.fchk')) c.classList.toggle('on', picked.has(c.parentElement.dataset.path)); renderSel(); };
+    const chk = path => o.select ? h('span', { class: 'fchk' + (picked.has(path) ? ' on' : ''), title: 'select', onclick: ev => { ev.stopPropagation(); if (picked.has(path)) picked.delete(path); else picked.add(path); syncChecks(); } }) : null;
+    el.append(h('div', { class: 'fwrap' + (st.wide ? ' wide' : '') + (o.select ? ' sel' : '') }, selBar ? h('div', { class: 'ftreebox' }, selBar, tree) : tree, prev));
+    renderSel();
+    const gitTarget = p.isGit ? p : byId()[p.parent];
+    const loadDir = async (rel, box, depth) => {
+      box.innerHTML = ''; let d; try { d = await api(`tree/${p.id}?path=${encodeURIComponent(rel)}`); } catch (e) { box.append(h('div', { class: 'dim' }, e.message)); return; }
+      if (d.error) { box.append(h('div', { class: 'dim' }, d.error)); return; }
+      if (o.newest) d.entries.sort((a, b) => (b.mtime || 0) - (a.mtime || 0) || a.name.localeCompare(b.name));   // Downloads: last modified first, folders and files together (like a file manager sorted by date)
+      if (!d.entries.length && !depth) box.append(h('div', { class: 'dim', style: 'padding:12px' }, 'empty'));
+      for (const e of d.entries) {
+        if (e.type === 'dir') {
+          const kids = h('div', { class: 'fkids' }); const isOpen = st.open.has(e.path);
+          const row = h('div', { class: 'frow dir' + (e.changed ? ' has' : '') + (e.skip ? ' skip' : ''), style: `padding-left:${8 + depth * 14}px`, title: e.skip ? 'build / dependency folder' : e.path, 'data-path': e.path },
+            chk(e.path), h('span', { class: 'fcaret' }, ico(isOpen ? 'chevronDown' : 'chevronRight', 12)), h('span', { class: 'fico' }, ico(isOpen ? 'folderOpen' : 'folder', 15)), h('span', { class: 'fname' }, e.name), e.changed ? h('span', { class: 'fchg', title: e.changed + ' changed files inside' }, e.changed) : null);
+          row.onclick = () => { const now = !st.open.has(e.path); if (now) st.open.add(e.path); else st.open.delete(e.path); localStorage.setItem(okey, JSON.stringify([...st.open].slice(-200))); row.querySelector('.fcaret').replaceChildren(ico(now ? 'chevronDown' : 'chevronRight', 12)); row.querySelector('.fico').replaceChildren(ico(now ? 'folderOpen' : 'folder', 15)); kids.classList.toggle('hidden', !now); if (now && !kids.childElementCount) loadDir(e.path, kids, depth + 1); };
+          if (!isOpen) kids.classList.add('hidden'); else loadDir(e.path, kids, depth + 1);
+          box.append(row, kids);
+        } else {
+          const row = h('div', { class: 'frow file' + (e.status ? ' has st' + (e.status === '?' ? 'Q' : e.status) : '') + (st.sel === e.path ? ' on' : ''), style: `padding-left:${8 + depth * 14}px`, title: e.path + ' · ' + fmtB(e.size) + (e.status ? ' · ' + (STATUS_TITLE[e.status] || e.status) : ''), 'data-path': e.path },
+            chk(e.path), h('span', { class: 'fcaret' }), h('span', { class: 'fico' }, fileIcon(e.name)), h('span', { class: 'fname' }, e.name), e.status ? h('span', { class: 'chst s' + (e.status === '?' ? 'Q' : e.status), title: STATUS_TITLE[e.status] || e.status }, e.status) : null, h('span', { class: 'fsize mono' }, fmtB(e.size) + (o.newest && e.mtime ? ' · ' + ago(e.mtime) : '')));
+          row.onclick = () => { if (st.editing && !confirm('Discard unsaved edits?')) return; st.editing = false; if (st.sel !== e.path) st.mode = 'auto'; st.sel = e.path; for (const x of tree.querySelectorAll('.frow.file.on')) x.classList.remove('on'); row.classList.add('on'); showFile(e); };
+          box.append(row);
+        }
+      }
+    };
+    const showFile = async (e) => {
+      prev.innerHTML = ''; prev.append(h('div', { class: 'dim', style: 'padding:20px' }, 'loading…'));
+      const status = e.status; const wantDiff = status && status !== '?' && status !== 'A' ? (st.mode === 'auto' || st.mode === 'diff') : st.mode === 'diff' && status === '?';
+      let content = null, diff = null;
+      try { content = await api(`read/${p.id}?path=${encodeURIComponent(e.path)}`); } catch (err) { content = { error: err.message }; }
+      if (status && gitTarget) { try { const sub = (p.isGit ? '' : p.rel.slice(gitTarget.rel.length + 1) + '/'); diff = await api(`git/${gitTarget.id}/headdiff?file=${encodeURIComponent(sub + e.path)}&untracked=${status === '?' ? 1 : 0}`); } catch (err) { diff = { error: err.message }; } }
+      render();
+      function render() {
+        prev.innerHTML = '';
+        const showDiff = wantDiff && diff && !diff.error && diff.text;
+        const isHtml = /\.html?$/i.test(e.name), htmlSource = st.mode === 'source';
+        const bar = h('div', { class: 'fbar' },
+          fileIcon(e.name), h('span', { class: 'fpath mono', title: e.path }, e.path.includes('/') ? h('span', { class: 'fdir' }, e.path.slice(0, e.path.lastIndexOf('/') + 1)) : null, h('span', { class: 'fbase' }, e.name)),
+          status ? h('span', { class: 'chst s' + (status === '?' ? 'Q' : status), title: STATUS_TITLE[status] || status }, status) : null,
+          h('span', { class: 'dim mono', style: 'font-size:11px' }, fmtB(content.size || e.size)),
+          h('span', { class: 'sp' }),
+          status ? h('button', { class: 'btn sm' + (showDiff ? ' primary' : ''), title: 'show what changed', onclick: () => { st.mode = 'diff'; showFile(e); } }, gl('± diff')) : null,
+          o.select ? null : h('button', { class: 'btn sm' + (!showDiff && !st.editing ? ' primary' : ''), title: 'show the whole file', onclick: () => { st.mode = 'content'; st.editing = false; showFile(e); } }, gl('▤ content')),
+          isHtml && !showDiff && !st.editing ? h('button', { class: 'btn sm', title: htmlSource ? 'show the page rendered' : 'show the HTML source', onclick: () => { st.mode = htmlSource ? 'content' : 'source'; render(); } }, gl(htmlSource ? '◫ rendered' : '‹› source')) : null,
+          !o.noEdit && !content.error && !content.binary && !content.truncated ? h('button', { class: 'btn sm' + (st.editing ? ' primary' : ''), title: 'edit in place (simple text editor)', onclick: () => { st.mode = 'content'; st.editing = true; render(); } }, gl('✎ edit')) : null,
+          h('a', { class: 'btn sm', href: `/api/download/${p.id}?path=${encodeURIComponent(e.path)}&inline=1`, target: '_blank', rel: 'noopener', title: 'open in a new tab' }, gl(o.select ? '↗ Open' : '↗ open')),
+          h('a', { class: 'btn sm' + (o.select ? ' primary' : ''), href: `/api/download/${p.id}?path=${encodeURIComponent(e.path)}`, download: e.name, title: 'download this file' }, gl(o.select ? '⇩ Download' : '⇩ download')),
+          h('button', { class: 'btn sm ghost', title: st.wide ? 'show tree' : 'hide tree', onclick: () => { st.wide = !st.wide; !o.st && localStorage.setItem('bd.fwide', st.wide ? '1' : '0'); el.querySelector('.fwrap').classList.toggle('wide', st.wide); } }, gico(st.wide ? '⇤' : '⇥', 15)));
+        prev.append(bar);
+        if (st.editing && content && !content.error && !content.binary) {
+          const ta = h('textarea', { class: 'fedit', spellcheck: false }); ta.value = content.text;
+          ta.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Tab') { ev.preventDefault(); const s0 = ta.selectionStart; ta.setRangeText('  ', s0, ta.selectionEnd, 'end'); } if ((ev.metaKey || ev.ctrlKey) && ev.key === 's') { ev.preventDefault(); saveBtn.click(); } });
+          const saveBtn = h('button', { class: 'btn sm primary', onclick: async () => { try { const r = await api('savefile', { id: p.id, path: e.path, text: ta.value, mtime: content.mtime }); content.mtime = r.mtime; content.size = r.size; content.text = ta.value; st.editing = false; toast('saved ' + e.name, 'ok'); showFile(e); } catch (err) { toast('save failed: ' + err.message, 'err'); } } }, gl('💾 Save (⌘S)'));
+          prev.append(h('div', { class: 'fedbar' }, h('span', { class: 'dim' }, 'Editing in place. Save refuses if the file changed on disk meanwhile (a Claude session may be working here).'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost', onclick: () => { st.editing = false; render(); } }, 'Cancel'), saveBtn), ta);
+          setTimeout(() => { ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 0);
+          return;
+        }
+        if (showDiff) { prev.append(h('div', { class: 'fdiff', 'data-root': (gitTarget || p).path }, diffEl(diff.text, langOf(e.name)))); return; }
+        if (content.error) { prev.append(h('div', { class: 'dim', style: 'padding:20px' }, content.error)); return; }
+        const media = mediaOf(e.name), raw = `/api/download/${p.id}?path=${encodeURIComponent(e.path)}&inline=1`;
+        if (media === 'img') { prev.append(h('div', { class: 'fmedia' }, h('img', { src: raw, alt: e.name }))); return; }
+        if (media === 'pdf') { prev.append(keysStayOnPage(h('iframe', { class: 'fmedia pdf', src: raw, title: e.name }))); return; }
+        if (media === 'video') { prev.append(h('div', { class: 'fmedia' }, h('video', { src: raw, controls: true }))); return; }
+        if (isHtml && !htmlSource) { const frame = h('iframe', { class: 'fmedia pdf', title: e.name }); frame.setAttribute('sandbox', ''); frame.src = raw; prev.append(keysStayOnPage(frame)); return; }
+        if (content.binary) { prev.append(h('div', { class: 'dim', style: 'padding:20px' }, 'binary file — use download')); return; }
+        if (status && diff && diff.error) prev.append(h('div', { class: 'dim', style: 'padding:6px 12px' }, 'diff: ' + diff.error));
+        prev.append(codeEl(content.text, langOf(e.name), { wrap: o.select || wrapOn() }), content.truncated ? h('div', { class: 'dim' }, '… truncated (2 MB shown) — download for the whole file') : null);
+      }
+    };
+    loadDir('', tree, 0).then(() => { if (st.sel) { const row = tree.querySelector(`.frow.file[data-path="${CSS.escape(st.sel)}"]`); if (row) row.click(); else { const parts = st.sel.split('/'); if (parts.length > 1) { for (let i = 1; i < parts.length; i++) st.open.add(parts.slice(0, i).join('/')); loadDir('', tree, 0).then(() => setTimeout(() => { const r2 = tree.querySelector(`.frow.file[data-path="${CSS.escape(st.sel)}"]`); if (r2) r2.click(); }, 400)); } } } else if (o.newest && !IS_PHONE) tree.querySelector('.frow.file')?.click(); });
+  }
+
+  return { tabFiles, diff: diffEl, hunks: hunksEl, lines: codeEl, open: V.open, back: V.back, onState, rightOpen, filesOn, deepLink, termBar, termBarKey, toolOpen, showFiles, openFile: openAbs, state: V.C };
 })();

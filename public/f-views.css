@@ -68,10 +68,9 @@
 .tab.on { background: rgba(255,255,255,.14); color: var(--text); border-bottom-color: transparent; box-shadow: var(--hl); }
 .db { padding-top: 6px; }
 .fbar, .fselbar { background: rgba(255,255,255,.035); border-bottom-color: rgba(255,255,255,.06); }
-.logbox, .chdiff, .fcode, .fedit, .fmedia, .tdiff2, .mcode { background: var(--code-fill); }
-.fcode.hljs, .fdiff.hljs, .chdiff.hljs { background: var(--code-fill) !important; }
-.logbox, .chdiff { border: 1px solid var(--card-edge); border-radius: var(--r-lg); }
-.dlx .fcode { background: var(--code-fill); }
+.logbox, .fedit, .fmedia, .mcode { background: var(--code-fill); }
+.logbox { border: 1px solid var(--card-edge); border-radius: var(--r-lg); }
+.dlx .cvd-file { --code-bg: var(--bg); }
 .dlx .fmedia:not(.pdf) { background: rgba(8,8,10,.5); }
 .chfile { border-radius: var(--r-lg); }
 

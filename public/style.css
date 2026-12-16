@@ -559,14 +559,6 @@ main { padding: 8px 28px 60px; }
 .chst.sQ, .chst.s\? { color: var(--purple); background: color-mix(in srgb, var(--purple) 13%, transparent); }
 .chpath { flex: 1; min-width: 0; font-family: var(--mono); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chnum { flex: none; font-family: var(--mono); font-size: var(--fs-xs); } .chnum.add { color: var(--green); } .chnum.del { color: var(--red); }
-.chdiff { margin: 4px 0 10px; padding: 8px 0; border-radius: var(--r); background: var(--code-bg); font-family: var(--mono); font-size: var(--fs-xs); line-height: 1.55; max-height: 60vh; overflow: auto; max-width: 100%; }
-.chdiff .dl { padding: 0 12px; white-space: pre-wrap; word-break: break-all; }
-.chdiff .dl.add { background: color-mix(in srgb, var(--green) 11%, transparent); color: var(--text); }
-.chdiff .dl.del { background: color-mix(in srgb, var(--red) 11%, transparent); color: var(--text); }
-.chdiff .dl.hunk { color: var(--accent2); background: color-mix(in srgb, var(--accent) 7%, transparent); margin: 4px 0; }
-.chdiff .dl.meta, .chdiff .dl.file { color: var(--dim); }
-.chdiff .dsign { display: inline-block; width: 14px; color: var(--dim); user-select: none; }
-.chdiff .dl.add .dsign { color: var(--green); } .chdiff .dl.del .dsign { color: var(--red); }
 
 /* files tab + downloads explorer */
 .db.files-tab { padding: 0; display: flex; }
@@ -600,11 +592,6 @@ main { padding: 8px 28px 60px; }
 .fbar .btn.sm.primary { pointer-events: none; }
 .fbar .fi { min-width: 24px; height: 18px; font-size: var(--fs-2xs); }
 .fdiff { flex: 1; overflow: auto; margin: 0; border-radius: 0; }
-.fcode { flex: 1; overflow: auto; margin: 0; padding: 8px 0; font-family: var(--mono); font-size: var(--fs-sm); line-height: 1.55; background: var(--code-bg); }
-.fcode .ln { display: flex; min-width: 0; }
-.fcode .ln:hover { background: var(--fill); }
-.fcode .n { width: 52px; flex: none; text-align: right; padding-right: 12px; color: var(--dim); user-select: none; font-size: var(--fs-xs); }
-.fcode .t { white-space: pre; padding-right: 16px; }
 .fedbar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: var(--fs-sm); background: color-mix(in srgb, var(--amber) 7%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--amber) 22%, transparent); }
 .fedbar .sp { flex: 1; }
 .fedit { flex: 1; width: 100%; resize: none; border: 0; border-radius: 0; outline: 0; background: var(--code-bg); color: var(--text); font-family: var(--mono); font-size: var(--fs-sm); line-height: 1.55; padding: 10px 14px; tab-size: 2; white-space: pre; overflow: auto; }
@@ -634,8 +621,6 @@ main { padding: 8px 28px 60px; }
 .dlx .fbar a.btn.primary { pointer-events: auto; }
 .dlx .fmedia:not(.pdf) { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; padding: var(--sp-5); background: var(--bg); }
 .dlx .fempty { margin: auto; text-align: center; }
-.dlx .fcode { background: var(--bg); }
-.dlx .fcode .t { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (hover: hover) { .dlx .ftree:not(.picking) .frow:not(:hover) .fchk { opacity: 0; } }
 @media (min-width: 901px) {
   .dlx .fwrap.sel { grid-template-columns: clamp(320px, 27%, 440px) minmax(0, 1fr); }
@@ -644,7 +629,6 @@ main { padding: 8px 28px 60px; }
 }
 /* syntax colours + file type marks */
 .hljs { background: transparent !important; color: var(--text); }
-.fcode.hljs, .fdiff.hljs, .chdiff.hljs { background: var(--code-bg) !important; }
 .fi { display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0; background: none; color: var(--ft, var(--muted)); flex: none; }
 .fi .ico { width: 16px; height: 16px; opacity: .95; }
 .fi.i-js { --ft: color-mix(in srgb, #f0d35a 72%, var(--muted)); } .fi.i-ts { --ft: color-mix(in srgb, #5aa2f0 72%, var(--muted)); }
@@ -866,13 +850,6 @@ body.term-open { overflow: hidden; }
 .trow.open > .tr-body { display: flex; flex-direction: column; gap: 6px; padding: 2px 0 6px 29px; min-width: 0; }
 .tgroup.open > .tg-body { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 4px 18px; padding-left: 8px; border-left: 1px solid var(--line2); }
 .tnone { font-size: var(--fs-sm); padding: 2px 0; }
-.tdiff2 { font-family: var(--mono); font-size: var(--fs-xs); line-height: 1.5; background: var(--code-bg); border-radius: var(--r); max-height: 420px; overflow: auto; padding: 4px 0; }
-.tdiff2 .dhk { color: var(--dim); padding: 4px 10px 2px; font-size: var(--fs-2xs); }
-.tdiff2 .dl { position: relative; white-space: pre-wrap; word-break: break-word; padding: 0 10px 0 22px; }
-.tdiff2 .dl::before { position: absolute; left: 8px; color: var(--dim); }
-.tdiff2 .dl.add { background: color-mix(in srgb, var(--green) 12%, transparent); color: var(--text); } .tdiff2 .dl.add::before { content: '+'; color: var(--green); }
-.tdiff2 .dl.del { background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--text); } .tdiff2 .dl.del::before { content: '−'; color: var(--red); }
-.tdiff2 .dl.ctx { color: var(--muted); }
 .tprompt summary { cursor: pointer; font-size: var(--fs-sm); color: var(--dim); }
 .tans { font-size: var(--fs-md); border-left: 2px solid color-mix(in srgb, var(--signal) 45%, transparent); padding-left: 10px; }
 .tqa { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--r); background: var(--panel); font-size: var(--fs-md); }
@@ -1010,7 +987,7 @@ body.recording .ckeys > :not(.mic) { pointer-events: none; opacity: .4; }
   .dh .close { position: absolute; top: 10px; right: 10px; margin: 0; z-index: 2; background: var(--panel2); }
   .dh h2 { font-size: var(--fs-xl); } .dh h2 .badge { display: none; }
   .db { padding: 14px 12px; }
-  .chpath { white-space: normal; word-break: break-all; } .chdiff { max-height: 50vh; }
+  .chpath { white-space: normal; word-break: break-all; }
   .fwrap { grid-template-columns: 1fr; grid-template-rows: 40vh 1fr; }
   .ftree { border-right: 0; border-bottom: 1px solid var(--line); }
   .fbar { padding: 6px 8px; gap: 6px; } .fbar .fpath { max-width: 100%; } .fbar .btn.sm { padding: 0 8px; font-size: var(--fs-xs); }

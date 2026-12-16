@@ -74,7 +74,7 @@ body.chat-wide { --chat-col: 100%; --chat-user-max: 100%; }
 .ttext .mh + br, .ttext .mli + br, .ttext .mcode-wrap + br { display: none; }
 .mcode { margin: 4px 0 8px; border: 1px solid var(--line); border-radius: 12px; background: #0e0f12; font-size: 12.5px; line-height: 1.55; }
 .mcode.hljs { background: #0e0f12; }
-.mcode.tout, .tdiff2 { background: #0e0f12; border: 1px solid var(--line); border-radius: 10px; }
+.mcode.tout { background: #0e0f12; border: 1px solid var(--line); border-radius: 10px; }
 .mtbl th { background: rgba(255,255,255,.07); }
 .mtbl th, .mtbl td { border-color: var(--line); }
 

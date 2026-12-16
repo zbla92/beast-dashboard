@@ -78,14 +78,14 @@
     const c = await fetchCk(name); const e = c.items.find(x => x.id === id);
     if (!e) return toast('that checkpoint is gone', 'err');
     const t = totals(e); const u = e.kind === 'turn' ? undoneBy(c.items, e) : null;
-    const diffBox = h('div', { class: 'chdiff ckp-diff', 'data-session': name }, h('div', { class: 'dim ckp-pick' }, 'Pick a file to see its diff.'));
+    const diffBox = h('div', { class: 'cvd-box ckp-diff', 'data-session': name }, h('div', { class: 'dim ckp-pick' }, 'Pick a file to see its diff.'));
     let sel = null;
     const show = async (x, file, row) => {
       if (sel) sel.classList.remove('on'); sel = row; if (row) row.classList.add('on');
       diffBox.dataset.root = x.top; diffBox.textContent = 'loading…';
       try {
         const r = await api(`checkpoint-diff?session=${enc(name)}&id=${enc(e.id)}&top=${enc(x.top)}${file ? '&file=' + enc(file) : ''}`);
-        diffBox.innerHTML = (r.truncated ? '<div class="dl meta">(truncated at 600 KB)</div>' : '') + renderDiff(r.text);
+        diffBox.replaceChildren(...[r.truncated ? h('div', { class: 'cvd-note' }, '(truncated at 600 KB)') : null, FEAT.code.diff(r.text)].filter(Boolean));
       } catch (err) { diffBox.textContent = err.message; }
     };
     const repos = e.repos.map(x => h('div', { class: 'ckp-repo' },

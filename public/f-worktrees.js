@@ -90,7 +90,7 @@ FEAT.worktrees = (() => {
   function wcard(p, d, w, refresh) {
     const stale = isStale(w);
     const st = stOf(p.id, w.path);
-    const diffBox = h('div', { class: 'chdiff wtx-diff hidden', 'data-root': w.path });
+    const diffBox = h('div', { class: 'cvd-box wtx-diff hidden', 'data-root': w.path });
     const panel = h('div', { class: 'wtx-panel hidden' });
     const run = async (label, fn) => {
       try { const r = await fn(); toast(label + (r?.out ? '\n' + r.out.split('\n').slice(-3).join('\n') : ''), 'ok'); }
@@ -114,19 +114,19 @@ FEAT.worktrees = (() => {
 
     const canMerge = !w.prunable && !w.detached && w.branch && w.ahead > 0 && !w.merged;
     const showDiff = (r) => {
-      let html;
-      if (r.error && !r.text) html = '<span class="dim" style="padding:0 12px">' + esc(r.error) + '</span>';
-      else if (!r.text) html = '<span class="dim" style="padding:0 12px">Nothing to show: no commits beyond ' + esc(d.base || 'base') + ' and no uncommitted changes.</span>';
-      else html = (r.error ? '<div class="dl meta">(' + esc(r.error) + ')</div>' : r.truncated ? '<div class="dl meta">(truncated at 600 KB)</div>' : '') + renderDiff(r.text);
-      diffBox.innerHTML = html; st.diff = { html };
+      const note = text => h('div', { class: 'cvd-note' }, text);
+      const nodes = r.error && !r.text ? [note(r.error)]
+        : !r.text ? [note('Nothing to show: no commits beyond ' + (d.base || 'base') + ' and no uncommitted changes.')]
+        : [r.error ? note('(' + r.error + ')') : r.truncated ? note('(truncated at 600 KB)') : null, FEAT.code.diff(r.text)].filter(Boolean);
+      diffBox.replaceChildren(...nodes); st.diff = { nodes };
     };
     const diffBtn = h('button', { class: 'btn sm' + (st.diff ? ' on' : ''), onclick: async () => {
       if (!diffBox.classList.contains('hidden')) { diffBox.classList.add('hidden'); diffBtn.classList.remove('on'); st.diff = null; return; }
-      diffBox.classList.remove('hidden'); diffBtn.classList.add('on'); diffBox.textContent = 'loading…'; st.diff = { html: null };
+      diffBox.classList.remove('hidden'); diffBtn.classList.add('on'); diffBox.textContent = 'loading…'; st.diff = { nodes: null };
       try { showDiff(await api(`worktree-diff/${p.id}?path=${encodeURIComponent(w.path)}`)); }
       catch (e) { diffBox.textContent = e.message; st.diff = null; }
     } }, 'Diff');
-    if (st.diff && st.diff.html != null) { diffBox.classList.remove('hidden'); diffBox.innerHTML = st.diff.html; }
+    if (st.diff && st.diff.nodes) { diffBox.classList.remove('hidden'); diffBox.replaceChildren(...st.diff.nodes); }
     else if (st.diff) { st.diff = null; }
 
     const mergeBtn = h('button', { class: 'btn sm', disabled: !canMerge, title: canMerge ? `git merge ${w.branch} into ${d.base} (main checkout)` : w.merged ? 'already merged' : 'nothing to merge', onclick: () => {

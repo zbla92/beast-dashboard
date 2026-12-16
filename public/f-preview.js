@@ -19,9 +19,7 @@ FEAT.preview = (() => {
 
   const truncatedNote = () => h('div', { class: 'dim' }, '… truncated (2 MB shown) — download for the whole file');
   const textView = (read, name, line) => {
-    const lines = hlLines(read.text, langOf(name));
-    return h('pre', { class: 'fcode hljs' }, lines.map((l, i) => h('div', { class: 'ln' + (i + 1 === line ? ' fpv-line' : '') }, h('span', { class: 'n' }, i + 1), h('span', { class: 't', html: l || ' ' }))),
-      read.truncated ? truncatedNote() : null);
+    return h('div', { class: 'fpv-text' }, FEAT.code.lines(read.text, langOf(name), { line }), read.truncated ? truncatedNote() : null);
   };
   const sandboxedFrame = (url, title) => { const frame = h('iframe', { class: 'fmedia pdf', title }); frame.setAttribute('sandbox', ''); frame.src = url; return keysStayOnPage(frame); };
   const shortPath = abs => abs.replace(S.host.home + '/', '~/');
@@ -41,7 +39,7 @@ FEAT.preview = (() => {
     if (!read.truncated) showCopy(read.text);
     if (isMarkdown(where.name) && !line) { body.replaceChildren(h('div', { class: 'ttext fpv-md', html: mdLite(read.text) }), read.truncated ? truncatedNote() : ''); return; }
     body.replaceChildren(textView(read, where.name, line));
-    body.querySelector('.fpv-line')?.scrollIntoView({ block: 'center' });
+    body.querySelector('.hit')?.scrollIntoView({ block: 'center' });
   }
 
   const current = { request: 0, close: null };

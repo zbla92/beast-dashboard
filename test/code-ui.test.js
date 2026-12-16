@@ -65,6 +65,20 @@ test('the main button follows conflicts, staged, changes, then the branch state'
   assert.strictEqual(act({}, {}).off, true);
 });
 
+test('an empty diff says why there is nothing to show', () => {
+  const { emptyReason } = vm.runInNewContext(fnSource('emptyReason') + '({ emptyReason })', {});
+  assert.match(emptyReason({ meta: ['rename from a'] }), /Renamed/);
+  assert.match(emptyReason({ meta: ['old mode 100644'] }), /mode changed/);
+  assert.match(emptyReason({ meta: ['Binary files differ'] }), /Binary/);
+  assert.match(emptyReason({ meta: [] }), /No text changes/);
+});
+
+test('every code view uses the shared line renderer', () => {
+  for (const f of ['app.js', 'f-code.js', 'f-checkpoints.js', 'f-preview.js', 'f-worktrees.js']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8'), /fcode|tdiff2|chdiff|renderDiff/, f);
+  }
+});
+
 test('discard keeps the repo it asked about', () => {
   const discard = src.slice(src.indexOf('async function discard(f)'), src.indexOf('function hotFile()'));
   assert.ok(discard.indexOf('const id = C.root') < discard.indexOf('await confirmBox'));
