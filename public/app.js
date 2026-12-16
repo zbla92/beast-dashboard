@@ -989,14 +989,7 @@ function renderStats() {
 // the numbers change (a rebuilt button would swallow a click that spans a stats tick).
 const RAIL_USAGE = { key: null, acct: localStorage.getItem('bd.usageAcct') };
 const railAccts = () => { const LM = S.claude?.limits || {}; return acctIds().filter(a => LM[a]); };
-function nextRailAcct(auto) {
-  const el = $('#rail-usage'); const accts = railAccts(); if (!el || accts.length < 2 || (auto && (document.hidden || el.matches(':hover, :focus-within')))) return;
-  RAIL_USAGE.acct = accts[(accts.indexOf(accts.includes(RAIL_USAGE.acct) ? RAIL_USAGE.acct : accts[0]) + 1) % accts.length];
-  if (!auto) localStorage.setItem('bd.usageAcct', RAIL_USAGE.acct);
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { renderRailUsage(); return; }
-  el.classList.add('swap'); setTimeout(() => { renderRailUsage(); el.classList.remove('swap'); }, 600);
-}
-setInterval(() => nextRailAcct(true), 12000);
+function pickRailAcct(a) { RAIL_USAGE.acct = a; localStorage.setItem('bd.usageAcct', a); renderRailUsage(); }
 function renderRailUsage() {
   const el = $('#rail-usage'); if (!el) return;
   const LM = S.claude?.limits || {}; const accts = railAccts();
@@ -1011,7 +1004,7 @@ function renderRailUsage() {
     h('div', { class: 'ru-rs' }, w.resetsAt ? inStr(w.resetsAt) : w.reset ? 'Reset' : '')) : null;
   el.classList.toggle('stale', !!L.stale);
   el.replaceChildren(...[
-    accts.length > 1 ? h('div', { class: 'ru-acct' }, h('button', { class: 'ru-who ' + a, title: 'Next account', onclick: () => nextRailAcct(false) }, acct(a)), h('span', { class: 'ru-dots' }, accts.map(x => h('i', { class: 'ru-dot ' + worst(x) + (x === a ? ' on' : ''), title: acct(x) })))) : null,
+    accts.length > 1 ? h('div', { class: 'ru-acct', role: 'tablist' }, accts.map(x => h('button', { class: `ru-sw ${x} ${worst(x)}${x === a ? ' on' : ''}`, role: 'tab', 'aria-selected': String(x === a), title: acct(x), onclick: () => pickRailAcct(x) }, acct(x)))) : null,
     L.error && !L.session ? h('div', { class: 'ru-none', title: L.error }, 'Usage unavailable') : null,
     L.session || L.weekly ? h('div', { class: 'ru-cols' }, line('Session', L.session, '5-hour session', 'session'), line('Weekly', L.weekly, '7-day window, all models', 'week')) : null,
     ...(L.weekly ? feat('limitPace', L.weekly, 'week', L, 'rail') : []),
