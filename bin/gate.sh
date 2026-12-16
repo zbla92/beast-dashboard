@@ -3,7 +3,7 @@
 #   1. node --check on every .js
 #   2. boots an isolated copy of the working tree (temp dir, own state/, BD_TEST=1: loopback only, no Anthropic
 #      limits polling, no push, no scheduler, no auto-expose) on <port>
-#   3. every API route must answer 200 + valid JSON (emu-screen: a PNG when a device is connected)
+#   3. every API route must answer 200 + valid JSON
 #   4. the page must load with every f-*.js / f-*.css stamped (?v=) and served
 # Never touches the live dashboard (its port and state/). Exit code 0 = green.
 set -u
@@ -48,11 +48,8 @@ jq_() { node -e "const d=JSON.parse(require('fs').readFileSync('/tmp/gate-$$.bod
 json /api/state; STATE="$(cat /tmp/gate-$$.body)"
 GITP="$(printf '%s' "$STATE" | node -e 'const d=JSON.parse(require("fs").readFileSync(0,"utf8")); const p=d.projects.find(p=>p.isGit); console.log(p?p.id:"")')"
 CLS="$(printf '%s' "$STATE" | node -e 'const d=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log((d.runtime.sessions.find(s=>s.claude&&s.name.startsWith("claude-"))||{}).name||"")')"
-json /api/plans
-PL="$(jq_ 'Object.entries(d).map(([k,v])=>k+"\t"+v[0].topic)[0]')"
-if [ -n "$PL" ]; then json "/api/plan/${PL%%$'\t'*}?topic=${PL#*$'\t'}"; else ok "no plans to open (none found)"; fi
 json "/api/plans?v=2"
-[ "$(jq_ 'd.plans.some(p=>p.id==="demo-app/search-v2"&&p.repoDir==="demo-app"&&Array.isArray(p.sessions))&&typeof d.legacy==="object"')" = true ] && ok "plans v2 summary lists the fixture plan" || fail "plans v2 summary shape"
+[ "$(jq_ 'd.plans.some(p=>p.id==="demo-app/search-v2"&&p.repoDir==="demo-app"&&Array.isArray(p.sessions))')" = true ] && ok "plans v2 summary lists the fixture plan" || fail "plans v2 summary shape"
 json "/api/plan/demo-app/search-v2"
 [ "$(jq_ 'd.id==="demo-app/search-v2"&&d.phases.length>0&&Array.isArray(d.timeline)')" = true ] && ok "plans v2 detail shape" || fail "plans v2 detail shape"
 ARCH="$(ls "$PLANS/demo-app/_archive" | head -1)"
@@ -127,16 +124,8 @@ json /api/worktrees
 json "/api/usage/models?days=7"
 if [ -n "$CLS" ]; then json "/api/subagents/$CLS" 200 404; else ok "no claude session for /api/subagents"; fi
 json "/api/history-last?id=gate-nope" 404
-json /api/emu
-SERIAL="$(jq_ '(d.devices.find(x=>x.state==="device")||{}).serial')"
-if [ -n "$SERIAL" ]; then
-  r="$(get "/api/emu-screen?serial=$SERIAL")"
-  if [[ "$r" == "200 image/png"* ]] && head -c 4 /tmp/gate-$$.body | grep -q PNG; then ok "GET /api/emu-screen -> PNG"; else fail "GET /api/emu-screen -> $r"; fi
-else ok "no adb device for /api/emu-screen"; fi
 r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{"id":"nope","path":"/"}' "$B/api/worktree-remove")"
 [ "$r" = 404 ] && ok "POST worktree-remove unknown project -> 404" || fail "POST worktree-remove unknown project -> $r"
-r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{"serial":"bad serial;rm"}' "$B/api/emu-input")"
-[ "$r" = 400 ] && ok "POST emu-input bad serial -> 400" || fail "POST emu-input bad serial -> $r"
 r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{"session":"claude-gate-nope","target":{"kind":"root"}}' "$B/api/chat-move")"
 [ "$r" = 404 ] && ok "POST chat-move unknown session -> 404" || fail "POST chat-move unknown session -> $r"
 json /api/problems

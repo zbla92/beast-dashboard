@@ -85,11 +85,9 @@ A file path in a reply opens a preview. Code blocks copy in one tap.
 ## Also in the box
 
 <table>
-<tr><td width="33%">📥 <b>Inbox</b><br><sub>everyone waiting on you, with Allow / Deny</sub></td><td width="33%">🔔 <b>Push</b><br><sub>tap it, land in that chat</sub></td><td width="33%">🎙 <b>Voice</b><br><sub>talk, transcribed on your own server</sub></td></tr>
-<tr><td width="33%">🌿 <b>Git</b><br><sub>branches, diffs, commit, push, worktrees</sub></td><td width="33%">📝 <b>Review tray</b><br><sub>comment on diff lines, send as one message</sub></td><td width="33%">🗂 <b>Code view</b><br><sub>every repo with work in progress</sub></td></tr>
-<tr><td width="33%">▶️ <b>Run anything</b><br><sub>dev servers, tests, docker compose, live logs</sub></td><td width="33%">⌨️ <b>Terminal</b><br><sub>a real shell in the browser, phone keys included</sub></td><td width="33%">🌐 <b>Tunnels</b><br><sub><code>localhost:5173</code> reachable from any of your devices</sub></td></tr>
-<tr><td width="33%">📋 <b>Tasks</b><br><sub>a backlog that hands work to Claude</sub></td><td width="33%">⏰ <b>Schedule</b><br><sub>send a prompt later, or when Claude is free</sub></td><td width="33%">📊 <b>Recap & cost</b><br><sub>what happened today, per project, per model</sub></td></tr>
-<tr><td width="33%">🔥 <b>System</b><br><sub>CPU, GPU, memory, the processes eating them</sub></td><td width="33%">📁 <b>Downloads</b><br><sub>grab what Claude made, from your phone</sub></td><td width="33%">🤖 <b>Android emulator</b><br><sub>screen and touch, in a sheet</sub></td></tr>
+<tr><td width="33%">🔔 <b>Push</b><br><sub>tap it, land in that chat</sub></td><td width="33%">🎙 <b>Voice</b><br><sub>talk, transcribed on your own server</sub></td><td width="33%">🗂 <b>Code view</b><br><sub>every repo with work in progress</sub></td></tr>
+<tr><td width="33%">🌿 <b>Git</b><br><sub>diffs, file viewer, worktrees</sub></td><td width="33%">📝 <b>Review tray</b><br><sub>comment on diff lines, send as one message</sub></td><td width="33%">🌐 <b>Tunnels</b><br><sub><code>localhost:5173</code> reachable from any of your devices</sub></td></tr>
+<tr><td width="33%">📊 <b>Recap & cost</b><br><sub>what happened today, per project, per model</sub></td><td width="33%">🔥 <b>System</b><br><sub>CPU, GPU, memory, the processes eating them</sub></td><td width="33%">📁 <b>Downloads</b><br><sub>grab what Claude made, from your phone</sub></td></tr>
 <tr><td width="33%">🗺 <b>Plans</b><br><sub>agents keep multi-step work outside your repos, you watch it live</sub></td><td width="33%">📎 <b>Uploads by project</b><br><sub>one project's files stay out of another's session</sub></td><td width="33%">📜 <b>Agent rules</b><br><sub>a ready <code>CLAUDE.md</code> block for how agents should work</sub></td></tr>
 </table>
 

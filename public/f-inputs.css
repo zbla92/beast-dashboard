@@ -27,4 +27,3 @@ input[type=checkbox]:not(.sw input):focus-visible { outline: 0; box-shadow: 0 0 
 @media (pointer: coarse) {
   .txt:where(input, select) { min-height: 44px; }
 }
-.txt.lfilt { min-height: 0; }

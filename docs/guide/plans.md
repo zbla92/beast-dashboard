@@ -309,15 +309,14 @@ Then: T7 Rate limits (Sonnet), T8 Feature flag (Haiku).
 
 ## 5. Server API
 
-Plans are read from the store (`BEAST_PLANS_DIR`, default `~/.beast/plans`); legacy
-`docs/<topic>/PLAN.md` + `PROGRESS.md` keep working unchanged.
+Plans are read from the store (`BEAST_PLANS_DIR`, default `~/.beast/plans`).
 
 - `GET /api/plans` — unchanged legacy map `{ <projectId>: [{ topic, done, total, next, mtime }] }`.
 - `GET /api/plans?v=2` — `{ plans: [PlanSummary], legacy: <the legacy map> }`. Live plans plus
   plans archived in the last 14 days (`&archived=1`: all).
 - `GET /api/plan/<projectId>?topic=<t>[&file=<rel>]` — unchanged legacy detail / file.
 - `GET /api/plan/<repoDir>/<topic>` and `GET /api/plan/<repoDir>/_archive/<folder>` — `PlanDetail`,
-  `404 {error:"no such plan"}`. (Legacy has one path segment after `/plan`, the store two or three.)
+  `404 {error:"no such plan"}`.
 
 `PlanSummary` = `summarize()` in `lib/planfile.js` plus server fields:
 

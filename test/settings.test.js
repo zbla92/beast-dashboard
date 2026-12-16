@@ -33,7 +33,7 @@ test('update merges project overrides with the file on disk', () => {
   fs.writeFileSync(t.file, JSON.stringify({ projects: { a: { label: 'A' } } }));
   t.settings.get();
   fs.writeFileSync(t.file, JSON.stringify({ projects: { a: { label: 'A' }, b: { hidden: true } } }));
-  t.settings.setProjectOverride('c', { pin: true });
+  t.settings.update({ projects: { ...t.settings.get().projects, c: { pin: true } } });
   assert.deepStrictEqual(t.disk().projects, { a: { label: 'A' }, b: { hidden: true }, c: { pin: true } });
   t.done();
 });
@@ -90,8 +90,8 @@ test('hiddenNav takes only known sidebar ids and is empty by default', () => {
   assert.deepStrictEqual(t.settings.get().hiddenNav, []);
   assert.strictEqual(t.settings.checkNav({}), null);
   assert.strictEqual(t.settings.checkNav({ hiddenNav: [] }), null);
-  assert.strictEqual(t.settings.checkNav({ hiddenNav: ['tasks', 'botsList'] }), null);
+  assert.strictEqual(t.settings.checkNav({ hiddenNav: ['code', 'botsList'] }), null);
   assert.match(t.settings.checkNav({ hiddenNav: ['home'] }), /hiddenNav must be a list of/);
-  assert.match(t.settings.checkNav({ hiddenNav: 'tasks' }), /hiddenNav must be a list of/);
+  assert.match(t.settings.checkNav({ hiddenNav: 'code' }), /hiddenNav must be a list of/);
   t.done();
 });

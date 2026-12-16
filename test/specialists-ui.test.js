@@ -83,10 +83,6 @@ test('run sessions are kept out of the Sessions list and its count, by the speci
   assert.match(app, /for \(const s of S\.runtime\.sessions\) \{\n    if \(!withRuns && isSpecRun\(s\)\) continue;/);
 });
 
-test('the Inbox reads termSessions with runs so a waiting run reaches it and the badges', () => {
-  assert.match(read('f-inbox.js'), /termSessions\(true\)\.claude\.filter/);
-  assert.match(app, /FEAT\.inbox\?\.count \? FEAT\.inbox\.count\(\)/);
-});
 const TMUX = 'claude-spec-writer-261111-0930';
 const call = (id, o = {}) => ({ runId: id, specialist: 'writer', tmux: id, mode: 'run', state: 'done', task: 'Reply to Ana\nmore', caller: null, startedAt: Date.now(), endedAt: Date.now() + 5000, ...o });
 const callRows = els => railRows(els).filter(r => /k-spec-run/.test(r.attrs.class));
@@ -397,15 +393,6 @@ test('markSeen takes a run out of the inbox queue and keeps it out', async () =>
   await sb2.FEAT.specialists.refresh(true);
   assert.strictEqual(sb2.FEAT.specialists.unseenRuns().length, 0);
 });
-test('the inbox count leaves out specialist sessions in error and needs-you', () => {
-  const sess = (name, claude) => ({ name, claude, project: null });
-  const items = [sess('claude-a', { state: 'error', since: 1 }), sess('claude-spec-x', { state: 'error', specialist: 'x', since: 1 }), sess('claude-spec-y', { state: 'needs-you', specialist: 'x', since: 1 }), sess('claude-spec-z', { state: 'permission', specialist: 'x', since: 1 })];
-  const sandbox = { FEAT: {}, holds: () => false, termSessions: () => ({ claude: items }), h: () => ({}), $: () => null, markTab() {}, document: { addEventListener() {}, body: { classList: { toggle() {} } } }, setInterval: () => 0 };
-  vm.createContext(sandbox);
-  vm.runInContext(read('f-inbox.js'), sandbox);
-  assert.strictEqual(sandbox.FEAT.inbox.count(), 2);
-});
-
 test('the home tile lists active runs and is hidden without them', async () => {
   const none = build([P('writer')], []);
   await none.FEAT.specialists.refresh(true);

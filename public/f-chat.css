@@ -210,9 +210,6 @@ body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .
 .cfield .cfoot .mpill:hover { background: var(--fill2); border-color: var(--line); color: var(--text); }
 .cfoot .mpill .ico { color: var(--muted); }
 .cfoot .ebar i.on { background: var(--muted); }
-.cfield .cfoot .csched { width: 26px; height: 26px; min-width: 26px; min-height: 26px; padding: 0; justify-content: center; border: 0; border-radius: 50%; background: var(--fill); box-shadow: none; }
-.cfoot .csched:hover { background: var(--fill2); }
-.cfoot .csched .ico { width: 14px; height: 14px; color: var(--muted); }
 .cfoot .sjobs { min-width: 0; overflow: hidden; display: inline-flex; gap: 4px; }
 .cfoot .tacc { flex: none; padding: 0 4px; background: none; font-size: var(--fs-xs); line-height: 26px; }
 .cctx { flex: none; margin-left: auto; display: inline-flex; }
@@ -260,12 +257,8 @@ body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .
 .titem .tn { font-size: 15px; }
 .titem .fp2-rail { margin-right: 0; }
 .rrow:has(.fp2-rail) .redit { right: 26px; }
-
-.box.ibx { background: var(--glass-3); }
 .ibx-row { border-radius: 16px; background: var(--panel); box-shadow: var(--hl-soft); }
 .ibx-row.st-permission { background: color-mix(in srgb, var(--perm) 8%, var(--panel)); }
-.ibx-ta { border-color: var(--line); border-radius: 12px; background: rgba(8,8,10,.42); }
-.ibx-ta:focus { background: rgba(8,8,10,.6); }
 .sa-row, .sa-result, .sa-pre { border-radius: 12px; background: var(--panel); }
 .sa-row.sa-run { background: color-mix(in srgb, var(--cyan) 7%, var(--panel)); }
 .sa-pre { background: #0e0f12; }
@@ -301,8 +294,6 @@ body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .
   .cacts .csend .ico { width: 16px; height: 16px; }
   .cfoot { gap: 4px; margin-top: 4px; padding-top: 6px; }
   .cfield .cfoot .mpill { height: 32px; padding: 0 10px; font-size: var(--fs-sm); }
-  .cfield .cfoot .csched { width: 34px; height: 32px; min-width: 34px; min-height: 32px; border-radius: var(--r-pill); }
-  .cfoot .csched .ico { width: 16px; height: 16px; }
   .cctx .ctxm { height: 32px; font-size: var(--fs-sm); }
   .qstack, .qchips { padding: 6px 10px 0; }
   .qpin { --pin-side: 12px; font-size: 14px; }

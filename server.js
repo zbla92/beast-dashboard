@@ -37,7 +37,6 @@ const autoresume = require('./lib/autoresume');
 const windowstart = require('./lib/windowstart');
 const usage = require('./lib/usage');
 const limits = require('./lib/limits');
-const tasks = require('./lib/tasks');
 const recap = require('./lib/recap');
 const sleepMod = require('./lib/sleep');
 const poweroff = require('./lib/poweroff');
@@ -46,8 +45,7 @@ let POWER_OFF = null;   // { at, error }: the last Shut down; error is set when 
 const UPLOAD_MAX = 100e6;   // /api/paste-image: any file up to this, into <devRoot>/.pasted
 const pastedDir = () => path.join(settings.get().devRoot, '.pasted');
 const push = require('./lib/push');
-// Feature routes: plans, worktrees, subagents, Android emulator (stable API)
-const plans = require('./lib/plans');
+// Feature routes: plans, worktrees, subagents (stable API)
 const planStore = require('./lib/plans2').createPlanStore();
 const planOps = require('./lib/planops').createPlanOps({ store: planStore });
 const worktrees = require('./lib/worktrees');
@@ -58,7 +56,6 @@ const checkpoints = require('./lib/checkpoints');
 const settle = require('./lib/settle');
 const side = require('./lib/side');
 const subagents = require('./lib/subagents');
-const emulator = require('./lib/emulator');
 // BD_TEST=1: a test copy (own state/, own port) — loopback only, no Anthropic limits polling, no push, no scheduler, no auto-expose
 const TEST = process.env.BD_TEST === '1';
 if (TEST) push.notify = async () => ({ sent: 0, test: true });
@@ -83,10 +80,10 @@ edits.init({ file: path.join(STATE, 'edits-index.json'), entries: history.entrie
 wip.init({ projects: () => projects, sessions: () => Object.values(claude.all()), onChange: () => { gitStatus = { ...gitStatus, ...wip.gitStatus() }; pushState(false); } });
 claude.setLive(headless.live);
 const isChat = name => typeof name === 'string' && claude.get(name)?.mode === 'chat';
-const sessionSend = (name, text, deadline) => {
+const sessionSend = (name, text) => {
   const held = credentialRefusal(name, [text]);
   if (held) return { ok: false, refused: true, status: held.status, error: held.error };
-  return isChat(name) ? chatSend(name, text, deadline) : { ok: false, error: 'not a chat session' };
+  return isChat(name) ? chatSend(name, text) : { ok: false, error: 'not a chat session' };
 };
 async function uploadCwd(params) {
   const session = params.get('session');
@@ -189,10 +186,10 @@ const SWITCHING = new Set();
 const pathVersion = () => claudever.status().current || CLAUDE_VERSION;
 const chatBinFor = () => { const st = claudever.status(); return st.using && path.isAbsolute(st.bin || '') ? st.bin : null; };
 const isBotChat = name => !!specialists.botOfThread(name);
-const chatSend = async (name, text, deadline) => {
+const chatSend = async (name, text) => {
   const held = credentialRefusal(name, [text]);
   if (held) return { ok: false, refused: true, status: held.status, error: held.error };
-  return isBotChat(name) ? training.chatTurn(name, text) : headless.send(name, text, undefined, deadline);
+  return isBotChat(name) ? training.chatTurn(name, text) : headless.send(name, text);
 };
 const isBotSession = name => { const rec = claude.get(name); return !!((rec && rec.specialist) || specialists.specialistOfTmux(name)); };
 const BOT_STAYS = specialists.BOT_STAYS;
@@ -235,15 +232,6 @@ const problems = require('./lib/problems').createProblems({
   onChange: () => pushState(true),
   onReport: p => problemReported(p),
 });
-const pushed = require('./lib/pushed');
-const ci = require('./lib/ciwatch').createCiWatch({
-  mode: () => TEST ? 'off' : settings.get().ciWatch,
-  command: () => settings.get().ciCommand,
-  send: (session, text) => sessionSend(session, text),
-  onChange: () => pushState(false),
-  onFail: r => ciFailed(r),
-});
-headless.onEvent((name, o) => { if (o.ev === 'pushed' && isChat(name) && claude.get(name).cwd) ci.watch({ session: name, dir: claude.get(name).cwd, out: o.out }); });
 headless.onEvent(() => { if (!chatPushTimer) chatPushTimer = setTimeout(() => { chatPushTimer = null; tick(); }, 150); });
 
 const PUBLIC = path.join(__dirname, 'public');
@@ -260,7 +248,7 @@ let lastStateJson = '';
 function stateObj() {
   icons.poll(projects);
   const s = settings.get();
-  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), tasks: tasks.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), problems: problems.unseen(), ci: ci.list(), stats: sys.latest(), statsHistory: sys.history() };
+  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), problems: problems.unseen(), stats: sys.latest(), statsHistory: sys.history() };
 }
 let ACCTS = null, acctsAt = 0;
 const nameSuffix = () => new RegExp('-(' + [...new Set([...accounts(), 'company'])].filter(a => a !== 'personal').join('|') + ')$');
@@ -433,28 +421,15 @@ async function miseOutdated() {
     CLAUDE_UPDATE = c && c.latest && c.latest !== c.current && c.current === CLAUDE_VERSION ? { version: c.latest, via: 'mise' } : null;
   } catch {} finally { miseChecking = false; }
 }
-// Scheduled prompts: send when due and the session is not busy; push when a job finishes.
-function freshChat(b) {
-  const rec = claude.get(String(b.session || ''));
-  if (!rec || rec.mode !== 'chat' || !rec.cwd) return { status: 400, error: 'a fresh chat each run needs a chat session to copy the project from' };
-  if (botFolder(rec.cwd)) return { status: 409, error: BOT_STAYS };
-  return { cwd: rec.cwd, account: logins.pick(rec.account, rec.cwd, settings.get()), model: b.fresh.model, effort: b.fresh.effort };
-}
 async function runSchedule() {
   // busy = hooks + pane merged (so "waiting on background agents" counts as busy); exists = ask tmux directly
   const busy = name => { const st = claude.info(name).state; return st === 'working' || st === 'background' || st === 'permission'; };
-  const working = name => headless.live(name)?.state === 'working';
   const exists = name => actions.sessionExists(name);
   const allow = j => !j.resume || autoresume.shouldFire({ enabled: !!settings.get().autoResume, job: j, rec: resumeRec(j.session), jobs: schedule.all() });
-  const startFresh = async (f, text, timed) => { const r = await headless.startChat(f.cwd, f.account, text, { model: f.model, effort: f.effort }, timed); setTimeout(tick, 300); return { ok: r.ok && r.sent, name: r.name, error: r.error }; };
-  const stop = name => headless.interrupt(name);
-  const done = await schedule.run(busy, sessionSend, exists, allow, startFresh, stop, working);
+  const done = await schedule.run(busy, sessionSend, exists, allow);
   for (const j of done) {
     if ((j.whenFree || j.resume) && j.state === 'done') continue;   // the session's own "done" push already covers it
-    // a task rode on this job: attach Claude's closing message and tell the phone about the TASK, not the job
-    const tk = tasks.noteResult(j.id, { ok: j.state === 'done', summary: claude.get(j.session)?.lastMessage, session: j.session, error: j.error });
-    if (tk) { const at = tk.result.at; if (pushAllowed('done', j.session)) pushOrHold('task-' + tk.id, { who: tk.title.slice(0, 40), session: j.session, kind: 'done', push: { title: `${tk.title.slice(0, 60)} · ${j.state === 'done' ? 'Claude finished' : 'failed'}`, body: oneLine(tk.result.summary || tk.result.error || 'review it on the Tasks screen', 80), url: '/?view=tasks', tag: 'task-' + tk.id }, check: { type: 'task', id: tk.id, at } }); pushState(true); continue; }
-    const ok = j.state === 'done'; const who = j.session.replace(/^claude-/, '').replace(nameSuffix(), ''); const at = Date.now(); const opened = j.target || j.session;
+    const ok = j.state === 'done'; const who = j.session.replace(/^claude-/, '').replace(nameSuffix(), ''); const at = Date.now(); const opened = j.session;
     if (pushAllowed('done', j.session)) pushOrHold('sched-' + j.id, { who, session: j.session, kind: 'done', push: { title: `${who} · scheduled ${ok ? 'done' : 'failed'}`, body: oneLine(ok ? j.prompts[0] : (j.error || ''), 80), url: `/?term=${encodeURIComponent(opened)}`, tag: 'sched-' + j.id }, check: { type: 'seen', session: opened, at } }); }
   if (done.length) setTimeout(tick, 200);
 }
@@ -487,17 +462,16 @@ async function weeklyDigest() {
   const sessions = Object.values(claude.all()).filter(r => Date.now() - (r.lastEventAt || 0) < 7 * 86400e3).length;
   push.notify({ title: '📊 Beast weekly', body: `${sessions} Claude sessions · $${u.total.week.toFixed(0)} API-equiv (${accounts().map(a => `${a} $${u[a].week.toFixed(0)}`).join(', ')}) · ${commits} commits in ${projectsTouched} repos`, url: '/', tag: 'digest' }).catch(() => {});
 }
-// Morning summary (08:00 local): what waits for you — tasks to review / open, sessions that need you, yesterday's spend + commits.
+// Morning summary (08:00 local): what waits for you — sessions that need you, yesterday's spend + commits.
 let lastDailyDay = settings.get().lastDailyDay || '';
 async function dailySummary() {
   const d = new Date(); if (d.getHours() < 8) return;
   const day = recap.dayWindow(0).key; if (lastDailyDay === day) return; lastDailyDay = day; settings.update({ lastDailyDay: day });
   const n = settings.get().notify || {}; if (n.daily === false) return;
-  const tk = tasks.all(); const review = tk.filter(t => t.status !== 'done' && t.result).length, open = tk.filter(t => t.status !== 'done').length;
   const need = snapshot.sessions.filter(s => s.claude && s.claude.needsYou).length;
   const y = recap.dayWindow(1); const u = usage.summary(); const { commits } = await myCommits(y.start, y.end);
-  const parts = []; if (review) parts.push(`${review} task${review > 1 ? 's' : ''} to review`); if (open) parts.push(`${open} open`); if (need) parts.push(`${need} session${need > 1 ? 's' : ''} need you`); parts.push(`yesterday $${u.total.yesterday.toFixed(0)} · ${commits} commits`);
-  push.notify({ title: '☀️ Good morning', body: parts.join(' · ').slice(0, 120), url: review || open ? '/?view=tasks' : '/', tag: 'daily' }).catch(() => {});
+  const parts = []; if (need) parts.push(`${need} session${need > 1 ? 's' : ''} need you`); parts.push(`yesterday $${u.total.yesterday.toFixed(0)} · ${commits} commits`);
+  push.notify({ title: '☀️ Good morning', body: parts.join(' · ').slice(0, 120), url: '/', tag: 'daily' }).catch(() => {});
 }
 // Nightly backup of the dashboard's own state (sessions, labels, push subscriptions, settings, schedule): state-backups/, keep 7.
 let lastBackupDay = '';
@@ -631,10 +605,6 @@ function problemReported(p) {
   const who = whoOf({ ...(claude.get(p.session) || {}), tmux: p.session });
   if (!pushGate.blocked(p.session, 'problem', Date.now()) && pushAllowed('problem', p.session)) pushOrHold('problem-' + p.id, { who, session: p.session, kind: 'problem', gate: 'problem', push: { title: `${who} · reported a problem`, body: oneLine(p.text.split('\n')[0], 80), url: `/?term=${encodeURIComponent(p.session)}`, tag: 'problem-' + p.id, session: p.session, kind: 'problem' }, check: { type: 'seen', session: p.session, at: p.at } });
 }
-function ciFailed(r) {
-  const who = r.session ? whoOf({ ...(claude.get(r.session) || {}), tmux: r.session }) : 'CI';
-  if (pushAllowed('error', r.session)) deliverPush({ title: `${who} · CI failed`, body: oneLine(r.job || r.workflow || r.sha, 80), url: r.session ? `/?term=${encodeURIComponent(r.session)}` : '/', tag: 'ci-' + r.id, session: r.session || undefined, kind: 'error' }, []);
-}
 headless.onEvent((name, o) => { if (o.ev === 'pending') chatAskPush(name, o.req); });
 claude.onChange(checkpoints.onChange);
 claude.onChange((ev, r) => { if (settle.onChange(ev, r)) pushState(true); });
@@ -687,7 +657,7 @@ function deliverPush(payload, items) {
   for (const x of items) if (x.gate) pushGate.sent(x.session, x.gate, now);
   push.notify(payload).then(res => { if (res.sent) console.log(`push: ${payload.title} -> ${res.sent}`); }).catch(() => {});
 }
-const still = createStillDue({ get: claude.get, live: headless.live, tasks: tasks.all, watched: name => watching.watched(name) });
+const still = createStillDue({ get: claude.get, live: headless.live, watched: name => watching.watched(name) });
 const heldPush = createHeldPush({ still, allowed: x => !(x.gate && pushGate.blocked(x.session, x.gate, Date.now())) && pushAllowed(x.kind, x.session), deliver: deliverPush });
 function pushOrHold(key, item) { if (!watching.active()) return deliverPush(item.push, [item]); heldPush.hold(key, item); saveHeld(); }
 async function releaseHeld() {
@@ -922,61 +892,10 @@ async function api(req, res, url) {
     const text = await actions.paneText(name); if (text === null) return json(res, 404, { error: 'no such session' });
     return json(res, 200, { text });
   }
-  if (m === 'GET' && parts[0] === 'logs' && parts[1]) {
-    const name = decodeSeg(parts[1]); if (name === null || !SAFE_NAME.test(name)) return json(res, 400, { error: 'bad name' });
-    if (parts[2] === 'stream') {
-      sse(res);
-      const f = actions.logFile(name);
-      let pos = 0; const init = actions.readLog(name, 300 * 1024); pos = init.size; res.write(`event: log\ndata: ${JSON.stringify(init.text)}\n\n`);
-      const timer = setInterval(() => {
-        try { const st = fs.statSync(f); if (st.size < pos) pos = 0; if (st.size > pos) { const fd = fs.openSync(f, 'r'); const buf = Buffer.alloc(Math.min(st.size - pos, 512 * 1024)); fs.readSync(fd, buf, 0, buf.length, pos); fs.closeSync(fd); pos += buf.length; res.write(`event: log\ndata: ${JSON.stringify(buf.toString('utf8'))}\n\n`); } } catch {}
-      }, 400);
-      req.on('close', () => clearInterval(timer));
-      return;
-    }
-    return json(res, 200, actions.readLog(name));
-  }
-  // logs of a process started outside the dashboard: journal of its systemd unit, the tmux pane it prints to, or the file it writes
-  if (m === 'GET' && parts[0] === 'extlogs' && parts[1]) {
-    const e = snapshot.external.find(x => String(x.pid) === parts[1]); if (!e) return json(res, 404, { error: 'process gone' });
-    sse(res);
-    const cleanups = []; let gone = req.destroyed || res.writableEnded;
-    req.on('close', () => { gone = true; for (const f of cleanups) f(); });
-    const send = d => { try { res.write(`event: log\ndata: ${JSON.stringify(d.toString('utf8'))}\n\n`); } catch {} };
-    if (e.unit) {
-      const child = spawn('journalctl', ['--user', '-u', e.unit, '-n', '400', '-f', '-o', 'cat', '--no-pager']);
-      child.stdout.on('data', send); child.stderr.on('data', send); child.on('close', () => { try { res.write('event: end\ndata: {}\n\n'); } catch {} }); cleanups.push(() => child.kill()); if (gone) child.kill(); return;
-    }
-    if (e.tty) {
-      const pane = (await run('tmux', ['list-panes', '-a', '-F', '#{pane_tty}\t#{session_name}:#{window_index}.#{pane_index}'])).stdout.split('\n').find(l => l.startsWith(e.tty + '\t'));
-      if (!pane) { send(`(prints to ${e.tty}, not a tmux pane — nothing to follow)\n`); res.write('event: end\ndata: {}\n\n'); return; }
-      const target = pane.split('\t')[1]; let last = '';
-      const grab = async () => { const r = await run('tmux', ['capture-pane', '-p', '-J', '-t', target, '-S', '-400']); const txt = r.stdout.replace(/\s+$/, '') + '\n'; if (txt !== last) { if (last && txt.startsWith(last.slice(0, -1))) send(txt.slice(last.length - 1)); else send((last ? '\x1b[2m--- pane redrawn ---\x1b[0m\n' : '') + txt); last = txt; } };
-      await grab(); if (gone) return; const timer = setInterval(grab, 1000); cleanups.push(() => clearInterval(timer)); return;
-    }
-    if (e.outFile) {
-      let pos = 0; try { const st = fs.statSync(e.outFile); pos = Math.max(0, st.size - 300 * 1024); } catch {}
-      const pump = () => { try { const st = fs.statSync(e.outFile); if (st.size < pos) pos = 0; if (st.size > pos) { const fd = fs.openSync(e.outFile, 'r'); const buf = Buffer.alloc(Math.min(st.size - pos, 512 * 1024)); fs.readSync(fd, buf, 0, buf.length, pos); fs.closeSync(fd); pos += buf.length; send(buf); } } catch {} };
-      pump(); const timer = setInterval(pump, 500); cleanups.push(() => clearInterval(timer)); return;
-    }
-    send('(this process writes to a socket/pipe the dashboard cannot read — start it from the dashboard or as a systemd unit to get logs here)\n'); res.write('event: end\ndata: {}\n\n'); return;
-  }
-  if (m === 'GET' && parts[0] === 'docker' && parts[1] === 'logs' && parts[2]) {
-    if (!actions.SAFE_CONTAINER.test(parts[2])) return json(res, 400, { error: 'bad container id' });
-    sse(res);
-    const child = spawn('docker', ['logs', '-f', '--tail', '300', parts[2]]);
-    const send = d => res.write(`event: log\ndata: ${JSON.stringify(d.toString('utf8'))}\n\n`);
-    child.stdout.on('data', send); child.stderr.on('data', send);
-    child.on('close', () => { try { res.write('event: end\ndata: {}\n\n'); } catch {} });
-    req.on('close', () => child.kill());
-    return;
-  }
-  if (m === 'POST' && parts[0] === 'ci' && parts[1] && parts[2] === 'send' && parts.length === 3) { const r = await ci.send(parts[1]); return json(res, r.ok ? 200 : r.status || 500, r); }
   if (m === 'POST' && parts[0] === 'git' && parts[1] && parts[2] === 'op' && parts.length === 3) {
     const b = await body(req, 1e6);
     const r = await gitops.op(parts[1], b);
     if (r.status === 200) { await refreshGitOne(parts[1]).catch(() => {}); pushState(true); }
-    if (r.status === 200 && b.op === 'push' && pushed.pushLanded(r.body.out)) { const dir = await gitops.rootDir(parts[1]); const chats = Object.values(claude.all()).filter(c => c.mode === 'chat' && !c.gone && !c.side && !isBotSession(c.tmux) && c.cwd === dir); if (dir) ci.watch({ session: chats.length === 1 ? chats[0].tmux : null, dir, out: r.body.out }); }
     return json(res, r.status, r.body);
   }
   if (m === 'GET' && parts[0] === 'git' && parts[1] && parts[2] === 'log') {
@@ -1048,19 +967,10 @@ async function api(req, res, url) {
     res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=3600', ...(type === 'application/octet-stream' ? { 'content-disposition': 'attachment' } : {}), ...(/html|svg/.test(type) ? { 'content-security-policy': 'sandbox' } : {}) }); return fs.createReadStream(fp).on('error', () => res.destroy()).pipe(res);
   }
   // ---- v1.4 features ----
-  if (m === 'GET' && parts[0] === 'plans' && !parts[1]) {
-    if (url.searchParams.get('v') !== '2') return json(res, 200, plans.summary(projects));
-    return json(res, 200, { plans: planStore.summaries({ projects, sessions: planSessions(), archived: url.searchParams.get('archived') === '1' }), legacy: plans.summary(projects) });
-  }
+  if (m === 'GET' && parts[0] === 'plans' && !parts[1]) return json(res, 200, { plans: planStore.summaries({ projects, sessions: planSessions(), archived: url.searchParams.get('archived') === '1' }) });
   if (m === 'GET' && parts[0] === 'plan' && parts[2]) {
     const segs = parts.slice(1).map(s => { try { return decodeURIComponent(s); } catch { return ''; } });
     const r = planStore.detail(segs.join('/'), { projects, sessions: planSessions() });
-    return json(res, r.error ? 404 : 200, r);
-  }
-  if (m === 'GET' && parts[0] === 'plan' && parts[1]) {
-    const p = proj(parts[1]); if (!p) return json(res, 404, { error: 'no project' });
-    const topic = url.searchParams.get('topic') || ''; if (!/^[\w.-]+$/.test(topic)) return json(res, 400, { error: 'bad topic' });
-    const r = url.searchParams.get('file') ? plans.file(p.path, topic, url.searchParams.get('file')) : plans.detail(p.path, topic);
     return json(res, r.error ? 404 : 200, r);
   }
   if (m === 'GET' && parts[0] === 'worktrees' && !parts[1]) return json(res, 200, await worktrees.summary(projects, snapshot.sessions));
@@ -1079,17 +989,6 @@ async function api(req, res, url) {
     const agent = url.searchParams.get('agent');
     if (agent) { if (!/^[a-z0-9]+$/.test(agent)) return json(res, 400, { error: 'bad agent id' }); const d = subagents.agentDetail(r.transcriptPath, agent); return json(res, d.error ? 404 : 200, d); }
     return json(res, 200, subagents.forSession(r.transcriptPath));
-  }
-  if (m === 'GET' && parts[0] === 'emu' && !parts[1]) return json(res, 200, await emulator.status());
-  if (m === 'GET' && parts[0] === 'emu-screen') {
-    const serial = url.searchParams.get('serial') || ''; if (!/^[\w.:-]+$/.test(serial)) return json(res, 400, { error: 'bad serial' });
-    const r = await emulator.screen(serial); if (r.error) return json(res, r.status || 404, { error: r.error });
-    res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' }); return res.end(r.png);
-  }
-  if (m === 'GET' && parts[0] === 'file' && parts[1]) { // README / CLAUDE.md preview
-    const p = proj(parts[1]); const f = decodeSeg(parts[2] || 'README.md');
-    if (!p || f === null || !/^[\w.-]+$/.test(f)) return json(res, 400, { error: 'bad' });
-    try { return json(res, 200, { text: fs.readFileSync(path.join(p.path, f), 'utf8').slice(0, 200000) }); } catch { return json(res, 404, { error: 'missing' }); }
   }
   if (parts[0] === 'hook') { // Claude Code hook events (bin/claude-hook.sh); payload may carry a big tool_input
     if (m !== 'POST') return json(res, 405, { error: 'POST only' });
@@ -1227,11 +1126,6 @@ async function api(req, res, url) {
       if (b.id !== '_downloads' || !Array.isArray(b.paths)) return json(res, 400, { error: 'only ~/Downloads' });
       const r = files.remove(DOWNLOADS.path, b.paths.map(String)); return json(res, r.ok ? 200 : 207, r);
     }
-    case 'run': {
-      const p = proj(b.id); if (!p) return json(res, 404, { error: 'no project' });
-      const cmd = b.cmd || p.commands.find(c => c.name === b.name)?.cmd; if (!cmd) return json(res, 400, { error: 'no command' });
-      const r = await actions.start(p, b.name || 'run', cmd); setTimeout(tick, 800); return json(res, r.ok ? 200 : 409, r);
-    }
     case 'stop': { const r = await actions.stop(b.session, !!b.force); if (String(b.session).startsWith('claude-')) claude.forget(b.session); else if (r.ok) rt.setLabel(String(b.session), null); setTimeout(tick, 300); return json(res, 200, r); }
     case 'claude': {
       const p = proj(b.id); if (!p) return json(res, 404, { error: 'no project' });
@@ -1314,39 +1208,14 @@ async function api(req, res, url) {
         : await worktrees.remove(p.path, String(b.path || ''), { force: !!b.force, deleteBranch: !!b.deleteBranch }, snapshot.sessions);
       lastGit = 0; setTimeout(tick, 300); return json(res, r.error ? 400 : 200, r);
     }
-    case 'emu-start': { const avd = String(b.avd || ''); if (!/^[\w.-]+$/.test(avd)) return json(res, 400, { error: 'bad avd' }); const r = await emulator.start(avd); return json(res, r.error ? 400 : 200, r); }
-    case 'emu-stop': case 'emu-input': {
-      const serial = String(b.serial || ''); if (!/^[\w.:-]+$/.test(serial)) return json(res, 400, { error: 'bad serial' });
-      const r = parts[0] === 'emu-stop' ? await emulator.stop(serial) : await emulator.input(serial, b); return json(res, r.error ? 400 : 200, r);
-    }
-    case 'task': { const r = tasks.add(b); pushState(true); return json(res, r.ok ? 200 : 400, r); }
-    case 'task-update': { const r = tasks.update(String(b.id || ''), b); pushState(true); return json(res, r.ok ? 200 : 400, r); }
-    case 'task-remove': { const r = tasks.remove(String(b.id || '')); pushState(true); return json(res, 200, r); }
-    case 'task-run': {
-      // hand the task to a Claude session on its project: reuse a running one, else start one; the prompt goes out
-      // through the scheduler so it waits until the session is idle (a freshly started Claude needs a few seconds)
-      const t = tasks.all().find(x => x.id === String(b.id || '')); if (!t) return json(res, 404, { error: 'no such task' });
-      const p = t.project ? proj(t.project) : null; if (!p) return json(res, 400, { error: 'task has no project — pick one first' });
-      const account = logins.pick(b.account, p.path, settings.get());
-      if (b.session && !isChat(b.session)) return json(res, 400, { error: 'that session is not a chat — pick a chat or start a new one' });
-      let name = b.session && snapshot.sessions.find(s => s.name === b.session) ? b.session : null;
-      if (!name) { const cands = snapshot.sessions.filter(s => s.claude && isChat(s.name) && s.project === p.id && (s.claude.account || headless.recordAccount({ tmux: s.name }) || 'personal') === account); name = cands[0]?.name || null; }
-      if (!name) { const r = await headless.start(p, account); if (!r.ok) return json(res, 500, r); name = r.name; setTimeout(tick, 800); setTimeout(tick, 2500); }
-      const at = Date.now() + (snapshot.sessions.some(s => s.name === name) ? 0 : 8000);
-      // one job per task, all on the same session, in order: the scheduler sends the next one only when the session is idle again
-      const list = Array.isArray(b.ids) && b.ids.length ? b.ids.map(i => tasks.all().find(x => x.id === String(i))).filter(x => x && x.status !== 'done' && x.project === p.id) : [t];
-      let last = null; for (const tk of list) { const r = schedule.add(name, at, [tasks.prompt(tk, p.name)], { untimed: true }); if (!r.ok) return json(res, 500, r); tasks.noteRun(tk.id, name, r.job.id); last = r.job.id; }
-      pushState(true); return json(res, 200, { ok: true, session: name, job: last, count: list.length });
-    }
-    case 'schedule': { const held = credentialRefusal(String(b.session || ''), [].concat(b.prompts || b.prompt)); if (held) return json(res, held.status, { ok: false, error: held.error }); const fresh = b.repeat && b.fresh ? freshChat(b) : null; if (fresh && fresh.error) return json(res, fresh.status, { ok: false, error: fresh.error }); const r = schedule.add(b.session, +b.at, b.prompts || b.prompt, { whenFree: !!b.whenFree, repeat: b.repeat, fresh, budgetMin: b.budgetMin }); pushState(true); setTimeout(() => runSchedule().catch(() => {}), 300); return json(res, r.ok ? 200 : 400, r); }
+    case 'schedule': { const held = credentialRefusal(String(b.session || ''), [].concat(b.prompts || b.prompt)); if (held) return json(res, held.status, { ok: false, error: held.error }); const r = schedule.add(b.session, Date.now(), b.prompts || b.prompt, { whenFree: true }); pushState(true); setTimeout(() => runSchedule().catch(() => {}), 300); return json(res, r.ok ? 200 : 400, r); }
     case 'schedule-now': { // "send now" on a queued message: drop it from the queue and type it in
       const t = schedule.take(String(b.id || '')); if (!t.ok) return json(res, t.status, { error: t.error });
       const j = t.job; const rest = j.prompts.slice(j.idx), text = rest.join('\n\n');
       const r = await sessionSend(j.session, text);
-      if (!r.ok && !r.refused) schedule.add(j.session, j.at, rest, { whenFree: j.whenFree, budgetMin: j.budgetMin });
+      if (!r.ok && !r.refused) schedule.add(j.session, j.at, rest, { whenFree: j.whenFree });
       pushState(true); return json(res, r.ok ? 200 : r.status || 500, r);
     }
-    case 'schedule-pause': { const r = schedule.setPaused(String(b.id || ''), b.paused !== false); pushState(true); return json(res, r.ok ? 200 : r.status, r); }
     case 'schedule-remove': { const r = schedule.remove(String(b.id || '')); pushState(true); return json(res, r.ok ? 200 : 409, r); }
     case 'handoff': { // usage limit on one account: start the other account in the same folder with a summary of where this one stopped
       const from = claude.get(String(b.session || '')); if (!from || !from.cwd) return json(res, 404, { error: 'unknown session' });
@@ -1523,11 +1392,6 @@ async function api(req, res, url) {
     }
     case 'kill': { if (!snapshot.external.some(x => String(x.pid) === String(b.pid))) return json(res, 403, { error: 'not a process the dashboard lists' }); const r = await actions.kill(+b.pid, !!b.force); setTimeout(tick, 300); return json(res, 200, r); }
     case 'docker': { const r = await actions.docker(b.id, b.action); setTimeout(tick, 500); return json(res, r.ok ? 200 : 500, r); }
-    case 'git': {
-      const p = await roots.rootOf(b.id); if (!p) return json(res, 404, { error: 'no project' });
-      if (p.worktree && b.action === 'checkout') return json(res, 400, { error: 'checkout runs on the main checkout, not in a worktree' });
-      const r = await actions.gitAction(p, b.action, b.action === 'commit' ? b.message : b.action === 'revert-file' ? b.file : b.branch); await refreshGitOne(p.id); pushState(true); return json(res, r.ok ? 200 : 409, r);
-    }
     case 'expose': { const r = await expose.expose(+b.port, b.addr || null, snapshot); if (r.ok) settings.update({ exposeDeny: (settings.get().exposeDeny || []).filter(x => x !== +b.port) }); setTimeout(tick, 400); setTimeout(tick, 1500); return json(res, r.ok ? 200 : 400, r); }
     case 'unexpose': { if (b.pid != null && !snapshot.exposures.some(e => e.pid === +b.pid)) return json(res, 403, { error: 'not a forward the dashboard lists' }); const r = await expose.unexpose(b.pid != null ? +b.pid : null, b.port ? +b.port : null); if (Number.isInteger(b.deny) && b.deny > 0 && b.deny < 65536) settings.update({ exposeDeny: [...new Set([...(settings.get().exposeDeny || []), b.deny])] }); setTimeout(tick, 400); return json(res, 200, r); }
     case 'expose-rebuild': {
@@ -1562,10 +1426,6 @@ async function api(req, res, url) {
       return json(res, 200, { ok: true, tailscale: ts.ok ? 'ok' : (ts.stderr || 'unreachable').trim(), exposures: snapshot.exposures.length });
     }
     case 'settings': { if (b.idleStopHours !== undefined && !idlestop.validHours(b.idleStopHours)) return json(res, 400, { error: 'idleStopHours: 0 (off) or 1 to 72 hours' }); const plansBefore = !!settings.get().plans; const checked = settings.checkLogins(b, b.accounts ? specialists.list().filter(x => x.name.includes('-')).map(x => x.name.split('-').pop()) : []); if (checked.error) return json(res, 400, { error: checked.error }); const navError = settings.checkNav(b); if (navError) return json(res, 400, { error: navError }); const ids = ['personal', 'company', ...(checked.patch.accounts || settings.get().accounts || []).map(a => a.id)]; const s = settings.update(b.windowStart ? { ...checked.patch, windowStart: windowstart.clean({ ...settings.get().windowStart, ...b.windowStart }, settings.get().windowStart, ids) } : checked.patch); if (b.autoResume === false) schedule.cancelResume(); if (b.accounts) { ACCTS = null; const fresh = (checked.patch.accounts || []).map(a => a.id).filter(id => !limits.all()[id]); if (fresh.length) limits.refresh(true, fresh).then(() => pushState(false)); } if (!TEST) { try { const hooks = require('./bin/install-hooks'); if (b.accounts) hooks.run({ root: __dirname, plans: !!s.plans, pastedGuard: s.pastedGuard, settings: s, log: msg => console.log('hooks:', msg) }); else hooks.syncPlans(plansBefore, s.plans, { root: __dirname, settings: s, log: msg => console.log('plans hook:', msg) }); } catch (e) { console.error('plans hook:', e.message); } } if (b.devRoot || b.scanDepth) await rescan(); pushState(true); return json(res, 200, s); }
-    case 'project': { // per-project overrides: label, hidden, pin, commands
-      if (!proj(b.id)) return json(res, 404, { error: 'no project' });
-      const { id, ...patch } = b; settings.setProjectOverride(id, patch); await rescan(); pushState(true); return json(res, 200, { ok: true });
-    }
     case 'project-new': {
       const s = settings.get(); const c = newproject.check(b, s);
       if (!c.ok) return json(res, c.status, { ok: false, error: c.error });

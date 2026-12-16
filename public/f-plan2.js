@@ -1050,21 +1050,6 @@
     ].filter(Boolean);
   }
 
-  function cardChips(proj) {
-    if (!enabled()) return null;
-    const l = ST.sums.filter(p => !p.archived && p.projectId === proj.id);
-    if (!l.length) return null;
-    const t = l[0];
-    const label = `${planLabel(t)} ${t.done}/${t.total}`;
-    const sess = t.sessions[0];
-    const attrs = sess
-      ? { class: 'fp-chip' + (t.complete ? ' done' : ''), title: label, onclick: ev => { ev.stopPropagation(); openTerm(sess); } }
-      : { class: 'fp-chip static' + (t.complete ? ' done' : ''), title: label + ' — no session is on this plan' };
-    return h(sess ? 'button' : 'div', attrs,
-      h('span', { class: 'fp-chip-top' }, h('span', { class: 'fp-ck' }, ico('checkSquare', 13)), h('span', { class: 'fp-chip-t' }, t.topic), h('span', { class: 'fp-chip-n' }, `${t.done}/${t.total}`), l.length > 1 ? h('span', { class: 'fp-chip-more' }, '+' + (l.length - 1)) : null),
-      h('div', { class: 'fp-bar' + (t.complete ? ' full' : '') }, h('i', { style: `width:${t.pct}%` })));
-  }
-
   document.addEventListener('click', ev => {
     const outside = sel => !(ev.target.closest && ev.target.closest(sel));
     const act = EXP.act && outside('.fp2-act');
@@ -1078,5 +1063,5 @@
   setInterval(() => { if (!document.hidden) load(); }, 60000);
   addEventListener('resize', () => sync());
 
-  FEAT.plan2 = { rightOpen, onState, termShown, termBar, termBarKey, termItem, plan: onPlan, live, cardChips, sessMenu, planFor, readOpen, ringMarkup, bucketEvents, orgPlans, planNames, answerMsg, answerChip, answersSent, answersBack, updateMsg, makeMsg, continueMsg, leaveMsg, finishedWhen, openMake, actionsMenu, questionsRow, sheet, sendToSession, saveAnswer, phaseSheet, taskSheet, archivedOf };
+  FEAT.plan2 = { rightOpen, onState, termShown, termBar, termBarKey, termItem, plan: onPlan, live, sessMenu, planFor, readOpen, ringMarkup, bucketEvents, orgPlans, planNames, answerMsg, answerChip, answersSent, answersBack, updateMsg, makeMsg, continueMsg, leaveMsg, finishedWhen, openMake, actionsMenu, questionsRow, sheet, sendToSession, saveAnswer, phaseSheet, taskSheet, archivedOf };
 })();

@@ -7,7 +7,6 @@
 .fic-ot.badge img { padding: 1px; }
 .fic-ot.big { width: 72px; height: 72px; border-radius: var(--r-lg); font-size: var(--fs-2xl); }
 .fic-ot.big img { padding: 4px; }
-.ghead h2 .sw:has(+ .fic-ot) { display: none; }
 
 .modal .box.fic { width: min(520px, 94vw); }
 .fic .sbody { padding-top: 18px; padding-bottom: 14px; }

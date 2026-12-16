@@ -77,12 +77,11 @@ test('the held list survives a restart: list() saved as JSON loads back with its
   assert.strictEqual(b.h.release(), 0);
 });
 
-test('re-checks: same state since the same moment and not opened; open ask; unreviewed task; not seen since', () => {
+test('re-checks: same state since the same moment and not opened; open ask; not seen since', () => {
   const recs = { 'claude-a': { state: 'permission', since: 100, seenAt: 50 } };
   const live = { 'claude-c': { pending: [{ rid: 'r1' }] } };
-  const tasks = [{ id: 't1', status: 'doing', result: { at: 300 } }];
   const watched = new Set();
-  const still = createStillDue({ get: n => recs[n], live: n => live[n], tasks: () => tasks, watched: n => watched.has(n) });
+  const still = createStillDue({ get: n => recs[n], live: n => live[n], watched: n => watched.has(n) });
   const state = { type: 'state', session: 'claude-a', state: 'permission', since: 100 };
   assert.strictEqual(still({ check: state }), true);
   assert.strictEqual(still({ check: { ...state, since: 99 } }), false);
@@ -95,10 +94,6 @@ test('re-checks: same state since the same moment and not opened; open ask; unre
   assert.strictEqual(still({ check: { type: 'ask', session: 'claude-c', rid: 'r1', at: 200 } }), true);
   assert.strictEqual(still({ check: { type: 'ask', session: 'claude-c', rid: 'r2', at: 200 } }), false);
   assert.strictEqual(still({ check: { type: 'ask', session: 'claude-x', rid: 'r1', at: 200 } }), false);
-  assert.strictEqual(still({ check: { type: 'task', id: 't1', at: 300 } }), true);
-  assert.strictEqual(still({ check: { type: 'task', id: 't1', at: 301 } }), false);
-  tasks[0].status = 'done';
-  assert.strictEqual(still({ check: { type: 'task', id: 't1', at: 300 } }), false);
   assert.strictEqual(still({ check: { type: 'seen', session: 'claude-a', at: 200 } }), true);
   assert.strictEqual(still({ check: { type: 'seen', session: 'claude-a', at: 120 } }), false);
   assert.strictEqual(still({}), false);

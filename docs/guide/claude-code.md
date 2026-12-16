@@ -5,7 +5,7 @@ headless `claude -p` that the dashboard drives itself and renders as a conversat
 
 ## Starting one
 
-On a project card, **✦ Claude ▾** has *New chat* (type the first message), the
+In the new chat menu of a project there is *New chat* (type the first message), the
 chats already running there (click to open), *Resume last chat in this folder* and *Chat in a git
 worktree…* (a new branch and folder under `.claude/worktrees`, so two agents never edit the same
 files). Two Claude Code logins are supported: the default `~/.claude`, and a second one kept in
@@ -169,13 +169,9 @@ To turn it off, also for later installs, run `node bin/install-hooks.js --no-pas
 
 The hook only stops the search. To have agents follow the same rule from the start, add the [agent rules](agent-rules.md).
 
-## Scheduling
+## Queue
 
-⏰ on a session: send a prompt (or a chain of prompts — each waits for the previous
-one to finish) at a given time. Combine with **Tasks**: write yourself prompt-style tasks with
-attachments, then *Run* one — or *Run all* open tasks of a project, chained on one session — while
-you're away. When Claude finishes, its closing summary lands on the task (*Needs your review →
-Accept / Done*), and the push notification can be answered with a quick reply.
+While Claude works, **After the turn** queues a message and it goes out when the turn is over; **Send now** puts it into the running turn. Settings → Sessions → *Continue after a usage limit* sends a "continue" a minute after the limit resets.
 
 ## Cost and limits
 

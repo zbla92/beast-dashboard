@@ -70,7 +70,7 @@ const HELP = [
           '- **Answer** a question in the panel. In a chat the answer joins the stack above the message box and goes out with your next Send, asking Claude to record it with `plan answer`. With no live session it is saved to the plan directly.',
           '- The tick box of a step marks it done or open again. **Edit plan** asks Claude in the chat to change the plan. **Complete plan** finishes and archives it.',
           '- A chat with no plan offers **Make a plan…**; when the repo has one open plan nobody picked, it offers to continue it. The ⋯ menu has **Leave this plan**.',
-          '- Project cards show a chip with the latest plan of that project. Archived plans can be opened read-only and restored.',
+          '- Archived plans can be opened read-only and restored.',
           '- On a phone the same things are in the session\'s Options menu.',
           '- The panel updates live: the server watches the store and pushes every change.',
         ].join('\n'),
@@ -102,10 +102,10 @@ const HELP = [
   },
   {
     id: 'queue',
-    title: 'Queue and schedule',
-    icon: 'sched',
-    short: 'Busy chat? Send now puts your message into the running turn, After the turn queues it. The clock button sends a message, or a chain of them, at a time you pick.',
-    docs: 'docs/guide/claude-code.md#scheduling',
+    title: 'Queue',
+    icon: 'clock',
+    short: 'Busy chat? Send now puts your message into the running turn, After the turn queues it.',
+    docs: 'docs/guide/claude-code.md#queue',
     sections: [
       {
         h: 'Messages while Claude works',
@@ -127,21 +127,7 @@ const HELP = [
           '- Unsent text in the box is kept per chat.',
         ].join('\n'),
       },
-      {
-        h: 'Scheduling a message',
-        md: [
-          'The clock button next to the box opens **Schedule a message**: quick times (+15 min to tomorrow 09:00) or a date and time, and one box per message.',
-          '',
-          '- Extra messages are follow-ups. They go out one by one, each after Claude has finished the previous one.',
-          '- If the chat is busy at the set time, the message waits until it is idle.',
-          '- A time in the past is refused.',
-          '- **Repeat** sends the message every day, on weekdays or once a week at that time (the server\'s local time). Each run can continue the same chat or start a fresh chat in the project with its own model and effort.',
-          '- A repeating message shows on the home screen with its next time and last result; **Pause** keeps it without running, **Resume** picks it up at the next slot. A run missed while the dashboard was down happens once.',
-          '- **Time budget** (15 min to 4 hours, 1 hour by default) tells Claude how long the run may take; see **Problem reports**.',
-          '- Scheduled messages of a chat show above the box.',
-          '- **Settings → Sessions → Continue after a usage limit** sends a "continue" a minute after the limit resets, if nothing was sent since.',
-        ].join('\n'),
-      },
+
     ],
   },
   {
@@ -346,7 +332,6 @@ const HELP = [
       {
         h: 'Where to find files',
         md: [
-          '- **Project drawer**: Overview, Changes (stage, commit, push, diffs), Files (tree, diffs, editor in place), Logs, Branches, Docker, History.',
           '- **Chat side panel**: the Files button beside a chat opens the repos that session edited, their pending changes and a file or diff viewer. **Files edited** lists what the session touched.',
           '- **Code**: every repo with pending work, grouped by org, with a diff and file viewer. See Work in progress.',
         ].join('\n'),
@@ -444,22 +429,22 @@ const HELP = [
     id: 'worktrees',
     title: 'Worktrees',
     icon: 'branch',
-    short: 'A chat in a git worktree gets its own branch and folder, so two agents never edit the same files. The Worktrees tab merges or removes them.',
+    short: 'A chat in a git worktree gets its own branch and folder, so two agents never edit the same files. Manage worktrees merges or removes them.',
     docs: 'docs/guide/claude-code.md#starting-one',
     sections: [
       {
         h: 'Starting one',
         md: [
-          'On a project card, **✦ Claude ▾ → Chat in a git worktree…** makes a new branch and folder under `.claude/worktrees` and starts a chat there. Use it when several agents work on one repo.',
+          'In the new chat menu of a project, **Chat in a git worktree…** makes a new branch and folder under `.claude/worktrees` and starts a chat there. Use it when several agents work on one repo.',
           '',
-          '- Worktrees are not listed as projects. A session in one counts for its repo, and the card shows a branch chip with the number of extra worktrees.',
+          '- Worktrees are not listed as projects. A session in one counts for its repo, and the Code view shows the number of extra worktrees.',
           '- The repo has to be inside your dev folder for its worktrees to show.',
         ].join('\n'),
       },
       {
-        h: 'The Worktrees tab',
+        h: 'Manage worktrees',
         md: [
-          'The chip opens the project drawer on **Worktrees**: every worktree with ahead and behind against the base branch, uncommitted changes and the Claude sessions working in it.',
+          '**Manage worktrees** in the Code view lists every worktree with ahead and behind against the base branch, uncommitted changes and the Claude sessions working in it.',
           '',
           '- **Merge into base** runs `git merge --no-edit <branch>` in the main checkout. On a conflict it is aborted. Nothing is pushed.',
           '- **Remove** deletes the worktree. It asks about discarding uncommitted changes and about deleting the branch; git keeps an unmerged branch unless you force it.',
@@ -511,33 +496,6 @@ const HELP = [
     ],
   },
   {
-    id: 'inbox',
-    title: 'Inbox',
-    icon: 'bell',
-    short: 'Every chat that waits for you in one place: finished, asking permission, failed or out of usage. Reply or answer from there.',
-    docs: 'docs/guide/features.md',
-    sections: [
-      {
-        h: 'What lands in it',
-        md: [
-          'A chat shows up when it is **done and waiting**, **needs permission**, hit an **error** or hit a **usage limit**. Each row has the last message and a reply box (Enter sends, Shift+Enter is a new line) and the mic.',
-          '',
-          '- A permission prompt has **Allow** and **Deny** buttons. Deny asks Claude to do something else.',
-          '- **Seen** hides a row until its state changes.',
-          '- Calls to bots that finished or failed appear here too until you open them.',
-        ].join('\n'),
-      },
-      {
-        h: 'Quiet a chat',
-        md: [
-          '- **Settle** (session menu) dims a chat until it needs you again and removes it from the inbox meanwhile.',
-          '- **Snooze** mutes the done push and the inbox entry for an hour or until 8:00 tomorrow.',
-          '- Home leads with how many agents need you; the same numbers feed push notifications.',
-        ].join('\n'),
-      },
-    ],
-  },
-  {
     id: 'secrets',
     title: 'Secrets and sudo',
     icon: 'lock',
@@ -576,16 +534,7 @@ const HELP = [
           '- The newest 200 reports are kept on disk; `bd-report --list` prints them.',
         ].join('\n'),
       },
-      {
-        h: 'Time budget',
-        md: [
-          'A scheduled message has a **Time budget** of 15 min to 4 hours (1 hour by default). The run starts with a short note that gives the start time, the budget and the finish-by time, and after each tool call Claude sees the clock.',
-          '',
-          '- In the chat the note is one folded line, **Unattended run · 60 min budget**. Tap it to read the note.',
-          '- A run that is still busy well after its budget is stopped like the Stop button and its last result says **over time budget**.',
-          '- The note is skipped when you recall earlier prompts with the up arrow.',
-        ].join('\n'),
-      },
+
     ],
   },
   {
@@ -604,31 +553,6 @@ const HELP = [
           '- **X** hides the side chat and keeps it; opening it again shows the same conversation. **Discard** deletes it after you confirm.',
           '- A side chat never appears in the chat list, Inbox or push notifications. Its cost still counts in usage.',
           '- It is removed on its own when the main chat is gone, or after six idle hours.',
-        ].join('\n'),
-      },
-    ],
-  },
-  {
-    id: 'ci-watch',
-    title: 'CI after a push',
-    icon: 'checkSquare',
-    short: 'After a chat pushes, Beast Dash follows the GitHub Actions runs for that commit and shows running, passed or failed in the chat.',
-    sections: [
-      {
-        h: 'How it works',
-        md: [
-          'When a chat runs a successful `git push`, or you push from the Code view, the server asks the GitHub CLI for the runs of the pushed commit every minute (slower the longer it takes) and stops after an hour.',
-          '',
-          '- The chat shows a pill: running, passed, or failed with the failing job. The job name links to it on GitHub.',
-          '- A failed run sends a push. **Send to session** puts the job name and the last 40 lines of its failed log into the chat.',
-          '- Nothing is polled while no run is pending. If the command is missing, the repo has no GitHub remote or no workflows, it stops quietly.',
-        ].join('\n'),
-      },
-      {
-        h: 'Settings',
-        md: [
-          '- **Settings → CI → After a push**: **Off**, **Tell me** (pill and push), or **Tell me and the session** (the failure is also sent to the chat by itself).',
-          '- **GitHub CLI** is `gh` by default. Set the path of a wrapper script to use another login or token.',
         ].join('\n'),
       },
     ],
@@ -735,22 +659,6 @@ const HELP = [
     ],
   },
   {
-    id: 'hidden-projects',
-    title: 'Hidden projects',
-    icon: 'eyeOff',
-    short: 'Hide a project to take it off your lists without deleting anything. Unhide it in Settings.',
-    sections: [
-      {
-        h: 'Hide and unhide',
-        md: [
-          '- On a project card open the ⋯ menu and choose **Hide project**.',
-          '- Hidden projects are listed in **Settings → Hidden projects**, each with an **Unhide** button. That section only appears while something is hidden.',
-          '- Hiding changes only what Beast Dash shows. The folder, its git repo and its sessions are untouched.',
-        ].join('\n'),
-      },
-    ],
-  },
-  {
     id: 'downloads',
     title: 'Downloads',
     icon: 'download',
@@ -773,33 +681,6 @@ const HELP = [
           '- Downloads is the one place where you can delete files from the dashboard. The Files tab of a project cannot.',
           '- A path to a Downloads file in a chat opens the same preview.',
           '- The folder is created if the server has none.',
-        ].join('\n'),
-      },
-    ],
-  },
-  {
-    id: 'emulator',
-    title: 'Android emulator',
-    icon: 'phone',
-    short: 'Start an Android emulator on the server and use it from the browser: tap, swipe, type, back, home and recents.',
-    docs: 'docs/guide/configuration.md#android-emulator-optional',
-    sections: [
-      {
-        h: 'Using it',
-        md: [
-          'The Android card appears on Home once `adb` sees a device or an AVD exists. It shows a live thumbnail; open it for the full sheet.',
-          '',
-          '- **Start** runs the AVD headless on the GPU. It takes about a minute to boot.',
-          '- Tap and swipe on the screen. Buttons send back, home and recents; a field types text (ASCII only).',
-          '- **Stop emulator** asks first; unsaved state in apps is lost.',
-        ].join('\n'),
-      },
-      {
-        h: 'Good to know',
-        md: [
-          '- The SDK comes from `ANDROID_HOME` or `ANDROID_SDK_ROOT`, else `~/Android/Sdk`.',
-          '- Set `EMULATOR_LAUNCHER` to your own start script; it gets the AVD name.',
-          '- Software rendering burns a CPU core even when idle, which is why the GPU start is the default.',
         ].join('\n'),
       },
     ],
@@ -912,7 +793,7 @@ const HELP = [
         md: [
           '- Only sessions inside tmux report in. Anything else is invisible to the cards.',
           '- Long strings in the event are clipped to 400 characters.',
-          '- Do not remove the hook or change the endpoint: states, the inbox and push depend on it.',
+          '- Do not remove the hook or change the endpoint: states and push depend on it.',
           '- Two other hooks may be installed: a guard against searching other projects\' uploads (`--no-pasted-guard` turns it off) and, with Plans on, the plan context at session start.',
         ].join('\n'),
       },

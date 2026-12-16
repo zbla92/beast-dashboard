@@ -44,7 +44,6 @@
   };
 
   function currentProject() {
-    if (UI.drawer && !String(UI.drawer).startsWith('session:') && S.projects.some(p => p.id === UI.drawer)) return UI.drawer;
     const s = TERM.active && S.runtime.sessions.find(x => x.name === TERM.active);
     return s && s.project || '';
   }

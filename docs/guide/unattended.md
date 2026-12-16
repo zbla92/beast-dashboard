@@ -1,6 +1,6 @@
 # Unattended runs: the note, the clock and the time budget
 
-A scheduled run and a bot call start while nobody watches the chat. Claude doesn't know that, doesn't know how long
+A bot call starts while nobody watches the chat. Claude doesn't know that, doesn't know how long
 it may take and doesn't see a clock, so it either stops early to ask or works on long after the result stopped
 mattering. Every unattended turn therefore starts with a short note in front of your text, and while the turn runs
 a hook tells Claude the time after every tool call.
@@ -16,18 +16,16 @@ If something about the task or the environment is broken (a missing file, a cred
 After each tool call Claude sees `Clock: 14:32, 12 of 60 min used, 48 left` (or `70 of 60 min used, 10 over the
 budget`).
 
-This page is the contract between the server (`lib/unattended.js`, `lib/schedule.js`, `lib/specialist-runs.js`,
-`runSchedule` in `server.js`), the chat runner (`bin/headless-runner.js`), the hook (`bin/run-clock.sh`) and the UI
+This page is the contract between the server (`lib/unattended.js`, `lib/specialist-runs.js`), the chat runner (`bin/headless-runner.js`), the hook (`bin/run-clock.sh`) and the UI
 that folds the note. Change it only on purpose, and all of them together.
 
 ## Which turns get it
 
 | turn | note and clock | budget | stopped when over |
 |---|---|---|---|
-| a scheduled prompt (one-off or repeating, same chat or a fresh chat each run) | yes, every prompt of the job | the job's `budgetMin` | yes |
 | a bot call (`ask`, and `send` to continue it) on Claude | yes | the caller's wait (see below) | never |
 | a bot call on an API provider | no (no tools, so no clock and no `bd-report`) | — | never |
-| "send when free", auto-resume "continue", "send now", Run from Tasks | no | — | — |
+| "send when free", auto-resume "continue", "send now" | no | — | — |
 | anything typed in a chat, a bot's own chat | no | — | — |
 
 ## The note
@@ -43,19 +41,9 @@ The note is sent as the start of the user message, followed by the user's own te
 - To fold it: a user message that starts with `[unattended run] ` has the note up to the first `\n\n`. Show the
   rest as the message and the note folded (the first line is enough as its summary). Prompt recall and "last
   prompt" previews skip the same span.
-- The stored prompt stays plain: a schedule job keeps `prompts` as typed, a fresh chat's `firstPrompt` and a bot
-  run's `task` don't hold the note. Only the message that reaches Claude (and so the transcript) does.
+- The stored prompt stays plain: a bot run's `task` doesn't hold the note. Only the message that reaches Claude (and so the transcript) does.
 
 ## Budgets
-
-### Scheduled jobs
-
-`budgetMin` is one of `15`, `30`, `60`, `120`, `240`. `POST /api/schedule` takes it as `budgetMin`; anything else
-(missing, another number, a string that is not one of them) becomes `60`, the way an unknown model or effort becomes
-the default. A job saved before budgets existed runs with 60. "Send when free" and auto-resume jobs have no
-`budgetMin`.
-
-Each sent prompt gets its own deadline, stored on the job as `deadline` (ms epoch, `null` while waiting).
 
 ### Bot calls
 
@@ -63,20 +51,6 @@ The budget is the caller's wait: `budgetSec` if the body has it (`bd-bot` and `b
 900 s by default), otherwise, when the call waits (`wait: true`), `timeoutSec` (300 s by default), and when it does not wait, 30 minutes. It is rounded to whole minutes, at least 1 and at most
 1440. `budgetSec` is optional on `POST /api/specialist/<name>/ask` and `POST /api/specialist/run/<runId>/send`, a
 whole number of seconds, at least 1; anything else is a 400.
-
-## The backstop
-
-Scheduled runs only. On every tick, a job that is `sent` or `running`, has a `deadline`, and whose chat is still
-working on the turn at `deadline + max(5 min, 20 % of the budget)` is stopped the way the Stop button stops a turn
-(the runner's `interrupt` op); a chat that only waits on background agents or crons has finished the turn and is left
-alone. Then:
-
-- a one-off job ends `failed` with `error: "over time budget"` and the usual push;
-- a repeating job gets `lastResult: { at, ok: false, error: "over time budget" }`, counts the run and waits for its
-  next slot.
-
-A run that went idle on its own, late or not, finishes as before. Bot calls are never stopped; the caller's wait
-running out only ends the wait.
 
 ## The clock
 
@@ -89,8 +63,7 @@ The `send` op takes an optional `deadline`, a ms epoch time in the future:
 ```
 
 Anything else is refused with `deadline must be a future time in ms`. A send without it works as before and
-touches no clock. `headless.send(name, text, max, deadline)` and `headless.startChat(cwd, account, text, runner,
-timed)` pass it on.
+touches no clock. `headless.send(name, text, max, deadline)` passes it on.
 
 ### The clock file
 

@@ -1,23 +1,15 @@
 'use strict';
-// F2: git worktrees. Card chip "⎇ N" + drawer tab "Worktrees".
+// F2: git worktrees. Palette entry + a dialog per project.
 // Local git only: nothing here fetches, pulls or pushes.
 FEAT.worktrees = (() => {
-  const KEY = 'worktrees';
   let sum = {};            // { [projectId]: { count, dirty, stale } } from /api/worktrees
-  let loaded = false, sumJson = '';
   let busy = false;
 
   async function load() {
     if (busy) return; busy = true;
     try {
       const d = await api('worktrees');
-      const j = JSON.stringify(d);
-      const first = !loaded; loaded = true;
-      if (j !== sumJson) {
-        sumJson = j; sum = d;
-        if (typeof render === 'function') render();
-        if (UI.drawer && UI.tab === KEY) renderDrawer(true);
-      } else if (first && UI.drawer && UI.tab === KEY) renderDrawer(true);
+      sum = d;
     } catch { /* offline / server restarting: keep what we have */ }
     finally { busy = false; }
   }
@@ -40,78 +32,20 @@ FEAT.worktrees = (() => {
   const uiState = new Map();   // projectId|path -> { diff: {html}|null, panel: {force, delB}|null }  survives re-renders
   const stOf = (pid, path) => { const k = pid + '|' + path; let v = uiState.get(k); if (!v) uiState.set(k, v = { diff: null, panel: null }); return v; }
 
-  function cardChips(p) {
-    const s = sum[p.id]; if (!s || !s.count) return null;
-    const cls = 'wtx-chip' + (s.dirty ? ' dirty' : s.stale >= s.count ? ' stale' : '');
-    const tip = `${plural(s.count, 'extra worktree')}${s.dirty ? ` · ${s.dirty} with uncommitted changes` : ''}${s.stale ? ` · ${s.stale} stale (merged, no session)` : ''}`;
-    return h('button', { class: cls, title: tip, onclick: () => openDrawer(p.id, KEY) }, h('span', { class: 'ico' }, ico('branch', 13)), String(s.count));
-  }
-
-  async function getList(pid) {
-    const cur = cache[pid] || (cache[pid] = { d: null, at: 0, p: null });
-    if (cur.d && Date.now() - cur.at < TAB_TTL) return cur.d;
-    if (!cur.p) cur.p = (async () => {
-      try { cur.d = await api(`worktrees/${pid}`); cur.at = Date.now(); cur.err = null; } catch (e) { cur.err = e.message; }
-      finally { cur.p = null; }
-    })();
-    await cur.p;
-    return cur.d;
-  }
-
-  const CAN_HOVER = matchMedia('(hover: hover)').matches;
-  function pickerChip(p) {
-    const s = sum[p.id]; if (!s || !s.count) return null;
-    const pop = h('div', { class: 'wtx-pop hidden', onclick: ev => ev.stopPropagation() });
-    let hideT = 0;
-    const outside = ev => { if (!chip.isConnected) { hide(); return; } if (pop.contains(ev.target) || chip.contains(ev.target)) return; ev.stopPropagation(); ev.preventDefault(); hide(); };
-    const onScroll = ev => { if (!chip.isConnected || !pop.contains(ev.target)) hide(); };
-    const hide = () => {
-      clearTimeout(hideT); pop.classList.add('hidden');
-      document.removeEventListener('click', outside, true); document.removeEventListener('scroll', onScroll, true);
-    };
-    const later = () => { clearTimeout(hideT); hideT = setTimeout(hide, 220); };
-    const rows = d => {
-      const ws = d && d.worktrees || [];
-      if (!ws.length) return [h('div', { class: 'dim' }, cache[p.id]?.err || 'No extra worktrees.')];
-      return ws.map(w => h('div', { class: 'wtx-prow' },
-        h('div', { class: 'wtx-pt' }, h('span', { class: 'ico' }, ico('branch', 13)), h('b', null, w.branch || ('HEAD@' + w.head)),
-          h('span', { class: 'wtx-sp' }),
-          isDirty(w) ? h('span', { class: 'wtx-pb warn' }, 'uncommitted') : null,
-          w.sessions.length ? h('span', { class: 'wtx-pb live' }, plural(w.sessions.length, 'session')) : null,
-          w.merged ? h('span', { class: 'wtx-pb mute' }, 'merged') : w.ahead ? h('span', { class: 'wtx-pb' }, ico('arrowUp', 11), w.ahead) : null),
-        h('div', { class: 'wtx-pp mono', title: w.path }, w.path.split('/').slice(-2).join('/')),
-        w.last ? h('div', { class: 'wtx-pl' }, w.last.subject, h('i', null, ' · ' + ago(w.last.ts))) : null));
-    };
-    const show = async () => {
-      clearTimeout(hideT);
-      const r = chip.getBoundingClientRect();
-      pop.style.right = Math.max(8, innerWidth - r.right) + 'px';
-      if (r.bottom < innerHeight * 0.55) { pop.style.top = (r.bottom + 6) + 'px'; pop.style.bottom = ''; }
-      else { pop.style.bottom = (innerHeight - r.top + 6) + 'px'; pop.style.top = ''; }
-      pop.classList.remove('hidden');
-      document.addEventListener('click', outside, true); document.addEventListener('scroll', onScroll, true);
-      if (!pop.childNodes.length) pop.append(h('div', { class: 'dim' }, 'loading…'));
-      const d = await getList(p.id);
-      if (pop.isConnected) pop.replaceChildren(h('div', { class: 'wtx-ph' }, `${p.name} · ${plural(s.count, 'worktree')}`), ...rows(d));
-    };
-    const chip = h('button', { class: 'wtx-chip' + (s.dirty ? ' dirty' : s.stale >= s.count ? ' stale' : ''),
-      onclick: ev => { ev.stopPropagation(); pop.classList.contains('hidden') ? show() : hide(); },
-      onmouseenter: () => { if (CAN_HOVER) show(); }, onmouseleave: () => { if (CAN_HOVER) later(); } },
-      h('span', { class: 'ico' }, ico('branch', 13)), plural(s.count, 'worktree'));
-    pop.onmouseenter = () => clearTimeout(hideT);
-    pop.onmouseleave = () => { if (CAN_HOVER) later(); };
-    return h('span', { class: 'wtx-pick' }, chip, pop);
-  }
-
-  function drawerTabs(p) {
-    const s = sum[p.id]; if (!s || !s.count) return null;
-    return [{ key: KEY, label: "Worktrees", render: tab }];
+  function open(p) {
+    const m = $('#modal'); m.classList.remove('hidden');
+    const body = h('div', { class: 'sbody' });
+    tab(body, p);
+    m.replaceChildren(h('div', { class: 'box' },
+      h('div', { class: 'sh' }, h('h3', null, `Worktrees: ${p.name}`), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost icon', title: 'close (Esc)', onclick: () => m.classList.add('hidden') }, ico('x', 15))),
+      body));
+    m.onclick = e => { if (e.target === m) m.classList.add('hidden'); };
   }
 
   function paletteItems() {
     return S.projects.filter(p => sum[p.id]?.count).map(p => ({
       kind: 'action', label: `Worktrees: ${p.name}`, sub: plural(sum[p.id].count, 'extra worktree') + (sum[p.id].dirty ? ` · ${sum[p.id].dirty} dirty` : ''),
-      icon: '⎇', hay: `worktrees worktree branches ${p.name}`, run: () => openDrawer(p.id, KEY), rank: 35,
+      icon: '⎇', hay: `worktrees worktree branches ${p.name}`, run: () => open(p), rank: 35,
     }));
   }
 
@@ -241,5 +175,5 @@ FEAT.worktrees = (() => {
       panel, diffBox);
   }
 
-  return { cardChips, drawerTabs, paletteItems, pickerChip };
+  return { paletteItems, open };
 })();

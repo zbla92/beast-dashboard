@@ -4,16 +4,11 @@ Beast Dash is one Node process with **zero npm dependencies**. Point it at the f
 your projects and it gives you:
 
 - **Two layouts, one app** — on a desktop a rail keeps every live session one click away (state,
-  what it is doing) and the session opens right beside it; on a phone a tab bar (Home · Inbox ·
-  Sessions · Code · Tasks), agents as a list, sheets that slide up. Colour has one job: warm
+  what it is doing) and the session opens right beside it; on a phone a tab bar (Home ·
+  Sessions · Code), agents as a list, sheets that slide up. Colour has one job: warm
   means *waiting on you*, cool means *the machine is working*.
-- **Inbox** — every session that waits for you (done, permission prompt, error, usage limit) in one
-  sheet, each with a reply box and the mic; permission prompts get Allow / Deny. Home leads with
-  *"2 agents need you"* and their last message; click it to open it.
+- **Home** leads with *"2 agents need you"* and their last message; click it to open it.
 
-- **Every project on one screen** — discovered automatically (git repos, `package.json`,
-  `pyproject`, `docker-compose`, Makefiles), grouped by the top-level folder they live in, with
-  branch, uncommitted changes, last commit and the commands each one can run.
 - **Every Claude session is a chat** — a headless Claude run, rendered from the transcript with no
   TUI in the way. A session's tmux pane shows as a read-only view (the runner log). **＋ Session → New chat** guesses the project
   from your prompt; **Resume** finds any past conversation and opens it as a chat.
@@ -22,10 +17,8 @@ your projects and it gives you:
 - **Claude Code sessions as cards** — which project, what it is doing right now (`working: npm test`),
   whether it is *done and waiting for you*, *needs permission* or *hit an error*, its last message,
   and a reply box. Chats run on the server, so they keep working **24/7** without your laptop.
-  Busy? **⏳ Send when free** queues your message and it goes out the moment Claude finishes.
+  Busy? **After the turn** queues your message and it goes out the moment Claude finishes.
   Unsent text is kept per chat.
-- **Start / stop anything** — dev servers, tests, builds, docker compose — each in its own tmux
-  session with live, colour-preserving logs. A dev server that dies raises a banner and a push.
 - **Pane view** — dev servers and other tmux sessions show their pane as read-only text that refreshes
   every two seconds while it is open, on the laptop and the phone. Input goes through chats and the
   `!command` line, not through a terminal.
@@ -34,14 +27,12 @@ your projects and it gives you:
 - **Voice input** — tap the mic, talk, Stop: transcribed on your own server with Whisper
   (optional, [setup](configuration.md#voice-input-whisper)); falls back to the browser's speech
   recognition. The mic is in the chat box and in the New session dialog.
-- **Git without a terminal** — switch branches, stage, commit, push, read diffs, edit files.
+- **Git without a terminal** — read diffs and edit files in the Code view and the chat side panel.
 - **Review tray** — click a line in any diff to comment on it; the comments pile up in a tray and
   go to a session as one message (or into its chat box to edit first).
 - **Project icons** — every project, and every org folder, gets a tile: the icon found in the
   project, otherwise a glyph for its stack, or one you set yourself. They show in the rail, the
   session list, the palette and the chat header ([details](configuration.md#project-icons)).
-- **Tasks** — a personal backlog of prompt-style tasks per project; "Run" hands one to a Claude
-  session (or starts one).
 - **Tunnels** — ports that projects bind on `127.0.0.1` are forwarded onto your Tailscale IP with
   `socat`, so `http://100.x.y.z:5173` just works from any of your devices.
 - **Recap** — what happened today / yesterday / the day before, per project: your commits, the
@@ -72,9 +63,6 @@ your projects and it gives you:
 - **Subagents and cost by model** — the agents a session spawned (type, model, prompt, steps, cost)
   from the chat bar; a Home card with today's and the week's API-equivalent cost per model and a
   7-day line (all models, subagents).
-- **Android emulator** — a live thumbnail on Home; a sheet with the screen (tap, swipe, back / home /
-  recents, typing), start and stop per AVD (optional,
-  [setup](configuration.md#android-emulator-optional)).
 - **Sleep (optional)** — a button that suspends the server and sets an RTC alarm so it wakes
   itself on the next weekday morning ([setup](configuration.md#sleep-button-optional)).
 - **Shut down (optional)** — a button that powers the machine off, with a push if it stays on
@@ -111,7 +99,7 @@ Open it to see exactly what Claude changed: the Edit / Write diffs and the Bash 
 
 ![A turn with its tool calls opened: Edit diffs in red and green, the new file, the test command](../screenshots/chat-tools.png)
 
-**Done, waiting for you** — a finished session shows Claude's summary, and the inbox and push tell
+**Done, waiting for you** — a finished session shows Claude's summary, and push tells
 you it is your turn.
 
 ![Chat of a finished session: Claude's summary with a list and a question](../screenshots/chat-done.png)
@@ -138,13 +126,9 @@ its changes, commits and files, with a diff or file viewer, and which live Claud
 
 ![Set icon sheet: upload an image or ask Claude to draw an SVG](../screenshots/icons.png)
 
-### Terminals, git and files
+### Files
 
-| A shell in tmux on the server | Changes: diff, stage, commit, push |
-|---|---|
-| ![bash in the browser terminal](../screenshots/shell.png) | ![Changes tab with an expanded diff](../screenshots/changes.png) |
-| **Files: tree, preview, edit in place** | **Downloads: preview, tick, get one file or a zip** |
-| ![Files tab in edit mode](../screenshots/files.png) | ![Downloads explorer with an image preview and two files selected](../screenshots/downloads.png) |
+![Downloads explorer with an image preview and two files selected](../screenshots/downloads.png)
 
 ### Plan the work
 
@@ -152,20 +136,14 @@ its changes, commits and files, with a diff or file viewer, and which live Claud
 
 ![A chat with the Plans panel and an open question](../screenshots/plan-panel.png)
 
-| Projects, grouped by folder | Tasks per project |
-|---|---|
-| ![Project cards with branch, changes and what runs in each](../screenshots/projects.png) | ![Task backlog: in progress and to do](../screenshots/tasks.png) |
-| **Schedule a message (or a chain)** | **⌘K: jump anywhere** |
-| ![Schedule dialog: when, the message, follow-ups](../screenshots/schedule.png) | ![Command palette with sessions, dev servers and projects](../screenshots/palette.png) |
+**⌘K: jump anywhere**
+
+![Command palette with sessions, dev servers and projects](../screenshots/palette.png)
 
 **Recap** — what happened today, per project: your commits and the Claude sessions (what you
 asked, files edited, cost).
 
 ![Recap of a project: commits and two Claude sessions](../screenshots/recap.png)
-
-**Inbox** — everything that waits for you, answered from one place.
-
-![Inbox: a finished session with its last message, a reply box, Open chat and Send](../screenshots/inbox.png)
 
 ### On the phone
 
@@ -174,7 +152,5 @@ asked, files edited, cost).
 <p align="center">
 <img src="../screenshots/phone-sessions.png" width="19%" alt="Phone: session switcher">
 <img src="../screenshots/phone-chat-done.png" width="19%" alt="Phone: a finished session">
-<img src="../screenshots/phone-projects.png" width="19%" alt="Phone: projects">
 <img src="../screenshots/phone-plan.png" width="19%" alt="Phone: the plan in session Options">
-<img src="../screenshots/phone-tasks.png" width="19%" alt="Phone: tasks">
 </p>

@@ -37,7 +37,7 @@ FEAT.problems = (() => {
       seen.disabled = true;
       try { await api(`problem/${r.id}/seen`, {}); if (done) done(); } catch (e) { toast(e.message, 'err'); seen.disabled = false; }
     } }, 'Seen');
-    const open = h('button', { class: 'btn primary ibx-btn', type: 'button', title: 'open the chat', onclick: () => { FEAT.inbox.close(); $('#modal').classList.add('hidden'); openTerm(r.session); } }, ico('chat', 15), 'Open chat');
+    const open = h('button', { class: 'btn primary ibx-btn', type: 'button', title: 'open the chat', onclick: () => { $('#modal').classList.add('hidden'); openTerm(r.session); } }, ico('chat', 15), 'Open chat');
     return h('div', { class: 'ibx-row prcard', 'data-id': r.id },
       h('div', { class: 'ibx-head' }, h('div', { class: 'ibx-id' }, h('span', { class: 'ibx-proj' }, claudeOf(r.session)?.label || r.session), h('span', { class: 'badge tag' }, KINDS[r.kind] || r.kind)), h('span', { class: 'sp' }), h('span', { class: 'dim prwhen' }, ago(r.at))),
       h('div', { class: 'prtext' }, r.text),

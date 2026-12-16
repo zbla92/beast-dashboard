@@ -94,6 +94,5 @@ FEAT.newproj = (() => {
     if (first) pick(first, '', false); else pick('', '', true);
   }
 
-  const btn = $('#btn-newproj'); if (btn) btn.onclick = () => open();
   return { open };
 })();

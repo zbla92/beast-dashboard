@@ -59,7 +59,8 @@ function avatar(pid, size = '') {
 
 // ---------- state ----------
 const S = { projects: [], runtime: { sessions: [], external: [], containers: [], recent: [], exposures: [], otherPorts: [] }, settings: {}, host: {}, stats: null, hist: { cpu: [], mem: [], gpu: [], net: [], t: [] } };
-const UI = { view: localStorage.getItem('bd.view') || 'home', q: '', filter: 'all', drawer: null, tab: 'overview', logTarget: null, showTunnels: false, menuOpen: false, follow: true, logSrc: null, collapsed: JSON.parse(localStorage.getItem('bd.collapsed') || '{}') };
+const VIEWS = ['home', 'code', 'bots'];
+const UI = { view: VIEWS.includes(localStorage.getItem('bd.view')) ? localStorage.getItem('bd.view') : 'home', drawer: null, showTunnels: false, menuOpen: false, follow: true, collapsed: JSON.parse(localStorage.getItem('bd.collapsed') || '{}') };
 
 // ---------- api ----------
 async function api(path, body) {
@@ -95,7 +96,6 @@ function isLive(id) { const r = runtimeFor(id); return r.sessions.length || r.ex
 function gitOf(p) { if (p.git) return p.git; if (p.parent) { const par = byId()[p.parent]; return par?.git || null; } return null; }
 function publicHost() { return S.host.publicHost || location.hostname; }
 function portUrl(port) { return `http://${publicHost()}:${port}`; }
-function vscodeUrl(path) { const s = S.settings; return `vscode://vscode-remote/ssh-remote+${s.sshUser ? s.sshUser + '@' : ''}${s.sshHost || S.host.hostname}${path}?windowId=_blank`; } // windowId=_blank => always a NEW VS Code window
 // ---------- terminals panel (read-only view of the tmux pane, refreshed while it is shown) ----------
 // Line icons (SF-Symbols-ish, 1.8 stroke, currentColor) instead of emoji — one look on Mac, iPhone and Linux.
 const ICONS = {
@@ -114,7 +114,6 @@ const ICONS = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
-  sched: '<circle cx="12" cy="12" r="7.5"/><path d="M12 8.5V12l2.2 1.4"/>',
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
   refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/>',
@@ -559,7 +558,6 @@ function syncKeyboard() {
   Object.assign(KB, nextKb(KB, seen, VV.width * VV.scale, !!active?.matches?.('input, textarea, [contenteditable]')));
   const typing = !!active?.closest?.('#term-chat:not(.hidden) :is(.cbox2, .qchips, .askother)');
   document.body.classList.toggle('kb-open', keyboardUp(KB.base, seen, TERM.open && typing));
-  document.body.classList.toggle('ibx-kb', keyboardUp(KB.base, seen, !!active?.matches?.('.box.ibx :is(textarea, input)')));
 }
 function fitTermPanel() {
   fitLayer($('#termpanel'), TERM.open); fitLayer($('#drawer'), !!UI.drawer);
@@ -626,7 +624,7 @@ function newTerminalModal() {
       const on = runningOn(p); if (!on.length) return null;
       return h('span', { class: 'ntrun' }, h('span', { class: 'badge tag acc ' + (acctLock(p.path) || NT.acct) }, `${on.length} running · `, ico('plus', 11), ' new'), h('button', { class: 'btn sm ghost', title: 'open the running one instead: ' + on.map(x => x.name).join(', '), onclick: ev => { ev.stopPropagation(); close(); openTerm(on[0].name); } }, 'open'));
     };
-    list.replaceChildren(...(r.length ? r.map(p => h('div', { class: 'ntrow', onclick: () => go(p) }, avatar(p.id, 'sm'), h('div', { class: 'ntn' }, h('div', { class: 'ntt' }, p.name), h('div', { class: 'nts' }, [p.org, p.group].filter(Boolean).join(' · '))), FEAT.worktrees?.pickerChip?.(p), onRow(p))) : [h('div', { class: 'tsempty' }, 'No project matches.')]));
+    list.replaceChildren(...(r.length ? r.map(p => h('div', { class: 'ntrow', onclick: () => go(p) }, avatar(p.id, 'sm'), h('div', { class: 'ntn' }, h('div', { class: 'ntt' }, p.name), h('div', { class: 'nts' }, [p.org, p.group].filter(Boolean).join(' · '))), onRow(p))) : [h('div', { class: 'tsempty' }, 'No project matches.')]));
   };
   const orgs = [...new Set(S.projects.filter(p => !p.hidden).map(p => p.org).filter(Boolean))];
   const orgChips = h('span', { class: 'chips sm' }, ['all', ...orgs].map(o => h('button', { class: 'chip' + (NT.org === o ? ' on' : ''), onclick: () => { NT.org = o; orgChips.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.o === o)); renderList(); }, 'data-o': o }, o === 'all' ? 'All' : o)));
@@ -870,23 +868,15 @@ function renderHeader() {
   const mac = (S.host.tailscale?.peers || []).find(p => p.os === 'macOS'); const macTxt = mac ? ` · mac ${mac.online ? 'online' : 'offline'}` : '';
   $('#hostline').textContent = `${S.host.hostname || ''}${mac ? (mac.online ? ' · mac online' : ' · mac offline') : ''}`; $('#hostline').title = `${S.host.tsName || ''} · ${S.host.tsIp || publicHost()}${macTxt} · ${S.projects.filter(p => !p.hidden).length} projects · dev root ${S.host.devRoot}`;
   renderLiveDot();
-  const orgs = [...new Set(S.projects.map(p => p.org))];
-  const liveCount = S.projects.filter(p => isLive(p.id)).length;
-  const chips = [['all', 'All', S.projects.filter(p => !p.hidden).length, null], ['running', 'Running', liveCount, 'var(--green)'], ...orgs.map(o => [o, o, S.projects.filter(p => p.org === o && !p.hidden).length, orgColor(o)])];
-  const f = $('#filters'); f.innerHTML = '';
-  for (const [key, label, n, color] of chips) f.append(h('button', { class: 'chip' + (UI.filter === key ? ' on' : ''), onclick: () => { UI.filter = key; render(); } }, color ? h('span', { class: 'dot', style: `background:${color}` }) : null, label, h('span', { class: 'n' }, n)));
   $('#tunnel-count').textContent = S.runtime.exposures.length;
-  $('#proj-count').textContent = S.projects.filter(p => !p.hidden).length;
   applyNav();
-  { const open = (S.claude?.tasks || []).filter(t => t.status !== 'done').length; const tc = $('#task-count'); if (tc) { tc.textContent = open; tc.classList.toggle('hot', open > 0); } }
-  // the same sessions the Inbox lists (snoozed ones and the ones you marked Seen there don't count)
-  const need = needCount(); const nb = $('#need-count'); if (nb) { nb.textContent = need; nb.classList.toggle('hidden', !need); }
+  const need = needCount();
   // phone tab bar badges
   const tbn = (id, n) => { const e = $(id); if (e) { e.textContent = n > 99 ? '99+' : n; e.classList.toggle('hidden', !n); } };
-  tbn('#tb-need', need); tbn('#tb-sess', sessCount());
+  tbn('#tb-sess', sessCount());
   document.title = titleOf(need);
 }
-const needCount = () => FEAT.inbox?.count ? FEAT.inbox.count() : S.runtime.sessions.filter(s => needsYou(s.claude)).length;
+const needCount = () => S.runtime.sessions.filter(s => needsYou(s.claude)).length;
 const titleOf = need => (need ? `(${need}) ` : '') + 'Beast Dash';
 
 // ---------- stats ----------
@@ -1027,8 +1017,8 @@ function renderRailUsage() {
     ...(L.weekly ? feat('limitPace', L.weekly, 'week', L, 'rail') : []),
   ].filter(Boolean));
 }
-const NAV_ITEMS = [['projects', 'Projects'], ['code', 'Code'], ['bots', 'Bots'], ['tasks', 'Tasks'], ['inbox', 'Inbox'], ['downloads', 'Downloads'], ['botsList', 'Bots in the session list']];
-const NAV_SEL = { inbox: '#btn-inbox, .tb[data-act="inbox"]', downloads: '#btn-downloads, #btn-downloads-m' };
+const NAV_ITEMS = [['code', 'Code'], ['bots', 'Bots'], ['downloads', 'Downloads'], ['botsList', 'Bots in the session list']];
+const NAV_SEL = { downloads: '#btn-downloads, #btn-downloads-m' };
 function applyNav() {
   const off = S.settings?.hiddenNav || [];
   for (const [id] of NAV_ITEMS) for (const b of document.querySelectorAll(NAV_SEL[id] || `.navb[data-view="${id}"], .tb[data-view="${id}"]`)) b.classList.toggle('hidden', off.includes(id));
@@ -1200,7 +1190,7 @@ function sessMenu(ev, name) {
     cl ? { label: 'Rename…', icon: ico('pencil', 15), onclick: () => renameDialog(name) } : null,
     seenFinished(cl) ? { label: 'Mark unread', icon: ico('bell', 15), title: 'show it as done again until someone opens it', onclick: () => api('claude-unread', { session: name }).then(() => toast('marked unread')).catch(e => toast(e.message, 'err')) } : null,
     chat && FEAT.session?.move ? { label: 'Move to folder…', icon: ico('folder', 15), disabled: !idle, title: 'same conversation, Claude continues in another project or folder (only when idle)', onclick: () => FEAT.session.move(name) } : null,
-    proj ? { label: 'Project details…', sub: dirty ? dirty + ' changes' : '', icon: ico('folder', 15), title: 'project details — changes, files, logs, branches, docker', onclick: () => openDrawer(proj.id, dirty ? 'changes' : 'overview') } : null,
+    proj ? { label: 'Files…', sub: dirty ? dirty + ' changes' : '', icon: ico('folder', 15), title: 'files and changes of this chat', onclick: () => FEAT.code?.showFiles() } : null,
     (cl && cl.hooked) || muted ? { label: muted ? 'Unmute notifications' : 'Mute notifications', sub: muted ? 'muted now' : '', icon: ico(muted ? 'bell' : 'bellOff', 15), onclick: () => api('claude-mute', { session: name, muted: !muted }).then(r => toast(r.muted.includes(name) ? 'muted' : 'unmuted')).catch(e => toast(e.message, 'err')) } : null,
     upd ? { label: upgrading ? 'Installing update…' : 'Update Claude Code', sub: upgrading ? '' : upd.version, icon: ico('refresh', 15), disabled: upgrading, title: upgrading ? `${updHow} is running…` : upd.via === 'native' ? `Claude Code ${upd.version} is out — install it (${updHow})` : `Claude Code ${upd.version} is out — install it (${updHow}), then restart this session (same conversation, --resume)`, onclick: () => updateClaude({ name, project: sess?.project }) } :
     cl && needsRestart(cl) ? { label: 'Restart on new version', sub: wantVersion(cl), icon: ico('refresh', 15), title: `running Claude Code ${cl.version} — restart on ${wantVersion(cl)} (same conversation)`, onclick: () => restartSession({ name, project: sess?.project }) } : null,
@@ -1270,10 +1260,7 @@ function handoff(ev, it) {
   openMenu(ev, [{ header: 'Hand off to' }, ...others.map(a => ({ label: acct(a), icon: '⇄', onclick: () => handoffTo(it, a) }))]);
 }
 function renderTermStrip() {
-  const el = $('#termstrip'); if (!el) return;
-  el.innerHTML = '';
-  const ss = scheduledStrip(); if (ss) el.append(ss);
-  const rs = $('#recap-sec'); if (rs) rs.replaceChildren(recapStrip()); else el.append(recapStrip());
+  const rs = $('#recap-sec'); if (rs) rs.replaceChildren(recapStrip());
 }
 
 // ---------- running (home page): dev servers, processes, containers, shells — one table with controls ----------
@@ -1283,14 +1270,14 @@ function renderRunning() {
   const rows = [];
   const pname = id => P[id]?.name || null;
   for (const s of S3.dev) rows.push({ kind: 'dev', org: P[s.pid]?.org, id: s.pid, name: s.project, what: s.label, cmd: S.runtime.sessions.find(x => x.name === s.name)?.cmd || '', ports: s.ports, cpu: s.cpu, mem: s.mem, since: s.started, session: s.name,
-    actions: [['⌨', 'terminal', () => openTerm(s.name)], ['☰', 'logs', () => openDrawer(s.pid, 'logs', s.name)], ['↻', 'restart', () => act('Restart ' + s.label, api('restart', { session: s.name }))], ['■', 'stop', () => act('Stop ' + s.label, api('stop', { session: s.name })), 'danger']] });
+    actions: [['⌨', 'terminal', () => openTerm(s.name)], ['↻', 'restart', () => act('Restart ' + s.label, api('restart', { session: s.name }))], ['■', 'stop', () => act('Stop ' + s.label, api('stop', { session: s.name })), 'danger']] });
   for (const e of S.runtime.external) rows.push({ kind: 'proc', org: P[e.project]?.org, id: e.project, name: pname(e.project) || e.comm, what: e.label, cmd: e.cmd, ports: e.ports.filter(p => !p.ephemeral), cpu: e.cpu, mem: e.mem, since: e.startedAt, idle: S.runtime.idle?.['pid:' + e.pid], pid: e.pid, title: (e.unit ? 'systemd user unit ' + e.unit : 'started outside beast-dash') + ' (pid ' + e.pid + ')pture',
-    actions: [...(e.project && (e.unit || e.tty || e.outFile) ? [['☰', 'logs' + (e.unit ? ' (journal · ' + e.unit + ')' : e.tty ? ' (tmux pane)' : ' (file)'), () => openDrawer(e.project, 'logs', 'ext:' + e.pid)]] : []), ...(e.unit ? [['↻', 'restart ' + e.unit, () => confirm(`Restart ${e.unit}?`) && act('Restart ' + e.unit, api('unit', { unit: e.unit, action: 'restart' }))]] : []), ['■', 'kill pid ' + e.pid, () => confirm(`Kill pid ${e.pid} (${e.comm})? It was started outside the dashboard.`) && act('Kill ' + e.pid, api('kill', { pid: e.pid })), 'danger']] });
+    actions: [...(e.unit ? [['↻', 'restart ' + e.unit, () => confirm(`Restart ${e.unit}?`) && act('Restart ' + e.unit, api('unit', { unit: e.unit, action: 'restart' }))]] : []), ['■', 'kill pid ' + e.pid, () => confirm(`Kill pid ${e.pid} (${e.comm})? It was started outside the dashboard.`) && act('Kill ' + e.pid, api('kill', { pid: e.pid })), 'danger']] });
   for (const c of S.runtime.containers) {
     if (c.state !== 'running' && !RUN.stopped) continue;
     const ports = [...new Map(c.ports.filter(p => p.host).map(p => [p.host, { port: p.host, addr: p.hostIp, loopback: p.hostIp === '127.0.0.1' || p.hostIp === '::1' }])).values()];
     rows.push({ kind: 'docker', org: P[c.project]?.org, id: c.project, name: c.project ? pname(c.project) : c.name, what: c.service || c.name, cmd: c.image + ' · ' + c.status, ports, cpu: null, mem: null, since: null, idle: S.runtime.idle?.['docker:' + c.id], dead: c.state !== 'running',
-      actions: c.state === 'running' ? [['☰', 'logs', () => openDrawer(c.project, 'logs', 'docker:' + c.id)], ['↻', 'restart', () => act('restart ' + c.name, api('docker', { id: c.id, action: 'restart' }))], ['■', 'stop', () => act('stop ' + c.name, api('docker', { id: c.id, action: 'stop' })), 'danger']] : [['▶', 'start', () => act('start ' + c.name, api('docker', { id: c.id, action: 'start' })), 'primary'], ['✕', 'remove', () => confirm('Remove container ' + c.name + '?') && act('rm ' + c.name, api('docker', { id: c.id, action: 'rm' })), 'danger']] });
+      actions: c.state === 'running' ? [['↻', 'restart', () => act('restart ' + c.name, api('docker', { id: c.id, action: 'restart' }))], ['■', 'stop', () => act('stop ' + c.name, api('docker', { id: c.id, action: 'stop' })), 'danger']] : [['▶', 'start', () => act('start ' + c.name, api('docker', { id: c.id, action: 'start' })), 'primary'], ['✕', 'remove', () => confirm('Remove container ' + c.name + '?') && act('rm ' + c.name, api('docker', { id: c.id, action: 'rm' })), 'danger']] });
   }
   for (const s of S3.other) rows.push({ kind: 'shell', org: P[s.pid]?.org, id: s.pid, name: s.name, what: s.current || 'bash', cmd: home(s.cwd), ports: s.ports, cpu: s.cpu, mem: s.mem, since: s.started, session: s.name,
     actions: [['⌨', 'terminal', () => openTerm(s.name)], ['⊘', 'kill session', () => killSession(s.name), 'danger']] });
@@ -1304,10 +1291,10 @@ function renderRunning() {
     h('span', { class: 'sp' }),
     h('label', { class: 'dim', style: 'font-size:12px;display:inline-flex;gap:6px;align-items:center;cursor:pointer' }, h('input', { type: 'checkbox', checked: RUN.stopped, onchange: e => { RUN.stopped = e.target.checked; renderRunning(); } }), 'stopped containers'),
     counts.dev ? h('button', { class: 'btn sm danger', title: 'stop every dev server started from the dashboard', onclick: async () => { if (!confirm('Stop all ' + counts.dev + ' dev servers?')) return; for (const r of rows.filter(r => r.kind === 'dev')) await act('Stop ' + r.what, api('stop', { session: r.session })); } }, gl('■ Stop all dev')) : null));
-  if (!shown.length) { el.append(h('div', { class: 'tsempty' }, rows.length ? 'Nothing of this kind.' : 'Nothing running. Start a dev server from ', h('a', { href: '#', onclick: ev => { ev.preventDefault(); goView('projects'); } }, 'Projects'), ' (', ico('play', 12), ').')); return; }
+  if (!shown.length) { el.append(h('div', { class: 'tsempty' }, rows.length ? 'Nothing of this kind.' : 'Nothing running.')); return; }
   const tbl = h('table', { class: 'runtbl' },
     h('thead', null, h('tr', null, h('th', { class: 'ck' }), h('th', { class: 'cname' }, 'Project'), h('th', { class: 'cwhat' }, 'What'), h('th', { class: 'ccmd' }, 'Command'), h('th', null, 'Ports'), h('th', { class: 'num' }, 'CPU'), h('th', { class: 'num' }, 'Mem'), h('th', { class: 'num' }, 'Up'), h('th', { class: 'cact' }))),
-    h('tbody', null, shown.map(r => h('tr', { class: 'rr ' + r.kind + (r.dead ? ' dead' : ''), style: `--org:${orgColor(r.org)}`, title: r.title || (r.id ? 'open project details' : ''), onclick: ev => { if (ev.target.closest('a,button')) return; if (r.id) openDrawer(r.id, r.kind === 'docker' ? 'docker' : 'logs', r.session || null); } },
+    h('tbody', null, shown.map(r => h('tr', { class: 'rr ' + r.kind + (r.dead ? ' dead' : ''), style: `--org:${orgColor(r.org)}`, title: r.title || '' },
       h('td', { class: 'ck' }, h('span', { class: 'kd ' + r.kind, title: KIND[r.kind][1] }, gico(KIND[r.kind][0], 14))),
       h('td', { class: 'cname' }, h('span', { class: 'sw' }), h('b', null, r.name), r.org ? h('span', { class: 'org' }, r.org) : null),
       h('td', { class: 'cwhat' }, h('span', { class: 'what ' + r.kind }, r.what)),
@@ -1375,7 +1362,7 @@ function renderBanner() {
   if (ts && ts.online === false) parts.push(h('div', { class: 'ban err' }, h('b', null, gl('⚠ Tailscale is offline on the server')), ' (' + (ts.backend || '') + '). ' + (ts.health || []).join(' ')));
   // dev servers started from the dashboard that died with a non-zero exit in the last 15 minutes
   for (const c of (S.crashes || [])) { const p = byId()[c.project]; parts.push(h('div', { class: 'ban err' }, h('b', null, ico('play', 13), ` ${p ? p.name : c.project} · ${c.name.split('__')[1] || c.name} exited ${c.exitCode}`), h('span', { class: 'dim mono', style: 'font-size:11.5px' }, ` ${ago(c.endedAt)} ago · ${c.cmd || ''}`), h('span', { style: 'flex:1' }),
-    p ? h('button', { class: 'btn sm', onclick: () => openDrawer(p.id, 'logs', c.name) }, gl('☰ Logs')) : null, p ? h('button', { class: 'btn sm primary', onclick: () => act('Restart ' + c.name, api('restart', { session: c.name })) }, gl('↻ Restart')) : null,
+    p ? h('button', { class: 'btn sm primary', onclick: () => act('Restart ' + c.name, api('restart', { session: c.name })) }, gl('↻ Restart')) : null,
     h('button', { class: 'btn sm ghost', title: 'dismiss', onclick: () => api('dismiss-crash', { key: c.name + c.endedAt }) }, gl('✕')))); }
   // Claude sessions that existed but whose tmux session is gone (reboot / tmux kill): bring them back with --resume
   const rs = (S.claude?.restorable || []);
@@ -1388,94 +1375,6 @@ function renderBanner() {
     h('button', { class: 'btn sm primary', onclick: () => restoreClaude() }, gl('↺ Restore all')),
     h('button', { class: 'btn sm ghost', title: 'forget all', onclick: () => { if (confirm('Forget these sessions? (they stay in claude --resume history, just not here)')) for (const r of rs) api('claude-forget', { tmux: r.tmux }); } }, gl('✕'))));
   el.replaceChildren(...parts); el.classList.toggle('hidden', !parts.length);
-}
-
-// ---------- cards ----------
-function matches(p) {
-  if (p.hidden && UI.filter !== 'hidden') return false;
-  if (UI.filter === 'running' && !isLive(p.id)) return false;
-  if (UI.filter !== 'all' && UI.filter !== 'running' && UI.filter !== 'hidden' && p.org !== UI.filter) return false;
-  if (!UI.q) return true;
-  const q = UI.q.toLowerCase(); const g = gitOf(p); const r = runtimeFor(p.id);
-  const hay = [p.name, p.rel, p.framework, p.primary, ...p.tags, g?.branch, ...r.sessions.flatMap(s => s.ports.map(x => x.port)), ...r.external.flatMap(s => s.ports.map(x => x.port)), ...r.containers.map(c => c.name)].join(' ').toLowerCase();
-  return hay.includes(q);
-}
-function badges(p) {
-  const b = [h('span', { class: 'badge ' + p.primary }, p.primary)];
-  if (p.framework) b.push(h('span', { class: 'badge fw' }, p.framework));
-  for (const t of p.tags.filter(t => t !== 'compose' && t !== 'dockerfile')) b.push(h('span', { class: 'badge tag' }, t));
-  if (p.tags.includes('compose')) b.push(h('span', { class: 'badge tag' }, 'compose'));
-  return b;
-}
-function primaryCmd(p) { return p.commands.find(c => c.primary) || p.commands.find(c => c.kind === 'serve') || p.commands.find(c => c.kind === 'compose' && /up/.test(c.name)) || null; }
-function card(p) {
-  const live = isLive(p.id); const pc = primaryCmd(p); const r = runtimeFor(p.id);
-  const running = new Set(r.sessions.map(s => s.label));
-  const g = gitOf(p); const target = p.isGit ? p : byId()[p.parent];
-  const claudes = r.sessions.filter(s => isClaudeSession(s)); const devs = r.sessions.filter(s => !isClaudeSession(s)); const conts = r.containers.filter(c => c.state === 'running');
-  // what is live, as small chips: Claude sessions (click -> terminal), dev servers with their port, containers
-  const liveRow = claudes.length || devs.length || conts.length || r.external.length ? h('div', { class: 'live-row' },
-    ...claudes.map(s => h('button', { class: 'lchip cl st-' + stCss(displayState(s.claude)), title: `${s.name} · ${s.claude ? stateLabel(s.claude) : ''}${s.claude?.title ? ' — ' + s.claude.title : ''}`, onclick: () => openTerm(s.name) }, h('i', { class: 'd' }), 'Claude', multiAcct() ? h('span', { class: 'badge tag acc ' + (s.claude?.account || acctOfName(s.name)) }, acct(s.claude?.account || acctOfName(s.name))) : null)),
-    ...devs.map(s => h('button', { class: 'lchip dev', title: (s.cmd || s.current || '') + ' · logs', onclick: () => openDrawer(p.id, 'logs', s.name) }, h('i', { class: 'd' }), s.label, ...(s.ports || []).filter(x => !x.ephemeral).slice(0, 2).map(x => portChip(x)))),
-    ...r.external.map(e => h('span', { class: 'lchip ext', title: e.cmd }, h('i', { class: 'd' }), e.label || e.comm, ...(e.ports || []).filter(x => !x.ephemeral).slice(0, 2).map(x => portChip(x)))),
-    conts.length ? h('button', { class: 'lchip dock', title: conts.map(c => c.service || c.name).join(', '), onclick: () => openDrawer(p.id, 'docker') }, h('i', { class: 'd' }), `${conts.length} container${conts.length > 1 ? 's' : ''}`) : null) : null;
-  const gitLine = !g ? null : g.error ? h('div', { class: 'gitrow' }, h('span', { style: 'color:var(--red)' }, g.error)) : h('div', { class: 'gitrow' },
-    h('button', { class: 'branch', title: 'switch branch', onclick: ev => branchMenu(ev, target) }, h('span', { class: 'ico' }, ico('branch', 13)), h('span', { class: 'b' }, g.branch), h('span', { class: 'caret' }, ico('chevronDown', 12))),
-    g.dirty + g.untracked ? h('button', { class: 'dirty', title: `${g.dirty} modified, ${g.untracked} untracked — open changes`, onclick: () => openDrawer(p.id, 'changes') }, ico('dot', 9), ' ' + (g.dirty + g.untracked)) : null,
-    g.ahead ? h('span', { class: 'ab', title: 'ahead of upstream' }, ico('arrowUp', 11), g.ahead) : null, g.behind ? h('span', { class: 'ab behind', title: 'behind upstream — pull' }, ico('arrowDown', 11), g.behind) : null,
-    g.last ? h('span', { class: 'last', title: g.last.subject }, g.last.subject, h('i', null, ' · ' + g.last.rel)) : null);
-  const startBtn = pc ? h('div', { class: 'split' },
-    h('button', { class: 'btn sm', disabled: running.has(pc.name), title: pc.cmd, onclick: () => { act(`${p.name}: ${pc.name}`, api('run', { id: p.id, name: pc.name })); } }, gl('▶ '), pc.name),
-    h('button', { class: 'btn sm', title: 'all commands', onclick: ev => cmdMenu(ev, p) }, h('span', { class: 'caret' }, ico('chevronDown', 12)))) : (p.commands.length ? h('button', { class: 'btn sm', onclick: ev => cmdMenu(ev, p) }, gl('▶ Run '), h('span', { class: 'caret' }, ico('chevronDown', 12))) : null);
-  return h('div', { class: 'card' + (live ? ' live' : '') + (p.parent ? ' sub' : ''), style: `--org:${orgColor(p.org)};--pc:${projColor(p)}`, 'data-id': p.id },
-    h('div', { class: 'head' }, avatar(p.id, 'lg'),
-      h('div', { class: 'hd' },
-        h('div', { class: 'name', onclick: () => openDrawer(p.id, 'overview') }, p.parent ? h('span', { class: 'crumb' }, p.parentName) : null, h('span', { class: 'nm' }, p.name)),
-        h('div', { class: 'kind' }, h('span', { class: 'badge ' + p.primary }, p.primary), p.framework ? h('span', { class: 'fw' }, p.framework) : null, p.pm ? h('span', { class: 'fw dim' }, p.pm) : null)),
-      h('button', { class: 'btn sm icon ghost', title: 'more', onclick: ev => moreMenu(ev, p) }, ico('dots', 16))),
-    gitLine, liveRow,
-    (() => { const c = feat('cardChips', p); return c.length ? h('div', { class: 'feat-chips' }, c) : null; })(),
-    h('div', { class: 'actions' },
-      h('button', { class: 'btn sm claude' + (claudes.length ? ' on' : ''), title: `Claude Code session (${acctIds().map(acctL).join(' / ')})`, onclick: ev => claudeMenu(ev, p) }, ico('chat', 14), 'Claude', h('span', { class: 'caret' }, ico('chevronDown', 12))),
-      startBtn, h('span', { class: 'sp' }),
-      h('button', { class: 'btn sm open', title: 'project details — changes, files, logs, branches, docker', onclick: () => openDrawer(p.id, 'overview') }, 'Open', ico('back', 13))));
-}
-function vscIcon() { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.innerHTML = '<path fill="#3ea7f2" d="M17.6 2.2 9.4 9.7 4.7 6.1 3 7l4.2 5L3 17l1.7.9 4.7-3.6 8.2 7.5L21 20V4zM17.4 7.4v9.2L11.6 12z"/>'; return s; }
-const KIND_RANK = { backend: 0, infra: 1, monorepo: 2, frontend: 3, mobile: 4, lib: 5, node: 6, repo: 7 };
-const kindRank = p => KIND_RANK[p.primary] ?? 8;
-function sortProjects(a, b) { return (b.pinned - a.pinned) || (kindRank(a) - kindRank(b)) || a.name.localeCompare(b.name); }
-function gridFor(ps) {
-  const grid = h('div', { class: 'grid' });
-  const roots = ps.filter(p => !p.parent || !ps.find(x => x.id === p.parent)).sort(sortProjects);
-  for (const p of roots) { grid.append(card(p)); for (const sub of ps.filter(x => x.parent === p.id).sort(sortProjects)) grid.append(card(sub)); }
-  return grid;
-}
-function renderMain() {
-  const main = $('#main'); main.innerHTML = '';
-  const shown = S.projects.filter(matches);
-  if (!shown.length) { main.append(h('div', { class: 'empty-main' }, S.projects.length ? 'No projects match.' : 'Scanning…')); return; }
-  main.append(...feat('projectsTop'));
-  const orgs = [...new Set(shown.map(p => p.org))];
-  for (const org of orgs) {
-    const ps = shown.filter(p => p.org === org);
-    const live = ps.filter(p => isLive(p.id)).length; const collapsed = UI.collapsed[org] && !UI.q && UI.filter === 'all';
-    const section = h('section', { class: 'group', style: `--org:${orgColor(org)}` });
-    section.append(h('div', { class: 'ghead' }, h('h2', null, h('span', { class: 'sw' }), ...feat('orgBadge', org, ps), org), h('span', { class: 'meta' }, `${ps.length} projects${live ? ` · ${live} live` : ''}`), h('span', { class: 'sp' }), ...feat('orgActions', org, ps), h('a', { class: 'btn sm ghost vsc', href: vscodeUrl(S.host.devRoot + '/' + org), title: 'open org folder in VS Code' }, vscIcon(), ' folder'), h('button', { class: 'btn sm ghost', onclick: () => { UI.collapsed[org] = !UI.collapsed[org]; localStorage.setItem('bd.collapsed', JSON.stringify(UI.collapsed)); render(); } }, collapsed ? gl('▸ expand') : gl('▾ collapse'))));
-    if (!collapsed) {
-      const groups = [...new Set(ps.map(p => p.group))].sort((a, b) => (a === null) - (b === null) || String(a).localeCompare(String(b)));
-      if (groups.length === 1 && groups[0] === null) section.append(gridFor(ps));
-      else for (const g of groups) {
-        const gps = ps.filter(p => p.group === g); const glive = gps.filter(p => isLive(p.id)).length;
-        const key = org + '/' + g; const gcol = UI.collapsed[key] && !UI.q && UI.filter === 'all';
-        section.append(h('div', { class: 'product' + (glive ? ' live' : '') },
-          h('div', { class: 'phead' }, h('span', { class: 'pname' }, g === null ? 'misc' : g), h('span', { class: 'pmeta' }, `${gps.length}${glive ? ` · ${glive} live` : ''}`), h('span', { class: 'pline' }),
-            g !== null ? h('a', { class: 'btn sm ghost vsc', href: vscodeUrl(S.host.devRoot + '/' + org + '/' + g), title: 'open product folder in VS Code' }, vscIcon()) : null,
-            h('button', { class: 'btn sm ghost', onclick: () => { UI.collapsed[key] = !UI.collapsed[key]; localStorage.setItem('bd.collapsed', JSON.stringify(UI.collapsed)); render(); } }, gico(gcol ? '▸' : '▾', 14))),
-          gcol ? null : gridFor(gps)));
-      }
-    }
-    main.append(section);
-  }
 }
 
 // ---------- menus ----------
@@ -1505,58 +1404,10 @@ function openMenu(ev, items) {
 }
 function onDocDown(e) { if (!$('#menu').contains(e.target)) { if (UI.menuAnchor && UI.menuAnchor.contains(e.target)) { UI.menuShut = UI.menuAnchor; UI.menuShutAt = Date.now(); } closeMenu(); } else setTimeout(() => { if (UI.menuOpen) document.addEventListener('mousedown', onDocDown, { once: true }); }, 0); }
 function closeMenu() { document.removeEventListener('mousedown', onDocDown); $('#menu').classList.add('hidden'); UI.menuOpen = false; render(); }
-const KIND_ICON = { serve: '▶', build: '⚒', check: '✓', install: '⇩', compose: '🐳', task: '·', custom: '★' };
-function cmdMenu(ev, p) {
-  const running = new Set(runtimeFor(p.id).sessions.map(s => s.label));
-  const groups = [['custom', 'Custom'], ['serve', 'Serve'], ['compose', 'Docker compose'], ['build', 'Build'], ['install', 'Install'], ['check', 'Checks'], ['task', 'Other']];
-  const items = [];
-  for (const [k, label] of groups) { const cs = p.commands.filter(c => (c.custom ? 'custom' : c.kind) === k); if (!cs.length) continue; items.push({ header: label }); for (const c of cs) items.push({ label: c.name, sub: c.cmd, icon: KIND_ICON[k], cur: running.has(c.name), disabled: running.has(c.name), title: c.cmd, onclick: () => { act(`${p.name}: ${c.name}`, api('run', { id: p.id, name: c.name })); } }); }
-  items.push('sep', { label: 'Custom command…', icon: '＋', onclick: () => { openDrawer(p.id, 'overview'); setTimeout(() => $('#newcmd')?.focus(), 300); } });
-  openMenu(ev, items);
-}
-async function branchMenu(ev, p) {
-  const anchor = ev.currentTarget;
-  openMenu(ev, [{ header: 'Loading branches…' }]);
-  let br; try { br = await api(`git/${p.id}/branches`); } catch (e) { toast(e.message, 'err'); return; }
-  const filter = h('input', { class: 'f', placeholder: 'filter / new branch name…', autofocus: true });
-  const build = q => {
-    const items = [{ el: filter }];
-    const L = br.local.filter(b => !q || b.name.toLowerCase().includes(q)); const R = br.remote.filter(b => !q || b.name.toLowerCase().includes(q));
-    if (L.length) items.push({ header: 'Local' }); for (const b of L.slice(0, 30)) items.push({ label: b.name, sub: `${b.rel} · ${b.subject}`, icon: b.name === br.current ? '●' : '', cur: b.name === br.current, onclick: () => checkout(p, b.name) });
-    if (R.length) items.push({ header: 'Remote (creates tracking branch)' }); for (const b of R.slice(0, 30)) items.push({ label: b.short, sub: `${b.rel} · ${b.subject}`, icon: '☁', onclick: () => checkout(p, b.name) });
-    if (q && !L.some(b => b.name === q)) items.push('sep', { label: `Create branch "${q}"`, icon: '＋', onclick: () => checkout(p, q) });
-    items.push('sep', { label: 'Fetch all', icon: '⇣', onclick: () => act(`${p.name}: fetch`, api('git', { id: p.id, action: 'fetch' })) }, { label: 'Pull (rebase, autostash)', icon: '↓', onclick: () => act(`${p.name}: pull`, api('git', { id: p.id, action: 'pull' })) }, { label: 'Stash changes', icon: '⧉', onclick: () => act(`${p.name}: stash`, api('git', { id: p.id, action: 'stash' })) }, { label: 'Pop stash', icon: '⧉', onclick: () => act(`${p.name}: stash pop`, api('git', { id: p.id, action: 'stash-pop' })) });
-    return items;
-  };
-  const fake = { currentTarget: anchor };
-  const rerender = () => { const q = filter.value.trim().toLowerCase(); const m = $('#menu'); const scroll = m.scrollTop; openMenu(fake, build(q)); m.scrollTop = scroll; filter.focus(); };
-  filter.addEventListener('input', rerender); filter.addEventListener('keydown', e => { if (e.key === 'Enter') { const q = filter.value.trim(); if (q) { closeMenu(); checkout(p, q); } } });
-  openMenu(fake, build('')); filter.focus();
-}
-async function checkout(p, branch) { const g = gitOf(p); if (g && g.dirty && !confirm(`${p.name} has ${g.dirty} uncommitted changes. Checkout "${branch}" anyway? (git will refuse if they conflict)`)) return; await act(`${p.name}: checkout ${branch}`, api('git', { id: p.id, action: 'checkout', branch })); }
-function moreMenu(ev, p) {
-  const g = gitOf(p);
-  openMenu(ev, [
-    { label: 'Details / logs', icon: '☰', onclick: () => openDrawer(p.id, 'overview') },
-    { label: 'New task for this project', sub: 'prompt-style, hand it to Claude later', icon: '☑', onclick: () => taskModal(null, p.id) },
-    { label: 'Open in VS Code', icon: '⌨', onclick: () => location.href = vscodeUrl(p.path) },
-    { label: 'Copy path', icon: '⎘', sub: p.path, onclick: () => navigator.clipboard.writeText(p.path).then(() => toast('copied')) },
-    { label: 'Copy ssh + cd', icon: '⎘', sub: `ssh ${S.settings.sshHost} -t "cd ${p.path}; exec bash -l"`, onclick: () => navigator.clipboard.writeText(`ssh ${S.settings.sshHost} -t "cd '${p.path}'; exec bash -l"`).then(() => toast('copied')) },
-    p.remoteRepo ? { label: 'Open on GitHub', icon: '↗', sub: p.remoteRepo, onclick: () => window.open('https://github.com/' + p.remoteRepo, '_blank') } : null,
-    ...feat('projectMenu', p),
-    'sep',
-    g && !g.error ? { label: 'Fetch', icon: '⇣', onclick: () => act(`${p.name}: fetch`, api('git', { id: p.isGit ? p.id : p.parent, action: 'fetch' })) } : null,
-    g && g.dirty ? { label: 'Discard changes (checkout -- .)', icon: '⚠', danger: true, onclick: () => confirm(`Discard ALL uncommitted tracked changes in ${p.name}?`) && act(`${p.name}: discard`, api('git', { id: p.isGit ? p.id : p.parent, action: 'discard' })) } : null,
-    'sep',
-    { label: p.pinned ? 'Unpin' : 'Pin to top', icon: '📌', onclick: () => api('project', { id: p.id, pin: !p.pinned }) },
-    { label: p.hidden ? 'Unhide' : 'Hide project', icon: '◌', onclick: () => api('project', { id: p.id, hidden: !p.hidden }).then(() => toast(p.hidden ? 'unhidden' : 'hidden — see filter "hidden" via settings')) },
-  ].filter(Boolean));
-}
-
 // ---------- session drawer: the conversation of one Claude session + the files it edited (same #drawer element) ----------
 const SESS = { name: null, tab: 'transcript', n: 40 };
 function openSession(name, tab = 'transcript') {
-  const was = UI.drawer; UI.drawer = 'session:' + name; SESS.name = name; SESS.tab = tab; UI.tab = tab;
+  const was = UI.drawer; UI.drawer = 'session:' + name; SESS.name = name; SESS.tab = tab;
   $('#drawer').classList.add('open'); $('#scrim').classList.remove('hidden'); renderSessionDrawer(); if (!was) pushLayer('drawer'); trackVV(300);
 }
 async function renderSessionDrawer(full = true) {
@@ -1593,9 +1444,9 @@ async function renderSessionDrawer(full = true) {
   if (SESS.tab === 'touched') {
     const list = t.touched || []; if (!list.length) { body.append(h('div', { class: 'dim' }, 'No files edited by Claude in this session yet (counted from Edit / Write tool calls since the hooks were installed).')); return; }
     const root = pr ? pr.path : (t.cwd || ''); const rel = f => root && f.startsWith(root + '/') ? f.slice(root.length + 1) : f;
-    body.append(h('div', { class: 'dim', style: 'margin-bottom:8px;font-size:12px' }, 'Newest first. Click a file to see its current diff in the project Files tab.'));
-    for (const f of list) { const r = rel(f.path); const inside = pr && f.path.startsWith(pr.path + '/');
-      body.append(h('div', { class: 'chfile', title: f.path, onclick: () => { if (!inside) { toast('outside the project folder: ' + f.path); return; } FILES.sel = r; FILES.mode = 'auto'; closeDrawer(); openDrawer(pr.id, 'files'); } },
+    body.append(h('div', { class: 'dim', style: 'margin-bottom:8px;font-size:12px' }, 'Newest first. Click a file to open it in the Files panel.'));
+    for (const f of list) { const r = rel(f.path);
+      body.append(h('div', { class: 'chfile', title: f.path, onclick: () => { closeDrawer(); FEAT.code?.openFile(f.path); } },
         h('span', { class: 'chst s' + (f.tool === 'Write' ? 'A' : 'M') }, f.tool === 'Write' ? 'W' : 'E'), fileIcon(f.path), h('span', { class: 'chpath' }, r), h('span', { class: 'dim mono', style: 'font-size:11px' }, ago(f.at) + ' ago'), h('span', { class: 'caret' }, ico('chevronRight', 12)))); }
     return;
   }
@@ -1772,14 +1623,13 @@ function composer(box, name, cl, conv, scroller, o, busy, justSent, jobs, prevDr
   const attach = h('button', { class: 'btn sm ghost qk', title: 'attach files — photo, screenshot, CSV, PDF, anything up to 100 MB (or drop / paste them here)', onclick: () => fileIn.click() }, ico('clip', 15));
   // 🎤 hold to talk (Web Speech API; Safari + Chrome): release sends
   const mic = voiceButton(ta, name);
-  const clock = h('button', { class: 'btn sm ghost qk csched', title: 'schedule this message for later (or a chain of messages)', onclick: () => scheduleDialog(name, ta.value) }, ico('sched', 15));
   conv.classList.toggle('focus', CHAT.focus && !box.closest('#drawer'));
   const keys = h('div', { class: 'ckeys' }, attach, drawBtn, fileIn);
   const sjobs = sj.length ? h('span', { class: 'sjobs' }, sj.map(j => j.resume ? j.state !== 'waiting' ? null : h('span', { class: 'sjob resume', title: 'sends "continue" when the usage limit resets, if nothing was sent before that' }, ico('clock', 12), ' Resumes at ' + (j.at - Date.now() < 86400e3 ? new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date(j.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })), h('button', { class: 'x', title: 'cancel the auto-resume', onclick: () => api('schedule-remove', { id: j.id }).catch(e => toast(e.message, 'err')) }, 'Cancel')) : h('span', { class: 'sjob', title: j.prompts.join('\n\n') }, ico('clock', 12), ' ', j.whenFree ? 'when free' : new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), j.prompts.length > 1 ? ` ×${j.prompts.length}` : '', j.state === 'running' || j.state === 'sent' ? ' · ' + j.state : '', h('button', { class: 'x', title: 'remove', onclick: () => api('schedule-remove', { id: j.id }) }, ico('x', 11))))) : null;
   const acctTag = cl.account && multiAcct() ? h('span', { class: 'tacc ' + cl.account, title: 'Claude Code account: ' + acct(cl.account) }, acct(cl.account)) : null;
   const el = h('div', { class: 'cbox2', 'data-k': compKey }, h('div', { class: 'cfield', onclick: ev => { if (ev.target === ev.currentTarget || ev.target.classList.contains('cline') || ev.target.classList.contains('cfoot')) ta.focus(); } }, shBar && shBar.el,
     h('div', { class: 'cline' }, keys, ta, h('div', { class: 'cacts' }, mic, stopBtn, sendBtn)),
-    h('div', { class: 'cfoot' }, cl.state ? modelPicker(name, cl) : null, clock, sjobs, acctTag, h('span', { class: 'cctx' }))));
+    h('div', { class: 'cfoot' }, cl.state ? modelPicker(name, cl) : null, sjobs, acctTag, h('span', { class: 'cctx' }))));
   syncAct();
   el._c = { el, ta, grow, stop, attachFiles, sync: () => syncAct(), enter: alt => { if (shellMode()) { ta.focus(); return; } (pick && alt ? second : first)(); } };
   dropZone(box, el);
@@ -2125,42 +1975,6 @@ function voiceButton(ta, chatKey) {
   b.addEventListener('contextmenu', ev => ev.preventDefault());
   return b;
 }
-// Schedule a prompt (or a chain) for a session: modal with quick time chips + a date/time picker + one textarea per message.
-function scheduleDialog(name, draft) {
-  const m = $('#modal'); m.classList.remove('hidden');
-  const sess = S.runtime.sessions.find(x => x.name === name); const cl = sess?.claude || {};
-  const pad = n => String(n).padStart(2, '0'); const local = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  let at = Date.now() + 30 * 60e3;
-  const wp = FEAT.when ? FEAT.when.picker(at, t => { at = t; rel.textContent = inStr(); for (const c of chips.children) c.classList.toggle('on', +c.dataset.at === Math.round(at / 60e3)); }) : null;
-  const when = wp ? null : h('input', { class: 'txt', type: 'datetime-local', value: local(new Date(at)) });
-  const inStr = () => { const d = at - Date.now(); return d < 0 ? 'now' : d < 3600e3 ? 'in ' + Math.round(d / 60e3) + ' min' : d < 86400e3 ? 'in ' + (d / 3600e3).toFixed(1).replace('.0', '') + ' h' : 'in ' + Math.round(d / 86400e3) + ' d'; };
-  const rel = h('span', { class: 'dim', style: 'font-size:12px' }, inStr());
-  const setAt = v => { at = v; if (wp) wp.set(at); else when.value = local(new Date(at)); rel.textContent = inStr(); for (const c of chips.children) c.classList.toggle('on', +c.dataset.at === Math.round(at / 60e3)); };
-  if (when) when.addEventListener('input', () => { const t = Date.parse(when.value); if (t) { at = t; rel.textContent = inStr(); for (const c of chips.children) c.classList.remove('on'); } });
-  const tonight = new Date(); tonight.setHours(23, 0, 0, 0); if (tonight.getTime() < Date.now()) tonight.setDate(tonight.getDate() + 1);
-  const morning = new Date(); morning.setDate(morning.getDate() + 1); morning.setHours(9, 0, 0, 0);
-  const presets = [['+15 min', 15 * 60e3], ['+30 min', 30 * 60e3], ['+1 h', 3600e3], ['+2 h', 7200e3], ['+4 h', 4 * 3600e3], ['23:00', tonight.getTime() - Date.now()], ['tomorrow 09:00', morning.getTime() - Date.now()]];
-  const chips = h('div', { class: 'chips' }, presets.map(([l, d]) => { const t = Date.now() + d; return h('button', { class: 'chip', 'data-at': Math.round(t / 60e3), onclick: () => setAt(t) }, l); }));
-  const msgs = h('div', { class: 'smsgs' });
-  const addMsg = text => { const ta = h('textarea', { class: 'creply', rows: 3, placeholder: msgs.children.length ? 'next message — sent once Claude finishes the previous one' : 'message for Claude…' }); ta.value = text || '';
-    const w = h('div', { class: 'smsg' }, h('div', { class: 'smsg-n' }, h('span', { class: 'n' }, String(msgs.children.length + 1)), msgs.children.length ? h('button', { class: 'x', title: 'remove this message', onclick: () => { w.remove(); renum(); } }, ico('x', 13)) : null), ta); msgs.append(w); ta.addEventListener('keydown', ev => { if (ev.key !== 'Escape') ev.stopPropagation(); }); return ta; };   // Esc still closes the dialog
-  const renum = () => { [...msgs.children].forEach((w, i) => { w.querySelector('.n').textContent = String(i + 1); }); };
-  const first = addMsg(draft);
-  const rf = FEAT.when ? FEAT.when.repeatFields(() => at) : null;
-  const bf = FEAT.when ? FEAT.when.budgetField() : null;
-  const box = h('div', { class: 'box settings sched' },
-    h('div', { class: 'sh' }, h('h3', null, 'Schedule a message'), typeof helpTip === 'function' ? helpTip('queue') : null, h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost icon', onclick: () => m.classList.add('hidden') }, ico('x', 15))),
-    h('div', { class: 'sbody' },
-      h('div', { class: 'sto' }, avatar(sess?.project, 'sm'), h('b', null, cl.label || (sess?.project && byId()[sess.project]?.name) || name), h('span', { class: 'badge tag acc ' + (cl.account || '') }, acct(cl.account)), cl.state ? h('span', { class: 'cst mini ' + stCss(displayState(cl)) }, gico(STATE_ICON[displayState(cl)], 10), ' ', stateLabel(cl)) : null),
-      h('div', { class: 'sg' }, h('div', { class: 'sg-t' }, 'When'), chips, h('div', { class: 'swhen' }, wp ? wp.field : when, rel), wp ? wp.pop : null),
-      h('div', { class: 'sg' }, h('div', { class: 'sg-t' }, 'Message'), msgs, h('button', { class: 'btn sm ghost', onclick: () => addMsg('').focus() }, ico('plus', 13), 'Add a follow-up message'), h('div', { class: 'hint' }, 'Follow-ups go out one by one, each after Claude finishes the previous one. If the session is busy at the time, the message waits for it to become idle.'), rf ? rf.el : null, bf ? bf.el : null)),
-    h('div', { class: 'foot' }, h('button', { class: 'btn ghost', onclick: () => m.classList.add('hidden') }, 'Cancel'),
-      h('button', { class: 'btn primary', onclick: async () => { const prompts = [...msgs.querySelectorAll('textarea')].map(t => t.value.trim()).filter(Boolean); if (!prompts.length) { first.focus(); return; }
-        if (at < Date.now() - 60e3) { toast('that time is in the past', 'err'); return; }
-        await act('Scheduled ' + new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), api('schedule', { session: name, at, prompts, ...(rf ? rf.value() : {}), ...(bf ? bf.value() : {}) })); m.classList.add('hidden'); }, }, ico('clock', 15), 'Schedule')));
-  m.replaceChildren(box); m.onclick = e => { if (e.target === m) m.classList.add('hidden'); };
-  setAt(at); setTimeout(() => first.focus(), 50);
-}
 function renameDialog(name) {
   const sess = S.runtime.sessions.find(x => x.name === name); if (!sess) return;
   // Claude sessions keep their name in claude.js (claude-label); any other session (shell, dev server…) gets a display
@@ -2216,19 +2030,6 @@ function recapStrip() {
     return h('div', { class: 'rc-p open' }, row, body);
   })));
   return box;
-}
-// Pending scheduled messages (home, under the agents header): who, when, what, cancel.
-function scheduledStrip() {
-  const jobs = (S.claude?.schedule || []).filter(j => j.state !== 'done' && j.state !== 'failed').sort((a, b) => a.at - b.at);
-  if (!jobs.length) return null;
-  return h('div', { class: 'sched' }, h('div', { class: 'sched-h' }, ico('clock', 14), 'Scheduled', h('span', { class: 'n' }, jobs.length)),
-    h('div', { class: 'sched-l' }, jobs.map(j => { const sess = S.runtime.sessions.find(x => x.name === j.session); const cl = sess?.claude || {}; const d = j.at - Date.now();
-      const whenTxt = j.paused ? 'paused' : j.state === 'running' || j.state === 'sent' ? `sending ${j.idx}/${j.prompts.length}` : d < 0 ? 'waiting for the session to go idle' : (d < 86400e3 ? new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date(j.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })) + ' · in ' + inStr(j.at);
-      return h('div', { class: 'sjrow' + (sess ? '' : ' gone'), title: j.prompts.join('\n\n') },
-        avatar(sess?.project, 'sm'), h('div', { class: 'sj-who' }, h('b', null, cl.label || (sess?.project && byId()[sess.project]?.name) || j.session.replace(/^claude-/, '')), h('span', { class: 'sj-when' }, whenTxt, j.repeat && FEAT.when ? h('span', { class: 'sj-rep' }, FEAT.when.repeatLabel(j) + (j.fresh ? ' · fresh chat' : '')) : null)),
-        h('div', { class: 'sj-txt' }, j.prompts[0], j.prompts.length > 1 ? h('span', { class: 'grp' }, ` +${j.prompts.length - 1} more`) : null, !j.whenFree && !j.resume && FEAT.when ? h('span', { class: 'grp' }, ' · ' + FEAT.when.budgetLabel(j)) : null, j.repeat && FEAT.when ? h('span', { class: 'grp' }, ' · ' + FEAT.when.lastResult(j)) : null),
-        j.repeat && j.state === 'waiting' ? h('button', { class: 'btn sm ghost sj-pause', onclick: ev => { ev.stopPropagation(); api('schedule-pause', { id: j.id, paused: !j.paused }).catch(e => toast(e.message, 'err')); } }, j.paused ? 'Resume' : 'Pause') : null,
-        j.resume && j.state !== 'waiting' ? null : h('button', { class: 'x', title: j.repeat ? 'delete' : 'cancel', onclick: ev => { ev.stopPropagation(); if (confirm(j.repeat ? 'Delete this repeating schedule?' : 'Cancel this scheduled message?')) api('schedule-remove', { id: j.id }); } }, ico('x', 14))); })));
 }
 function chatFilePath(raw) {
   const home = S.host?.home, dev = S.host?.devRoot; if (!home || !dev) return null;
@@ -2330,7 +2131,6 @@ function keysStayOnPage(frame) {
   return frame;
 }
 const OVERLAY_OPEN = { drawer: () => !!UI.drawer, modal: modalOpen, palette: () => PAL.open, tip: () => !!FEAT.help?.tipOpen(), help: () => !!FEAT.help?.layerOpen() };   // the Code steps are judged by FEAT.code
-const VIEWS = ['home', 'projects', 'tasks', 'code', 'bots'];
 function curLoc() { return { v: UI.view, t: TERM.open ? (IS_PHONE && TERM.showList ? '' : TERM.active || '') : null }; }
 const sameLoc = (a, b) => !!a && !!b && a.v === b.v && a.t === b.t;
 const isEntry = s => !!s && typeof s === 'object' && typeof s.depth === 'number' && typeof s.bd === 'string';
@@ -2470,101 +2270,12 @@ window.addEventListener('popstate', e => {
   if (!(back && closeOverlays(left))) land(st, back ? -1 : 1);
   settleLayers();
 });
-function openDrawer(id, tab = 'overview', logTarget = null) { const was = UI.drawer; UI.drawer = id; UI.tab = tab; UI.logTarget = logTarget; $('#drawer').classList.add('open'); $('#scrim').classList.remove('hidden'); renderDrawer(true); if (!was) pushLayer('drawer'); }
-const CMSG = new Map();
-function closeDrawer(pop = true) { if (!UI.drawer) return; UI.drawer = null; liveStream(liveWanted()); fitTermPanel(); $('#drawer').classList.remove('open'); $('#scrim').classList.add('hidden'); stopLog(); FILES.editing = false; if (pop) popLayer(); }
-let drawerKey = '';
+function closeDrawer(pop = true) { if (!UI.drawer) return; UI.drawer = null; liveStream(liveWanted()); fitTermPanel(); $('#drawer').classList.remove('open'); $('#scrim').classList.add('hidden'); if (pop) popLayer(); }
 function renderDrawer(force) {
-  if (String(UI.drawer).startsWith('session:')) { // live: re-read when that session got a new hook event (Claude replied / you typed)
-    const cl = S.runtime.sessions.find(x => x.name === SESS.name)?.claude; const ev = cl ? cl.lastEventAt + ':' + cl.state : '';
-    if (force) renderSessionDrawer(); else if (ev && ev !== SESS.lastEv) { SESS.lastEv = ev; renderSessionDrawer(false); }
-    return; }
-  const d = $('#drawer'); const p = byId()[UI.drawer]; if (!p) return;
-  const r = runtimeFor(p.id); const g = gitOf(p);
-  const key = [p.id, UI.tab, UI.logTarget, r.sessions.map(s => s.name).join(), r.containers.map(c => c.id + c.state).join(), UI.tab === 'logs' ? '' : JSON.stringify(g, (k, v) => k === 'rel' ? undefined : v), p.commands.length].join('|');
-  if (!force && key === drawerKey) return; // only re-render when something relevant changed
-  if (!force && UI.tab === 'changes' && key !== drawerKey && (d.querySelector('.cmsg')?.value.trim() || d.querySelector('.chdiff:not(.hidden)'))) return;
-  if (!force && UI.tab === 'files' && FILES.editing) return; // never yank an editor with unsaved text
-  drawerKey = key;
-  const dirtyN = g && !g.error ? g.dirty + g.untracked : 0;
-  const tabs = [['overview', 'Overview'], ['changes', `Changes${dirtyN ? ' (' + dirtyN + ')' : ''}`], ['files', 'Files'], ['logs', 'Logs'], ['branches', 'Branches'], ['docker', `Docker${r.containers.length ? ' (' + r.containers.length + ')' : ''}`], ['recent', 'History']];
-  const ftabs = feat('drawerTabs', p, r, g); tabs.splice(3, 0, ...ftabs.map(t => [t.key, t.label]));   // feature tabs (Plan, Worktrees) after Files
-  const head = h('div', { class: 'dh' }, h('div', { class: 'row1' }, h('h2', null, h('span', { style: `width:10px;height:10px;border-radius:3px;background:${orgColor(p.org)}` }), p.parentName ? p.parentName + ' › ' : '', p.name, ...badges(p)), h('a', { class: 'btn vsc', href: vscodeUrl(p.path) }, vscIcon(), ' VS Code'), h('button', { class: 'btn ghost close', onclick: closeDrawer }, gl('✕ Esc'))),
-    h('div', { class: 'path' }, p.path, p.remoteRepo ? ' · ' + p.remoteRepo : ''),
-    h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('div', { class: 'tab' + (UI.tab === k ? ' on' : ''), onclick: () => { UI.tab = k; renderDrawer(true); } }, l))));
-  const body = h('div', { class: 'db' });
-  d.replaceChildren(head, body);
-  if (UI.tab !== 'logs') stopLog();
-  const ft = ftabs.find(t => t.key === UI.tab);
-  if (ft) { try { ft.render(body, p, r, g); } catch (e) { console.error('feature tab', ft.key, e); body.append(h('div', { class: 'dim', style: 'padding:16px' }, `${ft.label} failed to render — ${e.message}`)); } }
-  else (({ overview: tabOverview, changes: tabChanges, files: tabFiles, logs: tabLogs, branches: tabBranches, docker: tabDocker, recent: tabRecent })[UI.tab] || tabOverview)(body, p, r, g);
+  if (!String(UI.drawer).startsWith('session:')) return;
+  const cl = S.runtime.sessions.find(x => x.name === SESS.name)?.claude; const ev = cl ? cl.lastEventAt + ':' + cl.state : '';
+  if (force) renderSessionDrawer(); else if (ev && ev !== SESS.lastEv) { SESS.lastEv = ev; renderSessionDrawer(false); }
 }
-function tabOverview(el, p, r, g) {
-  el.append(h('h4', null, 'Info'), h('div', { class: 'kv' }, h('div', { class: 'k' }, 'Path'), h('div', { class: 'v' }, p.path), h('div', { class: 'k' }, 'Stack'), h('div', { class: 'v' }, [p.stack, p.framework, p.pm].filter(Boolean).join(' · ')), h('div', { class: 'k' }, 'Remote'), h('div', { class: 'v' }, p.remote || (p.parent ? 'inherits from ' + p.parentName : '–')), g && !g.error ? [h('div', { class: 'k' }, 'Git'), h('div', { class: 'v' }, `${g.branch}${g.upstream ? ' → ' + g.upstream : ''} · ${g.dirty} modified · ${g.untracked} untracked · ↑${g.ahead} ↓${g.behind}`)] : null, g?.last ? [h('div', { class: 'k' }, 'Last commit'), h('div', { class: 'v' }, `${g.last.hash} ${g.last.subject} — ${g.last.author}, ${g.last.rel}`)] : null, p.composeFiles.length ? [h('div', { class: 'k' }, 'Compose'), h('div', { class: 'v' }, p.composeFiles.join(', '))] : null, h('div', { class: 'k' }, 'Terminal'), h('div', { class: 'v' }, h('code', null, `ssh ${S.settings.sshHost} -t "cd '${p.path}'; exec bash -l"`), ' ', h('button', { class: 'btn sm', onclick: () => navigator.clipboard.writeText(`ssh ${S.settings.sshHost} -t "cd '${p.path}'; exec bash -l"`).then(() => toast('copied')) }, 'copy'))));
-  const running = Object.fromEntries(r.sessions.map(s => [s.label, s]));
-  el.append(h('h4', null, 'Commands'));
-  const list = h('div', { class: 'cmdlist' });
-  for (const c of p.commands) { const s = running[c.name]; list.append(h('div', { class: 'cmdrow' + (s ? ' running' : '') }, h('span', { class: 'kind' }, c.custom ? 'custom' : c.kind), h('span', { class: 'k' }, c.name), h('span', { class: 'c', title: c.cmd }, c.cmd), s ? h('span', { class: 'res mono', style: 'font-size:11px;color:var(--muted)' }, `${ago(s.startedAt)} · ${s.cpu.toFixed(0)}% · ${fmtB(s.mem)}`) : null, s ? h('button', { class: 'btn sm', onclick: () => { UI.tab = 'logs'; UI.logTarget = s.name; renderDrawer(true); } }, 'logs') : null, s ? h('button', { class: 'btn sm danger', onclick: () => act('Stop ' + c.name, api('stop', { session: s.name })) }, gl('■ stop')) : h('button', { class: 'btn sm primary', onclick: () => act(`${p.name}: ${c.name}`, api('run', { id: p.id, name: c.name })) }, gl('▶ run')), c.custom ? h('button', { class: 'btn sm ghost', title: 'remove custom command', onclick: () => saveCustom(p, (p.commands.filter(x => x.custom && x.name !== c.name)).map(({ name, cmd }) => ({ name, cmd }))) }, gl('✕')) : null)); }
-  el.append(list);
-  const nm = h('input', { class: 'txt', id: 'newcmd', placeholder: 'name (e.g. "api dev")', style: 'max-width:200px' }); const cm = h('input', { class: 'txt', placeholder: 'shell command, runs in project dir with your bashrc (nvm etc.)' });
-  el.append(h('h4', null, 'Add custom command'), h('div', { style: 'display:flex;gap:8px' }, nm, cm, h('button', { class: 'btn', onclick: () => { if (!nm.value || !cm.value) return; saveCustom(p, [...p.commands.filter(x => x.custom).map(({ name, cmd }) => ({ name, cmd })), { name: nm.value, cmd: cm.value }]); } }, 'Add')));
-  el.append(h('h4', null, 'Rename / label'), h('div', { style: 'display:flex;gap:8px' }, (() => { const i = h('input', { class: 'txt', value: p.name, style: 'max-width:300px' }); return [i, h('button', { class: 'btn', onclick: () => api('project', { id: p.id, label: i.value }).then(() => toast('saved')) }, 'Save')]; })()));
-  if (p.hasReadme || p.hasClaude) { const pre = h('pre', { class: 'logbox', style: 'height:auto;max-height:40vh' }, 'loading…'); el.append(h('h4', null, p.hasClaude ? 'CLAUDE.md' : 'README.md'), pre); api(`file/${p.id}/${p.hasClaude ? 'CLAUDE.md' : 'README.md'}`).then(j => pre.textContent = j.text).catch(() => pre.textContent = ''); }
-}
-async function saveCustom(p, commands) { await act('Commands saved', api('project', { id: p.id, commands })); renderDrawer(true); }
-
-// logs
-function stopLog() { if (UI.logSrc) { UI.logSrc.close(); UI.logSrc = null; } }
-function tabLogs(el, p, r) {
-  const opts = [...r.sessions.map(s => ({ v: s.name, l: `${s.label} (live)` })), ...r.external.map(e => ({ v: 'ext:' + e.pid, l: `${e.label || e.comm}${e.unit ? ' · ' + e.unit : ''} (live, outside)` })), ...r.containers.map(c => ({ v: 'docker:' + c.id, l: `${c.name} ${c.state === 'running' ? '(live)' : '(' + c.state + ')'}` })), ...S.runtime.recent.filter(x => x.project === p.id).slice(0, 15).map(x => ({ v: x.name, l: `${x.name.split('__')[1]} — exited ${x.exitCode ?? '?'} ${ago(x.endedAt)} ago` }))];
-  if (!opts.length) { el.append(h('div', { class: 'dim' }, 'No sessions or containers for this project yet. Start something with ', ico('play', 12), '.')); return; }
-  if (!UI.logTarget || !opts.find(o => o.v === UI.logTarget)) UI.logTarget = opts[0].v;
-  const sel = h('select', { onchange: e => { UI.logTarget = e.target.value; renderDrawer(true); } }, opts.map(o => h('option', { value: o.v, selected: o.v === UI.logTarget }, o.l)));
-  const follow = h('label', { style: 'font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center' }, h('input', { type: 'checkbox', checked: UI.follow, onchange: e => UI.follow = e.target.checked }), 'follow');
-  const box = h('div', { class: 'logbox' });
-  const sess = r.sessions.find(s => s.name === UI.logTarget);
-  // filter box: hides non-matching lines, highlights matches; errors are always tinted; ⚠ jumps to the last error
-  const filt = h('input', { class: 'txt lfilt', placeholder: 'filter… (regex ok)', autocomplete: 'off' }); const cnt = h('span', { class: 'dim mono', style: 'font-size:11px' });
-  let filterRe = null; const applyFilter = () => { const q = filt.value.trim(); try { filterRe = q ? new RegExp(q, 'i') : null; filt.classList.remove('bad'); } catch { filterRe = null; filt.classList.add('bad'); } let n = 0; for (const d of box.children) { const hit = !filterRe || filterRe.test(d.textContent); d.classList.toggle('hidden', !hit); if (hit && filterRe) n++; } cnt.textContent = filterRe ? `${n} match${n === 1 ? '' : 'es'}` : ''; };
-  filt.addEventListener('input', applyFilter); filt.addEventListener('keydown', ev => ev.stopPropagation());
-  box._filter = () => filterRe;
-  const jumpErr = () => { const errs = [...box.querySelectorAll('.lerr:not(.hidden)')]; const last = errs[errs.length - 1]; if (!last) { toast('no errors in the log'); return; } UI.follow = false; follow.querySelector('input').checked = false; last.scrollIntoView({ block: 'center' }); last.classList.add('flash'); setTimeout(() => last.classList.remove('flash'), 1200); };
-  el.append(h('div', { class: 'logbar' }, sel, follow, filt, cnt, h('button', { class: 'btn sm', title: 'jump to the last error line', onclick: jumpErr }, gl('⚠ last error')), h('span', { style: 'flex:1' }), sess ? h('button', { class: 'btn sm primary', onclick: () => openTerm(sess.name) }, gl('⌨ Terminal')) : null, sess ? h('button', { class: 'btn sm', onclick: () => navigator.clipboard.writeText(`ssh ${S.settings.sshHost} -t tmux attach -t ${sess.name}`).then(() => toast('copied — paste in terminal to attach to tmux')) }, gl('⎘ tmux attach')) : null, sess ? h('button', { class: 'btn sm', onclick: () => act('Restart', api('restart', { session: sess.name })) }, gl('↻ restart')) : null, sess ? h('button', { class: 'btn sm danger', onclick: () => act('Stop', api('stop', { session: sess.name })) }, gl('■ stop')) : null, h('button', { class: 'btn sm ghost', onclick: () => box.innerHTML = '' }, 'clear')), box);
-  stopLog();
-  const url = UI.logTarget.startsWith('docker:') ? `/api/docker/logs/${UI.logTarget.slice(7)}` : UI.logTarget.startsWith('ext:') ? `/api/extlogs/${UI.logTarget.slice(4)}` : `/api/logs/${encodeURIComponent(UI.logTarget)}/stream`;
-  const src = new EventSource(url); UI.logSrc = src;
-  let carry = '';
-  src.addEventListener('log', e => { const text = carry + JSON.parse(e.data); const lines = text.split('\n'); carry = lines.pop(); appendLog(box, lines); if (carry) { /* partial line rendered on next chunk */ } });
-  src.addEventListener('end', () => appendLog(box, ['\x1b[2m[stream ended]\x1b[0m']));
-  box.addEventListener('scroll', () => { UI.follow = box.scrollHeight - box.scrollTop - box.clientHeight < 40; follow.querySelector('input').checked = UI.follow; });
-}
-const ERR_RE = /\b(error|exception|traceback|fatal|panic|unhandled|ECONNREFUSED|EADDRINUSE|failed|failure)\b/i;
-function appendLog(box, lines) {
-  const frag = document.createDocumentFragment(); const re = box._filter ? box._filter() : null;
-  for (let ln of lines) { if (ln.includes('\r')) ln = ln.split('\r').filter(Boolean).pop() || ''; const d = document.createElement('div'); d.innerHTML = ansi(ln) || '&nbsp;'; if (ERR_RE.test(ln)) d.className = 'lerr'; if (re && !re.test(d.textContent)) d.classList.add('hidden'); frag.append(d); }
-  box.append(frag);
-  while (box.childElementCount > 4000) box.firstElementChild.remove();
-  if (UI.follow) box.scrollTop = box.scrollHeight;
-}
-const ANSI16 = ['#4b5563', '#f87171', '#4ade80', '#fbbf24', '#60a5fa', '#c084fc', '#22d3ee', '#e5e7eb', '#9ca3af', '#fca5a5', '#86efac', '#fde68a', '#93c5fd', '#d8b4fe', '#67e8f9', '#ffffff'];
-function ansi(s) {
-  s = s.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '').replace(/\x1b\[[\d;?]*[A-Za-ln-z]/g, '').replace(/\x1b[()][A-Z0-9]/g, '');
-  let out = '', open = 0; const st = { fg: null, bg: null, b: false, d: false, i: false, u: false };
-  const flush = () => { while (open) { out += '</span>'; open--; } const cls = [st.b && 'ansi-b', st.d && 'ansi-d', st.i && 'ansi-i', st.u && 'ansi-u'].filter(Boolean).join(' '); const sty = (st.fg ? `color:${st.fg};` : '') + (st.bg ? `background:${st.bg};` : ''); if (cls || sty) { out += `<span class="${cls}" style="${sty}">`; open++; } };
-  const c256 = n => n < 16 ? ANSI16[n] : n < 232 ? (() => { n -= 16; const r = Math.floor(n / 36), g = Math.floor(n % 36 / 6), b = n % 6; return `rgb(${[r, g, b].map(x => x ? x * 40 + 55 : 0).join(',')})`; })() : `rgb(${[0, 0, 0].map(() => (n - 232) * 10 + 8).join(',')})`;
-  const parts = s.split(/(\x1b\[[\d;]*m)/);
-  for (const part of parts) {
-    const m = part.match(/^\x1b\[([\d;]*)m$/);
-    if (!m) { out += esc(part); continue; }
-    const codes = (m[1] || '0').split(';').map(Number);
-    for (let i = 0; i < codes.length; i++) { const c = codes[i]; if (c === 0) Object.assign(st, { fg: null, bg: null, b: false, d: false, i: false, u: false }); else if (c === 1) st.b = true; else if (c === 2) st.d = true; else if (c === 3) st.i = true; else if (c === 4) st.u = true; else if (c === 22) { st.b = false; st.d = false; } else if (c === 23) st.i = false; else if (c === 24) st.u = false; else if (c >= 30 && c <= 37) st.fg = ANSI16[c - 30]; else if (c >= 90 && c <= 97) st.fg = ANSI16[c - 90 + 8]; else if (c === 39) st.fg = null; else if (c >= 40 && c <= 47) st.bg = ANSI16[c - 40]; else if (c >= 100 && c <= 107) st.bg = ANSI16[c - 100 + 8]; else if (c === 49) st.bg = null; else if (c === 38 || c === 48) { const isFg = c === 38; if (codes[i + 1] === 5) { st[isFg ? 'fg' : 'bg'] = c256(codes[i + 2]); i += 2; } else if (codes[i + 1] === 2) { st[isFg ? 'fg' : 'bg'] = `rgb(${codes[i + 2]},${codes[i + 3]},${codes[i + 4]})`; i += 4; } } }
-    flush();
-  }
-  while (open) { out += '</span>'; open--; }
-  return out;
-}
-
-// changes: branch + staged / pending / untracked, each file expandable into a colored diff
 function renderDiff(text) {
   if (!text) return '<span class="dim">(empty diff — binary file or mode change)</span>';
   return text.split('\n').map(l => {
@@ -2577,107 +2288,6 @@ function renderDiff(text) {
     return `<div class="dl">${e}</div>`;
   }).join('');
 }
-async function tabChanges(el, p) {
-  const target = p.isGit ? p : byId()[p.parent];
-  if (!target) { el.append(h('div', { class: 'dim' }, 'Not a git repo.')); return; }
-  const box = h('div', null, h('div', { class: 'dim' }, 'loading…')); el.append(box);
-  let d; try { d = await api(`git/${target.id}/changes`); } catch (e) { box.textContent = e.message; return; }
-  if (d.error) { box.textContent = d.error; return; }
-  const total = d.staged.length + d.unstaged.length + d.untracked.length;
-  // status at a glance: what is NOT committed, what is NOT pushed
-  const pills = [];
-  if (total) pills.push(h('span', { class: 'chpill warn' }, ico('dot', 9), ` ${total} uncommitted`));
-  if (!d.upstream) pills.push(h('span', { class: 'chpill mute' }, 'local only — no remote'));
-  else if (d.ahead) pills.push(h('span', { class: 'chpill hot', title: `${d.ahead} commits exist only here — run git push` }, gl(`⬆ ${d.ahead} NOT PUSHED`)));
-  else pills.push(h('span', { class: 'chpill ok' }, total ? gl('✓ commits pushed') : gl('✓ committed & pushed')));
-  if (d.behind) pills.push(h('span', { class: 'chpill mute' }, gl(`⬇ ${d.behind} behind`)));
-  box.replaceChildren(h('div', { class: 'chhead' },
-    h('span', { class: 'branch', style: 'cursor:default' }, h('span', { class: 'ico' }, ico('branch', 13)), h('span', { class: 'b' }, d.branch || '?')),
-    d.upstream ? h('span', { class: 'dim mono', style: 'font-size:11.5px' }, '→ ' + d.upstream) : null,
-    ...pills,
-    h('span', { class: 'sp' }),
-    h('button', { class: 'btn sm', onclick: () => renderDrawer(true) }, gl('↻ refresh'))));
-  if (!total) box.append(h('div', { class: 'chclean' }, gl('✓ Working tree clean — nothing staged, nothing pending.')));
-  // commit + push from here, so a session's leftover changes don't need a terminal
-  if (total || d.ahead) {
-    const msg = h('input', { class: 'txt cmsg', value: CMSG.get(target.id) || '', oninput: e => CMSG.set(target.id, e.target.value), placeholder: total ? 'commit message… (Enter = commit' + (d.upstream ? ', ⇧Enter = commit & push' : '') + ')' : 'nothing to commit', disabled: !total, autocomplete: 'off' });
-    const gitDo = async (action, label, extra) => { try { await act(`${target.name}: ${label}`, api('git', { id: target.id, action, ...extra })); } catch {} renderDrawer(true); };
-    const doCommit = async (thenPush) => { const m = msg.value.trim(); if (!m) { msg.focus(); return; } if (d.staged.length === 0 && confirm('Nothing is staged. Stage ALL changes (git add -A) and commit?') === false) return; if (d.staged.length === 0) await act('stage all', api('git', { id: target.id, action: 'stage-all' })); await act('commit', api('git', { id: target.id, action: 'commit', message: m })); CMSG.delete(target.id); if (thenPush) await act('push', api('git', { id: target.id, action: 'push' })); renderDrawer(true); };
-    msg.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') { ev.preventDefault(); doCommit(ev.shiftKey); } });
-    box.append(h('div', { class: 'cbox' }, msg,
-      total ? h('button', { class: 'btn sm', title: 'git add -A', onclick: () => gitDo('stage-all', 'stage all') }, gl('＋ Stage all')) : null,
-      d.staged.length ? h('button', { class: 'btn sm ghost', title: 'git reset', onclick: () => gitDo('unstage-all', 'unstage all') }, gl('－ Unstage')) : null,
-      total ? h('button', { class: 'btn sm primary', title: 'commit staged (stages everything first if nothing is staged)', onclick: () => doCommit(false) }, gl('✓ Commit')) : null,
-      total ? h('button', { class: 'btn sm primary', title: 'commit, then git push', onclick: () => doCommit(true) }, gl('✓ Commit & push')) : null,
-      d.ahead || !d.upstream ? h('button', { class: 'btn sm' + (d.ahead ? ' hotbtn' : ''), title: d.upstream ? 'git push' : 'git push -u origin HEAD', onclick: () => gitDo('push', 'push') }, gl(`⬆ Push${d.ahead ? ' ' + d.ahead : ''}`)) : null));
-  }
-  const frow = (f, kind) => {
-    const caret = h('span', { class: 'caret' }, ico('chevronRight', 12));
-    const row = h('div', { class: 'chfile' },
-      h('span', { class: 'chst s' + (f.s || 'Q') }, f.s || '?'), fileIcon(f.path),
-      h('span', { class: 'chpath' }, f.from ? f.from + ' → ' + f.path : f.path),
-      f.add != null ? h('span', { class: 'chnum add' }, '+' + f.add) : null,
-      f.del != null ? h('span', { class: 'chnum del' }, '−' + f.del) : null,
-      p.isGit ? h('button', { class: 'btn sm ghost', title: 'open in Files tab (content, download, edit)', onclick: ev => { ev.stopPropagation(); FILES.sel = f.path; FILES.mode = 'content'; openDrawer(UI.drawer, 'files'); } }, gl('▤')) : null, caret);
-    const dv = h('div', { class: 'chdiff hidden', 'data-root': target.path });
-    let open = false, loaded = false;
-    row.onclick = async ev => { if (ev.target.closest('button')) return;
-      open = !open; dv.classList.toggle('hidden', !open); caret.replaceChildren(ico(open ? 'chevronDown' : 'chevronRight', 12));
-      if (open && !loaded) {
-        loaded = true; dv.textContent = 'loading…';
-        try { const r = await api(`git/${target.id}/diff?file=${encodeURIComponent(f.path)}&kind=${kind}`); dv.innerHTML = r.error ? esc(r.error) : renderDiff(r.text); }
-        catch (e) { dv.textContent = e.message; }
-      }
-    };
-    return h('div', { class: 'chitem' }, row, dv);
-  };
-  const sec = (title, arr, kind, cls) => arr.length ? [h('h4', { class: 'chsec ' + cls }, title, ' ', h('span', { class: 'n' }, arr.length)), ...arr.map(f => frow(f, kind))] : [];
-  box.append(
-    ...sec('Staged — goes into the next commit', d.staged, 'staged', 'ok'),
-    ...sec('Modified — not staged yet', d.unstaged, 'unstaged', 'warn'),
-    ...sec('Untracked — new files', d.untracked, 'untracked', 'new'));
-  // commits: the first `ahead` exist only locally; "me" = my email from the git config
-  if (d.commits?.length) {
-    const me = (d.me || '').toLowerCase();
-    box.append(h('h4', { class: 'chsec' }, 'Commits on ', d.branch || '?', ' ', h('span', { class: 'n' }, d.commits.length)));
-    const rows = [];
-    d.commits.forEach((c, i) => {
-      if (d.upstream && d.ahead && i === d.ahead) rows.push(h('div', { class: 'cdiv' }, h('span', { class: 'l' }), `pushed to ${d.upstream}`, h('span', { class: 'l' })));
-      const mine = me && (c.email || '').toLowerCase() === me;
-      const caret = h('span', { class: 'caret' }, ico('chevronRight', 12)); const det = h('div', { class: 'cdet hidden' }); let open = false, loaded = false;
-      const row = h('div', { class: 'cmt' + (c.unpushed ? ' unp' : '') + (mine ? ' mine' : ''), title: `${c.subject}\n${c.author} <${c.email}> · ${c.rel}${c.unpushed ? '\nNOT PUSHED' : ''}\nclick to see the files`,
-        onclick: async ev => { if (ev.target.closest('.chash')) return; open = !open; det.classList.toggle('hidden', !open); caret.replaceChildren(ico(open ? 'chevronDown' : 'chevronRight', 12)); if (open && !loaded) { loaded = true; det.textContent = 'loading…'; try { renderCommit(det, target, await api(`git/${target.id}/commit/${c.hash}`)); } catch (e) { det.textContent = e.message; } } } },
-        caret,
-        h('span', { class: 'cdot', title: c.unpushed ? 'not pushed' : 'pushed' }),
-        h('b', { class: 'chash mono', title: 'copy hash', onclick: () => navigator.clipboard?.writeText(c.hash).then(() => toast('copied ' + c.hash)) }, c.hash),
-        h('span', { class: 'csub' }, c.subject),
-        mine ? h('span', { class: 'cme' }, 'me') : h('span', { class: 'cwho' }, c.author),
-        h('span', { class: 'cwhen mono' }, c.rel));
-      rows.push(h('div', { class: 'citem' }, row, det));
-    });
-    box.append(h('div', { class: 'cmts' }, rows));
-  }
-}
-
-// one expanded commit: message body + files, each file expandable into its diff in that commit
-function renderCommit(el, target, c) {
-  el.innerHTML = '';
-  if (c.error) { el.textContent = c.error; return; }
-  const add = c.files.reduce((a, f) => a + (f.add || 0), 0), del = c.files.reduce((a, f) => a + (f.del || 0), 0);
-  el.append(h('div', { class: 'cmeta' }, h('span', { class: 'mono' }, c.hash.slice(0, 12)), ' · ', c.author, ' · ', h('span', { title: c.date }, c.rel), ' · ', h('span', { class: 'chnum add' }, '+' + add), ' ', h('span', { class: 'chnum del' }, '−' + del), ' · ', `${c.files.length} file${c.files.length === 1 ? '' : 's'}`, h('span', { class: 'sp' }),
-    h('button', { class: 'btn sm ghost', title: 'copy full hash', onclick: ev => { ev.stopPropagation(); navigator.clipboard?.writeText(c.hash).then(() => toast('copied')); } }, gl('⎘ hash'))));
-  if (c.body) el.append(h('pre', { class: 'cbody' }, c.body));
-  for (const f of c.files) {
-    const caret = h('span', { class: 'caret' }, ico('chevronRight', 12));
-    const row = h('div', { class: 'chfile' }, h('span', { class: 'chst s' + (f.s || 'M') }, f.s || 'M'), fileIcon(f.path), h('span', { class: 'chpath' }, f.from ? f.from + ' → ' + f.path : f.path), f.add != null ? h('span', { class: 'chnum add' }, '+' + f.add) : null, f.del != null ? h('span', { class: 'chnum del' }, '−' + f.del) : null,
-      byId()[UI.drawer]?.isGit ? h('button', { class: 'btn sm ghost', title: 'open in Files tab', onclick: ev => { ev.stopPropagation(); FILES.sel = f.path; FILES.mode = 'content'; openDrawer(UI.drawer, 'files'); } }, gl('▤')) : null, caret);
-    const dv = h('div', { class: 'chdiff hidden', 'data-root': target.path }); let open = false, loaded = false;
-    row.onclick = async ev => { if (ev.target.closest('button')) return; open = !open; dv.classList.toggle('hidden', !open); caret.replaceChildren(ico(open ? 'chevronDown' : 'chevronRight', 12));
-      if (open && !loaded) { loaded = true; dv.textContent = 'loading…'; try { const r = await api(`git/${target.id}/commit/${c.hash}?file=${encodeURIComponent(f.path)}`); dv.innerHTML = r.error ? esc(r.error) : renderDiffHl(r.text, langOf(f.path)); dv.classList.add('hljs'); } catch (e) { dv.textContent = e.message; } } };
-    el.append(h('div', { class: 'chitem' }, row, dv));
-  }
-}
-
 // ---------- syntax colors (highlight.js from cdnjs; falls back to plain text when offline) + file-type icons ----------
 const LANG = { js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript', json: 'json', md: 'markdown', mdx: 'markdown', css: 'css', scss: 'scss', less: 'less', html: 'xml', htm: 'xml', xml: 'xml', svg: 'xml', vue: 'xml', py: 'python', sh: 'bash', bash: 'bash', zsh: 'bash', yml: 'yaml', yaml: 'yaml', toml: 'ini', ini: 'ini', env: 'bash', sql: 'sql', go: 'go', rs: 'rust', java: 'java', kt: 'kotlin', swift: 'swift', rb: 'ruby', php: 'php', c: 'c', h: 'c', cpp: 'cpp', cc: 'cpp', cs: 'csharp', dart: 'dart', graphql: 'graphql', gql: 'graphql', dockerfile: 'dockerfile', makefile: 'makefile', diff: 'diff', txt: 'plaintext', lock: 'yaml', prisma: 'graphql', tf: 'ini' };
 function langOf(name) { const n = String(name || '').toLowerCase(); const base = n.split('/').pop(); if (base === 'dockerfile') return 'dockerfile'; if (base === 'makefile') return 'makefile'; if (base.startsWith('.env')) return 'bash'; const ext = base.includes('.') ? base.split('.').pop() : ''; return LANG[ext] || null; }
@@ -2835,30 +2445,8 @@ function tabFiles(el, p, o = {}) {
   loadDir('', tree, 0).then(() => { if (st.sel) { const row = tree.querySelector(`.frow.file[data-path="${CSS.escape(st.sel)}"]`); if (row) row.click(); else { const parts = st.sel.split('/'); if (parts.length > 1) { for (let i = 1; i < parts.length; i++) st.open.add(parts.slice(0, i).join('/')); loadDir('', tree, 0).then(() => setTimeout(() => { const r2 = tree.querySelector(`.frow.file[data-path="${CSS.escape(st.sel)}"]`); if (r2) r2.click(); }, 400)); } } } else if (o.newest && !IS_PHONE) tree.querySelector('.frow.file')?.click(); });
 }
 
-async function tabBranches(el, p) {
-  const target = p.isGit ? p : byId()[p.parent]; if (!target) { el.append(h('div', { class: 'dim' }, 'Not a git repo.')); return; }
-  el.append(h('div', { class: 'logbar' }, h('button', { class: 'btn sm', onclick: () => act('fetch', api('git', { id: target.id, action: 'fetch' })).then(() => renderDrawer(true)) }, gl('⇣ Fetch all')), h('button', { class: 'btn sm', onclick: () => act('pull', api('git', { id: target.id, action: 'pull' })) }, gl('↓ Pull')), h('button', { class: 'btn sm', onclick: () => act('stash', api('git', { id: target.id, action: 'stash' })) }, gl('⧉ Stash')), h('button', { class: 'btn sm', onclick: () => act('stash pop', api('git', { id: target.id, action: 'stash-pop' })) }, gl('⧉ Pop'))));
-  const box = h('div', null, 'loading…'); el.append(box);
-  const br = await api(`git/${target.id}/branches`);
-  const row = (b, remote) => h('div', { class: 'br' + (b.name === br.current ? ' cur' : ''), onclick: () => checkout(target, b.name) }, h('span', { class: 'n' }, ico(remote ? 'cloud' : b.name === br.current ? 'dot' : 'ring', 11), ' ' + (remote ? b.short : b.name)), h('span', { class: 's' }, b.subject), h('span', { class: 't' }, b.rel));
-  box.replaceChildren(h('h4', null, `Local (${br.local.length})`), h('div', { class: 'brlist' }, br.local.map(b => row(b, false))), h('h4', null, `Remote only (${br.remote.length})`), h('div', { class: 'brlist' }, br.remote.map(b => row(b, true))));
-}
-function tabDocker(el, p, r) {
-  const compose = p.commands.filter(c => c.kind === 'compose');
-  if (compose.length) el.append(h('div', { class: 'logbar' }, compose.map(c => h('button', { class: 'btn sm', title: c.cmd, onclick: () => act(c.name, api('run', { id: p.id, name: c.name })) }, gl('🐳 ' + c.name)))));
-  if (!r.containers.length) { el.append(h('div', { class: 'dim' }, 'No containers attributed to this project (attribution is by compose working dir).')); return; }
-  for (const c of r.containers) el.append(h('div', { class: 'ctr ' + c.state }, h('span', { class: 'st' }), h('span', { class: 'nm' }, c.name), h('span', { class: 'im' }, `${c.image} · ${c.status}`), h('span', { class: 'p' }, c.ports.filter(x => x.host).map(x => `${x.hostIp === '0.0.0.0' ? '' : x.hostIp + ':'}${x.host}→${x.container}`).join(' ')),
-    h('button', { class: 'btn sm', onclick: () => { UI.tab = 'logs'; UI.logTarget = 'docker:' + c.id; renderDrawer(true); } }, 'logs'),
-    c.state === 'running' ? [h('button', { class: 'btn sm', onclick: () => act('restart ' + c.name, api('docker', { id: c.id, action: 'restart' })) }, gl('↻')), h('button', { class: 'btn sm danger', onclick: () => act('stop ' + c.name, api('docker', { id: c.id, action: 'stop' })) }, gl('■'))] : [h('button', { class: 'btn sm primary', onclick: () => act('start ' + c.name, api('docker', { id: c.id, action: 'start' })) }, gl('▶')), h('button', { class: 'btn sm danger', title: 'remove container', 'aria-label': 'remove container', onclick: () => confirm('Remove container ' + c.name + '?') && act('rm ' + c.name, api('docker', { id: c.id, action: 'rm' })) }, gl('🗑'))]));
-}
-function tabRecent(el, p) {
-  const rec = S.runtime.recent.filter(x => x.project === p.id);
-  if (!rec.length) { el.append(h('div', { class: 'dim' }, 'No finished runs yet.')); return; }
-  el.append(h('div', { class: 'recent' }, rec.map(x => h('div', { class: 'r' }, h('span', { class: x.exitCode === 0 ? 'ok' : 'bad' }, x.exitCode === 0 ? gl('✓') : gl('✗ ' + (x.exitCode ?? '?'))), h('span', { style: 'min-width:120px;color:var(--text)' }, x.name), h('span', { style: 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, x.cmd), h('span', null, `${ago(x.startedAt)} ago · ran ${Math.round((x.endedAt - x.startedAt) / 1000)}s`), h('button', { class: 'btn sm', onclick: () => { UI.tab = 'logs'; UI.logTarget = x.name; renderDrawer(true); } }, 'log'), h('button', { class: 'btn sm', onclick: () => act('re-run ' + x.name, api('run', { id: p.id, name: x.name, cmd: x.cmd })) }, gl('▶'))))));
-}
-
 // ---------- settings ----------
-const SECT_HELP = { notifications: 'push', power: 'power', plans: 'plans', ci: 'ci-watch', accounts: 'accounts', connection: 'connection', hidden: 'hidden-projects' };
+const SECT_HELP = { notifications: 'push', power: 'power', plans: 'plans', accounts: 'accounts', connection: 'connection' };
 function idleControl() {
   const box = h('span', { class: 'qh' });
   const paint = () => {
@@ -2878,7 +2466,6 @@ function settingsModal() {
   const sw = (checked, attrs = {}) => h('label', { class: 'sw' }, h('input', { type: 'checkbox', checked, ...attrs }), h('i'));
   const txt = (k, extra = {}) => { const i = h('input', { class: 'txt', value: s[k] ?? '', ...extra }); i.dataset.k = k; return i; };
   const auto = h('input', { type: 'checkbox', checked: s.autoExpose, onchange: e => { if (e.target.checked && !s.autoExpose && !confirm(AUTO_EXPOSE_WARN)) e.target.checked = false; } });
-  const hidden = Object.entries(s.projects || {}).filter(([, v]) => v.hidden).map(([k]) => k);
   const n = s.notify || {};
   const ncb = (k, l, hint) => row(l, hint, sw(n[k] !== false && (k !== 'digest' || n.digest), { 'data-n': k }));
   const wsLast = r => !r ? '' : ' · last ' + new Date(r.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) + ' ' + (r.ok == null ? 'sending…' : r.ok ? 'ok' : 'failed' + (r.error ? ': ' + r.error : ''));
@@ -2916,9 +2503,6 @@ function settingsModal() {
         row('Session list', 'this device · one row per project, or a card per project that folds', h('span', { class: 'seg' }, [['flat', 'Flat'], ['cards', 'Cards']].map(([v, l]) => h('button', { class: 'segb' + (railLayout() === v ? ' on' : ''), onclick: ev => { setRailLayout(v); for (const b of ev.currentTarget.parentElement.children) b.classList.toggle('on', b === ev.currentTarget); } }, l)))),
         row('Update Claude Code automatically', 'checks every hour and installs a new release. If that fails, Home shows an Update button', sw(s.claudeAutoUpdate !== false, { id: 'set-claudeupdate' })),
         row('Move chats to a new Claude Code', 'when a new version passes the start check, chat sessions restart on it one by one (idle now, busy ones after their turn)', sw(s.chatAutoUpgrade !== false, { id: 'set-chatupgrade' }))),
-      sect('ci', 'CI', 'checkSquare', 'var(--green)',
-        row('After a push', 'follow the GitHub Actions runs for the pushed commit for up to an hour · a failed run sends a push', h('span', { class: 'seg ci-mode' }, [['off', 'Off'], ['notify', 'Tell me'], ['session', 'Tell me and the session']].map(([v, l]) => h('button', { class: 'segb' + ((s.ciWatch || 'off') === v ? ' on' : ''), 'data-v': v, title: v === 'session' ? 'a failure goes into the chat with the job name and the last lines of its log' : '', onclick: ev => { for (const b of ev.currentTarget.parentElement.children) b.classList.toggle('on', b === ev.currentTarget); } }, l)))),
-        row('GitHub CLI', 'the command that reads the runs: gh, or the path of a wrapper script', txt('ciCommand', { placeholder: 'gh' }))),
       sect('plans', 'Plans', 'checkSquare', 'var(--purple)',
         row('Plans', 'Agents keep plans outside repos; show them on sessions', sw(!!s.plans, { id: 'set-plans' }))),
       sect('accounts', 'Claude accounts', 'sparkle', 'var(--indigo)',
@@ -2932,8 +2516,7 @@ function settingsModal() {
         row('SSH user', 'empty if the alias sets it', txt('sshUser')),
         row('Public host for port links', `empty = ${S.host.tsIp || 'tailscale IP'}${S.host.tsName ? ' · "' + S.host.tsName + '" if MagicDNS works' : ''}`, txt('publicHost', { placeholder: S.host.tsIp || '' })),
         row('Dev root', 'folder scanned for projects', txt('devRoot')),
-        row('Scan depth', '', txt('scanDepth', { type: 'number', class: 'txt sm' }))),
-      hidden.length ? sect('hidden', 'Hidden projects', 'eyeOff', 'var(--dim)', ...hidden.map(id => row(id, '', h('button', { class: 'btn sm', onclick: () => api('project', { id, hidden: false }).then(() => { m.classList.add('hidden'); toast('unhidden'); }) }, 'Unhide')))) : null
+        row('Scan depth', '', txt('scanDepth', { type: 'number', class: 'txt sm' })))
   ].filter(Boolean);
   const KEY = 'bd.settingsSection';
   const title = h('h3', null, 'Settings');
@@ -2950,120 +2533,36 @@ function settingsModal() {
   const box = h('div', { class: 'box settings setmodal' },
     h('div', { class: 'sh' }, back, title, h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost icon', title: 'close (Esc)', onclick: () => m.classList.add('hidden') }, ico('x', 15))),
     h('div', { class: 'sbody sm-wrap' }, h('nav', { class: 'sm-nav', 'aria-label': 'Settings sections' }, items), h('div', { class: 'sm-main' }, panes)),
-    h('div', { class: 'foot' }, h('button', { class: 'btn ghost', onclick: () => m.classList.add('hidden') }, 'Cancel'), h('button', { class: 'btn primary', onclick: async () => { const patch = { autoExpose: auto.checked, autoRestore: !!box.querySelector('#set-autorestore')?.checked, autoResume: !!box.querySelector('#set-autoresume')?.checked, chatAutoUpgrade: !!box.querySelector('#set-chatupgrade')?.checked, claudeAutoUpdate: !!box.querySelector('#set-claudeupdate')?.checked, plans: !!box.querySelector('#set-plans')?.checked, ciWatch: box.querySelector('.ci-mode .segb.on')?.dataset.v || 'off', notify: { ...(s.notify || {}) } }; for (const i of box.querySelectorAll('input[data-n]')) patch.notify[i.dataset.n] = i.checked; for (const i of box.querySelectorAll('input[data-q]')) patch.notify[i.dataset.q] = i.value; for (const i of box.querySelectorAll('input[data-k]')) patch[i.dataset.k] = i.type === 'number' ? +i.value : i.value.trim(); patch.hiddenNav = [...box.querySelectorAll('input[data-nav]')].filter(i => !i.checked).map(i => i.dataset.nav); patch.accountLabels = { ...(s.accountLabels || {}) }; for (const i of box.querySelectorAll('input[data-acct]')) patch.accountLabels[i.dataset.acct] = i.value.trim() || i.dataset.acct; const ws = box.querySelectorAll('input[data-ws]'); if (ws.length) { patch.windowStart = { ...(s.windowStart || {}) }; for (const i of ws) { const a = i.dataset.ws; patch.windowStart[a] = { on: i.checked, start: box.querySelector(`input[data-ws-start="${a}"]`).value || '07:00', end: box.querySelector(`input[data-ws-end="${a}"]`).value || '22:00' }; } } patch.accounts = [...box.querySelectorAll('[data-xacc]')].map(r => ({ id: r.querySelector('[data-xid]').value.trim().toLowerCase(), dir: r.querySelector('[data-xdir]').value.trim() })).filter(a => a.id && a.dir); patch.folderAccounts = [...box.querySelectorAll('[data-xlock]')].map(r => ({ path: r.querySelector('[data-lpath]').value.trim(), account: r.querySelector('[data-lacct]').value })).filter(f => f.path); await act('Settings saved', api('settings', patch)); m.classList.add('hidden'); } }, 'Save')));
+    h('div', { class: 'foot' }, h('button', { class: 'btn ghost', onclick: () => m.classList.add('hidden') }, 'Cancel'), h('button', { class: 'btn primary', onclick: async () => { const patch = { autoExpose: auto.checked, autoRestore: !!box.querySelector('#set-autorestore')?.checked, autoResume: !!box.querySelector('#set-autoresume')?.checked, chatAutoUpgrade: !!box.querySelector('#set-chatupgrade')?.checked, claudeAutoUpdate: !!box.querySelector('#set-claudeupdate')?.checked, plans: !!box.querySelector('#set-plans')?.checked, notify: { ...(s.notify || {}) } }; for (const i of box.querySelectorAll('input[data-n]')) patch.notify[i.dataset.n] = i.checked; for (const i of box.querySelectorAll('input[data-q]')) patch.notify[i.dataset.q] = i.value; for (const i of box.querySelectorAll('input[data-k]')) patch[i.dataset.k] = i.type === 'number' ? +i.value : i.value.trim(); patch.hiddenNav = [...box.querySelectorAll('input[data-nav]')].filter(i => !i.checked).map(i => i.dataset.nav); patch.accountLabels = { ...(s.accountLabels || {}) }; for (const i of box.querySelectorAll('input[data-acct]')) patch.accountLabels[i.dataset.acct] = i.value.trim() || i.dataset.acct; const ws = box.querySelectorAll('input[data-ws]'); if (ws.length) { patch.windowStart = { ...(s.windowStart || {}) }; for (const i of ws) { const a = i.dataset.ws; patch.windowStart[a] = { on: i.checked, start: box.querySelector(`input[data-ws-start="${a}"]`).value || '07:00', end: box.querySelector(`input[data-ws-end="${a}"]`).value || '22:00' }; } } patch.accounts = [...box.querySelectorAll('[data-xacc]')].map(r => ({ id: r.querySelector('[data-xid]').value.trim().toLowerCase(), dir: r.querySelector('[data-xdir]').value.trim() })).filter(a => a.id && a.dir); patch.folderAccounts = [...box.querySelectorAll('[data-xlock]')].map(r => ({ path: r.querySelector('[data-lpath]').value.trim(), account: r.querySelector('[data-lacct]').value })).filter(f => f.path); await act('Settings saved', api('settings', patch)); m.classList.add('hidden'); } }, 'Save')));
   m.replaceChildren(box);
   show((() => { try { return localStorage.getItem(KEY); } catch { return null; } })());
   m.onclick = e => { if (e.target === m) m.classList.add('hidden'); };
 }
 
-// ---------- tasks: personal backlog, prompt-style, linked to projects; "Run" hands one to Claude ----------
-const TASKS_UI = { showDone: false };
-function renderTasks() {
-  const el = $('#tasks'); if (!el) return; el.innerHTML = '';
-  const all = S.claude?.tasks || []; const open = all.filter(t => t.status !== 'done'); const done = all.filter(t => t.status === 'done');
-  el.append(h('div', { class: 'tshead' }, h('span', { class: 'tstitle' }, 'Tasks', h('span', { class: 'n' }, open.length)), h('span', { class: 'sp' }),
-    h('button', { class: 'btn sm ghost', onclick: () => { TASKS_UI.showDone = !TASKS_UI.showDone; renderTasks(); } }, TASKS_UI.showDone ? 'hide done' : `done (${done.length})`),
-    h('button', { class: 'btn sm primary', onclick: () => taskModal(null) }, ico('plus', 14), 'New task')));
-  if (!open.length && !TASKS_UI.showDone) el.append(h('div', { class: 'tsempty' }, 'No open tasks. Write yourself one — as detailed as a prompt, with screenshots — and hand it to Claude when you are ready.'));
-  const review = open.filter(t => t.result); const doing = open.filter(t => t.status === 'doing' && !t.result); const todo = open.filter(t => t.status === 'todo');
-  for (const [label, ts, cls] of [['Needs your review', review, ' review'], ['In progress', doing, ''], ['To do', todo, '']]) { if (!ts.length) continue; el.append(h('div', { class: 'tksec' + cls }, label, h('span', { class: 'n' }, ts.length)), h('div', { class: 'tklist' }, ts.map(taskCard))); }
-  if (TASKS_UI.showDone && done.length) el.append(h('div', { class: 'tksec' }, 'Done', h('span', { class: 'n' }, done.length)), h('div', { class: 'tklist done' }, done.sort((a, b) => b.doneAt - a.doneAt).map(taskCard)));
-}
-function taskCard(t) {
-  const p = t.project && byId()[t.project]; const live = p ? S.runtime.sessions.filter(s => s.claude && s.project === p.id) : [];
-  const lastRun = t.runs[t.runs.length - 1]; const runSess = lastRun && S.runtime.sessions.find(s => s.name === lastRun.session);
-  const imgs = t.files.filter(f => /\.(png|jpe?g|gif|webp)$/i.test(f)); const others = t.files.filter(f => !imgs.includes(f));
-  return h('div', { class: 'tk st-' + t.status, 'data-id': t.id },
-    h('div', { class: 'tk-head' }, avatar(p ? p.id : null), h('div', { class: 'tk-hd' }, h('div', { class: 'tk-title', onclick: () => taskModal(t) }, t.title), h('div', { class: 'tk-sub' }, p ? p.name : h('span', { class: 'dim' }, 'no project'), ' · ', ago(t.createdAt) + ' ago', lastRun ? [' · ', h('span', { class: 'tk-run' + (runSess ? ' on' : '') }, 'sent to ', runSess ? h('a', { href: '#', onclick: ev => { ev.preventDefault(); openTerm(lastRun.session); } }, lastRun.session.replace(/^claude-/, '')) : lastRun.session.replace(/^claude-/, ''), ' ', ago(lastRun.at) + ' ago')] : null)),
-      h('div', { class: 'tk-acts' },
-        t.status !== 'done' ? h('button', { class: 'btn sm primary', title: 'hand this task to Claude on ' + (p ? p.name : 'its project'), onclick: ev => runTaskMenu(ev, t) }, gl('▶ Run'), h('span', { class: 'caret' }, ico('chevronDown', 12))) : null,
-        t.status !== 'done' ? h('button', { class: 'btn sm', title: 'mark done', onclick: () => api('task-update', { id: t.id, status: 'done' }).then(() => toast('done ✓', 'ok')) }, gl('✓ Done')) : h('button', { class: 'btn sm', title: 'reopen', onclick: () => api('task-update', { id: t.id, status: 'todo' }) }, gl('↺ Reopen')),
-        h('button', { class: 'btn sm icon ghost', title: 'edit', onclick: () => taskModal(t) }, gl('✎')),
-        h('button', { class: 'btn sm icon ghost', title: 'delete', onclick: () => { if (confirm('Delete this task?')) api('task-remove', { id: t.id }); } }, ico('x', 13)))),
-    t.result ? h('div', { class: 'tk-result' + (t.result.ok ? '' : ' err') }, h('div', { class: 'tk-rh' }, t.result.ok ? gl('✓ Claude finished') : gl('✗ failed'), h('span', { class: 'dim' }, ' · ' + ago(t.result.at) + ' ago'), h('span', { class: 'sp' }), t.status !== 'done' ? h('button', { class: 'btn sm primary', onclick: () => api('task-update', { id: t.id, status: 'done' }).then(() => toast('done ✓', 'ok')) }, gl('✓ Accept · Done')) : null, t.result.session ? h('button', { class: 'btn sm', onclick: () => openTerm(t.result.session) }, 'Open chat') : null), h('div', { class: 'tk-rs' }, oneLine(t.result.summary || t.result.error || '', 600))) : null,
-    t.body ? h('div', { class: 'tk-body', onclick: () => taskModal(t) }, t.body) : null,
-    imgs.length || others.length ? h('div', { class: 'tk-files' }, imgs.map(f => h('a', { href: '/api/file?p=' + encodeURIComponent(f), target: '_blank', title: f.split('/').pop() }, h('img', { src: '/api/file?p=' + encodeURIComponent(f), loading: 'lazy' }))), others.map(f => h('a', { class: 'tk-file', href: '/api/file?p=' + encodeURIComponent(f), target: '_blank', title: f }, ico('clip', 12), f.split('/').pop()))) : null);
-}
-function runTaskMenu(ev, t) {
-  const p = t.project && byId()[t.project]; if (!p) { toast('pick a project for this task first', 'err'); return taskModal(t); }
-  const live = S.runtime.sessions.filter(s => s.claude?.mode === 'chat' && s.project === p.id);
-  const others = (S.claude?.tasks || []).filter(x => x.project === p.id && x.status !== 'done' && x.id !== t.id);
-  const go = (account, session, ids) => act((ids ? ids.length + ' tasks' : 'Task') + ' → ' + p.name, api('task-run', { id: t.id, account, session, ids })).then(r => { if (r && r.session) setTimeout(() => openTerm(r.session, { chat: true }), 1200); });
-  const chain = [t.id, ...others.map(x => x.id)];
-  openMenu(ev, [
-    { header: 'Send the task as a prompt to…' },
-    ...live.map(s => ({ label: (s.claude.label || p.name) + (instOf(s).n ? ' #' + instOf(s).n : ''), sub: `${s.name} · ${stateLabel(s.claude)}${s.claude.state === 'working' ? ' — queued until it is idle' : ''}`, icon: '●', cur: true, onclick: () => go(s.claude.account, s.name) })),
-    live.length ? 'sep' : null,
-    ...(acctLock(p.path) ? [acctLock(p.path)] : acctIds()).map(a => ({ label: `New ${acctL(a)} chat`, sub: a === 'personal' ? 'starts a chat in ' + home(p.path) : `starts a chat (${acctL(a)} account)`, icon: '＋', onclick: () => go(a) })),
-    others.length ? 'sep' : null,
-    others.length ? { header: `Chain: this + ${others.length} more open task${others.length > 1 ? 's' : ''} on ${p.name}, one after another` } : null,
-    ...(others.length ? live.map(s => ({ label: 'Run all on ' + (s.claude.label || p.name) + (instOf(s).n ? ' #' + instOf(s).n : ''), sub: s.name, icon: '▶▶', onclick: () => go(s.claude.account, s.name, chain) })) : []),
-    others.length ? { label: `Run all in a new ${acctL(acctLock(p.path) || 'personal')} session`, icon: '▶▶', onclick: () => go(acctLock(p.path) || 'personal', null, chain) } : null,
-  ].filter(Boolean));
-}
-// New / edit task: project picker, title, prompt-style body (paste or drop screenshots straight in), attachments kept forever
-function taskModal(t, projectId) {
-  const m = $('#modal'); m.classList.remove('hidden');
-  const files = [...(t?.files || [])];
-  const waiting = [];
-  const projs = S.projects.filter(p => !p.hidden).sort((a, b) => (a.org + a.name).localeCompare(b.org + b.name));
-  const sel = h('select', { class: 'txt' }, h('option', { value: '' }, '— no project —'), projs.map(p => h('option', { value: p.id, selected: p.id === (t?.project || projectId) }, `${p.org} / ${p.name}`)));
-  const title = h('input', { class: 'txt', placeholder: 'What needs to happen (one line)', value: t?.title || '' });
-  const body = h('textarea', { class: 'creply tkbody', rows: 10, placeholder: 'Write it like a prompt: context, what to change, where, how to verify, what not to touch. Paste screenshots here (Cmd+V) or drop files.' }); body.value = t?.body || '';
-  const flist = h('div', { class: 'tk-files edit' });
-  const drawFiles = () => { flist.replaceChildren(...files.map((f, i) => h('span', { class: 'tk-file' }, /\.(png|jpe?g|gif|webp)$/i.test(f) ? h('img', { src: '/api/file?p=' + encodeURIComponent(f) }) : ico('clip', 12), f.split('/').pop(), h('button', { class: 'x', title: 'remove', onclick: () => { files.splice(i, 1); drawFiles(); } }, ico('x', 11)))), ...waiting.map(w => h('span', { class: 'tk-file' }, w.url ? h('img', { src: w.url, alt: '' }) : ico('clip', 12), w.file.name, h('button', { class: 'x', title: 'remove', onclick: () => { waiting.splice(waiting.indexOf(w), 1); if (w.url) URL.revokeObjectURL(w.url); drawFiles(); } }, ico('x', 11))))); };
-  const upload = f => { if (tooBigToUpload(f)) { toast(tooBigToUpload(f), 'err'); return; } waiting.push({ file: f, url: localPreviewUrl(f) }); drawFiles(); };
-  const uploadWaiting = async () => {
-    const where = { keep: true, ...(sel.value ? { target: { kind: 'project', id: sel.value } } : {}) };
-    while (waiting.length) {
-      const next = waiting[0];
-      files.push(await uploadFile(next.file, where));
-      waiting.shift();
-      if (next.url) URL.revokeObjectURL(next.url);
-      drawFiles();
-    }
-  };
-  const fileIn = h('input', { type: 'file', multiple: true, style: 'display:none', onchange: () => { for (const f of fileIn.files) upload(f); fileIn.value = ''; } });
-  body.addEventListener('paste', ev => { const fs = [...(ev.clipboardData?.files || [])]; if (fs.length) { ev.preventDefault(); fs.forEach(upload); } });
-  body.addEventListener('dragover', ev => ev.preventDefault()); body.addEventListener('drop', ev => { ev.preventDefault(); [...(ev.dataTransfer?.files || [])].forEach(upload); });
-  for (const i of [title, body]) i.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) saveBtn.click(); });
-  drawFiles();
-  const saveBtn = h('button', { class: 'btn primary', onclick: async () => { if (!title.value.trim()) { title.focus(); return; } saveBtn.disabled = true; try { await uploadWaiting(); } catch (e) { toast(e.message, 'err'); saveBtn.disabled = false; return; } const data = { title: title.value, body: body.value, project: sel.value, files }; await act(t ? 'Task updated' : 'Task added', t ? api('task-update', { id: t.id, ...data }) : api('task', data)); m.classList.add('hidden'); if (UI.view !== 'tasks') goView('tasks'); } }, t ? 'Save' : 'Add task');
-  const box = h('div', { class: 'box settings task' },
-    h('div', { class: 'sh' }, h('h3', null, t ? 'Edit task' : 'New task'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost icon', onclick: () => m.classList.add('hidden') }, ico('x', 15))),
-    h('div', { class: 'sbody' },
-      h('div', { class: 'sg' }, h('div', { class: 'sg-t' }, 'Project'), sel),
-      h('div', { class: 'sg' }, h('div', { class: 'sg-t' }, 'Title'), title),
-      h('div', { class: 'sg' }, h('div', { class: 'sg-t' }, 'Details — this is what Claude gets'), body,
-        h('div', { class: 'tk-attach' }, h('button', { class: 'btn sm ghost', onclick: () => fileIn.click() }, ico('clip', 14), 'Attach files'), fileIn, h('span', { class: 'hint', style: 'margin:0' }, 'screenshots, CSVs, anything — kept until you delete the task')), flist)),
-    h('div', { class: 'foot' }, h('span', { class: 'hint', style: 'margin:0 auto 0 0' }, '⌘↵ to save'), h('button', { class: 'btn ghost', onclick: () => { if (!saveBtn.disabled) m.classList.add('hidden'); } }, 'Cancel'), saveBtn));
-  m.replaceChildren(box); m.onclick = e => { if (e.target === m) m.classList.add('hidden'); };
-  setTimeout(() => (t ? body : title).focus(), 50);
-}
-// ---------- views: home (stats · agents · running) / projects (cards + search) ----------
-function setView(v, keepQuery) {
+// ---------- views: home (stats · agents · running) ----------
+function setView(view) {
+  const v = VIEWS.includes(view) ? view : 'home';
   UI.view = v; localStorage.setItem('bd.view', v);
-  $('#view-home').classList.toggle('hidden', v !== 'home'); $('#view-projects').classList.toggle('hidden', v !== 'projects'); $('#view-tasks').classList.toggle('hidden', v !== 'tasks'); $('#view-code').classList.toggle('hidden', v !== 'code'); $('#view-bots').classList.toggle('hidden', v !== 'bots');
+  $('#view-home').classList.toggle('hidden', v !== 'home'); $('#view-code').classList.toggle('hidden', v !== 'code'); $('#view-bots').classList.toggle('hidden', v !== 'bots');
   for (const b of document.querySelectorAll('#nav .navb')) b.classList.toggle('on', b.dataset.view === v);
-  if (v === 'home' && !keepQuery) { $('#search').value = ''; UI.q = ''; }
   render();
   if (v === 'bots') FEAT.bots?.shown();
 }
 function render() {
   if (UI.menuOpen) return; // don't yank menus from under the cursor
-  $('#view-home').classList.toggle('hidden', UI.view !== 'home'); $('#view-projects').classList.toggle('hidden', UI.view !== 'projects'); $('#view-tasks').classList.toggle('hidden', UI.view !== 'tasks'); $('#view-code').classList.toggle('hidden', UI.view !== 'code'); $('#view-bots').classList.toggle('hidden', UI.view !== 'bots');
+  $('#view-home').classList.toggle('hidden', UI.view !== 'home'); $('#view-code').classList.toggle('hidden', UI.view !== 'code'); $('#view-bots').classList.toggle('hidden', UI.view !== 'bots');
   for (const b of document.querySelectorAll('#nav .navb')) b.classList.toggle('on', b.dataset.view === UI.view);
   markTab();
-  document.body.classList.toggle('view-projects', UI.view === 'projects'); document.body.dataset.view = UI.view;
-  const vt = $('#vtitle'); if (vt) vt.textContent = ({ home: 'Home', projects: 'Projects', tasks: 'Tasks', code: 'Code', bots: 'Bots' })[UI.view] || '';
+  document.body.dataset.view = UI.view;
+  const vt = $('#vtitle'); if (vt) vt.textContent = ({ home: 'Home', code: 'Code', bots: 'Bots' })[UI.view] || '';
   renderHeader(); renderBanner(); renderTunnels(); renderRail();
-  if (UI.view === 'home') { renderStats(); renderFeatHome(); renderTermStrip(); renderRunning(); } else if (UI.view === 'tasks') renderTasks(); else if (UI.view === 'bots') FEAT.bots?.paint(); else if (UI.view !== 'code') renderMain();
+  if (UI.view === 'home') { renderStats(); renderFeatHome(); renderTermStrip(); renderRunning(); } else if (UI.view === 'bots') FEAT.bots?.paint();
   if (UI.drawer) renderDrawer(false);
   if (TERM.open) { renderTermPanel(); const ck = TERM.active && chatMode(TERM.active) ? [TERM.active, chatLiveKey(TERM.active)].join(':') : ''; if (ck !== TERM.chatEv.sk) { TERM.chatEv.sk = ck; renderChatPane(false); } } else $('#term-count').textContent = sessCount();
   if (PAL.open) renderPalette();
   feat('onState');
 }
-// Home tiles from feature modules (inbox banner, emulator, cost by model). Features hand back the same nodes every
+// Home tiles from feature modules (cost by model). Features hand back the same nodes every
 // time, so the section is only rebuilt when the set of tiles changes — images don't reload, nothing flickers.
 function renderFeatHome() {
   const el = $('#feat-home'); if (!el) return;
@@ -3194,18 +2693,14 @@ function ding(state) {
     notes.forEach((f, i) => { const o = ctx.createOscillator(); const g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t + i * 0.16); g.gain.exponentialRampToValueAtTime(0.18, t + i * 0.16 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.16 + 0.15); o.connect(g).connect(ctx.destination); o.start(t + i * 0.16); o.stop(t + i * 0.16 + 0.16); });
   } catch {}
 }
-$('#search').addEventListener('input', e => { UI.q = e.target.value.trim(); if (UI.q && UI.view !== 'projects') goView('projects', true); else renderMain(); });
 for (const b of document.querySelectorAll('#nav .navb')) b.onclick = () => { if (TERM.open) closeTermPanel(false); if (UI.drawer) closeDrawer(); goView(b.dataset.view); };
-if ($('#btn-inbox')) $('#btn-inbox').onclick = () => FEAT.inbox?.open?.();
 if ($('#btn-newterm')) $('#btn-newterm').onclick = () => newSessionModal();
 if ($('#btn-downloads-m')) $('#btn-downloads-m').onclick = () => downloadsModal();
 function markTab() {
-  const layer = document.body.classList.contains('ibx-open') ? 'inbox' : TERM.open && TERM.showList ? 'sessions' : null;
+  const layer = TERM.open && TERM.showList ? 'sessions' : null;
   for (const b of document.querySelectorAll('#tabbar .tb')) b.classList.toggle('on', layer ? b.dataset.act === layer : b.dataset.view === UI.view);
 }
 for (const b of document.querySelectorAll('#tabbar .tb')) b.onclick = () => {
-  if (b.dataset.act === 'inbox') { FEAT.inbox?.open?.(); return; }
-  FEAT.inbox?.close?.();
   if (b.dataset.view) { if (TERM.open) closeTermPanel(false); else if (UI.view === b.dataset.view) window.scrollTo({ top: 0, behavior: 'smooth' }); goView(b.dataset.view); return; }
   if (b.dataset.act === 'sessions') { TERM.open = true; TERM.showList = true; renderTermPanel(true); navTo(); }
 };
@@ -3269,7 +2764,7 @@ document.addEventListener('keydown', e => {
   const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || ae.isContentEditable);
   if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); PAL.open ? closePalette() : openPalette(); return; }
   if (PAL.open) return;   // the palette handles its own keys
-  if (e.key === 'Escape') { if (!$('#modal').classList.contains('hidden')) $('#modal').classList.add('hidden'); else if (UI.menuOpen) closeMenu(); else if (UI.drawer) closeDrawer(); else if (TERM.open) closeTermPanel(); else if (UI.q) { $('#search').value = ''; UI.q = ''; renderMain(); } else if (UI.view === 'code' && FEAT.code?.back(true)) {} else if (UI.view === 'projects' || UI.view === 'tasks' || UI.view === 'code' || UI.view === 'bots') goView('home'); } // drawer before term: the Changes drawer can sit on top of the terminal
+  if (e.key === 'Escape') { if (!$('#modal').classList.contains('hidden')) $('#modal').classList.add('hidden'); else if (UI.menuOpen) closeMenu(); else if (UI.drawer) closeDrawer(); else if (TERM.open) closeTermPanel(); else if (UI.view === 'code' && FEAT.code?.back(true)) {} else if (UI.view !== 'home') goView('home'); } // drawer before term: the Changes drawer can sit on top of the terminal
   if (typing || !TERM.open || UI.drawer || UI.menuOpen || (IS_PHONE && TERM.showList) || document.body.classList.contains('recording') || !$('#modal').classList.contains('hidden')) return;
   const pane = $('#term-chat'); const reply = pane && !pane.classList.contains('hidden') && pane.dataset.chat === TERM.active && pane.querySelector('.creply');
   if (!reply || reply.disabled) return;
@@ -3288,7 +2783,6 @@ function paletteItems() {
   for (const it of S3.claude) items.push({ kind: 'claude', label: isNewChat(it.name) ? chatTitle(it.claude) : it.project + (it.name.match(/-wt-([^-]+)/) ? ' · ' + it.name.match(/-wt-([^-]+)/)[1] : '') + (instNum(it) ? ' #' + instNum(it) : ''), sub: (it.claude ? (STATE_LABEL[it.claude.state] || '') + (it.claude.title ? ' · ' + it.claude.title : '') : '') || it.name, tag: it.account, icon: STATE_ICON[it.claude?.state] || '✦', cls: 'st-' + (it.claude?.state || 'unknown'), hay: [it.project, it.name, it.claude?.label, it.claude?.title, it.claude?.firstPrompt, it.claude?.lastPrompt, it.account].join(' '), run: () => openTerm(it.name), rank: 1 });
   for (const it of S3.dev) items.push({ kind: 'dev', label: (it.rename || it.project) + ' · ' + it.label, sub: it.ports.map(p => ':' + p.port).join(' ') || it.name, icon: '▶', hay: [it.rename, it.project, it.label, it.name].join(' '), run: () => openTerm(it.name), rank: 10 });
   for (const it of S3.other) items.push({ kind: 'other', label: it.rename || it.name, sub: it.rename ? it.name + ' · ' + it.cwd : it.cwd, icon: '⌨', hay: [it.rename, it.name, it.cwd].join(' '), run: () => openTerm(it.name), rank: 11 });
-  for (const p of S.projects.filter(p => !p.hidden)) items.push({ kind: 'project', label: p.name, sub: [p.org, p.group, p.framework].filter(Boolean).join(' · '), icon: '▤', hay: [p.name, p.rel, p.org, p.framework].join(' '), run: () => openDrawer(p.id, 'overview'), rank: 20, more: [{ l: '✦', t: `Claude (${acctL('personal')})`, f: () => startClaude(p, 'personal') }, { l: '✦ c', t: `Claude (${acctL('company')})`, f: () => startClaude(p, 'company') }, { l: '±', t: 'changes', f: () => openDrawer(p.id, 'changes') }] });
   items.push({ kind: 'action', label: 'New chat', sub: 'type right away — the project is guessed', icon: '＋', hay: 'new chat session claude start', run: () => newSessionModal('new'), rank: 28 },
     { kind: 'action', label: 'Resume a conversation', sub: 'past conversations, with search', icon: '↺', hay: 'resume history past conversation old chat', run: () => newSessionModal('resume'), rank: 28 },
     { kind: 'action', label: 'Terminals panel', sub: 'full-screen terminal view', icon: '⛶', hay: 'terminals panel', run: () => $('#btn-shell').click(), rank: 31 },
@@ -3296,13 +2790,10 @@ function paletteItems() {
     { kind: 'action', label: 'Code', sub: 'files, diffs, git', icon: '‹›', hay: 'code view files diff git', run: () => goView('code'), rank: 29 },
     { kind: 'action', label: 'Bots', sub: 'specialists and their calls', icon: '▤', hay: 'bots specialists view', run: () => goView('bots'), rank: 29 },
     { kind: 'action', label: 'Downloads', sub: '~/Downloads on the server', icon: '⬇', hay: 'downloads files reports', run: downloadsModal, rank: 31 },
-    { kind: 'action', label: 'Tasks', sub: `${(S.claude?.tasks || []).filter(t => t.status !== 'done').length} open`, icon: '☑', hay: 'tasks todo backlog', run: () => goView('tasks'), rank: 30 },
-    { kind: 'action', label: 'New task', sub: 'write yourself a prompt-style task', icon: '＋', hay: 'new task add todo', run: () => taskModal(null), rank: 30 },
     { kind: 'action', label: 'Settings', sub: '', icon: '⚙', hay: 'settings config push notifications', run: settingsModal, rank: 33 },
     { kind: 'action', label: 'Rescan projects', sub: '', icon: '↻', hay: 'rescan projects', run: () => act('Rescan', api('rescan', {})), rank: 34 },
     { kind: 'action', label: 'Search conversations', sub: 'type ? followed by words — every session, both accounts', icon: '🔍', hay: 'search conversations transcripts find', run: () => setTimeout(() => openPalette('search'), 0), rank: 27 },
     ...(FEAT.newproj ? [{ kind: 'action', label: 'New project', sub: 'make a folder, git init, then start a chat in it', icon: '＋', hay: 'new project create folder repo init', run: () => FEAT.newproj.open(), rank: 29 }] : []),
-    { kind: 'action', label: 'Projects', sub: 'all projects, filters, search', icon: '▤', hay: 'projects view page', run: () => goView('projects'), rank: 29 },
     { kind: 'action', label: 'Home', sub: 'stats · agents · running', icon: '⌂', hay: 'home dashboard', run: () => goView('home'), rank: 28 });
   items.push(...feat('paletteItems'));
   if (S.claude?.update) items.push({ kind: 'action', label: 'Update Claude Code', sub: `${S.claude.installed || '?'} → ${S.claude.update.version} (${S.claude.update.via === 'native' ? 'claude update' : 'mise upgrade claude'})`, icon: 'arrowUp', hay: 'update upgrade claude code version mise', run: () => updateClaude(null), rank: 0 });
@@ -3400,13 +2891,10 @@ function firstState() {
   else if (t) { history.replaceState(history.state, '', location.pathname); openTerm(t); }
   else if (sess && q.get('view') !== 'code') { history.replaceState(history.state, '', location.pathname); openSession(sess, q.get('tab') || 'transcript'); }
   else if (['chat', 'resume'].includes(q.get('new'))) { history.replaceState(history.state, '', location.pathname); newSessionModal(q.get('new') === 'chat' ? 'new' : 'resume', q.get('text') || '', { project: q.get('project') || null, account: q.get('account') || null }); }
-  else if (['projects', 'home', 'tasks', 'bots'].includes(q.get('view'))) { history.replaceState(history.state, '', location.pathname); setView(q.get('view')); retop(); }
-  else if (q.get('newtask')) { history.replaceState(history.state, '', location.pathname); setView('tasks'); retop(); taskModal(null, q.get('newtask') === '1' ? null : q.get('newtask')); }
+  else if (['home', 'bots'].includes(q.get('view'))) { history.replaceState(history.state, '', location.pathname); setView(q.get('view')); retop(); }
   else if (q.get('settings')) { history.replaceState(history.state, '', location.pathname); settingsModal(); }
   else if (q.get('downloads')) { history.replaceState(history.state, '', location.pathname); downloadsModal(); }
-  else if (q.get('schedule')) { history.replaceState(history.state, '', location.pathname); scheduleDialog(q.get('schedule'), ''); }
-  else if (q.get('drawer')) { history.replaceState(history.state, '', location.pathname); openDrawer(q.get('drawer'), q.get('tab') || 'overview'); }   // ?drawer=<project id>&tab=<key>
-  else feat('deepLink', q);   // ?inbox=1, ?emu=1 …
+  else feat('deepLink', q);
   pushStatus();
   takePendingOpen();
 }

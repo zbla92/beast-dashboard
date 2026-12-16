@@ -4,7 +4,6 @@
 .cshint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cbox2.shellmode .cfield { border-color: color-mix(in srgb, var(--cyan) 55%, var(--line2)); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--cyan) 70%, transparent); }
 .cbox2.shellmode .creply { font-family: var(--mono); font-size: var(--fs-md); }
-.cbox2.shellmode .csched { opacity: .35; pointer-events: none; }
 .shcard { width: min(100%, 680px); }
 .shcard .who { justify-content: flex-start; flex-wrap: wrap; row-gap: 2px; }
 .shcard .who .sp { flex: 1; }

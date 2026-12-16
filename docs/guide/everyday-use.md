@@ -7,13 +7,7 @@
 - **Rail** (desktop) — every live session in a fixed order (alphabetical by tmux name — positions
   never jump), its state, what it is doing and which Claude account it runs on; a session opens beside it. The focus button in the
   session bar hides the rail for screen sharing.
-- **Projects** — cards grouped by org. ▶ runs the primary command; ▾ lists every script /
-  Makefile target / compose action / your own custom commands. *Open* → the drawer: Overview,
-  Changes (stage · commit · push, diffs), Files (tree, diffs, editor), Logs, Branches, Docker,
-  History.
-- **Code** — work in progress across repos and worktrees (see [Claude Code](claude-code.md#work-in-progress)); is a tab next to Home, Projects and
-  Tasks, and opens from the Home line and from the Files button in a session.
-- **Tasks** — your backlog, per project, with attachments that survive restarts.
+- **Code** — work in progress across repos and worktrees (see [Claude Code](claude-code.md#work-in-progress)); is a tab next to Home, and opens from the Home line and from the Files button in a session.
 - **Typing in a session** — on an open session nothing needs a click first: start typing (or paste) and
   it goes into the message box. There are no single-key shortcuts.
 - **Sessions** — the session panel with a list; a dev server or other tmux session opens as a read-only view of its pane.

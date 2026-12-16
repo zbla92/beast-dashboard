@@ -30,8 +30,6 @@ Everything lives in `state/` (gitignored) and is edited through ⚙ Settings, wh
 | `plans` | `false` | agents keep plans outside your repos and sessions show them; turning it on links the `plan` command and adds its hook — see [Plans](plans.md) |
 | `pastedGuard` | `true` | the hook that stops a search of the whole upload folder or another project's folder; change it with `node bin/install-hooks.js --no-pasted-guard` or `--pasted-guard` — see [Uploaded files](claude-code.md#uploaded-files) |
 
-Per-project overrides (hide, rename, custom commands, pin) are set from the card's ⋯ menu.
-
 **Cached app.** On HTTPS the service worker keeps the app shell, scripts, styles and fonts on the
 device, so the page paints at once and a new version is fetched in the background (the page reloads
 into it when idle, as before). If one device looks broken: ⚙ Settings → **Cached app on this device →
@@ -66,14 +64,6 @@ order: the `expo.icon` of `app.json`, `app/icon.(png|svg)` and `app/favicon.ico`
 launcher icon. SVG wins over PNG, PNG over ICO; files over 512 KB are skipped. Nothing found → a glyph
 for the stack (Next, React, Expo, Node, Python, Docker, …).
 
-To set your own, open the card's ⋯ menu (or an org's ⋯) → **Set icon…**: upload an SVG, PNG, JPG,
-WebP or ICO, reset to the found one — or **Ask Claude to draw one**. That starts a chat in the project
-(or the org folder) that looks at the README and code and writes one SVG to
-`state/icons/custom/<project-id>.svg` (orgs: `org-<name>.svg`); the tile updates as soon as the file
-lands. When some projects have no icon, the Projects view shows a banner — *N projects have no icon —
-Ask Claude to draw them* — which starts one chat for all of them. Uploaded and drawn SVGs are checked
-(no scripts, event handlers, `javascript:` or external references) and served with a sandboxing CSP.
-
 ## Sleep button (optional)
 
 For a desktop that should not run all night: set `sleepButton: true` and ⚙ Settings gets a **Power → Sleep** row.
@@ -96,15 +86,6 @@ are logged in to; check with `busctl call org.freedesktop.login1 /org/freedeskto
 it should say `"yes"`), nothing else is needed. Otherwise it goes through sudo with the same `systemd-run` line as the
 Sleep button. On macOS it needs `youruser ALL=(root) NOPASSWD: /sbin/shutdown -h now`. If the machine is still on
 half a minute later, the row says why and a push tells you.
-
-## Android emulator (optional)
-
-The Android card shows up once `adb` sees a device or an AVD exists. The SDK is taken from
-`$ANDROID_HOME` / `$ANDROID_SDK_ROOT`, else `~/Android/Sdk`. *Start* runs
-`emulator -avd <name> -no-window -gpu host` — headless on the real GPU (software rendering costs a
-CPU core while idle). For your own start script set `EMULATOR_LAUNCHER=/path/to/script` in the
-service environment; it is called with the AVD name. Input goes through `adb` with argument arrays
-only (no shell).
 
 ## Voice input (Whisper)
 

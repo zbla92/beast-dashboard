@@ -908,7 +908,7 @@ FEAT.code = (() => {
 
     function buildWorktrees() {
       D.wtList = h('div', { class: 'cv-rows' });
-      D.wtManage = h('button', { class: 'btn sm cv-more', hidden: true, onclick: () => { const r = info(); if (r) openDrawer(r.project, 'worktrees'); } }, 'Manage worktrees');
+      D.wtManage = h('button', { class: 'btn sm cv-more', hidden: true, onclick: () => { const r = info(); if (r) FEAT.worktrees.open(byId()[r.project]); } }, 'Manage worktrees');
       D.wtHint = h('div', { class: 'cv-empty', hidden: true }, h('span', null, 'This repo has one checkout. Start a chat in a worktree from its project menu to add another.'));
       return h('div', { class: 'cv-tab' }, h('div', { class: 'cv-scroll cv-secs' },
         h('section', { class: 'cv-sec', 'aria-label': 'Worktrees' }, h('header', { class: 'cv-sech' }, h('span', { class: 'cv-sect' }, 'Worktrees'), typeof helpTip === 'function' ? helpTip('worktrees') : null), D.wtList, D.wtManage), D.wtHint));
@@ -1568,6 +1568,8 @@ FEAT.code = (() => {
       ico('folder', 14), h('span', { class: 'desk' }, 'Files'), b ? h('span', { class: 'pill' + (b.files ? ' warn' : '') }, b.files || plural(b.repos, 'repo')) : null);
   }
 
+  function showFiles() { if (phone()) V.open({ session: TERM.active }); else toggleWs(true); }
+
   function termBarKey(name) { const b = badge(name); return [WS.on, b && b.repos, b && b.files]; }
 
   function toolOpen(t, ctx) {
@@ -1600,5 +1602,5 @@ FEAT.code = (() => {
   const rightOpen = which => { if (which !== 'files' && panelOn()) toggleWs(false); };
   const filesOn = panelOn;
 
-  return { open: V.open, back: V.back, onState, rightOpen, filesOn, deepLink, termBar, termBarKey, toolOpen, state: V.C };
+  return { open: V.open, back: V.back, onState, rightOpen, filesOn, deepLink, termBar, termBarKey, toolOpen, showFiles, openFile: openAbs, state: V.C };
 })();

@@ -106,7 +106,6 @@ FEAT.specialists = (() => {
     }
   };
   const announce = () => {
-    if (FEAT.inbox && FEAT.inbox.refresh) FEAT.inbox.refresh();
     if (typeof renderHeader === 'function') renderHeader();
   };
   const unseenRuns = () => [...FIN.values()].filter(r => !SEEN.ids.has(r.runId)).sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0)).map(r => ({ ...r, title: V.list.find(p => p.name === r.specialist)?.title || r.specialist }));
