@@ -616,7 +616,10 @@ test('fake runner: an answer that says a login is needed raises a login problem 
   assert.deepStrictEqual(raised[2].login, { bot: p.name, site: 'mail.atomic-mail.io', user: 'MAIL_ATOMIC_MAIL_IO_USER', password: 'MAIL_ATOMIC_MAIL_IO_PASSWORD' });
   await answer({}, 'login needed: 1password.com', who);
   assert.strictEqual(raised[3].login.password, 'SITE_1PASSWORD_COM_PASSWORD');
-  await answer({}, 'login needed for the admin page', who);
+  await answer({}, 'login needed: Tracker (team.tracker-app.net), the board asks to sign in', who);
+  assert.strictEqual(raised[4].login.user, 'TEAM_TRACKER_APP_NET_USER');
+  raised.pop();
+  await answer({}, 'login needed for the admin page of v1.2. Sign in first', who);
   assert.strictEqual(raised[4].login, null);
   assert.ok(raised[4].text.includes('Tap Log in to open its browser'));
   await answer({ from: 'claude-chat-261111-0912' }, 'all good, no login needed', who);

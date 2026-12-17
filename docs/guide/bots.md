@@ -989,8 +989,8 @@ the chat that made the call, as the dashboard itself verified it from the connec
 run record; a call whose chat cannot be verified raises none; a `--continue` replaces the caller), with the bot's line and what to do (log in, call again). Teaching runs
 raise none.
 
-When the line names a site (`login needed: example.com`, also `on`/`for`/`at`, a URL, or `www.`), the
-card gets `login`: the bot, the host and two credential names made from it, upper-cased with every other
+When the line names a site (the first host on it, as in `login needed: example.com` or a URL; `www.` is
+dropped), the card gets `login`: the bot, the host and two credential names made from it, upper-cased with every other
 character turned into `_` (`EXAMPLE_COM_USER`, `EXAMPLE_COM_PASSWORD`; a host that starts with a digit
 gets `SITE_` in front). The card then shows a username and a password field. **Save and retry** saves
 both as the bot's credentials (`POST /api/specialist/<bot>/accesses`, the same as the settings form),
