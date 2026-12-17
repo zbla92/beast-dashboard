@@ -1,0 +1,10 @@
+{
+  "runId": "run-scout-01",
+  "specialist": "scout",
+  "state": "done",
+  "startedAt": 1797314400000,
+  "endedAt": 1797318000000,
+  "account": "main",
+  "model": "sonnet",
+  "error": null
+}

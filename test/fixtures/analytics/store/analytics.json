@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "backfilled": false,
+  "scannedAt": null,
+  "files": {},
+  "days": {},
+  "sessions": {},
+  "subs": {
+    "2026-12-05": {
+      "opusSubUsd": 6,
+      "subUsd": 12,
+      "totalUsd": 30
+    },
+    "2026-12-11": {
+      "opusSubUsd": 3,
+      "subUsd": 10,
+      "totalUsd": 40
+    },
+    "2026-12-15": {
+      "opusSubUsd": 5,
+      "subUsd": 14,
+      "totalUsd": 40
+    }
+  }
+}

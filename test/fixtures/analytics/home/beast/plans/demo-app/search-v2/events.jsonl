@@ -1,0 +1,25 @@
+{"ts":"2026-11-26T08:00:00.000Z","type":"create","session":"claude-demo"}
+{"ts":"2026-11-26T11:00:00.000Z","type":"start","task":"T1"}
+{"ts":"2026-11-26T11:30:00.000Z","type":"done","task":"T1","gate":{"ok":true,"text":"gate green"}}
+{"ts":"2026-11-26T12:00:00.000Z","type":"start","task":"T2"}
+{"ts":"2026-11-26T12:30:00.000Z","type":"done","task":"T2","gate":{"ok":true,"text":"gate green"}}
+{"ts":"2026-11-27T13:00:00.000Z","type":"start","task":"T3"}
+{"ts":"2026-11-27T13:30:00.000Z","type":"done","task":"T3","gate":{"ok":true,"text":"gate green"}}
+{"ts":"2026-11-27T14:00:00.000Z","type":"start","task":"T4"}
+{"ts":"2026-11-27T14:30:00.000Z","type":"done","task":"T4","gate":{"ok":true,"text":"gate green"}}
+{"ts":"2026-11-28T15:00:00.000Z","type":"start","task":"T5"}
+{"ts":"2026-11-28T15:30:00.000Z","type":"done","task":"T5","gate":{"ok":true,"text":"gate green"}}
+{"ts":"2026-11-30T09:00:00.000Z","type":"ask","q":"q1","task":"T6","text":"Keep the old index?"}
+{"ts":"2026-12-01T09:00:00.000Z","type":"answer","q":"q1","text":"no"}
+{"ts":"2026-12-03T10:00:00.000Z","type":"start","task":"T6"}
+{"ts":"2026-12-03T11:00:00.000Z","type":"done","task":"T6","gate":{"ok":true,"text":"gate green"}}
+{"ts":"2026-12-04T10:00:00.000Z","type":"start","task":"T7"}
+{"ts":"2026-12-04T11:00:00.000Z","type":"done","task":"T7","gate":{"ok":true,"text":"gate green"}}
+{"ts":"2026-12-05T10:00:00.000Z","type":"start","task":"T8"}
+{"ts":"2026-12-05T11:00:00.000Z","type":"done","task":"T8","gate":{"ok":true,"text":"gate green"}}
+{"ts":"2026-12-06T10:00:00.000Z","type":"start","task":"T9"}
+{"ts":"2026-12-06T11:00:00.000Z","type":"done","task":"T9","gate":{"ok":true,"text":"gate green"}}
+{"ts":"2026-12-06T12:00:00.000Z","type":"done","task":"T9","gate":{"ok":true,"text":"gate green again"}}
+{"ts":"2026-12-07T09:00:00.000Z","type":"start","task":"T10"}
+{"ts":"2026-12-07T09:30:00.000Z","type":"undo","task":"T10"}
+{"ts":"2026-12-07T10:00:00.000Z","type":"note","text":"T10 waits for the index"}

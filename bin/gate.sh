@@ -131,6 +131,15 @@ r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: appli
 [ "$r" = "404 404" ] && ok "savefile / paths unknown project -> 404" || fail "savefile / paths unknown project -> $r"
 json "/api/usage/models?days=7"
 json "/api/usage/history"
+json "/api/analytics"
+[ "$(jq_ 'd.ready===false&&Array.isArray(d.kpis)&&d.kpis.length===0&&d.progress.total===0')" = true ] && ok "analytics is not ready on an empty state" || fail "analytics shape on an empty state"
+json "/api/analytics/kpi/K3?days=7"
+[ "$(jq_ 'd.id==="K3"&&d.ready===false&&d.days===7&&d.daily.length===0')" = true ] && ok "analytics drill-down is not ready on an empty state" || fail "analytics drill-down shape on an empty state"
+json "/api/analytics/kpi/K99" 404
+[ "$(jq_ 'd.error')" = "unknown kpi" ] && ok "analytics drill-down of an unknown id -> unknown kpi" || fail "analytics unknown kpi error"
+for p in /api/analytics /api/analytics/kpi/K3; do
+  r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: cross-site' "$B$p")"; [ "$r" = 403 ] && ok "GET $p cross-site -> 403" || fail "GET $p cross-site -> $r"
+done
 if [ -n "$CLS" ]; then json "/api/subagents/$CLS" 200 404; else ok "no claude session for /api/subagents"; fi
 json "/api/history-last?id=gate-nope" 404
 json "/api/turn-diff?session=claude-gate-nope&top=%2Ftmp&file=a.txt" 404

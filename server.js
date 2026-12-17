@@ -240,6 +240,7 @@ const problems = require('./lib/problems').createProblems({
   onChange: () => pushState(true),
   onReport: p => problemReported(p),
 });
+const analytics = require('./lib/analytics').createScanner({ limits: () => ({ accounts: limits.all() }), problems: problems.all });
 headless.onEvent(() => { if (!chatPushTimer) chatPushTimer = setTimeout(() => { chatPushTimer = null; tick(); }, 150); });
 
 const PUBLIC = path.join(__dirname, 'public');
@@ -1010,6 +1011,11 @@ async function api(req, res, url) {
   }
   if (m === 'GET' && parts[0] === 'usage' && parts[1] === 'history') return json(res, 200, usage.history());
   if (m === 'GET' && parts[0] === 'usage' && parts[1] === 'models')return json(res, 200, usage.models(Math.max(1, Math.min(30, +url.searchParams.get('days') || 7))));
+  if (m === 'GET' && parts[0] === 'analytics' && !parts[1]) return json(res, 200, analytics.overview());
+  if (m === 'GET' && parts[0] === 'analytics' && parts[1] === 'kpi' && parts[2]) {
+    const out = analytics.drill(decodeSeg(parts[2]), url.searchParams.get('days'));
+    return out ? json(res, 200, out) : json(res, 404, { error: 'unknown kpi' });
+  }
   if (m === 'GET' && parts[0] === 'subagents' && parts[1]) {
     const sess = decodeSeg(parts[1]); if (sess === null) return json(res, 400, { error: 'bad name' });
     const r = claude.get(sess); if (!r || !r.transcriptPath) return json(res, 404, { error: 'no transcript' });
@@ -1527,6 +1533,7 @@ async function bindTailnet(port) {
   setInterval(planSweep, 60000);
   if (!TEST) {
     limits.start(() => pushState(false));   // plan limits (5 h / 7 d / Fable) per account, every minute
+    analytics.start();
     setInterval(() => runSchedule().catch(e => console.error('schedule', e)), 5000);
     setInterval(() => dailySummary().catch(e => console.error('daily', e)), 60000);   // scheduled prompts: own clock, not tied to the (slow when unwatched) tick
     setInterval(() => idleStop.sweep(snapshot).then(stopped => { if (stopped.length) setTimeout(tick, 500); }).catch(e => console.error('idle-stop', e)), idlestop.EVERY);

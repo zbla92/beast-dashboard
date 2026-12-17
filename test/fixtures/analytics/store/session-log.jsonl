@@ -1,0 +1,8 @@
+{"at":1797062400000,"tmux":"claude-demo","account":"main","sessionId":"a1000001-0000-4000-8000-000000000001","from":null,"to":"idle"}
+{"at":1797152100000,"tmux":"claude-demo","account":"main","sessionId":"a1000001-0000-4000-8000-000000000001","from":"idle","to":"working"}
+{"at":1797152400000,"tmux":"claude-demo","account":"main","sessionId":"a1000001-0000-4000-8000-000000000001","from":"working","to":"limit"}
+{"at":1797157800000,"tmux":"claude-demo","account":"main","sessionId":"a1000001-0000-4000-8000-000000000001","from":"limit","to":"idle"}
+{"at":1797256800000,"tmux":"claude-api","account":"work","sessionId":"b2000001-0000-4000-8000-000000000001","from":null,"to":"working"}
+{"at":1797260400000,"tmux":"claude-api","account":"work","sessionId":"b2000001-0000-4000-8000-000000000001","from":"working","to":"limit"}
+{"at":1797262200000,"tmux":"claude-api","account":"work","sessionId":"b2000001-0000-4000-8000-000000000001","from":"limit","to":"working"}
+{"at":1797419400000,"tmux":"claude-api","account":"work","sessionId":"b2000001-0000-4000-8000-000000000001","from":"idle","to":"working"}

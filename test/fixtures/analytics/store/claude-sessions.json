@@ -1,0 +1,72 @@
+{
+  "claude-api": {
+    "tmux": "claude-api",
+    "account": "work",
+    "sessionId": "b2000001-0000-4000-8000-000000000001",
+    "cwd": "/home/user/work/demo",
+    "state": "working",
+    "since": 1797419400000,
+    "firstSeen": 1797415800000,
+    "lastEvent": "PostToolUse",
+    "lastEventAt": 1797420000000,
+    "toolAt": 1797419700000,
+    "gone": null,
+    "mode": "bypassPermissions"
+  },
+  "claude-demo": {
+    "tmux": "claude-demo",
+    "account": "main",
+    "sessionId": "a1000001-0000-4000-8000-000000000001",
+    "cwd": "/home/user/work/demo",
+    "state": "working",
+    "since": 1797422100000,
+    "firstSeen": 1797418500000,
+    "lastEvent": "PostToolUse",
+    "lastEventAt": 1797422340000,
+    "toolAt": 1797422280000,
+    "gone": null,
+    "mode": "bypassPermissions"
+  },
+  "claude-docs": {
+    "tmux": "claude-docs",
+    "account": "main",
+    "sessionId": "c3000001-0000-4000-8000-000000000001",
+    "cwd": "/home/user/work/demo",
+    "state": "error",
+    "since": 1797421200000,
+    "firstSeen": 1797417600000,
+    "lastEvent": "PostToolUse",
+    "lastEventAt": 1797421200000,
+    "toolAt": null,
+    "gone": null,
+    "mode": "bypassPermissions"
+  },
+  "claude-old": {
+    "tmux": "claude-old",
+    "account": "main",
+    "sessionId": "a1000002-0000-4000-8000-000000000002",
+    "cwd": "/home/user/work/demo",
+    "state": "error",
+    "since": 1797415200000,
+    "firstSeen": 1797411600000,
+    "lastEvent": "PostToolUse",
+    "lastEventAt": 1797415200000,
+    "toolAt": null,
+    "gone": 1797418800000,
+    "mode": "bypassPermissions"
+  },
+  "claude-quiet": {
+    "tmux": "claude-quiet",
+    "account": "work",
+    "sessionId": "b2000003-0000-4000-8000-000000000003",
+    "cwd": "/home/user/work/demo",
+    "state": "idle",
+    "since": 1797411600000,
+    "firstSeen": 1797408000000,
+    "lastEvent": "PostToolUse",
+    "lastEventAt": 1797411600000,
+    "toolAt": null,
+    "gone": null,
+    "mode": "bypassPermissions"
+  }
+}

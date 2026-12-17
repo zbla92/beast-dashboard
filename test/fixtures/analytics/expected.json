@@ -1,0 +1,89 @@
+{
+  "now": "2026-12-16T12:00:00.000Z",
+  "tz": "UTC",
+  "config": {
+    "home": "home",
+    "state": "store",
+    "accounts": { "main": "home/claude-main", "work": "home/claude-work" },
+    "plansRoot": "home/beast/plans",
+    "specialistsRoot": "home/beast/specialists"
+  },
+  "window": { "days": 7, "from": "2026-12-10", "to": "2026-12-16" },
+  "kpis": [
+    {
+      "id": "K1", "label": "Cost per task", "unit": "usd", "decimals": 2,
+      "value": 15, "prev": 13, "baseline": 11.5, "status": "watch",
+      "series": [null, null, null, 10, 12, 11, 13, 15],
+      "parts": { "usd": 90, "finished": 7, "reverted": 1, "tasks": 6 },
+      "byAccount": { "main": 10, "work": 5 }
+    },
+    {
+      "id": "K2", "label": "Rework", "unit": "pct", "decimals": 1,
+      "value": 28.6, "prev": 0, "baseline": null, "status": "bad",
+      "series": [null, null, null, 0, 0, 0, 0, 28.6],
+      "parts": { "finished": 7, "undone": 1, "failed": 1, "rework": 2 },
+      "byAccount": {}
+    },
+    {
+      "id": "K3", "label": "Interrupts", "unit": "per100", "decimals": 1,
+      "value": 4.1, "prev": 4.5, "baseline": null, "status": "watch",
+      "series": [null, null, null, null, null, null, 4.5, 4.1],
+      "parts": { "prompts": 49, "interrupts": 1, "rejections": 1 },
+      "byAccount": { "main": 5.1, "work": 0 }
+    },
+    {
+      "id": "K4", "label": "Guard blocks", "unit": "per1000", "decimals": 1,
+      "value": 11.4, "prev": 5, "baseline": null, "status": "bad",
+      "series": [null, null, null, null, null, null, 5, 11.4],
+      "parts": { "toolUses": 351, "blocks": 4, "guards": { "write-guard": 3, "push-guard": 1 } },
+      "byAccount": { "main": 10.3, "work": 16.7 }
+    },
+    {
+      "id": "K5", "label": "3+ compacts", "unit": "pct", "decimals": 1,
+      "value": 20, "prev": 0, "baseline": null, "status": "bad",
+      "series": [null, null, null, null, null, null, 0, 20],
+      "parts": { "sessions": 5, "over": 1, "autoCompacts": 3 },
+      "byAccount": { "main": 33.3, "work": 0 }
+    },
+    {
+      "id": "K6", "label": "Cold cache", "unit": "pct", "decimals": 1,
+      "value": 21.3, "prev": 0, "baseline": null, "status": "watch",
+      "series": [null, null, null, null, null, null, 0, 21.3],
+      "parts": { "cw": 300000, "coldCw": 64000, "coldUsd": 0.28, "colds": 2 },
+      "byAccount": { "main": 12.6, "work": 36.7 }
+    },
+    {
+      "id": "K7", "label": "Opus subs", "unit": "pct", "decimals": 1,
+      "value": 10, "prev": 20, "baseline": null, "status": "good",
+      "series": [null, null, null, null, null, null, 20, 10],
+      "parts": { "opusSubUsd": 8, "subUsd": 24, "totalUsd": 80 },
+      "byAccount": {}
+    },
+    {
+      "id": "K8", "label": "Limits", "unit": "count", "decimals": 0,
+      "value": 2, "prev": null, "baseline": null, "status": "nodata",
+      "series": [null, null, null, null, null, null, null, null],
+      "parts": { "stalls": 2, "hours": 2, "peaks": { "main": 70, "work": 35 } },
+      "byAccount": { "main": 1, "work": 1 }
+    }
+  ],
+  "alarms": [
+    { "id": "A1", "level": "bad", "text": "Hook script missing on work: Stop → ~/old-hooks/notify.sh", "count": 1, "since": null, "ref": { "kind": "account", "id": "work" } },
+    { "id": "A9", "level": "bad", "text": "claude-api has been stuck for 40 min", "count": 1, "since": 1797420000000, "ref": { "kind": "chat", "id": "claude-api" } },
+    { "id": "A9", "level": "bad", "text": "claude-docs has been stuck for 20 min", "count": 1, "since": 1797421200000, "ref": { "kind": "chat", "id": "claude-docs" } },
+    { "id": "A2", "level": "watch", "text": "work is missing env ANTHROPIC_DEFAULT_HAIKU_MODEL that the other accounts have", "count": 1, "since": null, "ref": { "kind": "account", "id": "work" } },
+    { "id": "A2", "level": "watch", "text": "work is missing hook PreToolUse push-guard.sh that the other accounts have", "count": 1, "since": null, "ref": { "kind": "account", "id": "work" } },
+    { "id": "A3", "level": "watch", "text": "write-guard blocked 3 calls this week (1 last week)", "count": 3, "since": 1797411660000, "ref": { "kind": "guard", "id": "write-guard" } },
+    { "id": "A4", "level": "watch", "text": "helper: 2 of the last 10 runs failed", "count": 2, "since": 1797249600000, "ref": { "kind": "bot", "id": "helper" } },
+    { "id": "A4", "level": "watch", "text": "scout: a run has been open for 3 h", "count": 1, "since": 1797411600000, "ref": { "kind": "bot", "id": "scout" } },
+    { "id": "A5", "level": "watch", "text": "Tool problem reported 2 times for claude-demo", "count": 2, "since": 1797156000000, "ref": { "kind": "chat", "id": "claude-demo" } },
+    { "id": "A5", "level": "watch", "text": "Login problem reported 3 times for helper", "count": 3, "since": 1796896800000, "ref": { "kind": "bot", "id": "helper" } },
+    { "id": "A6", "level": "watch", "text": "main: weekly limit runs out about 3 days before reset", "count": 1, "since": null, "ref": { "kind": "account", "id": "main" } },
+    { "id": "A7", "level": "watch", "text": "work: limits not updating (last update 2 h ago)", "count": 1, "since": 1797415200000, "ref": { "kind": "account", "id": "work" } },
+    { "id": "A8", "level": "watch", "text": "claude-demo has compacted 3 times: continue in a fresh chat", "count": 3, "since": null, "ref": { "kind": "chat", "id": "claude-demo" } },
+    { "id": "A10", "level": "watch", "text": "New chats now start at 44k tokens (was 30k)", "count": 5, "since": 1796979600000, "ref": null },
+    { "id": "A11", "level": "watch", "text": "web-fetch ran on Sonnet 2 times this week", "count": 2, "since": 1797206400000, "ref": { "kind": "agent", "id": "web-fetch" } },
+    { "id": "A12", "level": "watch", "text": "6 API errors between 10:00 and 11:00", "count": 6, "since": 1797415500000, "ref": { "kind": "hour", "id": "2026-12-16T10" } },
+    { "id": "A13", "level": "watch", "text": "2 tasks were closed without a gate result", "count": 2, "since": 1796979600000, "ref": null }
+  ]
+}

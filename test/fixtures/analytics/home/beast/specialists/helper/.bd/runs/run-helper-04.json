@@ -1,0 +1,10 @@
+{
+  "runId": "run-helper-04",
+  "specialist": "helper",
+  "state": "error",
+  "startedAt": 1797249600000,
+  "endedAt": 1797250200000,
+  "account": "main",
+  "model": "sonnet",
+  "error": "the page did not load"
+}

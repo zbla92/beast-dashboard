@@ -1,0 +1,90 @@
+[
+  {
+    "id": "p1",
+    "at": 1796119200000,
+    "session": "claude-demo",
+    "cwd": "/home/user/work/demo",
+    "kind": "login",
+    "text": "invented problem text",
+    "seen": false,
+    "login": {
+      "bot": "helper",
+      "site": "example.com"
+    }
+  },
+  {
+    "id": "p2",
+    "at": 1796896800000,
+    "session": "claude-demo",
+    "cwd": "/home/user/work/demo",
+    "kind": "login",
+    "text": "invented problem text",
+    "seen": false,
+    "login": {
+      "bot": "helper",
+      "site": "example.com"
+    }
+  },
+  {
+    "id": "p3",
+    "at": 1797069600000,
+    "session": "claude-api",
+    "cwd": "/home/user/work/demo",
+    "kind": "login",
+    "text": "invented problem text",
+    "seen": false,
+    "login": {
+      "bot": "helper",
+      "site": "example.com"
+    }
+  },
+  {
+    "id": "p4",
+    "at": 1797328800000,
+    "session": "claude-demo",
+    "cwd": "/home/user/work/demo",
+    "kind": "login",
+    "text": "invented problem text",
+    "seen": false,
+    "login": {
+      "bot": "helper",
+      "site": "example.org"
+    }
+  },
+  {
+    "id": "p5",
+    "at": 1797156000000,
+    "session": "claude-demo",
+    "cwd": "/home/user/work/demo",
+    "kind": "tool",
+    "text": "invented problem text",
+    "seen": false
+  },
+  {
+    "id": "p6",
+    "at": 1797411600000,
+    "session": "claude-demo",
+    "cwd": "/home/user/work/demo",
+    "kind": "tool",
+    "text": "invented problem text",
+    "seen": true
+  },
+  {
+    "id": "p7",
+    "at": 1797238800000,
+    "session": "claude-api",
+    "cwd": "/home/user/work/demo",
+    "kind": "tool",
+    "text": "invented problem text",
+    "seen": false
+  },
+  {
+    "id": "p8",
+    "at": 1797246000000,
+    "session": "claude-api",
+    "cwd": "/home/user/work/demo",
+    "kind": "other",
+    "text": "invented problem text",
+    "seen": false
+  }
+]

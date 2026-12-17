@@ -1,0 +1,10 @@
+{
+  "runId": "run-helper-03",
+  "specialist": "helper",
+  "state": "done",
+  "startedAt": 1797228000000,
+  "endedAt": 1797228600000,
+  "account": "main",
+  "model": "sonnet",
+  "error": null
+}

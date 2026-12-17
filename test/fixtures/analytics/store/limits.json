@@ -1,0 +1,58 @@
+{
+  "accounts": {
+    "main": {
+      "plan": "max",
+      "tier": "default",
+      "session": {
+        "pct": 12,
+        "resetsAt": 1797429600000,
+        "severity": null,
+        "active": true
+      },
+      "weekly": {
+        "pct": 70,
+        "resetsAt": 1797768000000,
+        "severity": null,
+        "active": true
+      },
+      "scoped": [
+        {
+          "pct": 40,
+          "resetsAt": 1797768000000,
+          "severity": null,
+          "active": true,
+          "name": "Opus"
+        }
+      ],
+      "extra": null,
+      "breakdown": null,
+      "fetchedAt": 1797422400000,
+      "triedAt": 1797422400000,
+      "error": null
+    },
+    "work": {
+      "plan": "max",
+      "tier": "default",
+      "session": {
+        "pct": 5,
+        "resetsAt": 1797433200000,
+        "severity": null,
+        "active": true
+      },
+      "weekly": {
+        "pct": 20,
+        "resetsAt": 1797595200000,
+        "severity": null,
+        "active": true
+      },
+      "scoped": [],
+      "extra": null,
+      "breakdown": null,
+      "fetchedAt": 1797415200000,
+      "triedAt": 1797415200000,
+      "error": null
+    }
+  },
+  "lastFetch": 1797422400000,
+  "backoffUntil": null
+}
