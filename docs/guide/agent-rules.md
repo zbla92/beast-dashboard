@@ -4,41 +4,47 @@ The dashboard shows what your agents do. It does not tell them how to work. Thos
 personal memory file, `~/.claude/CLAUDE.md`, which every session on every project reads. The `CLAUDE.md` in this repo
 does not do that job: it applies only when an agent works on Beast Dash itself.
 
-The block at the bottom of this page is a ready starting point. It covers uploads, which model does what, plans,
-what "done" means and when to stop and ask. Nothing is added unless you say yes.
+This page has three ready sets. Each one is optional, and nothing is added unless you say yes.
+
+| Set | What it covers |
+|---|---|
+| `dashboard` | How agents use the dashboard: upload folders, plans, starting other chats, background waits, bots, secrets and sudo, when to stop and ask. |
+| `context` | Guardrails for context and tokens: which model or subagent does what, one phase per conversation, what to keep when Claude Code auto-compacts, when to clear and continue from the plan. |
+| `code` | How to write code: like the repo's best existing code, no new abstractions or comments, edits through the edit tool, "done" only with evidence, few meaningful commits. |
 
 ## Adding them
 
-`./install.sh` asks, for each Claude login, whether to add the rules. The answer defaults to no. It asks on each run
-until the block is in, and again when an update changes the block. Without a terminal, for example under an agent, it
-only prints a hint.
+`./install.sh` asks, for each set and each Claude login, whether to add it. The answer defaults to no. It asks on each
+run until the set is in, and again when an update changes it. Without a terminal, for example under an agent, it only
+prints a hint. An agent following [AGENT-SETUP.md](../../AGENT-SETUP.md) shows you each set and asks.
 
 ```bash
-node bin/agent-rules.js --status    # is the block in each CLAUDE.md, and is it current?
-node bin/agent-rules.js --install   # add it, or update it, without asking
-node bin/agent-rules.js --remove    # take it out again
-node bin/agent-rules.js --print     # print the block
+node bin/agent-rules.js --status                  # each set in each CLAUDE.md: current, outdated, absent or broken
+node bin/agent-rules.js --install dashboard,code  # add or update these sets without asking (no list: all three)
+node bin/agent-rules.js --remove context          # take a set out again (no list: all three)
+node bin/agent-rules.js --print code              # print a set (no name: all three)
 ```
 
-It works on `~/.claude/CLAUDE.md` and, if that login exists, `~/.claude-company/CLAUDE.md`. The block goes at the end of
-the file, between two markers. Your own text outside the markers stays; only blank lines next to the block and the
+It works on `~/.claude/CLAUDE.md` and, if that login exists, `~/.claude-company/CLAUDE.md`. Each set goes at the end of
+the file, between its own two markers. Your own text outside the markers stays; only blank lines next to a set and the
 last line ending can change. A file that isn't UTF-8 is skipped. An update replaces what is between the markers, so keep
-your own rules outside. If a marker is missing or doubled, the file is left alone and you are told.
+your own rules outside. If a marker is missing or doubled, that set is left alone and you are told.
 
-You can also copy the block by hand and change it. Keep the two marker lines so the tool can find it. `./install.sh`
-then offers to replace your version on each run; answer no to keep it.
+You can also copy a set by hand and change it. Keep its two marker lines so the tool can find it. `./install.sh` then
+offers to replace your version on each run; answer no to keep it.
 
 ## What backs them up
 
 - **Uploads:** `bin/install-hooks.js` installs `bin/pasted-guard.sh`, which refuses a search of the whole `.pasted`
   folder or of another project's folder. It stops most accidents, not all. See [Uploaded files](claude-code.md#uploaded-files).
 - **Plans:** turn on ⚙ Settings → Plans. That links the `plan` command and adds the hook that tells a session about its
-  plan. See [Plans](plans.md).
+  plan. The `context` set leans on it: a cleared session picks the work up from the plan. See [Plans](plans.md).
 - **New sessions:** `./install.sh` links the `bd-chat`, `bd-bot`, `bd-ask` and `bd-wait` commands. See [From an agent or a script](claude-code.md#from-an-agent-or-a-script).
 - **Secrets and sudo:** `./install.sh` also links `bd-secret` and `bd-sudo`. See [Secrets and sudo](secrets.md).
-- **Models:** nothing enforces the table. It is guidance the agent follows.
+- **Models, context and code:** nothing enforces them. They are guidance the agent follows; the context meter in the
+  chat header shows how close a session is to an auto-compact.
 
-## The block
+## The `dashboard` set
 
 ```markdown
 <!-- beast-dash agent rules -->
@@ -50,18 +56,6 @@ then offers to replace your version on each run; answer no to keep it.
 - Use only the current project's subfolder (`.pasted/<project>/`), plus any file the user names explicitly.
 - Never open `_unsorted` or another project's folder unless the user asks.
 - A file's location says nothing about whether it is relevant. Do not read a file to find out; ask.
-
-### Which model does what
-The main session coordinates: it splits the work, hands out tasks, merges results and decides when to ask the user. Always pass `model` when spawning an agent, because built-in agent types otherwise inherit the main session's model.
-
-| Model | Use it for |
-|---|---|
-| Opus | Foundations everything builds on: schema, API types, data formats. Code where a subtle bug means a security hole or lost money: auth, permissions, data isolation, payments. Reviews. |
-| Sonnet | Work that follows a fixed design or an existing example: routine endpoints, screens against frozen types, integration tests, mechanical refactors, explaining how code works. |
-| Haiku | Running checks, locating files and symbols, digging through long logs. Treat a "not found" as a lead, not as proof. |
-
-- No subagent for a single search or a file you already know.
-- A fresh subagent knows only its prompt, so give it a complete task card.
 
 ### Plans
 Use a plan for work with more than about 3 tasks or with parallel agents. If the `plan` command is missing, plans are off: ask the user to turn on Settings → Plans, or keep the list in the conversation.
@@ -95,11 +89,72 @@ Use a plan for work with more than about 3 tasks or with parallel agents. If the
 - Never ask for a key, token or password in the chat. `bd-secret <NAME> [--file <path>] [--note "<why>"]` asks the user on a card in the dashboard and writes `NAME=<value>` into the file (default `.env` here, inside the project); you only see where it was saved. `bd-sudo [--note "<why>"] <command> [<arg>...]` asks for the sudo password the same way and runs the command with it.
 - Both wait up to 10 minutes for the answer: give the Bash call a timeout of 600000 ms. Exit code 5 means the user declined; don't ask again unless they tell you to.
 
-### Before calling work done
-- The project's checks pass.
-- A fresh agent that did not write the code has reviewed the change, and its correctness, security and contract findings are fixed.
-
 ### Stop and ask
 Anything touching production, any contract change, the same check failing twice on one task, anything touching `.env*` or secrets.
 <!-- /beast-dash agent rules -->
+```
+
+## The `context` set
+
+```markdown
+<!-- beast-dash context rules -->
+## Context and tokens
+
+### Who does what
+The main session coordinates: it splits the work, hands out tasks, merges results and decides when to ask the user. It keeps its own context small: large features, reading many files and long debugging go to a subagent, which returns a short result, not file dumps.
+- Always pass `model` when spawning an agent, because built-in agent types otherwise inherit the main session's model.
+
+| Model | Use it for |
+|---|---|
+| Opus | Foundations everything builds on: schema, migrations, API types, data formats. Code where a subtle bug means a security hole or lost money: auth, permissions, data isolation, payments. Reviews. |
+| Sonnet | Work that follows a fixed design or an existing example: routine endpoints, screens against frozen types, integration tests, ports of existing code, fixing review findings, mechanical refactors, explaining how code works. |
+| Haiku | Running checks, locating files and symbols, digging through long logs. Treat a "not found" as a lead, not as proof. |
+
+- A task is not Opus work just because it is backend. Review fixes and ports go to Sonnet unless they land in auth, permissions, data isolation, payments or a contract.
+- No subagent for a single search or a file you already know; every agent pays a startup cost.
+- A fresh subagent knows only its prompt, so give it a complete task card: goal, what to read, files it owns, files it must not touch, the command that must pass.
+- Don't fork the session for a subtask: a fork carries the whole conversation into every call. Start a fresh subagent with a task card instead.
+- A subagent's report is a lead, not evidence. Check what matters before passing it on.
+
+### One phase per conversation
+- A request to "do all of it" means: write the plan with phases, run one phase, report, and wait for the user's go before the next. Never chain several plans in one session.
+- When a phase is done and the plan is updated, stop and tell the user to `/clear` and continue from the plan, instead of running the next phase through auto-compacts.
+- After the third auto-compact in one session, say so and suggest a fresh session.
+- Back in a long session after more than an hour, the prompt cache has expired and the next message pays for the whole context again. If the phase is done, suggest `/clear` and continuing from the plan instead.
+
+### When the context is compacted
+Always keep: the active task card, the plan topic, the files changed so far, the exact check command and its last result, and the open decisions.
+<!-- /beast-dash context rules -->
+```
+
+## The `code` set
+
+```markdown
+<!-- beast-dash code rules -->
+## Writing code
+
+### Match the repo
+- New code reads as if the repo's main author wrote it. Before writing a file, open its closest existing equivalent and match it: file layout, naming, exports, error handling, how queries, hooks, services and tests are built, import order, file size.
+- No abstractions, helpers, libraries or patterns the repo doesn't already use. No dead code, debug logs, `let` where `const` works, or leftover scaffolding.
+- Before a commit, compare a few of the new files with their existing equivalents and fix anything that reads differently.
+
+### Comments
+- Don't add comments, in new code or when editing. Names and structure carry the meaning.
+- The rare exception is one short line where the code cannot say it and a reader would otherwise "fix" it: an external constraint or a workaround. Never explanations of what the code does, section headers, docstrings or TODOs.
+- A comment kind the repo already uses as a fixed pattern (lint-disable lines, license headers, generated-file markers) is fine. Leave existing comments as they are.
+
+### Editing files
+- Change existing files with the Edit tool and create new ones with Write, not with `sed`, heredocs or short scripts. Edit fails loudly when its text isn't found; a `sed -i` or a `.replace()` that matches nothing changes nothing and still reports success.
+- A scripted edit only for a mechanical change across many files, and then check the result, for example by counting the new text.
+
+### Done means checked
+- Before saying something works, passed or is done, look at the evidence yourself: run the check, open the screenshot, request the URL the server actually serves, walk the step that is the point of the feature.
+- If you could not check something, say exactly what is unchecked instead of "done".
+- Before calling work done: the project's checks pass, a fresh agent that did not write the code has reviewed any change of real size or risk, its correctness, security and contract findings are fixed, and the diff has no added comments, debug logs or dead files.
+
+### Commits
+- Commit only when the user asks, push only when they ask, and leave pull requests to them unless they ask.
+- Few meaningful commits: one per area or logical change, never one per fix, review round or file. Fold review fixes into the commit they fix before it is pushed.
+- Commit messages follow the style of the repo's recent commits and describe the change, not who or what made it.
+<!-- /beast-dash code rules -->
 ```
