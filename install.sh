@@ -4,10 +4,14 @@
 # Idempotent: re-run after moving the repo or changing the node version.
 #
 #   ./install.sh            install / update
+#   ./install.sh --update     update in place: checks the tree, backs up state/, git pull --ff-only, installs again
+#   ./install.sh --move       install here when the service runs from another folder, and copy its state/ over
+#   ./install.sh --keep       install here when the service runs from another folder, keeping this folder's own state/
 #   ./install.sh --uninstall  stop and remove the services (state/ and the Claude hooks are left in place)
 set -euo pipefail
 cd "$(dirname "$0")"
 log() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
+has_state() { [ -n "$(find "$1/state" -mindepth 1 \( -name logs -o -name cmds -o -name exit \) -prune -o -type f -print 2>/dev/null | head -1)" ]; }
 
 if [ "${1:-}" = "--uninstall" ]; then
   systemctl --user disable --now beast-dash.service beast-term.service 2>/dev/null || true
@@ -17,12 +21,79 @@ if [ "${1:-}" = "--uninstall" ]; then
   exit 0
 fi
 
+REPO="$(pwd)"
+UNIT=~/.config/systemd/user/beast-dash.service
+SERVICE_DIR="$(sed -n 's/^WorkingDirectory=//p' "$UNIT" 2>/dev/null | head -1 || true)"
+SERVICE_REAL="$SERVICE_DIR"
+[ -z "$SERVICE_DIR" ] || SERVICE_REAL="$(cd "$SERVICE_DIR" 2>/dev/null && pwd -P || echo "$SERVICE_DIR")"
+OTHER_FOLDER=""
+[ -z "$SERVICE_DIR" ] || [ "$SERVICE_REAL" = "$(pwd -P)" ] || OTHER_FOLDER=1
+
+if [ "${1:-}" = "--update" ]; then
+  if [ -n "$OTHER_FOLDER" ]; then
+    echo "The dashboard service runs from $SERVICE_DIR, not from $REPO."
+    echo "Run the update from the folder the service runs from: cd $SERVICE_DIR && ./install.sh --update"
+    exit 1
+  fi
+  CHANGES="$(git status --porcelain --untracked-files=no)"
+  if [ -n "$CHANGES" ]; then
+    echo "$CHANGES"
+    echo "Local changes in $REPO: ask the user what to do with them. Do not stash, reset or clean."
+    exit 1
+  fi
+  git fetch || { echo "git fetch failed"; exit 1; }
+  UPSTREAM="$(git rev-parse --abbrev-ref '@{u}' 2>/dev/null || true)"
+  [ -n "$UPSTREAM" ] || { echo "The current branch has no upstream to update from: ask the user."; exit 1; }
+  LOCAL="$(git log --oneline "$UPSTREAM..HEAD")"
+  if [ -n "$LOCAL" ]; then
+    echo "$LOCAL"
+    echo "Local commits that are not on $UPSTREAM: ask the user what to do with them. Do not reset."
+    exit 1
+  fi
+  if [ -d state ]; then
+    log "backing up state/"
+    mkdir -p state-backups
+    BACKUP="state-backups/state-$(date +%F)-update-$(date +%H%M%S).tar.gz"
+    tar -czf "$BACKUP" -C state --exclude=logs --exclude=usage-cache.json --exclude=claude-lkg . || true
+    tar -tzf "$BACKUP" >/dev/null || { echo "Backing up state/ failed: ask the user."; exit 1; }
+    echo "  $BACKUP"
+  fi
+  log "git pull --ff-only"
+  git pull --ff-only || { echo "git pull --ff-only failed: ask the user. Do not reset or re-clone."; exit 1; }
+  BD_UPDATED=1 exec ./install.sh
+fi
+
+if [ -n "$OTHER_FOLDER" ] && has_state "$SERVICE_DIR"; then
+  if [ "${1:-}" = "--move" ]; then
+    if has_state .; then
+      mkdir -p state-backups
+      MOVED="state-backups/moved-$(date +%F)-$(date +%H%M%S)"
+      mv state "$MOVED"
+      echo "  this folder's own state/ is now in $MOVED"
+    fi
+    log "copying state/ from $SERVICE_DIR"
+    mkdir -p state
+    cp -a "$SERVICE_DIR/state/." state/
+  elif [ "${1:-}" != "--keep" ]; then
+    echo "The dashboard service runs from $SERVICE_DIR, this folder is $REPO."
+    if has_state .; then
+      echo "Both folders have their own state (settings, sessions, logins): ask the user which one to keep."
+      echo "  ./install.sh --move   run from here with the state of $SERVICE_DIR (this folder's state/ is moved to state-backups/ first)"
+      echo "  ./install.sh --keep   run from here with this folder's own state/ ($SERVICE_DIR is left as it is)"
+    else
+      echo "Its state (settings, sessions, logins) lives in $SERVICE_DIR/state, and installing here would start with an empty one."
+      echo "To update the dashboard: cd $SERVICE_DIR && ./install.sh --update"
+      echo "To move it to this folder and copy that state over: ./install.sh --move"
+    fi
+    exit 1
+  fi
+fi
+
 NODE="$(command -v node || true)"
 [ -n "$NODE" ] || { echo "node not found in PATH (install Node 18+; nvm users: run this from a shell where 'node' works)"; exit 1; }
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
 [ "$NODE_MAJOR" -ge 18 ] || { echo "Node $NODE_MAJOR is too old — 18+ required"; exit 1; }
 NODE_DIR="$(dirname "$NODE")"
-REPO="$(pwd)"
 command -v tmux >/dev/null || { echo "tmux is required (sudo apt install tmux)"; exit 1; }
 
 log "systemd user services (node: $NODE, repo: $REPO)"
@@ -69,3 +140,9 @@ if command -v tailscale >/dev/null; then
 else
   printf '\n\033[1;32mBeast Dash: http://127.0.0.1:%s\033[0m   (from another machine: ssh -L %s:localhost:%s <server>)\n\n' "$PORT" "$PORT" "$PORT"
 fi
+DEV_CHECK="$(node -e "const s=require('./lib/settings').get(),d=require('./lib/discovery');d.scan().then(p=>console.log(d.devRootIssue(s.devRoot,p.length)||'ok',s.devRoot))" || true)"
+case "$DEV_CHECK" in
+  missing\ *) printf '\033[1;31mWARNING: the projects folder %s does not exist, so the dashboard will show no projects.\033[0m\n         Nothing was lost: set Settings > Connection > Dev root to your projects folder.\n\n' "${DEV_CHECK#* }" ;;
+  empty\ *) printf '\033[1;31mWARNING: the projects folder %s has no projects, so the dashboard will show none.\033[0m\n         Nothing was lost: set Settings > Connection > Dev root to your projects folder.\n\n' "${DEV_CHECK#* }" ;;
+esac
+[ -z "${BD_UPDATED:-}" ] || echo "Updated. Features listed under Removed in docs/guide/whats-new.md were removed on purpose: do not restore them."
