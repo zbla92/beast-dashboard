@@ -92,5 +92,5 @@
     ];
   }
 
-  FEAT.t3 = { sessMenu, paletteItems };
+  FEAT.t3 = { sessMenu, railMenu: sessMenu, paletteItems };
 })();

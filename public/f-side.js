@@ -243,6 +243,7 @@ FEAT.side = (() => {
 
   function open(parent = TERM.active) {
     if (!parent) return;
+    if (!TERM.open || TERM.active !== parent) openTerm(parent);
     SHOWN[parent] = true;
     persist();
     if (!isPhone()) feat('rightOpen', 'side');
@@ -279,5 +280,5 @@ FEAT.side = (() => {
     toggle();
   }, true);
 
-  return { sessMenu, termBar, termBarKey, termShown: () => sync(), onState: () => sync(), rightOpen, open, toggle };
+  return { sessMenu, railMenu: sessMenu, termBar, termBarKey, termShown: () => sync(), onState: () => sync(), rightOpen, open, toggle };
 })();

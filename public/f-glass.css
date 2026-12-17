@@ -39,7 +39,7 @@ input.txt:focus, textarea.txt:focus, select.txt:focus, .txt:focus { border-color
 .scrim { background: var(--scrim); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .drawer { background: var(--glass-solid); }
 .drawer.open { background: var(--glass-3); box-shadow: var(--hl), var(--shadow-float); backdrop-filter: var(--blur-3); -webkit-backdrop-filter: var(--blur-3); }
-.redit, .dh .close { background: var(--glass-solid); }
+.dh .close { background: var(--glass-solid); }
 .ns-pick, .fp2-drop, .fp2-sh, .rv-pill, .conn, .cupd, .qacts, .qchip-list, .qpin { background: var(--glass-3); backdrop-filter: var(--blur-2); -webkit-backdrop-filter: var(--blur-2); }
 .termframes { background: transparent; }
 .termbar { background: rgba(255,255,255,.025); }
@@ -100,8 +100,6 @@ body.term-open .rail .navb.on { box-shadow: none; }
 .rsub.mono { font-size: 11px; color: var(--st-work); }
 .rrow.settled .rln2 { display: none; }
 .rage { flex: none; font-size: var(--fs-xs); line-height: 18px; color: var(--dim); font-variant-numeric: tabular-nums; }
-.rrow .redit { top: 50%; right: 4px; border-radius: 6px; transform: translateY(-50%); }
-.rrow:hover .rage { visibility: hidden; }
 .rrow .fp2-rail { position: relative; display: grid; place-items: center; width: 16px; height: 16px; flex: none; margin-left: 0; }
 .rrow .fp2-rail svg { width: 16px; height: 16px; }
 .rrow .fp2-rail .fp2-dot { top: -1px; right: -1px; width: 6px; height: 6px; box-shadow: none; }

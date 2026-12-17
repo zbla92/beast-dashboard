@@ -34,7 +34,9 @@ the sessions the dashboard starts.
 
 The chat header shows a **context meter** and a menu: *New chat here*,
 *Compact context* (when idle), *Rename*, *Move to folder* (same conversation, Claude continues in
-another project or folder), mute, copy the attach command, *Kill session*. A chat that is waiting
+another project or folder), mute, copy the attach command, *Kill session*. Right-click a session in the
+left rail for the short version: rename, side chat, fork, new chat here, settle or
+snooze, mark unread, mute, move to folder, kill. A chat that is waiting
 on a question or a permission prompt pushes to your phone.
 
 A message that starts with **`!`** is a shell command, as in Claude Code: the box

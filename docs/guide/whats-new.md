@@ -6,6 +6,9 @@
   cost per task, rework, interrupts, guard blocks, 3+ compacts, cold cache, Opus subagents and limits, with the change
   against the previous 7 days. A tile opens 28 daily bars, the split per login and the top contributors, and
   `GET /api/analytics` serves it. See [Analytics](analytics.md).
+- **Right-click a session in the rail** for its menu: rename, side chat, fork, new chat here, settle or snooze, mark
+  unread, mute, move to folder and kill. The rename pencil on each row is gone.
+- **The side chat takes attachments**: the clip button, pasting a file or dropping one on the panel.
 - **Removed:** the Recap on Home (what you did today and yesterday, per project) and `GET /api/recap`. Cost and the
   spend chart stay.
 

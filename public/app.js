@@ -1244,14 +1244,14 @@ function sessInfoRow(label, sub, title) {
 function sessMenu(ev, name) {
   const sess = S.runtime.sessions.find(s => s.name === name); const cl = sess && sess.claude; const chat = cl && cl.mode === 'chat';
   const idle = cl && restingState(cl); const logOn = chat && TERM.view[name] === 'term';
-  const c = cl && cl.ctx; const muted = (S.settings.muted || []).includes(name);
+  const c = cl && cl.ctx;
   const mac = copyAttach(name);
   const proj = sess && byId()[sess.project]; const git = proj && gitOf(proj);
   const dirty = git && !git.error ? git.dirty + git.untracked : 0;
   const upd = cl && S.claude?.update; const upgrading = CLAUDE_UPGRADING || !!upd?.installing; const updHow = upd?.via === 'native' ? 'claude update' : 'mise upgrade claude';
   const wt = cl && cl.worktree; const where = !cl ? '' : wt ? wt.name + (cl.branch && cl.branch !== wt.name ? ' · ' + cl.branch : '') : cl.branch ? cl.branch : '';
   const title = sessTitle(sess || { name });
-  openMenu(ev, [
+  openMenu(ev, menuItems([
     cl && cl.model ? sessInfoRow('Model', modelName(cl.model) + (cl.effort ? ' · ' + cl.effort : ''), `model: ${cl.model}${cl.effort ? ' · effort ' + cl.effort : ''}`) : null,
     where ? sessInfoRow(wt ? 'Worktree' : 'Branch', where, wt ? `git worktree · ${home(wt.path)}` + (cl.branch ? ` · branch ${cl.branch}` : '') : 'branch ' + cl.branch) : null,
     cl && cl.title && cl.title !== title ? sessInfoRow('Title', cl.title, cl.title) : null,
@@ -1261,10 +1261,10 @@ function sessMenu(ev, name) {
     chat && !logOn ? { label: 'Focus', sub: CHAT.focus ? 'on: tool calls hidden' : 'off: tool calls shown', icon: ico('focus', 15), title: 'only your messages and Claude\'s replies', onclick: toggleChatFocus } : null,
     cl ? { label: 'Compact context', sub: c ? fmtTok(c.used) + ' · ' + ctxPct(c) + '%' : '', icon: ico('compact', 15), disabled: !canCompact(cl), title: idle ? 'summarise the conversation and continue with a smaller context' : 'only when Claude is idle', onclick: () => compactSession(name) } : null,
     cl ? { label: 'Rename…', icon: ico('pencil', 15), onclick: () => renameDialog(name) } : null,
-    seenFinished(cl) ? { label: 'Mark unread', icon: ico('bell', 15), title: 'show it as done again until someone opens it', onclick: () => api('claude-unread', { session: name }).then(() => toast('marked unread')).catch(e => toast(e.message, 'err')) } : null,
-    chat && FEAT.session?.move ? { label: 'Move to folder…', icon: ico('folder', 15), disabled: !idle, title: 'same conversation, Claude continues in another project or folder (only when idle)', onclick: () => FEAT.session.move(name) } : null,
+    unreadItem(name, cl),
+    moveItem(name, cl),
     proj ? { label: 'Files…', sub: dirty ? dirty + ' changes' : '', icon: ico('folder', 15), title: 'files and changes of this chat', onclick: () => FEAT.peek?.showFiles() } : null,
-    (cl && cl.hooked) || muted ? { label: muted ? 'Unmute notifications' : 'Mute notifications', sub: muted ? 'muted now' : '', icon: ico(muted ? 'bell' : 'bellOff', 15), onclick: () => api('claude-mute', { session: name, muted: !muted }).then(r => toast(r.muted.includes(name) ? 'muted' : 'unmuted')).catch(e => toast(e.message, 'err')) } : null,
+    muteItem(name, cl),
     upd ? { label: upgrading ? 'Installing update…' : 'Update Claude Code', sub: upgrading ? '' : upd.version, icon: ico('refresh', 15), disabled: upgrading, title: upgrading ? `${updHow} is running…` : upd.via === 'native' ? `Claude Code ${upd.version} is out — install it (${updHow})` : `Claude Code ${upd.version} is out — install it (${updHow}), then restart this session (same conversation, --resume)`, onclick: () => updateClaude({ name, project: sess?.project }) } :
     cl && needsRestart(cl) ? { label: 'Restart on new version', sub: wantVersion(cl), icon: ico('refresh', 15), title: `running Claude Code ${cl.version} — restart on ${wantVersion(cl)} (same conversation)`, onclick: () => restartSession({ name, project: sess?.project }) } : null,
     ...feat('sessMenu', name, sess, cl),
@@ -1274,7 +1274,30 @@ function sessMenu(ev, name) {
     { label: 'Close view', sub: 'keeps running', icon: ico('x', 15), onclick: () => closeView(name) },
     sess ? 'sep' : null,
     sess ? { label: 'Kill session', icon: ico('power', 15), danger: true, onclick: () => killSession(name) } : null,
-  ].filter(Boolean).filter((x, i, a) => x !== 'sep' || (i > 0 && a[i - 1] !== 'sep' && i < a.length - 1)));
+  ]));
+}
+function railMenu(ev, name) {
+  const sess = S.runtime.sessions.find(s => s.name === name); if (!sess) return;
+  const cl = sess.claude;
+  openMenu(ev, menuItems([
+    { header: sessTitle(sess) },
+    { label: 'Rename…', icon: ico('pencil', 15), onclick: () => renameDialog(name) },
+    ...feat('railMenu', name, sess, cl),
+    cl ? { label: 'New chat here', icon: ico('plus', 15), onclick: () => newChatHere(name) } : null,
+    'sep',
+    unreadItem(name, cl),
+    muteItem(name, cl),
+    moveItem(name, cl),
+    'sep',
+    { label: 'Kill session', icon: ico('power', 15), danger: true, onclick: () => killSession(name) },
+  ]));
+}
+const menuItems = items => items.filter(Boolean).filter((x, i, a) => x !== 'sep' || (i > 0 && a[i - 1] !== 'sep' && i < a.length - 1));
+const unreadItem = (name, cl) => seenFinished(cl) ? { label: 'Mark unread', icon: ico('bell', 15), title: 'show it as done again until someone opens it', onclick: () => api('claude-unread', { session: name }).then(() => toast('marked unread')).catch(e => toast(e.message, 'err')) } : null;
+const moveItem = (name, cl) => cl && cl.mode === 'chat' && FEAT.session?.move ? { label: 'Move to folder…', icon: ico('folder', 15), disabled: !restingState(cl), title: 'same conversation, Claude continues in another project or folder (only when idle)', onclick: () => FEAT.session.move(name) } : null;
+function muteItem(name, cl) {
+  const muted = (S.settings.muted || []).includes(name);
+  return (cl && cl.hooked) || muted ? { label: muted ? 'Unmute notifications' : 'Mute notifications', sub: muted ? 'muted now' : '', icon: ico(muted ? 'bell' : 'bellOff', 15), onclick: () => api('claude-mute', { session: name, muted: !muted }).then(r => toast(r.muted.includes(name) ? 'muted' : 'unmuted')).catch(e => toast(e.message, 'err')) } : null;
 }
 const home = c => (c || '').replace(/^\/home\/[^/]+\//, '~/');
 // The command that attaches to a tmux session from another machine (needs the ssh alias from Settings).
@@ -1463,7 +1486,7 @@ function openMenu(ev, items) {
     if (it.info) { m.append(h('div', { class: 'mi info', title: it.title }, h('span', { class: 'ico' }), h('span', { class: 'k' }, it.label), h('span', { class: 'c' }, it.sub))); continue; }
     m.append(h('div', { class: 'mi' + (it.cur ? ' cur' : '') + (it.disabled ? ' dis' : '') + (it.danger ? ' danger' : ''), title: it.title, onclick: () => { closeMenu(); it.onclick?.(); } }, h('span', { class: 'ico' }, gico(it.icon || '')), h('span', { class: 'k' }, it.label), it.sub ? h('span', { class: 'c' }, it.sub) : null));
   }
-  const r = ev.currentTarget.getBoundingClientRect(), pad = 8;
+  const r = ev.type === 'contextmenu' ? { left: ev.clientX, right: ev.clientX, top: ev.clientY, bottom: ev.clientY } : ev.currentTarget.getBoundingClientRect(), pad = 8;
   m.style.left = m.style.top = '0px'; m.style.maxWidth = Math.min(440, innerWidth - pad * 2) + 'px';
   // height: up to 70 % of the window. A menu a little taller (the session menu under Options) gets its whole height
   // when that fits under or over the button with a finger-wide strip still free to tap away; a long list scrolls as before
@@ -2535,14 +2558,13 @@ function renderRail() {
     const nm = kind === 'claude' ? (isNewChat(it.name) ? chatTitle(cl) : cl?.label || (tuck ? (i.wt ? it.project : '#' + (i.n || 1)) : it.project)) : it.rename || (kind === 'dev' ? it.project : it.name);
     const fl = flat && kind === 'claude' ? FEAT.railflat.names(it, project, tuck, nm, i ? (i.wt ? it.project : '#' + (i.n || 1)) : nm) : null;
     const subline = sub(it); const pill = cl ? statePill(cl, it.name, true) : null; const age = cl?.since && st !== 'unknown' ? ago(cl.since).replace(/\.\d+/, '') : '';
-    return h('button', { class: 'rrow k-' + kind + ' st-' + st + (tuck ? ' sub' : '') + (act === it.name ? ' on' : '') + (needsYou(cl) ? ' need' : '') + (cl?.settled ? ' settled' : ''), title: it.name + (cl ? ' · ' + stateLabel(cl) : '') + (cl?.settled ? ' · ' + (cl.settled.until ? 'snoozed' : 'settled') : ''), onclick: () => openTerm(it.name) },
+    return h('button', { class: 'rrow k-' + kind + ' st-' + st + (tuck ? ' sub' : '') + (act === it.name ? ' on' : '') + (needsYou(cl) ? ' need' : '') + (cl?.settled ? ' settled' : ''), title: it.name + (cl ? ' · ' + stateLabel(cl) : '') + (cl?.settled ? ' · ' + (cl.settled.until ? 'snoozed' : 'settled') : '') + ' · right-click for options', onclick: () => openTerm(it.name), oncontextmenu: ev => { ev.preventDefault(); railMenu(ev, it.name); } },
       kind === 'claude' && !tuck ? h('span', { class: 'rav' }, avatar(it.pid, 'sm'), h('i', { class: 'rdot' })) : h('i', { class: 'rdot' }),
       h('span', { class: 'rtx' }, h('span', { class: 'rnm' }, h('b', null, fl ? fl.name : nm), i && i.n && !(tuck && !cl?.label && !i.wt) ? h('em', null, '#' + i.n) : null, i && i.wt ? h('em', { class: 'wt' }, ico('branch', 11), ' ' + i.wt.name) : null, kind === 'claude' && multiAcct() && it.account !== 'personal' ? h('em', { class: 'racc ' + it.account, title: 'Claude Code account: ' + acct(it.account) }, acct(it.account).slice(0, 1)) : null),
         fl && fl.line ? h('span', { class: 'rtl' }, fl.line) : null,
         subline || pill ? h('span', { class: 'rln2' }, pill, subline ? h('span', { class: 'rsub' + (st === 'working' ? ' mono' : '') }, subline) : null) : null),
       age ? h('span', { class: 'rage', title: 'since ' + new Date(cl.since).toLocaleTimeString() }, age) : null,
-      ...feat('termItem', it.name),
-      h('span', { class: 'redit', role: 'button', title: 'rename this session', onclick: ev => { ev.stopPropagation(); renameDialog(it.name); } }, ico('pencil', 13)));
+      ...feat('termItem', it.name));
   };
   const out = [];
   for (const og of orgGroups(S3.claude)) {

@@ -274,7 +274,6 @@ body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .
 .titem.on { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--panel2); }
 .titem .tn { font-size: 15px; }
 .titem .fp2-rail { margin-right: 0; }
-.rrow:has(.fp2-rail) .redit { right: 26px; }
 .ibx-row { border-radius: 16px; background: var(--panel); box-shadow: var(--hl-soft); }
 .ibx-row.st-permission { background: color-mix(in srgb, var(--perm) 8%, var(--panel)); }
 .sa-row, .sa-result, .sa-pre { border-radius: 12px; background: var(--panel); }

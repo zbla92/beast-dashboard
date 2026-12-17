@@ -92,10 +92,6 @@ kbd { font-family: var(--mono); font-size: var(--fs-2xs); border: 1px solid var(
 .rav .rdot { position: absolute; top: -4px; right: -4px; margin: 0; width: 8px; height: 8px; border: 2px solid var(--bg2); box-sizing: content-box; }
 .rln2 { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 3px; }
 .rln2 .rsub { flex: 1; min-width: 0; }
-.redit { position: absolute; top: 7px; right: 8px; display: grid; place-items: center; width: 24px; height: 22px; border-radius: var(--r-sm); color: var(--muted); background: var(--panel2); opacity: 0; transition: opacity .15s; }
-.rrow:hover .redit { opacity: 1; }
-.redit:hover { color: var(--text); background: var(--fill2); }
-@media (hover: none) { .redit { display: none; } }
 .rtx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .rnm { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: var(--fs-md); line-height: 1.35; padding-right: 4px; }
 .rnm b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
