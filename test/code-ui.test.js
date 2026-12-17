@@ -15,9 +15,11 @@ const sandbox = {
   plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`,
   esc,
   hlLines: (text, lang) => text.split('\n').map(l => (lang ? `<b>${esc(l)}</b>` : esc(l))),
+  MARK_MAX: 500,
+  MARK_SHARE: 0.7,
 };
-vm.runInNewContext(['parseDiff', 'highlight', 'smartAction'].map(fnSource).join('\n'), sandbox);
-const { parseDiff, highlight, smartAction } = sandbox;
+vm.runInNewContext(['parseDiff', 'highlight', 'smartAction', 'markRange', 'markPair', 'sharedEnds'].map(fnSource).join('\n'), sandbox);
+const { parseDiff, highlight, smartAction, markRange } = sandbox;
 
 const DIFF = '@@ -1,2 +1,2 @@\n ctx line\n-old <line>\n+new line';
 
@@ -39,6 +41,49 @@ test('a diff is highlighted once per language and again when the language change
   assert.strictEqual(p.hunks[0].rows[2].html, 'kept');
   highlight(p, null);
   assert.strictEqual(p.hunks[0].rows[2].html, 'new line');
+});
+
+test('a text range is marked in highlighted html, counting entities as one character and tags as none', () => {
+  assert.strictEqual(markRange('abcdef', 2, 4), 'ab<mark class="cvw">cd</mark>ef');
+  assert.strictEqual(markRange('a&lt;b&amp;c', 1, 4), 'a<mark class="cvw">&lt;b&amp;</mark>c');
+  assert.strictEqual(markRange('<i>ab</i>cd', 1, 3), '<i>a<mark class="cvw">b</mark></i><mark class="cvw">c</mark>d');
+  assert.strictEqual(markRange('a<i>b</i>', 0, 2), '<mark class="cvw">a</mark><i><mark class="cvw">b</mark></i>');
+  assert.strictEqual(markRange('<b><i>xy</i>z</b>', 1, 3), '<b><i>x<mark class="cvw">y</mark></i><mark class="cvw">z</mark></b>');
+});
+
+test('marking an empty range or one past the end leaves the html as it was', () => {
+  assert.strictEqual(markRange('a<i>b</i>', 1, 1), 'a<i>b</i>');
+  assert.strictEqual(markRange('a<i>b</i>', 5, 9), 'a<i>b</i>');
+  assert.strictEqual(markRange('<i>ab</i>', 0, 99), '<i><mark class="cvw">ab</mark></i>');
+});
+
+test('a paired changed line marks only the words between its shared start and end', () => {
+  const p = parseDiff('@@ -1,1 +1,1 @@\n-const count = 10; // a\n+const total = 10; // a');
+  highlight(p, null);
+  const [del, add] = p.hunks[0].rows;
+  assert.strictEqual(del.html, 'const <mark class="cvw">count</mark> = 10; // a');
+  assert.strictEqual(add.html, 'const <mark class="cvw">total</mark> = 10; // a');
+});
+
+test('a pure insertion marks only the added side', () => {
+  const p = parseDiff('@@ -1,1 +1,1 @@\n-foo(a)\n+foo(a, b)');
+  highlight(p, null);
+  const [del, add] = p.hunks[0].rows;
+  assert.strictEqual(del.html, 'foo(a)');
+  assert.strictEqual(add.html, 'foo(a<mark class="cvw">, b</mark>)');
+});
+
+test('lines that are not a one-to-one pair, are too long, or mostly differ get no marks', () => {
+  const marked = text => { const p = parseDiff(text); highlight(p, null); return p.hunks[0].rows.some(r => r.html.includes('<mark')); };
+  assert.strictEqual(marked('@@ -1,2 +1,1 @@\n-a x b\n-c x d\n+a y b'), false);
+  assert.strictEqual(marked('@@ -1,1 +1,1 @@\n-hello\n+world'), false);
+  assert.strictEqual(marked('@@ -1,1 +1,1 @@\n-' + 'a'.repeat(501) + 'x\n+' + 'a'.repeat(501) + 'y'), false);
+  assert.strictEqual(marked('@@ -1,1 +1,1 @@\n-' + 'a'.repeat(499) + 'x\n+' + 'a'.repeat(499) + 'y'), true);
+});
+
+test('a hunk header keeps its old and new start lines and the function context', () => {
+  const p = parseDiff('@@ -10,2 +12,3 @@ function run() {\n ctx');
+  assert.deepStrictEqual([p.hunks[0].o, p.hunks[0].n, p.hunks[0].ctx], [10, 12, 'function run() {']);
 });
 
 const branch = { branch: 'x', upstream: 'origin/x', ahead: 0, behind: 0, detached: false };
@@ -133,11 +178,11 @@ const constSource = name => {
   assert.ok(start >= 0, name);
   return src.slice(start, src.indexOf('\n', start));
 };
-const rowSandbox = { esc, PREF: { wrapLines: null } };
-vm.runInNewContext(['gut', 'uniNo', 'uniRow', 'sideRow', 'hunkRow', 'wrapOn'].map(constSource).concat(['pairRows', 'diffHtml'].map(fnSource)).join('\n') + '\nObject.assign(globalThis, { diffHtml, wrapOn });', rowSandbox);
+const rowSandbox = { esc, plural: sandbox.plural, PREF: { wrapLines: null } };
+vm.runInNewContext(['gut', 'uniNo', 'uniRow', 'sideRow', 'endsOf', 'gapAt', 'wrapOn'].map(constSource).concat(['pairRows', 'gapRow', 'diffHtml'].map(fnSource)).join('\n') + '\nObject.assign(globalThis, { diffHtml, wrapOn });', rowSandbox);
 const { diffHtml, wrapOn } = rowSandbox;
 const lineDiff = () => {
-  const p = parseDiff('@@ -1,3 +1,3 @@\n ctx\n-old\n+new\n tail');
+  const p = parseDiff('@@ -4,3 +4,3 @@\n ctx\n-old\n+new\n tail');
   highlight(p, null);
   return p;
 };
@@ -152,7 +197,7 @@ test('lines wrap by default and only an explicit choice turns it off', () => {
 
 test('a unified diff shows one number per row: the new number, or the old one for a deleted row', () => {
   const html = diffHtml(lineDiff(), false, true);
-  assert.deepStrictEqual([...html.matchAll(/data-n="(\d*)"/g)].map(m => m[1]), ['1', '2', '2', '3']);
+  assert.deepStrictEqual([...html.matchAll(/data-n="(\d*)"/g)].map(m => m[1]), ['4', '5', '5', '6']);
   assert.strictEqual(count(html, /class="cvl /g), 5);
   assert.strictEqual(count(html, /class="cvn /g), 4);
 });
@@ -176,5 +221,21 @@ test('a split diff without wrap gets a gutter and a code column for each side', 
 test('a split diff with wrap numbers each side on its own row', () => {
   const html = diffHtml(lineDiff(), true, true);
   assert.match(html, /^<div class="cvd-grid">/);
-  assert.deepStrictEqual([...html.matchAll(/data-n="(\d+)"/g)].map(m => m[1]), ['1', '1', '2', '2', '3', '3']);
+  assert.deepStrictEqual([...html.matchAll(/data-n="(\d+)"/g)].map(m => m[1]), ['4', '4', '5', '5', '6', '6']);
+});
+
+test('the gap before a hunk reads as a count of unchanged lines, clickable only when it can expand', () => {
+  const p = lineDiff();
+  assert.match(diffHtml(p, false, true), /class="cvl hunk" data-i="0"><span class="cvc">⋯ 3 unchanged lines<\/span>/);
+  p.expand = () => {};
+  assert.match(diffHtml(p, false, true), /class="cvl hunk gap" data-i="0"/);
+});
+
+test('a hunk at the top of the file has no gap bar, and one after the last shows once the file length is known', () => {
+  const p = parseDiff('@@ -1,2 +1,2 @@ fn()\n-a\n+b\n c');
+  highlight(p, null);
+  assert.strictEqual(count(diffHtml(p, false, true), /cvl hunk/g), 1);
+  assert.doesNotMatch(diffHtml(p, false, true), /unchanged/);
+  p.total = 10;
+  assert.match(diffHtml(p, false, true), /⋯ 8 unchanged lines<\/span><\/div>$/);
 });

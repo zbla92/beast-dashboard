@@ -15,6 +15,8 @@ body[data-view="code"] .maincol { padding-bottom: 0; }
   --cv-del: color-mix(in srgb, var(--red) 13%, var(--code-bg));
   --cv-add-n: color-mix(in srgb, var(--green) 20%, var(--code-bg));
   --cv-del-n: color-mix(in srgb, var(--red) 20%, var(--code-bg));
+  --cv-add-w: color-mix(in srgb, var(--green) 34%, var(--code-bg));
+  --cv-del-w: color-mix(in srgb, var(--red) 34%, var(--code-bg));
 }
 
 .cv-root {
@@ -234,7 +236,13 @@ a.cv-ib { color: var(--dim); }
 .cvl.del { background: var(--cv-del); }
 .cvl.add .cvn, .cvn.add { background: var(--cv-add-n); opacity: 1; }
 .cvl.del .cvn, .cvn.del { background: var(--cv-del-n); opacity: 1; }
-.cvl.hunk, .cvn.hunk { background: color-mix(in srgb, var(--accent) 8%, var(--code-bg)); color: var(--dim); }
+.cvl.hunk, .cvn.hunk { height: 24px; line-height: 24px; background: color-mix(in srgb, var(--text) 4%, var(--code-bg)); color: var(--dim); font-family: var(--sans); font-size: var(--fs-xs); }
+.cvl.hunk .cvc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cvl.gap { cursor: pointer; }
+.cvl.gap:hover { color: var(--text); background: var(--fill2); }
+.cvw { color: inherit; border-radius: 2px; }
+.cvl.add .cvw { background: var(--cv-add-w); }
+.cvl.del .cvw { background: var(--cv-del-w); }
 .cvl.blank, .cvn.blank { background: color-mix(in srgb, var(--text) 3%, var(--code-bg)); }
 
 .cvd-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -248,9 +256,11 @@ a.cv-ib { color: var(--dim); }
 .cvd-lines.nowrap.split { grid-template-columns: var(--gw) minmax(0, 1fr) var(--gw) minmax(0, 1fr); }
 .cvd-lines.nowrap.split > .cvg:nth-child(3) { box-shadow: inset 1px 0 0 var(--line); }
 .cvg > .cvn { display: block; height: 20px; }
+.cvg > .cvn.hunk { height: 24px; }
 .cvx { overflow-x: auto; overscroll-behavior-x: contain; }
 .cvr { width: max-content; min-width: 100%; }
 .cvd-lines.nowrap .cvl { height: 20px; }
+.cvd-lines.nowrap .cvl.hunk { height: 24px; }
 .cvl.hit { background: color-mix(in srgb, var(--amber) 16%, transparent); }
 .cvd-file { flex: 1; min-height: 0; padding: 8px 0; overflow-y: auto; background: var(--code-bg); }
 .cvd-box { max-width: 100%; max-height: 60vh; margin: 4px 0 10px; overflow-y: auto; border: 1px solid var(--card-edge); border-radius: var(--r-lg); background: var(--code-bg); }

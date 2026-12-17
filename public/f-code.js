@@ -23,6 +23,8 @@ FEAT.code = (() => {
   const MAX_RESULTS = 50;
   const DIFF_CELLS = 4000000;
   const DIFF_CONTEXT = 3;
+  const MARK_MAX = 500;
+  const MARK_SHARE = 0.7;
   const PATHS_MS = 30000;
   const LAYOUTS = { auto: 'Auto', unified: 'Unified', split: 'Split' };
   const SCOPES = { all: 'Uncommitted', staged: 'Staged', unstaged: 'Unstaged' };
@@ -216,8 +218,8 @@ FEAT.code = (() => {
     const out = { hunks: [], add: 0, del: 0, truncated: false, meta: [], lines: 0, top: 0, lit: false };
     const st = { hunk: null, o: 0, n: 0 };
     for (const l of String(text || '').split('\n')) {
-      const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l);
-      if (m) { st.hunk = { head: l, rows: [] }; out.hunks.push(st.hunk); st.o = +m[1]; st.n = +m[2]; continue; }
+      const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)/.exec(l);
+      if (m) { st.hunk = { head: l, rows: [], o: +m[1], n: +m[2], ctx: m[3] }; out.hunks.push(st.hunk); st.o = +m[1]; st.n = +m[2]; continue; }
       if (l === '… (truncated)') { out.truncated = true; continue; }
       if (!st.hunk) { if (l) out.meta.push(l); continue; }
       if (l[0] === '+') { st.hunk.rows.push({ t: 'add', o: '', n: st.n, s: l.slice(1) }); st.n++; out.add++; }
@@ -227,6 +229,27 @@ FEAT.code = (() => {
     }
     out.lines = out.hunks.reduce((a, x) => a + x.rows.length, 0);
     return out;
+  }
+
+  function markRange(html, from, to) {
+    let pos = 0; let open = false;
+    const out = html.replace(/(<[^>]*>)|(&#?\w+;|[\s\S])/g, (m, tag) => {
+      if (tag) { const close = open ? '</mark>' : ''; open = false; return close + tag; }
+      const want = pos >= from && pos < to;
+      pos++;
+      const edge = want === open ? '' : want ? '<mark class="cvw">' : '</mark>';
+      open = want;
+      return edge + m;
+    });
+    return open ? out + '</mark>' : out;
+  }
+
+  function markPair(del, add) {
+    const { head, tail } = sharedEnds(del.s, add.s);
+    const tooBig = r => r.s.length > MARK_MAX || r.s.length - head - tail > r.s.length * MARK_SHARE;
+    if (tooBig(del) || tooBig(add)) return;
+    del.html = markRange(del.html, head, del.s.length - tail);
+    add.html = markRange(add.html, head, add.s.length - tail);
   }
 
   function highlight(p, lang) {
@@ -239,6 +262,10 @@ FEAT.code = (() => {
       const nh = hlLines(news.map(r => r.s).join('\n'), lang);
       olds.forEach((r, i) => { r.html = oh[i] ?? esc(r.s); });
       news.forEach((r, i) => { if (r.t === 'add') r.html = nh[i] ?? esc(r.s); else r.htmlNew = nh[i] ?? esc(r.s); });
+      for (const run of hunk.rows.reduce((g, r) => (r.t === 'ctx' ? g.push([]) : g.at(-1).push(r), g), [[]])) {
+        const del = run.find(r => r.t === 'del'); const add = run.find(r => r.t === 'add');
+        if (run.length === 2 && del && add) markPair(del, add);
+      }
     }
   }
 
@@ -246,7 +273,13 @@ FEAT.code = (() => {
   const uniNo = r => (r.t === 'del' ? r.o : r.n);
   const uniRow = (r, wrap) => `<div class="cvl ${r.t}">${wrap ? gut('', uniNo(r)) : ''}<span class="cvc">${r.htmlNew || r.html || ' '}</span></div>`;
   const sideRow = (r, side, wrap) => `<div class="cvl ${r ? r.t : 'blank'}">${wrap ? gut('', r ? r[side] : '') : ''}<span class="cvc">${r ? (side === 'n' && r.htmlNew) || r.html || ' ' : ' '}</span></div>`;
-  const hunkRow = hunk => `<div class="cvl hunk"><span class="cvc">${esc(hunk.head)}</span></div>`;
+  const endsOf = x => ({ o: x.o + x.rows.filter(r => r.t !== 'add').length, n: x.n + x.rows.filter(r => r.t !== 'del').length });
+  const gapAt = (p, i) => Math.max(0, (p.hunks[i] ? p.hunks[i].n : p.total ? p.total + 1 : 0) - (i ? endsOf(p.hunks[i - 1]).n : 1));
+  function gapRow(p, i) {
+    const gap = gapAt(p, i); const ctx = p.hunks[i]?.ctx;
+    if (!gap && !ctx) return '';
+    return `<div class="cvl hunk${p.expand && gap ? ' gap' : ''}" data-i="${i}"><span class="cvc">${gap ? '⋯ ' + plural(gap, 'unchanged line') : ''}${gap && ctx ? ' · ' : ''}${esc(ctx || '')}</span></div>`;
+  }
 
   function pairRows(rows) {
     const out = []; const dels = []; const adds = [];
@@ -264,18 +297,22 @@ FEAT.code = (() => {
   }
 
   function diffHtml(p, split, wrap) {
-    if (wrap && !split) return p.hunks.map(x => hunkRow(x) + x.rows.map(r => uniRow(r, true)).join('')).join('');
-    const sides = p.hunks.map(x => ({ head: x, cells: pairRows(x.rows) }));
-    if (wrap) return `<div class="cvd-grid">${sides.map(x => `<div class="cvd-span">${hunkRow(x.head)}</div>` + x.cells.map(([a, b]) => sideRow(a, 'o', true) + sideRow(b, 'n', true)).join('')).join('')}</div>`;
-    const pane = (nums, rows) => `<div class="cvg">${nums}</div><div class="cvx"><div class="cvr">${rows}</div></div>`;
-    if (!split) return pane(p.hunks.map(x => gut('hunk', '') + x.rows.map(r => gut(r.t, uniNo(r))).join('')).join(''), p.hunks.map(x => hunkRow(x) + x.rows.map(r => uniRow(r)).join('')).join(''));
-    const col = (k, side) => pane(sides.map(x => gut('hunk', '') + x.cells.map(c => (c[k] ? gut(c[k].t, c[k][side]) : gut('blank', ''))).join('')).join(''), sides.map(x => hunkRow(x.head) + x.cells.map(c => sideRow(c[k], side)).join('')).join(''));
+    const bars = Array.from({ length: p.hunks.length + 1 }, (_, i) => gapRow(p, i));
+    const nums = i => (bars[i] ? gut('hunk', '') : '');
+    const last = p.hunks.length;
+    if (wrap && !split) return p.hunks.map((x, i) => bars[i] + x.rows.map(r => uniRow(r, true)).join('')).join('') + bars[last];
+    const sides = p.hunks.map(x => pairRows(x.rows));
+    const span = i => (bars[i] ? `<div class="cvd-span">${bars[i]}</div>` : '');
+    if (wrap) return `<div class="cvd-grid">${sides.map((cells, i) => span(i) + cells.map(([a, b]) => sideRow(a, 'o', true) + sideRow(b, 'n', true)).join('')).join('')}${span(last)}</div>`;
+    const pane = (gutters, rows) => `<div class="cvg">${gutters}</div><div class="cvx"><div class="cvr">${rows}</div></div>`;
+    if (!split) return pane(p.hunks.map((x, i) => nums(i) + x.rows.map(r => gut(r.t, uniNo(r))).join('')).join('') + nums(last), p.hunks.map((x, i) => bars[i] + x.rows.map(r => uniRow(r)).join('')).join('') + bars[last]);
+    const col = (k, side) => pane(sides.map((cells, i) => nums(i) + cells.map(c => (c[k] ? gut(c[k].t, c[k][side]) : gut('blank', ''))).join('')).join('') + nums(last), sides.map((cells, i) => bars[i] + cells.map(c => sideRow(c[k], side)).join('')).join('') + bars[last]);
     return col(0, 'o') + col(1, 'n');
   }
 
   const wrapOn = () => PREF.wrapLines ?? true;
   const splitFor = width => PREF.layout === 'split' || (PREF.layout === 'auto' && width >= SPLIT_MIN);
-  const linesEl = (p, split, wrap) => h('div', { class: 'cvd-lines ' + (wrap ? 'wrap' : 'nowrap' + (split ? ' split' : '')), style: `--nw:${String(p.top).length + 1}ch`, html: diffHtml(p, split, wrap) });
+  const linesEl = (p, split, wrap) => h('div', { class: 'cvd-lines ' + (wrap ? 'wrap' : 'nowrap' + (split ? ' split' : '')), style: `--nw:${String(p.top).length + 1}ch`, html: diffHtml(p, split, wrap), onclick: ev => { const bar = ev.target.closest('.gap'); if (bar) p.expand(+bar.dataset.i); } });
   const noteEl = text => h('div', { class: 'cvd-note' }, h('span', null, text));
 
   function emptyReason(p) {
@@ -317,7 +354,7 @@ FEAT.code = (() => {
       const at = { o: hk.o, n: hk.n };
       const num = k => (hk.o || hk.n ? at[k]++ : '');
       const row = (t, l) => ({ t, o: t === 'add' ? '' : num('o'), n: t === 'del' ? '' : num('n'), s: l.slice(1) });
-      return { head: '@@ line ' + (hk.n || hk.o || 1), rows: hk.lines.map(l => row(l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : 'ctx', l)) };
+      return { o: hk.o, n: hk.n, ctx: '', rows: hk.lines.map(l => row(l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : 'ctx', l)) };
     });
     p.top = Math.max(0, ...p.hunks.flatMap(x => x.rows.map(r => Math.max(+r.o || 0, +r.n || 0))));
     highlight(p, lang);
@@ -529,8 +566,29 @@ FEAT.code = (() => {
       highlight(p, langOf(baseOf(b.item.rel)));
       const split = opts.split ? opts.split() : splitFor(scroller.clientWidth);
       const wrap = opts.wrap ? opts.wrap() : wrapOn();
+      p.expand = opts.gap?.(b.item) ? i => expandGap(b, i) : null;
       fill(b.body, linesEl(p, split, wrap), p.truncated ? noteEl('This diff was cut off because it is too long.') : null);
       b.painted = split + '|' + wrap;
+    }
+
+    async function expandGap(b, i) {
+      const p = b.parsed;
+      b.file ||= api(`read/${enc(b.item.rid)}?path=${enc(b.item.rel)}`);
+      const r = await b.file.catch(e => ({ error: e.message }));
+      if (b.parsed !== p) return;
+      if (r.error || r.binary || r.truncated) { b.file = null; toast(r.error || 'This file is too large to expand.', 'err'); return; }
+      const lines = r.text.replace(/\n$/, '').split('\n');
+      p.total = lines.length;
+      const x = p.hunks[i] || p.hunks.at(-1); const ends = endsOf(x);
+      const from = i ? endsOf(p.hunks[i - 1]).n : 1;
+      const delta = p.hunks[i] ? x.o - x.n : ends.o - ends.n;
+      const rows = lines.slice(from - 1, p.hunks[i] ? x.n - 1 : p.total).map((s, k) => ({ t: 'ctx', o: from + k + delta, n: from + k, s }));
+      if (p.hunks[i]) { x.rows.unshift(...rows); x.n = from; x.o = from + delta; } else x.rows.push(...rows);
+      p.top = Math.max(p.top, p.total);
+      const lang = p.lit;
+      p.lit = false;
+      highlight(p, lang);
+      paintBlock(b);
     }
 
     function skeleton(item) {
@@ -554,7 +612,7 @@ FEAT.code = (() => {
           b.state = 'ready';
           if (d.error) { b.parsed = null; b.text = null; note(b, d.error); return; }
           if (d.text === b.text) return;
-          b.text = d.text; b.parsed = parseDiff(d.text);
+          b.text = d.text; b.parsed = parseDiff(d.text); b.file = null;
           paintBlock(b);
           b.stat.set(b.parsed.add, b.parsed.del);
           opts.onStat();
@@ -620,7 +678,13 @@ FEAT.code = (() => {
       list, set,
       repaintAll() {
         const key = (opts.split ? opts.split() : splitFor(scroller.clientWidth)) + '|' + (opts.wrap ? opts.wrap() : wrapOn());
-        for (const b of blocks.values()) if (b.parsed && b.painted !== key) paintBlock(b);
+        const stale = [...blocks.values()].filter(b => b.parsed && b.painted !== key);
+        if (!stale.length) return;
+        const top = scroller.getBoundingClientRect().top;
+        const anchor = [...list.children].find(el => el.getBoundingClientRect().bottom > top);
+        const was = anchor?.getBoundingClientRect().top;
+        stale.forEach(paintBlock);
+        if (anchor) scroller.scrollTop += anchor.getBoundingClientRect().top - was;
       },
       reload() { for (const b of blocks.values()) { if (b.state === 'loading') b.ctl?.abort(); b.state = 'idle'; } pump(); },
       scrollTo(key) {

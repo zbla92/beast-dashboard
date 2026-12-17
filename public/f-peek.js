@@ -8,6 +8,7 @@ FEAT.peek = (() => {
   const SIDE_MIN = 860;
   const RAIL_MIN = 700;
   const NARROW = 640;
+  const SPLIT_MIN = 900;
   const START_SLACK = 5000;
   const SNAP = 60;
   const STEP = 32;
@@ -46,6 +47,8 @@ FEAT.peek = (() => {
   const panelOn = () => PK.on && live();
   const isFull = fw => !phone() && (PK.full || fw < SIDE_MIN);
   const wrapOn = () => PK.wrap || phone();
+  const splitFits = () => R.scroll.clientWidth >= SPLIT_MIN;
+  const expandable = () => R.scope.kind === 'wip' || R.scope.id === openOf()?.id;
   const hm = ts => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const baseOf = rel => rel.slice(rel.lastIndexOf('/') + 1);
   const dirOf = rel => rel.slice(0, rel.lastIndexOf('/') + 1);
@@ -295,6 +298,12 @@ FEAT.peek = (() => {
     pull().catch(() => 0).then(n => { N.busy = false; if (n) refreshNow(SNAP_MS); });
   }
 
+  function toggleSplit() {
+    if (!splitFits()) return;
+    PK.split = !PK.split; save();
+    paint();
+  }
+
   function toggleWrap() {
     PK.wrap = !PK.wrap; save();
     R.stack.repaintAll();
@@ -402,11 +411,12 @@ FEAT.peek = (() => {
     R.crumb = h('div', { class: 'pk-crumb', hidden: true });
     R.followBtn = h('button', { class: 'pk-follow', title: 'Follow the edits as they land (F)', onclick: resume });
     R.bar = h('div', { class: 'pk-now', hidden: true, onclick: () => { const x = R.items.find(y => y.live); if (x) toCard(x.key); } });
+    R.splitBtn = btn('split', 'Side by side (S)', toggleSplit, 'pk-split');
     R.wrapBtn = btn('wrap', 'Wrap long lines (W)', toggleWrap, 'pk-wrap');
     R.allBtn = btn('collapseAll', 'Collapse or expand all files (Shift+X)', toggleAll, 'pk-all');
     R.fullBtn = btn('full', 'Full width (Ctrl+Alt+E)', () => setFull(!PK.full));
     R.findBtn = btn('search', 'Open any file (⌘P)', quickFind);
-    R.head = h('header', { class: 'pk-head' }, R.railBtn, R.scopeBtn, R.sum, R.crumb, h('span', { class: 'pk-sp' }), R.followBtn, R.wrapBtn, R.allBtn, R.findBtn, btn('dots', 'More', moreMenu), R.fullBtn, btn('x', 'Close (Esc)', () => (phone() ? toggle(false) : toggle(false))));
+    R.head = h('header', { class: 'pk-head' }, R.railBtn, R.scopeBtn, R.sum, R.crumb, h('span', { class: 'pk-sp' }), R.followBtn, R.splitBtn, R.wrapBtn, R.allBtn, R.findBtn, btn('dots', 'More', moreMenu), R.fullBtn, btn('x', 'Close (Esc)', () => (phone() ? toggle(false) : toggle(false))));
     R.segs = h('div', { class: 'pk-segs' }, ...[['changed', 'Changed'], ['files', 'Files']].map(([id, label]) => h('button', { class: 'pk-seg', 'data-seg': id, onclick: () => setSeg(id) }, label)));
     R.changes = h('div', { class: 'pk-changes' });
     R.filter = h('input', { class: 'pk-filter', placeholder: 'Filter files', 'aria-label': 'Filter files', autocomplete: 'off', spellcheck: 'false', oninput: filterTree });
@@ -416,7 +426,7 @@ FEAT.peek = (() => {
     R.scroll = h('div', { class: 'pk-scroll' });
     for (const type of ['wheel', 'touchmove']) R.scroll.addEventListener(type, unfollow, { passive: true });
     R.scroll.addEventListener('pointerdown', ev => { if (ev.target === R.scroll) unfollow(); });
-    R.stack = stack({ scroller: R.scroll, onStat: () => { paintSum(); landed(); }, onOpen: x => (x.rid ? openAt(x.rid, x.rel) : toast('This repo is not known to the dashboard', 'err')), root: () => '', split: () => false, wrap: wrapOn });
+    R.stack = stack({ scroller: R.scroll, onStat: () => { paintSum(); landed(); }, onOpen: x => (x.rid ? openAt(x.rid, x.rel) : toast('This repo is not known to the dashboard', 'err')), root: () => '', split: () => PK.split && splitFits(), wrap: wrapOn, gap: x => !!x.rid && expandable() });
     R.empty = h('div', { class: 'pk-empty' });
     R.fall = h('div', { class: 'cvd-list' });
     R.scroll.append(R.empty, R.stack.list, R.fall);
@@ -607,10 +617,13 @@ FEAT.peek = (() => {
     R.grip.setAttribute('aria-valuemin', MIN_W); R.grip.setAttribute('aria-valuemax', Math.max(MIN_W, fw - MIN_CHAT)); R.grip.setAttribute('aria-valuenow', w);
     R.railBtn.classList.toggle('on', R.wide ? PK.rail : R.pop);
     R.wrapBtn.classList.toggle('on', PK.wrap);
+    R.splitBtn.hidden = !splitFits();
+    R.splitBtn.classList.toggle('on', PK.split);
     R.fullBtn.classList.toggle('on', full);
     R.fullBtn.hidden = phone() || fw < SIDE_MIN;
     paintRet(claude(TERM.active));
     paintBody();
+    if (R.scroll.clientWidth) R.stack.repaintAll();
     R.scopeTxt.textContent = scopeLabel();
   }
 
@@ -653,7 +666,7 @@ FEAT.peek = (() => {
   }
 
   const KEYS = {
-    t: toggleRail, w: toggleWrap, X: toggleAll, x: collapseCard, n: () => jumpBlock(1), p: () => jumpBlock(-1),
+    t: toggleRail, w: toggleWrap, s: toggleSplit, X: toggleAll, x: collapseCard, n: () => jumpBlock(1), p: () => jumpBlock(-1),
     j: () => stepCard(1), ']': () => stepCard(1), k: () => stepCard(-1), '[': () => stepCard(-1),
     f: resume, 1: () => setScope(firstScope(R.ck.items || [], isBusy(claude(R.sess)))), 2: () => setScope({ kind: 'wip' }),
   };
