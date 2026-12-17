@@ -227,6 +227,7 @@ FEAT.side = (() => {
     persist();
     if (!isPhone()) feat('rightOpen', 'side');
     sync(true);
+    if (!isPhone()) ST.composer?.querySelector('.side-ta')?.focus();
   }
 
   function toggle() {
