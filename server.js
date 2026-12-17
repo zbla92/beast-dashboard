@@ -53,6 +53,7 @@ const edits = require('./lib/edits');
 const wip = require('./lib/wip');
 const checkpoints = require('./lib/checkpoints');
 const settle = require('./lib/settle');
+const statelog = require('./lib/statelog');
 const side = require('./lib/side');
 const subagents = require('./lib/subagents');
 // BD_TEST=1: a test copy (own state/, own port) — loopback only, no Anthropic limits polling, no push, no scheduler, no auto-expose
@@ -614,6 +615,7 @@ function problemReported(p) {
 }
 headless.onEvent((name, o) => { if (o.ev === 'pending') chatAskPush(name, o.req); });
 claude.onChange(checkpoints.onChange);
+claude.onChange(statelog.onSessionChange);
 claude.onChange((ev, r) => { if (settle.onChange(ev, r)) pushState(true); });
 const rosterWatch = createRosterWatch();
 const updatedWake = new Map();
