@@ -54,4 +54,4 @@ Plain `http://<ip>:8787` keeps working; only push and the installable app need H
 On iPhone, add the page to the Home Screen (Share → Add to Home Screen): you get a full-screen
 app and notifications.
 
-<p align="center"><img src="../screenshots/phone-home.png" width="320" alt="Phone: heavy processes, agents, recap, system"></p>
+<p align="center"><img src="../screenshots/phone-home.png" width="320" alt="Phone: heavy processes, agents, system"></p>

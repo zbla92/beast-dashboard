@@ -2,7 +2,7 @@
 
 - **Home** — who needs you, what is happening now, the machine and the limits of each login, the spend chart
   (Day, Week, Month, Year; *Models* under it for the cost by model), heavy processes, the running table
-  (processes, containers) with ports, CPU, memory, logs and stop, finished plans to close and the day's recap.
+  (processes, containers) with ports, CPU, memory, logs and stop, and finished plans to close.
   On a phone Home also lists the agents.
 - **Rail** (desktop) — every live session in a fixed order (alphabetical by name — positions
   never jump), its state, what it is doing and which Claude login it runs on; a session opens beside it. The focus button in the

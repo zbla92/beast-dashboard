@@ -27,7 +27,7 @@ headless `claude -p` process (stream-json) behind a unix socket, in the project 
 account you picked. Messages, Stop, questions Claude asks and permission prompts all go through
 that socket, so a chat needs no terminal at all, survives a dashboard restart, and is restored
 after a reboot. It writes the same transcript files Claude Code always writes,
-so Recap, cost, search and push work unchanged. The guess weighs project names in your
+so cost, search and push work unchanged. The guess weighs project names in your
 text (also with case endings), paths, the folder you are in, what you used lately and which account
 a project usually runs on; it costs no tokens. Chats run with `--dangerously-skip-permissions`, like
 the sessions the dashboard starts.

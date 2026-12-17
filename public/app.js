@@ -1321,9 +1321,6 @@ function handoff(ev, it) {
   if (others.length === 1) return handoffTo(it, others[0]);
   openMenu(ev, [{ header: 'Hand off to' }, ...others.map(a => ({ label: acct(a), icon: '⇄', onclick: () => handoffTo(it, a) }))]);
 }
-function renderTermStrip() {
-  const rs = $('#recap-sec'); if (rs) rs.replaceChildren(recapStrip());
-}
 
 // ---------- running (home page): dev servers, processes, containers, shells — one table with controls ----------
 const RUN = { filter: localStorage.getItem('bd.runFilter') || 'all', stopped: false };
@@ -2076,41 +2073,6 @@ function renameDialog(name) {
   m.onclick = e => { if (e.target === m) close(); };
   setTimeout(() => { inp.focus(); inp.select(); }, 50);
 }
-// Recap: what I did today / yesterday, per project. Collapsed = one calm line per project; open a project to see its
-// commits and sessions; open a session to see what you asked and what it edited.
-const RECAP = { day: 0, data: {}, at: {}, open: JSON.parse(localStorage.getItem('bd.recap') || '{"show":true}') };
-const recapSave = () => localStorage.setItem('bd.recap', JSON.stringify(RECAP.open));
-function recapStrip() {
-  const d = RECAP.data[RECAP.day];
-  if (!d || Date.now() - (RECAP.at[RECAP.day] || 0) > 120000) { const day = RECAP.day; RECAP.at[day] = Date.now(); api('recap?day=' + day).then(r => { if (!r || !r.totals) return; RECAP.data[day] = r; renderTermStrip(); }).catch(() => {}); }
-  const tabs = h('div', { class: 'seg' }, [['Today', 0], ['Yesterday', 1], ['2 days ago', 2], ['3 days ago', 3]].map(([l, i]) => h('button', { class: 'segb' + (RECAP.day === i ? ' on' : ''), onclick: () => { RECAP.day = i; renderTermStrip(); } }, l)));
-  const head = h('div', { class: 'rc-head' }, h('button', { class: 'rc-toggle', onclick: () => { RECAP.open.show = !RECAP.open.show; recapSave(); renderTermStrip(); } }, h('span', { class: 'caret' }, ico(RECAP.open.show ? 'chevronDown' : 'chevronRight', 12)), 'Recap'), d && RECAP.open.show ? h('span', { class: 'rc-sum' }, d.day, ' · ', [d.totals.commits ? `${d.totals.commits} commits` : null, d.totals.sessions ? `${d.totals.sessions} sessions` : null, d.totals.cost ? usd(d.totals.cost) : null].filter(Boolean).join(' · ') || 'nothing recorded') : null, h('span', { class: 'sp' }), RECAP.open.show ? tabs : null);
-  const box = h('section', { class: 'recap' }, head);
-  if (!RECAP.open.show) return box;
-  if (!d) { box.append(h('div', { class: 'rc-empty' }, 'loading…')); return box; }
-  if (!d.projects.length) { box.append(h('div', { class: 'rc-empty' }, 'Nothing on ' + d.day + '.')); return box; }
-  const fmtT = ts => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  box.append(h('div', { class: 'rc-list' }, d.projects.map(p => {
-    const key = d.day + '/' + p.id; const open = !!RECAP.open[key];
-    const meta = [p.commits.length ? `${p.commits.length} commit${p.commits.length > 1 ? 's' : ''}` : null, p.sessions.length ? `${p.sessions.length} session${p.sessions.length > 1 ? 's' : ''}` : null, p.cost ? usd(p.cost) : null].filter(Boolean).join(' · ');
-    const sub = p.sessions.map(x => x.title).filter(Boolean).slice(0, 2).join(' · ') || (p.commits[0] ? p.commits[0].subject : '');
-    const row = h('div', { class: 'rc-row', onclick: () => { RECAP.open[key] = !open; recapSave(); renderTermStrip(); } },
-      avatar(p.id.startsWith('dir:') ? null : p.id), h('div', { class: 'rc-t' }, h('div', { class: 'rc-n' }, p.name), sub ? h('div', { class: 'rc-s' }, sub) : null), h('span', { class: 'rc-m' }, meta), h('span', { class: 'caret' }, ico(open ? 'chevronDown' : 'chevronRight', 12)));
-    if (!open) return h('div', { class: 'rc-p' }, row);
-    const body = h('div', { class: 'rc-body' });
-    if (p.commits.length) body.append(h('div', { class: 'rc-sec' }, h('div', { class: 'rc-k' }, 'Commits', h('span', { class: 'n' }, p.commits.length)), h('div', { class: 'rc-commits' }, p.commits.map(c => h('div', { class: 'rc-c' }, h('span', { class: 'mono t' }, fmtT(c.ts)), h('span', { class: 'mono hsh' }, c.hash), h('span', { class: 'sub' }, c.subject))))));
-    for (const x of p.sessions) {
-      const skey = key + '/' + x.sessionId; const sopen = !!RECAP.open[skey];
-      body.append(h('div', { class: 'rc-sec sess' },
-        h('div', { class: 'rc-k' }, h('span', { class: 'ttl' }, x.title || 'Claude session'), h('span', { class: 'badge tag acc ' + x.account }, acct(x.account)), h('span', { class: 'sp' }), h('span', { class: 'mono dim' }, `${x.turns} prompts · ${usd(x.cost)}`), h('button', { class: 'btn sm ghost', title: 'open the conversation', onclick: ev => { ev.stopPropagation(); openTranscriptFile({ file: x.transcript, title: x.title, sessionId: x.sessionId, account: x.account, cwd: x.cwd, mtime: Date.now() }); } }, ico('ext', 13), 'Open')),
-        h('button', { class: 'rc-more', onclick: ev => { ev.stopPropagation(); RECAP.open[skey] = !sopen; recapSave(); renderTermStrip(); } }, h('span', { class: 'caret' }, ico(sopen ? 'chevronDown' : 'chevronRight', 12)), sopen ? 'Hide what I asked' : `What I asked (${Math.min(x.prompts.length, x.turns)})`),
-        sopen ? h('div', { class: 'rc-q' }, x.prompts.map(q => h('div', { class: 'q' }, h('span', { class: 'mono t' }, fmtT(q.ts)), h('span', { class: 'tx' }, q.text)))) : null,
-        x.files.length ? h('div', { class: 'rc-f' }, h('span', { class: 'lbl' }, 'edited'), x.files.slice(0, 14).map(f => h('span', { class: 'ag-tag', title: f }, f.split('/').pop())), x.files.length > 14 ? h('span', { class: 'dim' }, `+${x.files.length - 14}`) : null) : null));
-    }
-    return h('div', { class: 'rc-p open' }, row, body);
-  })));
-  return box;
-}
 function chatFilePath(raw) {
   const home = S.host?.home, dev = S.host?.devRoot; if (!home || !dev) return null;
   const abs = raw.startsWith('~/') ? home + raw.slice(1) : raw;
@@ -2516,7 +2478,7 @@ function render() {
   document.body.dataset.view = UI.view;
   const vt = $('#vtitle'); if (vt) vt.textContent = ({ home: 'Home', code: 'Code', bots: 'Bots' })[UI.view] || '';
   renderHeader(); renderBanner(); renderTunnels(); renderRail();
-  if (UI.view === 'home') { renderStats(); renderFeatHome(); renderTermStrip(); renderRunning(); } else if (UI.view === 'bots') FEAT.bots?.paint();
+  if (UI.view === 'home') { renderStats(); renderFeatHome(); renderRunning(); } else if (UI.view === 'bots') FEAT.bots?.paint();
   if (UI.drawer) renderDrawer(false);
   if (TERM.open) { renderTermPanel(); const ck = TERM.active && chatMode(TERM.active) ? [TERM.active, chatLiveKey(TERM.active)].join(':') : ''; if (ck !== TERM.chatEv.sk) { TERM.chatEv.sk = ck; renderChatPane(false); } } else $('#term-count').textContent = sessCount();
   if (PAL.open) renderPalette();

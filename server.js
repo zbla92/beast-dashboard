@@ -4,7 +4,7 @@ const zlib = require('zlib');
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { run, readBody, corrupted, readJson, writeJson, STATE, ROOT } = require('./lib/util');
+const { run, readBody, corrupted, readJson, writeJson, dayWindow, STATE, ROOT } = require('./lib/util');
 const { createWhisper } = require('./lib/whisper');
 const settings = require('./lib/settings');
 const logins = require('./lib/accounts');
@@ -37,7 +37,6 @@ const autoresume = require('./lib/autoresume');
 const windowstart = require('./lib/windowstart');
 const usage = require('./lib/usage');
 const limits = require('./lib/limits');
-const recap = require('./lib/recap');
 const sleepMod = require('./lib/sleep');
 const poweroff = require('./lib/poweroff');
 const idlestop = require('./lib/idlestop');
@@ -457,16 +456,16 @@ function planResume(name) {
 }
 // Weekly digest (Monday 09:00 local): sessions, cost per account, commits by you across all repos in the last 7 days.
 async function myCommits(start, end) {
-  const me = await recap.author(); let commits = 0, projectsTouched = 0;
+  const me = await git.author(); let commits = 0, projectsTouched = 0;
   for (const p of projects.filter(x => x.isGit)) { const r = await run('git', ['-C', p.path, 'log', `--since=${new Date(start).toISOString()}`, `--until=${new Date(end).toISOString()}`, '--author=' + me, '--no-merges', '--oneline'], { timeout: 8000 }); const n = r.stdout.split('\n').filter(Boolean).length; if (n) { commits += n; projectsTouched++; } }
   return { commits, projectsTouched };
 }
 let lastDigestDay = settings.get().lastDigestDay || '';
 async function weeklyDigest() {
   const d = new Date(); if (d.getDay() !== 1 || d.getHours() < 9) return;
-  const day = recap.dayWindow(0).key; if (lastDigestDay === day) return; lastDigestDay = day; settings.update({ lastDigestDay: day });
+  const day = dayWindow(0).key; if (lastDigestDay === day) return; lastDigestDay = day; settings.update({ lastDigestDay: day });
   if (!(settings.get().notify || {}).digest) return;
-  const u = usage.summary(); const { commits, projectsTouched } = await myCommits(recap.dayWindow(7).start, Date.now());
+  const u = usage.summary(); const { commits, projectsTouched } = await myCommits(dayWindow(7).start, Date.now());
   const sessions = Object.values(claude.all()).filter(r => Date.now() - (r.lastEventAt || 0) < 7 * 86400e3).length;
   push.notify({ title: '📊 Beast weekly', body: `${sessions} Claude sessions · $${u.total.week.toFixed(0)} API-equiv (${accounts().map(a => `${a} $${u[a].week.toFixed(0)}`).join(', ')}) · ${commits} commits in ${projectsTouched} repos`, url: '/', tag: 'digest' }).catch(() => {});
 }
@@ -474,17 +473,17 @@ async function weeklyDigest() {
 let lastDailyDay = settings.get().lastDailyDay || '';
 async function dailySummary() {
   const d = new Date(); if (d.getHours() < 8) return;
-  const day = recap.dayWindow(0).key; if (lastDailyDay === day) return; lastDailyDay = day; settings.update({ lastDailyDay: day });
+  const day = dayWindow(0).key; if (lastDailyDay === day) return; lastDailyDay = day; settings.update({ lastDailyDay: day });
   const n = settings.get().notify || {}; if (n.daily === false) return;
   const need = snapshot.sessions.filter(s => s.claude && s.claude.needsYou).length;
-  const y = recap.dayWindow(1); const u = usage.summary(); const { commits } = await myCommits(y.start, y.end);
+  const y = dayWindow(1); const u = usage.summary(); const { commits } = await myCommits(y.start, y.end);
   const parts = []; if (need) parts.push(`${need} session${need > 1 ? 's' : ''} need you`); parts.push(`yesterday $${u.total.yesterday.toFixed(0)} · ${commits} commits`);
   push.notify({ title: '☀️ Good morning', body: parts.join(' · ').slice(0, 120), url: '/', tag: 'daily' }).catch(() => {});
 }
 // Nightly backup of the dashboard's own state (sessions, labels, push subscriptions, settings, schedule): state-backups/, keep 7.
 let lastBackupDay = '';
 function backupState() {
-  const day = recap.dayWindow(0).key; if (lastBackupDay === day) return; lastBackupDay = day;
+  const day = dayWindow(0).key; if (lastBackupDay === day) return; lastBackupDay = day;
   const dir = path.join(__dirname, 'state-backups'); fs.mkdirSync(dir, { recursive: true });
   const out = path.join(dir, `state-${day}.tar.gz`); if (fs.existsSync(out)) return;
   run('tar', ['-czf', out, '-C', path.join(__dirname, 'state'), '--exclude=logs', '--exclude=usage-cache.json', '--exclude=claude-lkg', '.'], { timeout: 60000 }).then(r => {
@@ -982,7 +981,7 @@ async function api(req, res, url) {
   if (m === 'GET' && parts[0] === 'zip' && parts[1]) { // several files / folders as one zip (?path=a&path=b)
     const p = await fsRoot(parts[1]); if (!p) return json(res, 404, { error: 'no project' });
     const ps = url.searchParams.getAll('path');
-    return files.zip(p.path, ps, res, ps.length === 1 ? path.basename(ps[0]) + '.zip' : `${p.name || p.id}-${recap.dayWindow(0).key}-${ps.length}-items.zip`);
+    return files.zip(p.path, ps, res, ps.length === 1 ? path.basename(ps[0]) + '.zip' : `${p.name || p.id}-${dayWindow(0).key}-${ps.length}-items.zip`);
   }
   if (m === 'GET' && parts[0] === 'file' && !parts[1] && url.searchParams.get('p')) { // an uploaded attachment (only from <devRoot>/.pasted)
     const base = pastedDir(); const fp = path.resolve(url.searchParams.get('p'));
@@ -1025,7 +1024,6 @@ async function api(req, res, url) {
   if (m === 'GET' && parts[0] === 'push' && parts[1] === 'key') return json(res, 200, { key: push.publicKey(), subs: push.subscriptions().length });
   if (m === 'GET' && parts[0] === 'usage') return json(res, 200, usage.summary());
   if (m === 'GET' && parts[0] === 'temps') return json(res, 200, sys.tempsHistory(Number(url.searchParams.get('days')) || 1));
-  if (m === 'GET' && parts[0] === 'recap') { const off = Math.max(0, Math.min(6, +(url.searchParams.get('day') || 0))); return json(res, 200, await recap.recap(off, projects, usage.files(), cwd => rt.attributeTo(projects, cwd))); }
   if (m === 'GET' && parts[0] === 'claude' && parts[1] === 'sessions') return json(res, 200, claude.all());
   if (m === 'GET' && parts[0] === 'checkpoints' && parts[1]) { const name = decodeSeg(parts[1]); if (name === null) return json(res, 400, { error: 'bad name' }); return json(res, 200, { items: checkpoints.items(name), busy: checkpoints.IN_TURN.has(claude.get(name)?.state) }); }
   if (m === 'GET' && parts[0] === 'checkpoint-diff') {

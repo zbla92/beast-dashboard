@@ -13,7 +13,6 @@ lib/schedule.js      queued prompts and auto-resume
 lib/gitinfo.js       git status/diffs       lib/files.js    file tree / editor
 lib/expose.js        socat forwards         lib/push.js     Web Push (VAPID + aes128gcm, no deps)
 lib/health.js        port health            lib/sys.js      system stats (temps kept 30 days, /api/temps?days=N)
-lib/recap.js         per-day recap from git log + transcripts
 lib/worktrees.js     git worktrees (local only)
 lib/subagents.js     subagent transcripts
 public/              the UI — vanilla JS: app.js + feature modules f-*.js / f-*.css (hooks via feat())

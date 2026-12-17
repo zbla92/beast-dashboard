@@ -1,5 +1,10 @@
 # What's new
 
+## 4.3
+
+- **Removed:** the Recap on Home (what you did today and yesterday, per project) and `GET /api/recap`. Cost and the
+  spend chart stay.
+
 ## 4.2.1
 
 - **Home warns about the projects folder.** When Dev root does not exist or holds no projects, a card on Home says so

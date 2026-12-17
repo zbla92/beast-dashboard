@@ -33,8 +33,7 @@ your projects and it runs your Claude Code sessions as chats you can follow from
   ([details](configuration.md#project-icons)).
 - **Tunnels** — ports that projects bind on `127.0.0.1` are forwarded onto your Tailscale IP with
   `socat`, so `http://100.x.y.z:5173` just works from any of your devices.
-- **Recap and cost** — what happened today / yesterday / the day before, per project: your commits, the
-  Claude sessions that ran (title, what you asked, files edited) and what they cost, by model.
+- **Cost** — what your Claude sessions cost, by day, week, month and year, and by model.
 - **System** — CPU (per core + temperature), memory, GPU, disk, network and, on a laptop, the
   battery; each tile opens a 24-hour detail. **Heavy processes** get their own card: what is keeping
   cores busy or holding GBs of memory, in words, with Stop / Kill. A push when the CPU runs hot,
@@ -131,11 +130,6 @@ its changes, commits and files, with a diff or file viewer, and which live Claud
 **⌘K: jump anywhere**
 
 ![Command palette with sessions and projects](../screenshots/palette.png)
-
-**Recap** — what happened today, per project: your commits and the Claude sessions (what you
-asked, files edited, cost).
-
-![Recap of a project: commits and two Claude sessions](../screenshots/recap.png)
 
 ### On the phone
 
