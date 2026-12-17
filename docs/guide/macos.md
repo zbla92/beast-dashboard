@@ -18,6 +18,7 @@ launchd agents and the Claude Code hooks, and prints the URL.
 | Agent | `~/Library/LaunchAgents/com.beastdash.dash.plist` (dashboard) |
 | Logs | `~/Library/Logs/beast-dash/` (`dash.log`, `whisper.log`) |
 | Restart | `launchctl kickstart -k gui/$(id -u)/com.beastdash.dash` |
+| Update | `./install-mac.sh --update`, run from the folder the agent runs from |
 | Remove | `./install-mac.sh --uninstall` |
 
 The agent runs while you are logged in and restarts when it crashes. Chats keep running (in tmux) when the dashboard

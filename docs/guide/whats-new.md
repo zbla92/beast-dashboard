@@ -1,5 +1,20 @@
 # What's new
 
+## 4.2.1
+
+- **Home warns about the projects folder.** When Dev root does not exist or holds no projects, a card on Home says so
+  and opens Settings at that field.
+- **The installers stop when the service runs from another folder** instead of starting over with an empty `state/`;
+  `--move` copies `state/` into the new folder first. When both folders have state they ask which one to keep
+  (`--keep` or `--move`). After every install they warn if the projects folder is missing.
+- **`./install.sh --update`** (`./install-mac.sh --update`) updates in place: it refuses on local changes or commits,
+  backs up `state/`, pulls fast-forward only and installs again.
+- **Agent rules for updating:** AGENT-SETUP says to stop and ask when an update does not go through, and never to
+  restore a feature that What's new lists as removed.
+
+Upgrading from 4.2: `git pull --ff-only && ./install.sh` (`install-mac.sh` on a Mac) in the folder the dashboard runs
+from, then reload the page. From 4.2.1 on, `./install.sh --update` does it.
+
 ## 4.2
 
 - **Peek is wider.** It shows the last turn or the uncommitted changes of the chat's repos with a rail of changed

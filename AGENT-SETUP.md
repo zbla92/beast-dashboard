@@ -204,13 +204,31 @@ node bin/agent-rules.js --status    # one line per set and file: current|outdate
 ## Updating an existing install
 
 ```bash
-git pull && ./install.sh
+./install.sh --update
 ```
 
-A plain `git pull` is not enough: only `install.sh` restarts the service and registers new hooks. Tell the
+On a Mac: `./install-mac.sh --update`. Run it from the folder the dashboard runs from; it checks the tree, backs up
+`state/`, runs `git pull --ff-only` and installs again (restarts the service, registers new hooks). Tell the
 user to reload the dashboard page afterwards, and go through the *Agent rules* questions again if `--status`
 says `absent` or `outdated` for a set they want. Read [What's new](docs/guide/whats-new.md) first: an old
 install may still have the `beast-term` unit, which the installer removes.
+
+An install older than 4.2.1 has no `--update` (its installer ignores the flag and pulls nothing). If
+`grep -q -- --update install.sh` fails, update it once with `git pull --ff-only && ./install.sh` in the folder
+the dashboard runs from (`install-mac.sh` on a Mac), under the same rules below; from then on use `--update`.
+
+Rules for the update:
+
+- Never clone again, never `git clean -x`, `git stash -u` or `git reset --hard`, and never edit or move `state/`:
+  it holds the user's settings (including the projects folder), sessions and logins.
+- If the installer stops (the service runs from another folder, local changes, local commits, the pull is not a
+  fast-forward), or anything is missing afterwards (projects, sessions, a feature): STOP and ask the user, quoting
+  the installer's message.
+- A feature listed under **Removed** in What's new is removed on purpose: never restore it.
+- An empty dashboard after an update means a wrong Dev root (Settings → Connection) or the wrong folder, not a
+  broken release.
+- If the installer says both folders have state, ask the user which one to keep; never pick `--keep` or `--move`
+  yourself.
 
 ## Verification checklist
 

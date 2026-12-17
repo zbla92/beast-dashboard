@@ -87,11 +87,28 @@ its verification, and what to say when something is missing. Point your agent at
 ## Update
 
 ```bash
-git pull && ./install.sh
+./install.sh --update          # ./install-mac.sh --update on a Mac
 ```
 
-Then reload the page. A plain `git pull` is not enough: `install.sh` restarts the services, registers new hooks and
-offers the [agent rules](agent-rules.md) (three opt-in sets: dashboard, context, code). Nothing in `state/` needs migrating. See [What's new](whats-new.md).
+Run it from the folder the dashboard runs from, then reload the page. It stops without changing anything when the
+service runs from another folder, when the tree has local changes or local commits, or when the pull is not a
+fast-forward. Otherwise it backs up `state/` into `state-backups/`, runs `git pull --ff-only` and installs again:
+the installer restarts the services, registers new hooks and offers the [agent rules](agent-rules.md) (three opt-in
+sets: dashboard, context, code). Nothing in `state/` needs migrating. See [What's new](whats-new.md).
+
+From 4.2 or older there is no `--update` yet: run `git pull --ff-only && ./install.sh` once in the folder the
+dashboard runs from, then use `--update` from then on.
+
+`state/` (settings, sessions, logins) stays in the folder the service runs from. If you installed from a new clone
+and the installer says the service runs from another folder, either update in that folder, or run `./install.sh --move`
+in the new one to copy `state/` over first.
+
+If the dashboard came up empty after an update because a new clone took over, run `./install.sh` in the old folder.
+When both folders have state, it asks you to choose: `--keep` runs from this folder with its own `state/`, and `--move`
+takes the other folder's `state/` after moving this one aside to `state-backups/moved-<date>`.
+
+If Home says the projects folder does not exist or has no projects, nothing was lost: set Settings → Connection →
+Dev root.
 
 ## Uninstall
 

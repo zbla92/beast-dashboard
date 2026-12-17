@@ -109,7 +109,7 @@ Needs Linux with systemd (or macOS), Node 18+, tmux (used under the hood, you ne
 On a Mac, run `./install-mac.sh` instead; see [macOS](docs/guide/macos.md).
 **Read [Access](docs/guide/access.md) before you expose it.** Prefer to let an agent set it up? Hand it [AGENT-SETUP.md](AGENT-SETUP.md).
 
-To update: `git pull && ./install.sh`, then reload the page.
+To update: `./install.sh --update` (`./install-mac.sh --update` on a Mac) from the folder the dashboard runs from, then reload the page. From 4.2 or older, once: `git pull --ff-only && ./install.sh`.
 
 ## Learn more
 

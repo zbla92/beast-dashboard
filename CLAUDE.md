@@ -11,6 +11,7 @@ A live dashboard that runs Claude chats all day. People use it from a laptop and
 - Keep the security guards in `server.js` (Host allow-list, same-origin Origin check, `Sec-Fetch-Site: cross-site` block on /api). Never send `access-control-allow-origin: *`.
 - Anthropic endpoints (`lib/limits.js`): poll at most every 15 min, back off on 429.
 - Session order in the UI is fixed (alphabetical by tmux name) — never sort by state.
+- Updating an install goes through `./install.sh --update` (`./install-mac.sh --update`) in the folder the service runs from; never re-clone, `git clean -x`, `git stash -u` or touch `state/`. Features under Removed in `docs/guide/whats-new.md` stay removed.
 - `state/` and `state-backups/` are runtime state; don't edit by hand. Claude hooks post to `/api/hook` — keep that endpoint stable.
 - Plans for multi-step work live outside the repo in the plan store (`bin/plan`, format in `docs/guide/plans.md`), in English, and are never committed. Change task status only through `plan` (start / done / fail / ask). Legacy `docs/<topic>/PLAN.md` + `PROGRESS.md` stay gitignored: the dashboard shows any committed plan as a plan card to everyone who clones the repo.
 
