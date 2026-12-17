@@ -978,11 +978,29 @@ function batLine(b) {
   return [head, ...tail].join(' · ');
 }
 // 24 h history behind the CPU / GPU / Memory / Disk / Battery tiles: usage + temperatures, one point a minute (server keeps it)
-const HIST24 = { data: [], at: 0 };
+const HIST24 = { data: [], at: 0, kind: null, loading: false };
+function sysNow(kind) {
+  const s = S.stats; const b = s.battery || {};
+  const stat = (k, v) => h('div', { class: 'sst' }, h('div', { class: 'k' }, k), h('div', { class: 'v mono' }, v));
+  return kind === 'cpu' ? [stat('now', s.cpu.pct.toFixed(0) + '%'), stat('temp', s.cpu.temp ? s.cpu.temp.toFixed(0) + '°' : '–'), stat('load', s.load.map(x => x.toFixed(2)).join(' ')), stat('cores', s.cpu.count)]
+    : kind === 'gpu' ? [stat('now', (s.gpu?.util ?? 0) + '%'), stat('temp', (s.gpu?.temp ?? '–') + '°'), stat('power', s.gpu?.power ? s.gpu.power.toFixed(0) + ' W' : '–'), stat('vram', s.gpu ? fmtB(s.gpu.memUsed) + ' / ' + fmtB(s.gpu.memTotal) : '–')]
+    : kind === 'mem' ? [stat('used', fmtB(s.mem.used)), stat('cache', fmtB(s.mem.cached)), stat('free', fmtB(s.mem.total - s.mem.used - s.mem.cached)), stat('swap', fmtB(s.mem.swapUsed || 0))]
+    : kind === 'bat' ? [stat('now', (b.pct ?? '–') + '%'), stat('power', b.ac ? 'AC' + (b.status === 'Charging' ? ', charging' : '') : 'battery'), stat(b.status === 'Charging' ? 'full in' : 'left', b.minsLeft ? fmtDur(b.minsLeft * 60000) : '–'), stat('health', b.health ? b.health + '%' + (b.cycles ? ' · ' + b.cycles + ' cyc' : '') : '–')]
+    : [stat('used', fmtB(s.disks?.[0]?.used)), stat('free', fmtB(s.disks?.[0]?.avail)), stat('temp', s.temps?.nvme ? s.temps.nvme.toFixed(0) + '°' : '–')];
+}
+const coreBars = () => S.stats.cpu.cores.map(c => h('i', { title: c.toFixed(0) + '%' }, h('b', { style: `width:${c}%` })));
+function sysLive() {
+  const box = $('#modal:not(.hidden) > .box.sys'); if (!box) return;
+  box.querySelector('.sstats').replaceChildren(...sysNow(HIST24.kind));
+  const cores = box.querySelector('.cores'); if (cores) cores.replaceChildren(...coreBars());
+  if (HIST24.loading || Date.now() - HIST24.at < 60000) return;
+  HIST24.loading = true;
+  api('temps').then(j => { HIST24.data = j; HIST24.at = Date.now(); if ($('#modal:not(.hidden) > .box.sys')) sysModal(HIST24.kind); }).catch(() => {}).finally(() => { HIST24.loading = false; });
+}
 async function sysModal(kind) {
-  const m = $('#modal'); m.classList.remove('hidden');
+  const m = $('#modal'); m.classList.remove('hidden'); HIST24.kind = kind;
   if (Date.now() - HIST24.at > 30000) { try { HIST24.data = await api('temps'); HIST24.at = Date.now(); } catch {} }
-  const s = S.stats; const d = HIST24.data;
+  const d = HIST24.data;
   const series = {   // [label, column, colour, unit, min, max, shaded-while column]
     cpu: [['CPU usage', 4, 'rgb(106,169,201)', '%', 0, 100], ['CPU temp', 1, 'rgb(217,160,91)', '°C', 20, 95]],
     gpu: [['GPU usage', 5, 'rgb(79,178,134)', '%', 0, 100], ['GPU temp', 2, 'rgb(217,160,91)', '°C', 20, 95]],
@@ -991,17 +1009,10 @@ async function sysModal(kind) {
     bat: [['Battery charge', 7, 'rgb(79,178,134)', '%', 0, 100, 8]],
   }[kind];
   const titles = { cpu: 'CPU', gpu: 'GPU', mem: 'Memory', disk: 'Disk', bat: 'Battery' };
-  const b = s.battery || {};
-  const stat = (k, v) => h('div', { class: 'sst' }, h('div', { class: 'k' }, k), h('div', { class: 'v mono' }, v));
-  const now = kind === 'cpu' ? [stat('now', s.cpu.pct.toFixed(0) + '%'), stat('temp', s.cpu.temp ? s.cpu.temp.toFixed(0) + '°' : '–'), stat('load', s.load.map(x => x.toFixed(2)).join(' ')), stat('cores', s.cpu.count)]
-    : kind === 'gpu' ? [stat('now', (s.gpu?.util ?? 0) + '%'), stat('temp', (s.gpu?.temp ?? '–') + '°'), stat('power', s.gpu?.power ? s.gpu.power.toFixed(0) + ' W' : '–'), stat('vram', s.gpu ? fmtB(s.gpu.memUsed) + ' / ' + fmtB(s.gpu.memTotal) : '–')]
-    : kind === 'mem' ? [stat('used', fmtB(s.mem.used)), stat('cache', fmtB(s.mem.cached)), stat('free', fmtB(s.mem.total - s.mem.used - s.mem.cached)), stat('swap', fmtB(s.mem.swapUsed || 0))]
-    : kind === 'bat' ? [stat('now', (b.pct ?? '–') + '%'), stat('power', b.ac ? 'AC' + (b.status === 'Charging' ? ', charging' : '') : 'battery'), stat(b.status === 'Charging' ? 'full in' : 'left', b.minsLeft ? fmtDur(b.minsLeft * 60000) : '–'), stat('health', b.health ? b.health + '%' + (b.cycles ? ' · ' + b.cycles + ' cyc' : '') : '–')]
-    : [stat('used', fmtB(s.disks?.[0]?.used)), stat('free', fmtB(s.disks?.[0]?.avail)), stat('temp', s.temps?.nvme ? s.temps.nvme.toFixed(0) + '°' : '–')];
   const charts = series.map(([label, col, colour, unit, lo, hi, band]) => { const vals = d.map(x => x[col]).filter(v => v != null); const mx = vals.length ? Math.max(...vals) : null, avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
     return h('div', { class: 'schart' }, h('div', { class: 'sch-h' }, h('span', { class: 'sch-l' }, h('i', { style: 'background:' + colour }), label), h('span', { class: 'sp' }), h('span', { class: 'dim mono' }, mx != null ? `max ${mx.toFixed(0)}${unit} · avg ${avg.toFixed(0)}${unit}` : 'collecting…')), h('canvas', { 'data-col': col, 'data-colour': colour, 'data-lo': lo, 'data-hi': hi, 'data-band': band })); });
   const box = h('div', { class: 'box settings sys' }, h('div', { class: 'sh' }, h('h3', null, titles[kind] + ' · last 24 h'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost icon', onclick: () => m.classList.add('hidden') }, ico('x', 15))),
-    h('div', { class: 'sbody' }, h('div', { class: 'sstats' }, now), charts, kind === 'cpu' ? h('div', { class: 'cores big' }, s.cpu.cores.map(c => h('i', { title: c.toFixed(0) + '%' }, h('b', { style: `width:${c}%` })))) : null, h('div', { class: 'hint' }, `${d.length} samples · one a minute · ${kind === 'bat' ? 'shaded: plugged in · ' : ''}history starts when the dashboard started collecting`)));
+    h('div', { class: 'sbody' }, h('div', { class: 'sstats' }, sysNow(kind)), charts, kind === 'cpu' ? h('div', { class: 'cores big' }, coreBars()) : null, h('div', { class: 'hint' }, `${d.length} samples · one a minute · ${kind === 'bat' ? 'shaded: plugged in · ' : ''}history starts when the dashboard started collecting`)));
   m.replaceChildren(box); m.onclick = e => { if (e.target === m) m.classList.add('hidden'); };
   requestAnimationFrame(() => { for (const c of box.querySelectorAll('canvas')) drawHist(c, d); });
 }
@@ -2593,7 +2604,7 @@ function connect() {
     LIVE.seq = p.to; applyState(structuredClone(LIVE.base)); pruneChats();
   });
   es.addEventListener('history', e => { S.hist = JSON.parse(e.data); drawSparks(); });
-  es.addEventListener('stats', e => { S.stats = JSON.parse(e.data); const H = S.hist; const push = (a, v) => { a.push(v); if (a.length > 180) a.shift(); }; push(H.cpu, S.stats.cpu.pct); push(H.mem, S.stats.mem.used / S.stats.mem.total * 100); push(H.gpu, S.stats.gpu?.util || 0); push(H.net, [S.stats.net.rxRate, S.stats.net.txRate]); if (document.hidden) { UI.stale = true; return; } renderRailFoot(); if (!UI.menuOpen && UI.view === 'home') renderStats(); });
+  es.addEventListener('stats', e => { S.stats = JSON.parse(e.data); const H = S.hist; const push = (a, v) => { a.push(v); if (a.length > 180) a.shift(); }; push(H.cpu, S.stats.cpu.pct); push(H.mem, S.stats.mem.used / S.stats.mem.total * 100); push(H.gpu, S.stats.gpu?.util || 0); push(H.net, [S.stats.net.rxRate, S.stats.net.txRate]); if (document.hidden) { UI.stale = true; return; } renderRailFoot(); sysLive(); if (!UI.menuOpen && UI.view === 'home') renderStats(); });
   es.addEventListener('plan', e => feat('plan', JSON.parse(e.data)));
   es.addEventListener('ding', e => { const d = JSON.parse(e.data); if (SOUND.on) ding(d.state); });
   es.onerror = () => { if (UI.es !== es) return; liveDown(); if (es.readyState === 2) retryLive(); };
