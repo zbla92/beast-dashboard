@@ -1464,6 +1464,13 @@ async function api(req, res, url) {
       return json(res, 200, { ok: true, id: p ? p.id : null, path: c.target, rel: c.rel.split(path.sep).join('/'), account });
     }
     case 'auth': { const r = await authLogin.api(parts[1], b); return json(res, r.status, r.body); }
+    case 'browser-view': {
+      const r = await run('bd-browser', ['view', '30'], { timeout: 60000 });
+      if (r.err && r.err.code === 'ENOENT') return json(res, 404, { error: 'bd-browser is not installed on this machine' });
+      const url = /^\s*Open on the Mac or phone:\s+(\S+)/m.exec(r.stdout), pw = /^\s*Password:\s+(\S+)/m.exec(r.stdout);
+      if (!r.ok || !url || !pw) return json(res, 500, { error: (r.stderr || r.stdout || 'bd-browser view failed').trim().split('\n').pop() });
+      return json(res, 200, { ok: true, url: `${url[1]}#password=${encodeURIComponent(pw[1])}`, minutes: 30 });
+    }
     case 'rescan': { await rescan(); await tick(); pushState(true); return json(res, 200, { ok: true, count: projects.length }); }
     default: return json(res, 404, { error: 'not found' });
   }

@@ -985,8 +985,10 @@ profile that cannot be read remove it. A skill the owner edited by hand is kept,
 **Login needed.** When a run of a bot ends `done` and its answer starts with `login needed` (leading
 spaces, backticks, `*` and `>` are ignored), the dashboard raises a problem card of kind `login` in
 the chat that made the call, as the dashboard itself verified it from the connection (`verified` on the
-run record; a call whose chat cannot be verified raises none; a `--continue` replaces the caller), with the bot's line and what to do (`bd-browser view`, log in, call again). Teaching runs
-raise none.
+run record; a call whose chat cannot be verified raises none; a `--continue` replaces the caller), with the bot's line and what to do (log in, call again). Teaching runs
+raise none. The card's **Log in** button runs `bd-browser view 30` on the machine (`POST /api/browser-view`) and turns
+into **Open browser**, a link to that remote view with its one-time password filled in: type the credentials there.
+Without `bd-browser` on the machine the button says it is not installed.
 
 The rest of this section is the older generator text; where it describes the profile, the files list
 or `use` values other than `agent`, the paragraphs above win.

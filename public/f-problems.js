@@ -37,10 +37,15 @@ FEAT.problems = (() => {
       try { await api(`problem/${r.id}/seen`, {}); if (done) done(); } catch (e) { toast(e.message, 'err'); seen.disabled = false; }
     } }, 'Seen');
     const open = h('button', { class: 'btn primary ibx-btn', type: 'button', title: 'open the chat', onclick: () => { $('#modal').classList.add('hidden'); openTerm(r.session); } }, ico('chat', 15), 'Open chat');
+    const view = h('a', { class: 'btn primary ibx-btn', target: '_blank', rel: 'noopener noreferrer', hidden: true, title: 'the bot browser, open for 30 min' }, ico('ext', 15), 'Open browser');
+    const login = r.kind === 'login' ? h('button', { class: 'btn primary ibx-btn', type: 'button', title: 'open the bot browser here to log in', onclick: async () => {
+      login.disabled = true;
+      try { const v = await api('browser-view', {}); view.href = v.url; view.hidden = false; login.hidden = true; } catch (e) { toast(e.message, 'err'); login.disabled = false; }
+    } }, ico('link', 15), 'Log in') : null;
     return h('div', { class: 'ibx-row prcard rq rq-prob', 'data-id': r.id },
       h('div', { class: 'ibx-head rq-h' }, ico('alert', 14), h('span', { class: 'rq-t' }, claudeOf(r.session)?.label || r.session), h('span', { class: 'badge tag' }, KINDS[r.kind] || r.kind), h('span', { class: 'sp' }), h('span', { class: 'rq-age' }, ago(r.at))),
       h('div', { class: 'prtext' }, r.text),
-      h('div', { class: 'ibx-acts' }, h('span', { class: 'sp' }), seen, inChat ? null : open));
+      h('div', { class: 'ibx-acts' }, h('span', { class: 'sp' }), seen, login, login ? view : null, inChat ? null : open));
   }
 
   function requests(name) {

@@ -607,7 +607,7 @@ test('fake runner: an answer that says a login is needed raises a login problem 
   };
   await answer({ from: 'claude-other-261111-0000' }, 'Login needed on example.com\nrun it', who);
   assert.deepStrictEqual(raised.map(r => [r.session, r.cwd, r.kind]), [['claude-chat-261111-0912', '/work/repo', 'login']]);
-  assert.ok(raised[0].text.startsWith(`${p.name} needs a login: Login needed on example.com. Run bd-browser view`));
+  assert.ok(raised[0].text.startsWith(`${p.name} needs a login: Login needed on example.com. Tap Log in to open its browser`));
   await answer({}, '  > **`login needed` on example.com', who);
   assert.strictEqual(raised.length, 2);
   await answer({ from: 'claude-chat-261111-0912' }, 'all good, no login needed', who);
