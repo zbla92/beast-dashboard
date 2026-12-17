@@ -12,8 +12,8 @@ const constSource = name => {
   return src.slice(start, src.indexOf('\n', start) + 1);
 };
 const sandbox = { MIN_W: 480, MAX_DEFAULT: 1100, MIN_CHAT: 360, EDITS: ['Edit', 'MultiEdit', 'Write'] };
-vm.runInNewContext(['defaultWidth', 'clampWidth', 'insetOf', 'firstScope', 'editCounts', 'cardSig', 'closing', 'pillText'].map(constSource).join('\n') + 'Object.assign(this, { defaultWidth, clampWidth, insetOf, firstScope, editCounts, cardSig, closing, pillText });', sandbox);
-const { defaultWidth, clampWidth, insetOf, firstScope, editCounts, cardSig, closing, pillText } = sandbox;
+vm.runInNewContext(['defaultWidth', 'clampWidth', 'insetOf', 'firstScope', 'editCounts', 'cardSig', 'closing', 'pillText', 'readsOf', 'groupsOf', 'barLines', 'blockStarts', 'nextBlock'].map(constSource).join('\n') + 'Object.assign(this, { defaultWidth, clampWidth, insetOf, firstScope, editCounts, cardSig, closing, pillText, readsOf, groupsOf, barLines, blockStarts, nextBlock });', sandbox);
+const { defaultWidth, clampWidth, insetOf, firstScope, editCounts, cardSig, closing, pillText, readsOf, groupsOf, barLines, blockStarts, nextBlock } = sandbox;
 
 test('the default width leaves 400px for the chat, between 480 and 1100', () => {
   assert.strictEqual(defaultWidth(1000), 600);
@@ -66,6 +66,43 @@ test('the follow pill says Following, or counts the edits that landed out of vie
   assert.strictEqual(pillText(true, 3), 'Following');
   assert.strictEqual(pillText(false, 0), 'Follow');
   assert.strictEqual(pillText(false, 2), 'Follow ↓ 2');
+});
+
+test('the rail splits the changed files into edited and other, and lists reads and outside edits apart', () => {
+  const items = [{ root: '/r', rel: 'a.js' }, { root: '/r', rel: 'b.js' }, { root: '/r', rel: 'c.js', live: true }];
+  const steps = [{ k: 'tool', name: 'Read', file: '/r/a.js' }, { k: 'tool', name: 'Read', file: '/r/d.js' }, { k: 'tool', name: 'Read', file: '/r/d.js' }, { k: 'tool', name: 'Read', file: '/r/e.js' }, { k: 'tool', name: 'Edit', file: '/r/a.js' }, { k: 'text' }];
+  assert.deepEqual(readsOf(steps), ['/r/a.js', '/r/d.js', '/r/e.js']);
+  const g = groupsOf(items, { edited: new Set(['/r/a.js']), reads: readsOf(steps), outside: ['/x/z.js'] });
+  assert.deepEqual(g.edited.map(x => x.rel), ['a.js', 'c.js']);
+  assert.deepEqual(g.other.map(x => x.rel), ['b.js']);
+  assert.deepEqual(g.reads, ['/r/d.js', '/r/e.js']);
+  assert.deepEqual(g.outside, ['/x/z.js']);
+});
+
+test('the change bar marks the new-side numbers of added rows only', () => {
+  const p = { hunks: [{ rows: [{ t: 'ctx', n: 3 }, { t: 'add', n: 4 }, { t: 'del', n: '' }, { t: 'add', n: 5 }] }, { rows: [{ t: 'add', n: 20 }] }] };
+  assert.deepEqual([...barLines(p)], [4, 5, 20]);
+});
+
+test('N and P jump between blocks of added lines and wrap around', () => {
+  const starts = blockStarts(new Set([20, 4, 5, 6, 21, 40]));
+  assert.deepEqual(starts, [4, 20, 40]);
+  assert.strictEqual(nextBlock(starts, 0, 1), 4);
+  assert.strictEqual(nextBlock(starts, 4, 1), 20);
+  assert.strictEqual(nextBlock(starts, 40, 1), 4);
+  assert.strictEqual(nextBlock(starts, 20, -1), 4);
+  assert.strictEqual(nextBlock(starts, 4, -1), 40);
+  assert.strictEqual(nextBlock(starts, 0, -1), 40);
+});
+
+test('quick open and the Files tree are the Code view\'s own functions', () => {
+  assert.match(src, /\{ stack, .*, quickOpen, tree \} = FEAT\.code/);
+  assert.match(src, /quickOpen\(sessionRoots\(wsOf\(TERM\.active\)\), R\.findBtn/);
+  assert.match(src, /ev\.code === 'KeyP' && live\(\)/);
+  const code = fs.readFileSync(path.join(pub, 'f-code.js'), 'utf8');
+  assert.match(code, /return \{ tabFiles, quickOpen, tree: treeRows,/);
+  assert.match(code, /const loadDir = \(rel, box, depth\) => treeRows\(p, rows, rel, box, depth\);/);
+  assert.match(code, /quickOpen\(\[C\.root\], D\.findBtn/);
 });
 
 test('follow turns off on the reader\'s own input and never on a scroll event', () => {

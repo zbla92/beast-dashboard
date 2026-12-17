@@ -1,12 +1,14 @@
 'use strict';
 FEAT.peek = (() => {
-  const { stack, stat, letter, icon, lines, rootForPath, rootInfo, sessionRoots, wsOf, pending, detail, changed } = FEAT.code;
+  const { stack, stat, letter, icon, lines, rootForPath, rootInfo, sessionRoots, wsOf, pending, detail, changed, parse, quickOpen, tree } = FEAT.code;
   const enc = encodeURIComponent;
   const MIN_W = 480;
   const MAX_DEFAULT = 1100;
   const MIN_CHAT = 360;
   const SIDE_MIN = 860;
   const RAIL_MIN = 700;
+  const NARROW = 640;
+  const START_SLACK = 5000;
   const SNAP = 60;
   const STEP = 32;
   const REFRESH_MS = 3000;
@@ -20,7 +22,7 @@ FEAT.peek = (() => {
   const phone = () => matchMedia('(max-width: 900px)').matches;
   const saved = (() => { try { return JSON.parse(localStorage.getItem('bd.peek')) || {}; } catch { return {}; } })();
   const PK = { on: !phone() && !!saved.on, w: saved.w, full: !!saved.full, rail: saved.rail !== false, wrap: saved.wrap !== false, split: !!saved.split };
-  const R = { host: null, sess: null, scope: null, ck: null, items: [], file: null, keep: 0, cur: null, want: null, pop: false, layer: false, railSig: '', fileSig: '', retSig: '', now: null, nowId: null, nowSig: '', auto: true, dot: false, ended: null, follow: true, missed: 0, fallSig: '' };
+  const R = { host: null, sess: null, scope: null, ck: null, items: [], file: null, keep: 0, cur: null, want: null, pop: false, layer: false, railSig: '', fileSig: '', retSig: '', now: null, nowId: null, nowSig: '', auto: true, dot: false, ended: null, follow: true, missed: 0, fallSig: '', seg: 'changed', segAuto: true, readsOpen: false, tx: new Map(), st: new Map(), treeSig: '' };
   const save = () => localStorage.setItem('bd.peek', JSON.stringify({ on: !phone() && PK.on, w: PK.w, full: PK.full, rail: PK.rail, wrap: PK.wrap, split: PK.split }));
 
   const defaultWidth = fw => Math.max(MIN_W, Math.min(MAX_DEFAULT, fw - 400));
@@ -31,6 +33,12 @@ FEAT.peek = (() => {
   const cardSig = (e, f, edits) => [e.id, e.endAt, f.a, f.d, edits].join('|');
   const closing = e => e.endAt != null && e.repos.some(x => !x.post);
   const pillText = (follow, missed) => (follow ? 'Following' : missed ? 'Follow ↓ ' + missed : 'Follow');
+  const readsOf = steps => [...new Set(steps.filter(s => s.k === 'tool' && s.name === 'Read' && s.file).map(s => s.file))];
+  const groupsOf = (items, t) => ({ edited: items.filter(x => x.live || t.edited.has(x.root + '/' + x.rel)), other: items.filter(x => !x.live && !t.edited.has(x.root + '/' + x.rel)), reads: t.reads.filter(f => !t.edited.has(f) && !items.some(x => x.root + '/' + x.rel === f)), outside: t.outside });
+  const barLines = p => new Set(p.hunks.flatMap(hk => hk.rows.filter(r => r.t === 'add').map(r => +r.n)));
+  const blockStarts = bars => [...bars].sort((a, b) => a - b).filter((n, i, a) => a[i - 1] !== n - 1);
+  const nextBlock = (starts, at, dir) => (dir > 0 ? starts.find(n => n > at) ?? starts[0] : starts.findLast(n => n < at) ?? starts.at(-1));
+  const readOpen = id => { try { return JSON.parse(localStorage.getItem('bd.peek.fopen.' + id)) || []; } catch { return []; } };
 
   const frames = () => document.getElementById('term-frames');
   const claude = name => S.runtime.sessions.find(s => s.name === name)?.claude || null;
@@ -94,6 +102,26 @@ FEAT.peek = (() => {
     return N.id === e.id ? items.sort((a, b) => (N.order.get(a.key) ?? 1e9) - (N.order.get(b.key) ?? 1e9)) : items;
   }
 
+  function loadSteps(e) {
+    if (R.tx.has(e.id)) return;
+    const sess = R.sess;
+    R.tx.set(e.id, []);
+    fetchTranscript(sess, CHAT_FIRST_N).then(t => {
+      const a = t.turns.find(x => x.role === 'assistant' && Date.parse(x.ts) >= e.startAt - START_SLACK && Date.parse(x.ts) <= e.endAt);
+      if (R.sess === sess && a) { R.tx.set(e.id, a.steps); paint(); }
+    }, () => R.tx.delete(e.id));
+  }
+
+  function touched() {
+    const ws = wsOf(R.sess);
+    if (R.scope.kind === 'wip') return { edited: new Set(sessionRoots(ws).flatMap(id => (ws.edited?.[id] || []).map(f => rootInfo(id).path + '/' + f.rel))), reads: [], outside: (ws?.outside || []).map(o => o.path) };
+    const e = R.ck.items?.find(x => x.id === R.scope.id);
+    if (e && e.endAt != null) loadSteps(e);
+    const steps = !e ? [] : e.endAt == null ? R.now.steps : R.tx.get(e.id);
+    const edited = [...editCounts(steps).keys()];
+    return { edited: new Set(edited), reads: readsOf(steps), outside: edited.filter(f => !rootForPath(f)) };
+  }
+
   function loadCk(force) {
     const c = R.ck; const state = claude(c.name)?.state;
     if (c.loading || (c.items && !force && c.state === state)) return;
@@ -108,7 +136,7 @@ FEAT.peek = (() => {
 
   function reset() {
     clearTimeout(R.now?.timer);
-    Object.assign(R, { sess: TERM.active, scope: null, file: null, keep: 0, cur: null, want: null, pop: false, railSig: '', fileSig: '', fallSig: '', nowId: null, nowSig: '', auto: true, dot: false, ended: null, follow: true, missed: 0,
+    Object.assign(R, { sess: TERM.active, scope: null, file: null, keep: 0, cur: null, want: null, pop: false, railSig: '', fileSig: '', fallSig: '', nowId: null, nowSig: '', auto: true, dot: false, ended: null, follow: true, missed: 0, seg: 'changed', segAuto: true, readsOpen: false, tx: new Map(), st: new Map(), treeSig: '',
       now: { id: null, steps: [], lists: new Map(), edits: new Map(), order: new Map(), tool: new Map(), seen: null, land: [], last: null, at: 0, busy: false, timer: 0 },
       ck: { name: TERM.active, items: null, state: null, loading: false } });
     R.stack.set([], 'none');
@@ -135,18 +163,26 @@ FEAT.peek = (() => {
   async function fetchFile(flash) {
     const f = R.file; if (!f) return;
     const tok = ++f.tok;
-    const r = await api(`read/${enc(f.root)}?path=${enc(f.rel)}`).catch(e => ({ error: e.message }));
+    const x = R.items.find(y => y.rid === f.root && y.rel === f.rel);
+    const [r, d] = await Promise.all([api(`read/${enc(f.root)}?path=${enc(f.rel)}`).catch(e => ({ error: e.message })), x && !x.binary ? api(x.url).catch(() => null) : null]);
     if (R.file !== f || f.tok !== tok) return;
     f.at = Date.now();
     if (!r.error && f.text != null && r.mtime === f.mtime) return;
     f.flash = flash && f.text != null && r.text != null && !r.binary ? changed(f.text, r.text) : null;
-    Object.assign(f, { text: r.text ?? null, mtime: r.mtime, binary: !!r.binary, truncated: !!r.truncated, error: r.error || null });
+    Object.assign(f, { text: r.text ?? null, mtime: r.mtime, binary: !!r.binary, truncated: !!r.truncated, error: r.error || null, bars: d?.text ? barLines(parse(d.text)) : new Set() });
     paint();
+  }
+
+  function jumpBlock(dir) {
+    const f = R.file; const starts = f ? blockStarts(f.bars) : [];
+    if (!starts.length) return;
+    f.blk = nextBlock(starts, f.blk, dir);
+    R.fileEl.querySelectorAll('.cvl')[f.blk - 1]?.scrollIntoView({ block: 'center' });
   }
 
   function openAt(root, rel, line = 0) {
     if (!R.file) R.keep = R.scroll.scrollTop;
-    R.file = { root, rel, line, text: null, mtime: 0, binary: false, truncated: false, error: null, flash: null, at: 0, tok: 0 };
+    R.file = { root, rel, line, text: null, mtime: 0, binary: false, truncated: false, error: null, flash: null, bars: new Set(), blk: 0, at: 0, tok: 0 };
     R.cur = R.items.find(x => x.rid === root && x.rel === rel)?.key || null;
     R.pop = false; R.auto = false;
     paint();
@@ -306,15 +342,15 @@ FEAT.peek = (() => {
   }
 
   function moreMenu(ev) {
-    const f = R.file; const rid = f ? f.root : R.items[0]?.rid;
+    const f = R.file; const x = R.items.find(y => y.key === R.cur);
+    const at = f ? rootInfo(f.root).path + '/' + f.rel : x && x.root + '/' + x.rel;
     openMenu(ev, [
-      f ? { label: 'Edit in Code view', onclick: () => FEAT.code.open({ session: R.sess, root: f.root, file: f.rel }) } : { label: 'Open in Code view', onclick: () => FEAT.code.open({ session: R.sess, root: rid }) },
-      ...(f ? [
-        { label: 'Copy path', onclick: () => navigator.clipboard.writeText(rootInfo(f.root).path + '/' + f.rel).then(() => toast('Copied')) },
-        { label: 'Download', onclick: () => h('a', { href: `/api/download/${enc(f.root)}?path=${enc(f.rel)}`, download: baseOf(f.rel) }).click() },
-      ] : []),
-      { label: 'Refresh', onclick: () => { R.stack.reload(); loadCk(true); if (f) fetchFile(true); } },
-      ...(phone() ? ['sep', { label: 'Collapse or expand all', onclick: toggleAll }] : []),
+      { label: 'Open in Code view', onclick: () => FEAT.code.open({ session: R.sess, root: f ? f.root : R.items[0]?.rid }) },
+      ...(f ? [{ label: 'Edit in Code view', onclick: () => FEAT.code.open({ session: R.sess, root: f.root, file: f.rel }) }] : []),
+      ...(at ? [{ label: 'Copy path', onclick: () => navigator.clipboard.writeText(at).then(() => toast('Copied')) }] : []),
+      ...(f ? [{ label: 'Download', onclick: () => h('a', { href: `/api/download/${enc(f.root)}?path=${enc(f.rel)}`, download: baseOf(f.rel) }).click() }] : []),
+      { label: 'Refresh', onclick: () => { R.stack.reload(); loadCk(true); R.treeSig = ''; paint(); if (f) fetchFile(true); } },
+      ...(R.narrow ? ['sep', { label: 'Collapse or expand all', onclick: toggleAll }] : []),
     ]);
   }
 
@@ -369,8 +405,14 @@ FEAT.peek = (() => {
     R.wrapBtn = btn('wrap', 'Wrap long lines (W)', toggleWrap, 'pk-wrap');
     R.allBtn = btn('collapseAll', 'Collapse or expand all files (Shift+X)', toggleAll, 'pk-all');
     R.fullBtn = btn('full', 'Full width (Ctrl+Alt+E)', () => setFull(!PK.full));
-    R.head = h('header', { class: 'pk-head' }, R.railBtn, R.scopeBtn, R.sum, R.crumb, h('span', { class: 'pk-sp' }), R.followBtn, R.wrapBtn, R.allBtn, btn('dots', 'More', moreMenu), R.fullBtn, btn('x', 'Close (Esc)', () => (phone() ? toggle(false) : toggle(false))));
-    R.rail = h('nav', { class: 'pk-rail', 'aria-label': 'Changed files' });
+    R.findBtn = btn('search', 'Open any file (⌘P)', quickFind);
+    R.head = h('header', { class: 'pk-head' }, R.railBtn, R.scopeBtn, R.sum, R.crumb, h('span', { class: 'pk-sp' }), R.followBtn, R.wrapBtn, R.allBtn, R.findBtn, btn('dots', 'More', moreMenu), R.fullBtn, btn('x', 'Close (Esc)', () => (phone() ? toggle(false) : toggle(false))));
+    R.segs = h('div', { class: 'pk-segs' }, ...[['changed', 'Changed'], ['files', 'Files']].map(([id, label]) => h('button', { class: 'pk-seg', 'data-seg': id, onclick: () => setSeg(id) }, label)));
+    R.changes = h('div', { class: 'pk-changes' });
+    R.filter = h('input', { class: 'pk-filter', placeholder: 'Filter files', 'aria-label': 'Filter files', autocomplete: 'off', spellcheck: 'false', oninput: filterTree });
+    R.tree = h('div', { class: 'pk-tree' });
+    R.files = h('div', { class: 'pk-files', hidden: true }, R.filter, R.tree);
+    R.rail = h('nav', { class: 'pk-rail', 'aria-label': 'Files' }, R.segs, R.changes, R.files);
     R.scroll = h('div', { class: 'pk-scroll' });
     for (const type of ['wheel', 'touchmove']) R.scroll.addEventListener(type, unfollow, { passive: true });
     R.scroll.addEventListener('pointerdown', ev => { if (ev.target === R.scroll) unfollow(); });
@@ -406,16 +448,64 @@ FEAT.peek = (() => {
     R.sumRepo.textContent = repos.length ? [repos[0], R.items[0].branch].filter(Boolean).join(' · ') + (repos.length > 1 ? ' +' + plural(repos.length - 1, 'repo') : '') : '';
   }
 
-  function paintRail() {
-    const sig = R.items.map(x => [x.key, x.letter, x.add, x.del, x.live, x.edits].join(':')).join(',') + '|' + R.cur;
-    if (sig === R.railSig) return;
-    R.railSig = sig;
-    const multi = new Set(R.items.map(x => x.repo)).size > 1;
-    let repo = null;
-    R.rail.replaceChildren(h('div', { class: 'pk-rh' }, 'Changed', h('span', null, R.items.length)), ...R.items.flatMap(x => [
+  function setSeg(seg) {
+    Object.assign(R, { seg, segAuto: false });
+    paintRail();
+  }
+
+  function quickFind() {
+    if (!PK.on) toggle(true);
+    quickOpen(sessionRoots(wsOf(TERM.active)), R.findBtn, (root, rel) => openAt(root, rel));
+  }
+
+  function filterTree() {
+    const q = R.filter.value.trim().toLowerCase();
+    R.tree.querySelectorAll('.frow.file').forEach(r => { r.hidden = !!q && !r.dataset.path.toLowerCase().includes(q); });
+    [...R.tree.querySelectorAll('.frow.dir')].reverse().forEach(r => { r.hidden = !!q && !r.nextElementSibling.querySelector('.frow.file:not([hidden])'); });
+  }
+
+  function paintFiles() {
+    const ws = wsOf(R.sess); const ids = sessionRoots(ws);
+    const sig = ids.join();
+    if (sig === R.treeSig) return;
+    R.treeSig = sig;
+    R.filter.value = '';
+    const multi = ids.length > 1;
+    R.tree.replaceChildren(...(ids.length ? ids.flatMap(id => {
+      const box = h('div');
+      const st = R.st.get(id) || R.st.set(id, { open: new Set(readOpen(id)) }).get(id);
+      tree({ id }, { st, key: 'bd.peek.fopen.' + id, onFile: e => openAt(id, e.path) }, '', box, 0);
+      return [multi ? h('div', { class: 'pk-rg' }, rootInfo(id).name) : null, box];
+    }) : [h('div', { class: 'pk-empty' }, ws ? 'No repos known for this chat.' : 'Loading…')]).filter(Boolean));
+  }
+
+  function railRows(list) {
+    const multi = new Set(list.map(x => x.repo)).size > 1; let repo = null;
+    return list.flatMap(x => [
       multi && x.repo !== repo ? h('div', { class: 'pk-rg' }, (repo = x.repo)) : null,
       h('button', { class: 'pk-row' + (x.key === R.cur ? ' on' : '') + (x.live ? ' live' : ''), title: x.rel, onclick: () => { unfollow(); toCard(x.key); } }, letter(x.letter), h('span', { class: 'pk-nm' }, h('b', null, baseOf(x.rel)), h('i', null, dirOf(x.rel))), x.edits > 1 ? h('em', { class: 'pk-x' }, '×' + x.edits) : null, x.add || x.del ? stat(x.add, x.del) : null),
-    ]).filter(Boolean));
+    ]);
+  }
+
+  function fileRows(paths, onclick) {
+    return paths.map(f => h(onclick ? 'button' : 'div', { class: 'pk-row', title: f, onclick: onclick && (() => onclick(f)) }, icon('file', 14), h('span', { class: 'pk-nm' }, h('b', null, baseOf(f)), h('i', null, dirOf(f).replace(/\/$/, '').split('/').slice(-2).join('/')))));
+  }
+
+  function paintRail() {
+    R.segs.querySelectorAll('.pk-seg').forEach(b => b.classList.toggle('on', b.dataset.seg === R.seg));
+    R.changes.hidden = R.seg !== 'changed'; R.files.hidden = R.seg !== 'files';
+    if (R.seg === 'files') { paintFiles(); return; }
+    const g = R.scope ? groupsOf(R.items, touched()) : { edited: [], other: [], reads: [], outside: [] };
+    const reads = g.reads.filter(f => rootForPath(f));
+    const sig = R.items.map(x => [x.key, x.letter, x.add, x.del, x.live, x.edits].join(':')).join(',') + '|' + R.cur + '|' + g.edited.length + '|' + reads.join() + '|' + g.outside.join() + '|' + R.readsOpen;
+    if (sig === R.railSig) return;
+    R.railSig = sig;
+    const head = (label, n, onclick) => h(onclick ? 'button' : 'div', { class: 'pk-rh', onclick }, onclick ? icon(R.readsOpen ? 'chevronDown' : 'chevronRight', 12) : null, label, h('span', null, n));
+    R.changes.replaceChildren(...[
+      g.edited.length ? head('Edited', g.edited.length) : null, ...railRows(g.edited),
+      g.other.length ? head('Other changes', g.other.length) : null, ...railRows(g.other),
+      reads.length ? head('Read', reads.length, () => { R.readsOpen = !R.readsOpen; R.railSig = ''; paintRail(); }) : null, ...(R.readsOpen ? fileRows(reads, openFile) : []),
+      g.outside.length ? head('Outside repos', g.outside.length) : null, ...fileRows(g.outside)].filter(Boolean));
   }
 
   function paintCrumb(f) {
@@ -430,7 +520,7 @@ FEAT.peek = (() => {
     R.scopeBtn.hidden = R.sum.hidden = !!f; R.crumb.hidden = !f;
     if (!f) return;
     paintCrumb(f);
-    const sig = [f.root, f.rel, f.mtime, f.error, f.line, wrapOn()].join('|');
+    const sig = [f.root, f.rel, f.mtime, f.error, f.line, wrapOn(), f.bars.size].join('|');
     if (sig === R.fileSig) return;
     R.fileSig = sig;
     const note = text => h('div', { class: 'pk-empty' }, text);
@@ -438,6 +528,7 @@ FEAT.peek = (() => {
     else if (f.text == null) R.fileEl.replaceChildren(note('Loading…'));
     else if (f.binary) R.fileEl.replaceChildren(note('Binary file, nothing to show.'));
     else R.fileEl.replaceChildren(lines(f.text, langOf(f.rel), { wrap: wrapOn(), line: f.line, rel: f.rel, root: rootInfo(f.root).path, flash: f.flash }), f.truncated ? note('Cut off after 2 MB.') : null);
+    R.fileEl.querySelectorAll('.cvn').forEach(c => c.classList.toggle('chg', f.bars.has(+c.dataset.n)));
     R.fileEl.querySelector('.cvl.hit')?.scrollIntoView({ block: 'center' });
   }
 
@@ -486,7 +577,8 @@ FEAT.peek = (() => {
     paintFall();
     const loading = !R.scope || (R.scope.kind === 'wip' && (!wsOf(R.sess) || sessionRoots(wsOf(R.sess)).some(id => !detail(id))));
     R.empty.hidden = R.items.length > 0 || R.fall.childElementCount > 0;
-    R.empty.textContent = loading ? 'Loading…' : R.scope.kind === 'wip' ? 'No changes yet.' : R.scope.id === openOf()?.id ? 'No changes yet in this turn.' : 'This turn changed no files.';
+    R.empty.textContent = loading ? 'Loading…' : R.scope.kind === 'wip' ? 'No changes yet. ⌘P opens any file.' : R.scope.id === openOf()?.id ? 'No changes yet in this turn.' : 'This turn changed no files.';
+    if (R.segAuto) R.seg = R.scope?.kind === 'wip' && !loading && !R.empty.hidden ? 'files' : 'changed';
     if (R.want && R.items.some(x => x.key === R.want)) { R.stack.scrollTo(R.want); R.want = null; }
     paintRail();
     paintSum();
@@ -508,6 +600,8 @@ FEAT.peek = (() => {
     if (!fr.classList.contains('ws-drag')) fr.style.setProperty('--ws-w', w + 'px');
     fr.style.setProperty('--ws-inset', insetOf(w, fw) + 'px');
     R.wide = !phone() && (full ? fw : w) >= RAIL_MIN;
+    R.narrow = phone() || (full ? fw : w) < NARROW;
+    R.allBtn.hidden = R.narrow;
     R.host.classList.toggle('wide', R.wide);
     R.host.classList.toggle('rail-on', R.wide ? PK.rail : R.pop);
     R.grip.setAttribute('aria-valuemin', MIN_W); R.grip.setAttribute('aria-valuemax', Math.max(MIN_W, fw - MIN_CHAT)); R.grip.setAttribute('aria-valuenow', w);
@@ -544,6 +638,11 @@ FEAT.peek = (() => {
       else if (!phone()) { if (!PK.on) toggle(true); setFull(!PK.full); }
       return;
     }
+    if (mod && !ev.altKey && !ev.shiftKey && ev.code === 'KeyP' && live()) {
+      ev.preventDefault(); ev.stopPropagation();
+      quickFind();
+      return;
+    }
     const at = document.activeElement;
     const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(at?.tagName) || at?.isContentEditable;
     if (!panelOn() || typing || mod || ev.altKey || !(R.host.contains(at) || (at === document.body && isFull(frames().clientWidth)))) return;
@@ -554,7 +653,7 @@ FEAT.peek = (() => {
   }
 
   const KEYS = {
-    t: toggleRail, w: toggleWrap, X: toggleAll, x: collapseCard,
+    t: toggleRail, w: toggleWrap, X: toggleAll, x: collapseCard, n: () => jumpBlock(1), p: () => jumpBlock(-1),
     j: () => stepCard(1), ']': () => stepCard(1), k: () => stepCard(-1), '[': () => stepCard(-1),
     f: resume, 1: () => setScope(firstScope(R.ck.items || [], isBusy(claude(R.sess)))), 2: () => setScope({ kind: 'wip' }),
   };

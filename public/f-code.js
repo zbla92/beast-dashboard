@@ -418,6 +418,39 @@ FEAT.code = (() => {
     return data;
   }
 
+  function quickOpen(roots, anchor, onPick, o = {}) {
+    if (!roots.length) return;
+    const multi = roots.length > 1;
+    openPop(anchor, 'cv-qopop', el => {
+      const data = { list: null, truncated: false, error: null };
+      const opt = (icon, label, sub, onclick) => h('button', { class: 'cv-opt', role: 'option', onclick: () => { closePop(); onclick(); } },
+        h('span', { class: 'cv-optic' }, ic(icon, 15)),
+        h('span', { class: 'cv-optt' }, h('span', { class: 'cv-optn1' }, label), sub ? h('span', { class: 'cv-optn2' }, sub) : null));
+      const fileOpt = x => opt('file', baseOf(x.rel), multi ? [rootInfo(x.root).name, dirOf(x.rel)].filter(Boolean).join(' / ') : dirOf(x.rel), () => onPick(x.root, x.rel));
+      const rows = q => {
+        if (data.error) return [h('div', { class: 'cv-optnone' }, data.error)];
+        if (!data.list) return [h('div', { class: 'cv-skel rows' }, skelBars(5, 40, 50))];
+        const path = q.replace(/^\/+/, '');
+        const needle = q.replace(/\s+/g, '');
+        const hits = needle
+          ? data.list.map(x => ({ x, score: fuzzyScore(needle, x.rel) })).filter(x => x.score >= 0).sort((a, b) => b.score - a.score).slice(0, MAX_RESULTS).map(x => x.x)
+          : data.list.slice(0, MAX_RESULTS);
+        return [
+          ...hits.map(fileOpt),
+          o.onCreate && path && !path.endsWith('/') && !data.list.some(x => x.rel === path) ? opt('plus', `Create ${path}`, null, () => o.onCreate(path)) : null,
+          o.onCreate && path.endsWith('/') ? h('div', { class: 'cv-optnone' }, `Type a name to create a file in ${path}`) : null,
+          !hits.length && !path ? h('div', { class: 'cv-optnone' }, 'No files found') : null,
+          data.truncated ? h('div', { class: 'cv-optnone' }, 'Showing the first files only.') : null,
+        ].filter(Boolean);
+      };
+      const refill = comboBox(el, o.onCreate ? 'Find a file or type a new path' : 'Find a file', rows);
+      if (o.prefill) { el.querySelector('.cv-search').value = o.prefill; refill(); }
+      Promise.all(roots.map(root => loadPaths(root).then(d => ({ root, d }))))
+        .then(all => { data.list = all.flatMap(({ root, d }) => d.paths.map(rel => ({ root, rel }))); data.truncated = all.some(({ d }) => d.truncated); }, e => { data.error = e.message; })
+        .then(() => { if (el.isConnected) refill(); });
+    });
+  }
+
   function editorEl(text, lang, o) {
     const plain = text.length > MAX_OVERLAY;
     const gutter = h('div', { class: 'ed-gut', 'aria-hidden': 'true' });
@@ -984,7 +1017,7 @@ FEAT.code = (() => {
 
     function buildFiles() {
       D.treeHost = h('div', { class: 'cv-scroll cv-tree' });
-      D.findBtn = h('button', { class: 'cv-ib', title: 'Find or create a file (Ctrl+P)', 'aria-label': 'Find or create a file', onclick: () => quickOpen() }, ic('search', 15));
+      D.findBtn = h('button', { class: 'cv-ib', title: 'Find or create a file (Ctrl+P)', 'aria-label': 'Find or create a file', onclick: () => findFile() }, ic('search', 15));
       return h('div', { class: 'cv-tab' },
         h('div', { class: 'cv-tabbar' }, h('span', { class: 'cv-sect' }, 'Files'), typeof helpTip === 'function' ? helpTip('files') : null,
           h('span', { class: 'cv-tabacts' }, D.findBtn, h('button', { class: 'cv-ib', title: 'Reload the file tree', 'aria-label': 'Reload the file tree', onclick: () => { stamp.tree = null; paintTree(); } }, ic('refresh', 15)))),
@@ -1003,37 +1036,8 @@ FEAT.code = (() => {
       openFile(rel, 'content');
     }
 
-    function quickOpen(prefill = '') {
-      const id = C.root;
-      if (!id) return;
-      openPop(D.findBtn, 'cv-qopop', el => {
-        const data = { list: null, truncated: false, error: null };
-        const opt = (icon, label, sub, onclick) => h('button', { class: 'cv-opt', role: 'option', onclick: () => { closePop(); onclick(); } },
-          h('span', { class: 'cv-optic' }, ic(icon, 15)),
-          h('span', { class: 'cv-optt' }, h('span', { class: 'cv-optn1' }, label), sub ? h('span', { class: 'cv-optn2' }, sub) : null));
-        const fileOpt = rel => opt('file', baseOf(rel), dirOf(rel), () => openFile(rel));
-        const rows = q => {
-          if (data.error) return [h('div', { class: 'cv-optnone' }, data.error)];
-          if (!data.list) return [h('div', { class: 'cv-skel rows' }, skelBars(5, 40, 50))];
-          const path = q.replace(/^\/+/, '');
-          const needle = q.replace(/\s+/g, '');
-          const hits = needle
-            ? data.list.map(rel => ({ rel, score: fuzzyScore(needle, rel) })).filter(x => x.score >= 0).sort((a, b) => b.score - a.score).slice(0, MAX_RESULTS).map(x => x.rel)
-            : data.list.slice(0, MAX_RESULTS);
-          return [
-            ...hits.map(fileOpt),
-            path && !path.endsWith('/') && !data.list.includes(path) ? opt('plus', `Create ${path}`, null, () => createFile(path)) : null,
-            path.endsWith('/') ? h('div', { class: 'cv-optnone' }, `Type a name to create a file in ${path}`) : null,
-            !hits.length && !path ? h('div', { class: 'cv-optnone' }, 'No files found') : null,
-            data.truncated ? h('div', { class: 'cv-optnone' }, 'Showing the first files only.') : null,
-          ].filter(Boolean);
-        };
-        const refill = comboBox(el, 'Find a file or type a new path', rows);
-        if (prefill) { el.querySelector('.cv-search').value = prefill; refill(); }
-        loadPaths(id)
-          .then(d => { data.list = d.paths; data.truncated = !!d.truncated; }, e => { data.error = e.message; })
-          .then(() => { if (el.isConnected) refill(); });
-      });
+    function findFile(prefill = '') {
+      if (C.root) quickOpen([C.root], D.findBtn, (_, rel) => openFile(rel), { prefill, onCreate: createFile });
     }
 
     function paintTree() {
@@ -1043,7 +1047,7 @@ FEAT.code = (() => {
       stamp.tree = C.root; stamp.live = sigOf(C.root);
       const box = h('div', { class: 'cv-treebox' });
       D.treeHost.replaceChildren(box);
-      tabFiles(box, { id: C.root, isGit: true, name: r.name, rel: '', path: r.path }, { st: TREE, key: 'bd.code.fopen', newIn: dir => quickOpen(dir + '/') });
+      tabFiles(box, { id: C.root, isGit: true, name: r.name, rel: '', path: r.path }, { st: TREE, key: 'bd.code.fopen', newIn: dir => findFile(dir + '/') });
       D.fileV.replaceChildren(box.querySelector('.fprev'));
       box.addEventListener('click', ev => { if (ev.target.closest('.frow.file') && phone()) { enterView(); paint(); } });
     }
@@ -1726,6 +1730,28 @@ FEAT.code = (() => {
   }
 
   const STATUS_TITLE = { M: 'modified', A: 'added', D: 'deleted', R: 'renamed', '?': 'untracked', U: 'conflict' };
+  async function treeRows(p, o, rel, box, depth) {
+    const st = o.st;
+    box.innerHTML = ''; let d; try { d = await api(`tree/${p.id}?path=${encodeURIComponent(rel)}`); } catch (e) { box.append(h('div', { class: 'dim' }, e.message)); return; }
+    if (d.error) { box.append(h('div', { class: 'dim' }, d.error)); return; }
+    if (o.newest) d.entries.sort((a, b) => (b.mtime || 0) - (a.mtime || 0) || a.name.localeCompare(b.name));   // Downloads: last modified first, folders and files together (like a file manager sorted by date)
+    if (!d.entries.length && !depth) box.append(h('div', { class: 'dim', style: 'padding:12px' }, 'empty'));
+    for (const e of d.entries) {
+      if (e.type === 'dir') {
+        const kids = h('div', { class: 'fkids' }); const isOpen = st.open.has(e.path);
+        const row = h('div', { class: 'frow dir' + (e.changed ? ' has' : '') + (e.skip ? ' skip' : ''), style: `padding-left:${8 + depth * 14}px`, title: e.skip ? 'build / dependency folder' : e.path, 'data-path': e.path },
+          o.chk?.(e.path), h('span', { class: 'fcaret' }, ico(isOpen ? 'chevronDown' : 'chevronRight', 12)), h('span', { class: 'fico' }, ico(isOpen ? 'folderOpen' : 'folder', 15)), h('span', { class: 'fname' }, e.name), o.newIn ? h('button', { class: 'fplus', title: 'New file in ' + e.path, 'aria-label': 'New file in ' + e.path, onclick: ev => { ev.stopPropagation(); o.newIn(e.path); } }, ico('plus', 13)) : null, e.changed ? h('span', { class: 'fchg', title: e.changed + ' changed files inside' }, e.changed) : null);
+        row.onclick = () => { const now = !st.open.has(e.path); if (now) st.open.add(e.path); else st.open.delete(e.path); localStorage.setItem(o.key, JSON.stringify([...st.open].slice(-200))); row.querySelector('.fcaret').replaceChildren(ico(now ? 'chevronDown' : 'chevronRight', 12)); row.querySelector('.fico').replaceChildren(ico(now ? 'folderOpen' : 'folder', 15)); kids.classList.toggle('hidden', !now); if (now && !kids.childElementCount) treeRows(p, o, e.path, kids, depth + 1); };
+        if (!isOpen) kids.classList.add('hidden'); else treeRows(p, o, e.path, kids, depth + 1);
+        box.append(row, kids);
+      } else {
+        const row = h('div', { class: 'frow file' + (e.status ? ' has st' + (e.status === '?' ? 'Q' : e.status) : '') + (st.sel === e.path ? ' on' : ''), style: `padding-left:${8 + depth * 14}px`, title: e.path + ' · ' + fmtB(e.size) + (e.status ? ' · ' + (STATUS_TITLE[e.status] || e.status) : ''), 'data-path': e.path },
+          o.chk?.(e.path), h('span', { class: 'fcaret' }), h('span', { class: 'fico' }, fileIcon(e.name)), h('span', { class: 'fname' }, e.name), e.status ? h('span', { class: 'chst s' + (e.status === '?' ? 'Q' : e.status), title: STATUS_TITLE[e.status] || e.status }, e.status) : null, h('span', { class: 'fsize mono' }, fmtB(e.size) + (o.newest && e.mtime ? ' · ' + ago(e.mtime) : '')));
+        row.onclick = () => o.onFile(e, row);
+        box.append(row);
+      }
+    }
+  }
   // o: { st: own state (open folders / selection), key: localStorage key for open folders, select: checkboxes + bulk
   // download (zip) / delete, noEdit, newest: files newest-first }. Projects use the defaults; ~/Downloads passes all of them.
   function tabFiles(el, p, o = {}) {
@@ -1752,27 +1778,8 @@ FEAT.code = (() => {
     renderSel();
     const gitTarget = p.isGit ? p : byId()[p.parent];
     const repoRel = path => (gitTarget && !p.isGit ? p.rel.slice(gitTarget.rel.length + 1) + '/' : '') + path;
-    const loadDir = async (rel, box, depth) => {
-      box.innerHTML = ''; let d; try { d = await api(`tree/${p.id}?path=${encodeURIComponent(rel)}`); } catch (e) { box.append(h('div', { class: 'dim' }, e.message)); return; }
-      if (d.error) { box.append(h('div', { class: 'dim' }, d.error)); return; }
-      if (o.newest) d.entries.sort((a, b) => (b.mtime || 0) - (a.mtime || 0) || a.name.localeCompare(b.name));   // Downloads: last modified first, folders and files together (like a file manager sorted by date)
-      if (!d.entries.length && !depth) box.append(h('div', { class: 'dim', style: 'padding:12px' }, 'empty'));
-      for (const e of d.entries) {
-        if (e.type === 'dir') {
-          const kids = h('div', { class: 'fkids' }); const isOpen = st.open.has(e.path);
-          const row = h('div', { class: 'frow dir' + (e.changed ? ' has' : '') + (e.skip ? ' skip' : ''), style: `padding-left:${8 + depth * 14}px`, title: e.skip ? 'build / dependency folder' : e.path, 'data-path': e.path },
-            chk(e.path), h('span', { class: 'fcaret' }, ico(isOpen ? 'chevronDown' : 'chevronRight', 12)), h('span', { class: 'fico' }, ico(isOpen ? 'folderOpen' : 'folder', 15)), h('span', { class: 'fname' }, e.name), o.newIn ? h('button', { class: 'fplus', title: 'New file in ' + e.path, 'aria-label': 'New file in ' + e.path, onclick: ev => { ev.stopPropagation(); o.newIn(e.path); } }, ico('plus', 13)) : null, e.changed ? h('span', { class: 'fchg', title: e.changed + ' changed files inside' }, e.changed) : null);
-          row.onclick = () => { const now = !st.open.has(e.path); if (now) st.open.add(e.path); else st.open.delete(e.path); localStorage.setItem(okey, JSON.stringify([...st.open].slice(-200))); row.querySelector('.fcaret').replaceChildren(ico(now ? 'chevronDown' : 'chevronRight', 12)); row.querySelector('.fico').replaceChildren(ico(now ? 'folderOpen' : 'folder', 15)); kids.classList.toggle('hidden', !now); if (now && !kids.childElementCount) loadDir(e.path, kids, depth + 1); };
-          if (!isOpen) kids.classList.add('hidden'); else loadDir(e.path, kids, depth + 1);
-          box.append(row, kids);
-        } else {
-          const row = h('div', { class: 'frow file' + (e.status ? ' has st' + (e.status === '?' ? 'Q' : e.status) : '') + (st.sel === e.path ? ' on' : ''), style: `padding-left:${8 + depth * 14}px`, title: e.path + ' · ' + fmtB(e.size) + (e.status ? ' · ' + (STATUS_TITLE[e.status] || e.status) : ''), 'data-path': e.path },
-            chk(e.path), h('span', { class: 'fcaret' }), h('span', { class: 'fico' }, fileIcon(e.name)), h('span', { class: 'fname' }, e.name), e.status ? h('span', { class: 'chst s' + (e.status === '?' ? 'Q' : e.status), title: STATUS_TITLE[e.status] || e.status }, e.status) : null, h('span', { class: 'fsize mono' }, fmtB(e.size) + (o.newest && e.mtime ? ' · ' + ago(e.mtime) : '')));
-          row.onclick = () => { st.editing = false; if (st.sel !== e.path) { st.mode = 'auto'; st.line = 0; } st.sel = e.path; for (const x of tree.querySelectorAll('.frow.file.on')) x.classList.remove('on'); row.classList.add('on'); showFile(e); };
-          box.append(row);
-        }
-      }
-    };
+    const rows = { st, key: okey, chk, newest: o.newest, newIn: o.newIn, onFile: (e, row) => { st.editing = false; if (st.sel !== e.path) { st.mode = 'auto'; st.line = 0; } st.sel = e.path; for (const x of tree.querySelectorAll('.frow.file.on')) x.classList.remove('on'); row.classList.add('on'); showFile(e); } };
+    const loadDir = (rel, box, depth) => treeRows(p, rows, rel, box, depth);
     const cur = { e: null, mtime: 0, text: null };
     const reveal = path => { path.split('/').slice(0, -1).forEach((_, i, dirs) => st.open.add(dirs.slice(0, i + 1).join('/'))); loadDir('', tree, 0); };
     const showFile = async (e, flash, keepView) => {
@@ -1913,5 +1920,5 @@ FEAT.code = (() => {
     loadDir('', tree, 0).then(() => { if (st.sel) { const row = tree.querySelector(`.frow.file[data-path="${CSS.escape(st.sel)}"]`); if (row) row.click(); else if (DRAFTS.get(fileKey(p.id, st.sel))?.isNew) showFile({ name: st.sel.split('/').pop(), path: st.sel, size: 0, isNew: true }); else { const parts = st.sel.split('/'); if (parts.length > 1) { for (let i = 1; i < parts.length; i++) st.open.add(parts.slice(0, i).join('/')); loadDir('', tree, 0).then(() => setTimeout(() => { const r2 = tree.querySelector(`.frow.file[data-path="${CSS.escape(st.sel)}"]`); if (r2) r2.click(); }, 400)); } } } else if (o.newest && !IS_PHONE) tree.querySelector('.frow.file')?.click(); });
   }
 
-  return { tabFiles, diff: diffEl, hunks: hunksEl, lines: codeEl, open: V.open, back: V.back, onState, deepLink, state: V.C, stack: makeStack, parse: parseDiff, stat: statEl, letter: letterEl, icon: ic, changed: changedLines, rootInfo, rootForPath, sessionRoots, wsOf, pending: id => pending(wipRoot(id)), detail: id => { loadDetail(id); return det.get(id)?.data || null; } };
+  return { tabFiles, quickOpen, tree: treeRows, diff: diffEl, hunks: hunksEl, lines: codeEl, open: V.open, back: V.back, onState, deepLink, state: V.C, stack: makeStack, parse: parseDiff, stat: statEl, letter: letterEl, icon: ic, changed: changedLines, rootInfo, rootForPath, sessionRoots, wsOf, pending: id => pending(wipRoot(id)), detail: id => { loadDetail(id); return det.get(id)?.data || null; } };
 })();
