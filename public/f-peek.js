@@ -537,7 +537,7 @@ FEAT.peek = (() => {
     if (f.error) R.fileEl.replaceChildren(note(f.error));
     else if (f.text == null) R.fileEl.replaceChildren(note('Loading…'));
     else if (f.binary) R.fileEl.replaceChildren(note('Binary file, nothing to show.'));
-    else R.fileEl.replaceChildren(lines(f.text, langOf(f.rel), { wrap: wrapOn(), line: f.line, rel: f.rel, root: rootInfo(f.root).path, flash: f.flash }), f.truncated ? note('Cut off after 2 MB.') : null);
+    else R.fileEl.replaceChildren(...[lines(f.text, langOf(f.rel), { wrap: wrapOn(), line: f.line, rel: f.rel, root: rootInfo(f.root).path, flash: f.flash }), f.truncated ? note('Cut off after 2 MB.') : null].filter(Boolean));
     R.fileEl.querySelectorAll('.cvn').forEach(c => c.classList.toggle('chg', f.bars.has(+c.dataset.n)));
     R.fileEl.querySelector('.cvl.hit')?.scrollIntoView({ block: 'center' });
   }
