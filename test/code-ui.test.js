@@ -120,8 +120,8 @@ test('a kept new-file draft is saved as a create, never against a base time', ()
   assert.match(edit, /if \(kept && kept\.isNew\) content\.isNew = true;/);
 });
 
-test('the tool card open button opens the file as a plain path', () => {
-  assert.match(src, /openAbs\(t\.file\); \}/);
+test('the side panel code lives in f-peek.js, not in the Code view', () => {
+  for (const name of ['paintPanel', 'toggleWs', 'termBar', 'openDiff', 'openAbs', 'cvpanel', 'MAX_KEPT', 'closeSheet']) assert.ok(!src.includes(name), name);
 });
 
 test('every diff section carries the file it shows', () => {

@@ -1252,7 +1252,7 @@ function sessMenu(ev, name) {
     cl ? { label: 'Rename…', icon: ico('pencil', 15), onclick: () => renameDialog(name) } : null,
     seenFinished(cl) ? { label: 'Mark unread', icon: ico('bell', 15), title: 'show it as done again until someone opens it', onclick: () => api('claude-unread', { session: name }).then(() => toast('marked unread')).catch(e => toast(e.message, 'err')) } : null,
     chat && FEAT.session?.move ? { label: 'Move to folder…', icon: ico('folder', 15), disabled: !idle, title: 'same conversation, Claude continues in another project or folder (only when idle)', onclick: () => FEAT.session.move(name) } : null,
-    proj ? { label: 'Files…', sub: dirty ? dirty + ' changes' : '', icon: ico('folder', 15), title: 'files and changes of this chat', onclick: () => FEAT.code?.showFiles() } : null,
+    proj ? { label: 'Files…', sub: dirty ? dirty + ' changes' : '', icon: ico('folder', 15), title: 'files and changes of this chat', onclick: () => FEAT.peek?.showFiles() } : null,
     (cl && cl.hooked) || muted ? { label: muted ? 'Unmute notifications' : 'Mute notifications', sub: muted ? 'muted now' : '', icon: ico(muted ? 'bell' : 'bellOff', 15), onclick: () => api('claude-mute', { session: name, muted: !muted }).then(r => toast(r.muted.includes(name) ? 'muted' : 'unmuted')).catch(e => toast(e.message, 'err')) } : null,
     upd ? { label: upgrading ? 'Installing update…' : 'Update Claude Code', sub: upgrading ? '' : upd.version, icon: ico('refresh', 15), disabled: upgrading, title: upgrading ? `${updHow} is running…` : upd.via === 'native' ? `Claude Code ${upd.version} is out — install it (${updHow})` : `Claude Code ${upd.version} is out — install it (${updHow}), then restart this session (same conversation, --resume)`, onclick: () => updateClaude({ name, project: sess?.project }) } :
     cl && needsRestart(cl) ? { label: 'Restart on new version', sub: wantVersion(cl), icon: ico('refresh', 15), title: `running Claude Code ${cl.version} — restart on ${wantVersion(cl)} (same conversation)`, onclick: () => restartSession({ name, project: sess?.project }) } : null,
@@ -1508,7 +1508,7 @@ async function renderSessionDrawer(full = true) {
     const root = pr ? pr.path : (t.cwd || ''); const rel = f => root && f.startsWith(root + '/') ? f.slice(root.length + 1) : f;
     body.append(h('div', { class: 'dim', style: 'margin-bottom:8px;font-size:12px' }, 'Newest first. Click a file to open it in the Files panel.'));
     for (const f of list) { const r = rel(f.path);
-      body.append(h('div', { class: 'chfile', title: f.path, onclick: () => { closeDrawer(); FEAT.code?.openFile(f.path); } },
+      body.append(h('div', { class: 'chfile', title: f.path, onclick: () => { closeDrawer(); FEAT.peek?.openFile(f.path); } },
         h('span', { class: 'chst s' + (f.tool === 'Write' ? 'A' : 'M') }, f.tool === 'Write' ? 'W' : 'E'), fileIcon(f.path), h('span', { class: 'chpath' }, r), h('span', { class: 'dim mono', style: 'font-size:11px' }, ago(f.at) + ' ago'), h('span', { class: 'caret' }, ico('chevronRight', 12)))); }
     return;
   }
@@ -1730,7 +1730,7 @@ function toolDetailView(d) {
   if (d.error && !d.name) return h('div', { class: 'dim' }, d.error);
   const pre = (txt, cls = '') => h('pre', { class: 'mcode tout ' + cls }, txt);
   if (d.name === 'Bash' || d.name === 'PowerShell') return [pre('$ ' + d.cmd, 'tcmd'), d.out ? pre(d.out) : h('div', { class: 'dim tnone' }, d.done ? 'no output' : 'running…')];
-  if (d.hunks) return [h('div', { class: 'cvd-box cvd-tool' }, d.file ? h('button', { class: 'cvd-tfile', title: d.file, onclick: ev => { ev.stopPropagation(); FEAT.code.openFile(d.file); } }, fileIcon(d.file), h('span', null, d.file.split('/').pop())) : null, FEAT.code.hunks(d.hunks, langOf(d.file)), d.more ? h('div', { class: 'dim tnone' }, '… more changes not shown') : null), d.out ? pre(d.out, 'terr') : null];
+  if (d.hunks) return [h('div', { class: 'cvd-box cvd-tool' }, d.file ? h('button', { class: 'cvd-tfile', title: d.file, onclick: ev => { ev.stopPropagation(); FEAT.peek.openFile(d.file); } }, fileIcon(d.file), h('span', null, d.file.split('/').pop())) : null, FEAT.code.hunks(d.hunks, langOf(d.file)), d.more ? h('div', { class: 'dim tnone' }, '… more changes not shown') : null), d.out ? pre(d.out, 'terr') : null];
   if (d.name === 'Agent' || d.name === 'Task') return [h('details', { class: 'tprompt' }, h('summary', null, 'prompt'), pre(d.prompt)), d.out ? h('div', { class: 'ttext tans', html: mdLite(d.out) }) : h('div', { class: 'dim tnone' }, 'working…')];
   if (d.qa) return h('div', { class: 'tqa' }, d.qa.map(x => h('div', null, h('div', { class: 'q' }, x.q), h('div', { class: 'a' }, x.a || '—'))));
   return [d.input && d.input !== '{}' ? pre(d.input) : null, d.out ? pre(d.out) : d.image ? h('div', { class: 'dim tnone' }, 'image') : null];
@@ -2207,7 +2207,7 @@ function keysStayOnPage(frame) {
   addEventListener('blur', pull);
   return frame;
 }
-const OVERLAY_OPEN = { drawer: () => !!UI.drawer, modal: modalOpen, palette: () => PAL.open, tip: () => !!FEAT.help?.tipOpen(), help: () => !!FEAT.help?.layerOpen(), peek: () => !!FEAT.code?.sheetOpen() };   // the Code steps are judged by FEAT.code
+const OVERLAY_OPEN = { drawer: () => !!UI.drawer, modal: modalOpen, palette: () => PAL.open, tip: () => !!FEAT.help?.tipOpen(), help: () => !!FEAT.help?.layerOpen(), peek: () => !!FEAT.peek?.sheetOpen() };   // the Code steps are judged by FEAT.code
 function curLoc() { return { v: UI.view, t: TERM.open ? (IS_PHONE && TERM.showList ? '' : TERM.active || '') : null }; }
 const sameLoc = (a, b) => !!a && !!b && a.v === b.v && a.t === b.t;
 const isEntry = s => !!s && typeof s === 'object' && typeof s.depth === 'number' && typeof s.bd === 'string';
@@ -2314,7 +2314,7 @@ function closeOverlays(left) {
       // pushState here has no user gesture, and Chrome would then make the next Back jump over the entry below.
       if (modalOpen()) { if (one) { LAYERS.modal = true; LAYERS.depth++; LAYERS.reuse = false; layerForward(); return true; } $('#modal').classList.add('hidden'); }
     }
-    else if (FEAT.code?.sheetOpen()) FEAT.code.closeSheet();
+    else if (FEAT.peek?.sheetOpen()) FEAT.peek.closeSheet();
     else if (UI.drawer) closeDrawer(false);
     else if (left[0] && left[0].bd === 'term' && TERM.open) closeTermPanel(false);   // an entry from before pages were entries (a reload onto an update)
     else if (one && (!left[0] || left[0].bd === 'code' || left[0].bd === 'layer') && UI.view === 'code' && !TERM.open) { if (feat('back').some(Boolean)) return true; break; }

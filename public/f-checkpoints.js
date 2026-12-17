@@ -76,7 +76,7 @@
 
   function peekTurn(name, e, x, file) {
     const title = e.kind === 'undo' ? 'Undo at ' + hm(e.startAt) : `Turn #${e.n} · ${hm(e.startAt)}`;
-    if (!FEAT.code.openDiff({ session: name, id: e.id, top: x.top, files: x.list, file, title })) toast('Could not open this turn in the viewer', 'err');
+    if (!FEAT.peek.openTurn({ session: name, id: e.id, top: x.top, files: x.list, file, title })) toast('Could not open this turn in the viewer', 'err');
   }
 
   async function openTurn(name, id) {

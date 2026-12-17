@@ -73,7 +73,7 @@
   function ask() {
     const text = refOf(RV.pick);
     clearPick();
-    if (FEAT.code?.toChat()) setTimeout(() => insertRef(text), 300); else insertRef(text);
+    if (FEAT.peek?.toChat()) setTimeout(() => insertRef(text), 300); else insertRef(text);
   }
 
   function setPick(scope, where, side, a, b, source) {

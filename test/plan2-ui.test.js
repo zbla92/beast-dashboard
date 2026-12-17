@@ -469,7 +469,7 @@ const lifeBoot = async ({ sums, archived = [], files = false, stored = null, pho
   const calls = { api: [], toast: [], feat: [], saved: [], opened: [], undo: [] };
   const store = { sums, archived };
   const filesState = { on: files };
-  const FEAT = { code: { filesOn: () => filesState.on } };
+  const FEAT = { peek: { filesOn: () => filesState.on } };
   const S = { settings: { plans: true }, projects, runtime: { sessions: [{ name: active, project, claude }] } };
   const TERM = { open: true, active, view: {} };
   const p = boot({

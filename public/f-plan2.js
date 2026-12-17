@@ -1165,7 +1165,7 @@
     panelChanged();
   }
 
-  const filesOn = () => !!(FEAT.code && FEAT.code.filesOn && FEAT.code.filesOn());
+  const filesOn = () => !!(FEAT.peek && FEAT.peek.filesOn && FEAT.peek.filesOn());
 
   function rightOpen(which) {
     const name = TERM.active;

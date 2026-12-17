@@ -103,7 +103,7 @@ FEAT.preview = (() => {
     ev.preventDefault(); ev.stopPropagation();
     if (hit.classList.contains('mcopy')) { copyBlock(hit); return; }
     const path = hit.dataset.path, line = +hit.dataset.line || 0;
-    if (!mediaOf(path) && !isHtml(path) && FEAT.code.peek(path, line)) return;
+    if (!mediaOf(path) && !isHtml(path) && FEAT.peek.open(path, line)) return;
     open(path, line, imagesOf(hit));
   }, true);
 

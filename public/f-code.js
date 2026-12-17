@@ -7,19 +7,17 @@ FEAT.code = (() => {
   const POP = { close: null, anchor: null };
   const phone = () => matchMedia('(max-width: 900px)').matches;
   const touch = () => matchMedia('(hover: none)').matches;
-  const WS = { on: !phone() && localStorage.getItem('bd.code.ws') === '1', w: +localStorage.getItem('bd.code.wsw') || 460, size: 'side', layer: false, host: null, ret: null, handle: null };
   const readPrefs = () => { try { return JSON.parse(localStorage.getItem('bd.code.prefs')) || {}; } catch { return {}; } };
   const readDrafts = () => { try { return JSON.parse(sessionStorage.getItem('bd.code.drafts')) || []; } catch { return []; } };
   const DRAFTS = new Map(readDrafts());
   const PATHS = new Map();
   const readOpenFolders = () => { try { return JSON.parse(localStorage.getItem('bd.code.fopen') || '[]'); } catch { return []; } };
-  const PREF = { layout: 'auto', wrapLines: null, ws: false, scope: 'all', tab: 'changes', panelTab: 'changes', w: 340, ...readPrefs() };
+  const PREF = { layout: 'auto', wrapLines: null, ws: false, scope: 'all', tab: 'changes', w: 340, ...readPrefs() };
   const savePrefs = () => localStorage.setItem('bd.code.prefs', JSON.stringify(PREF));
 
   const LARGE_LINES = 3000;
   const MAX_FETCHES = 4;
   const PIN_MS = 2500;
-  const MAX_KEPT = 5;
   const SPLIT_MIN = 700;
   const MAX_OVERLAY = 60000;
   const MAX_RESULTS = 50;
@@ -496,8 +494,8 @@ FEAT.code = (() => {
       if (!p.hunks.length) { note(b, emptyReason(p)); return; }
       if (p.lines > LARGE_LINES && !b.force) { note(b, `Large diff: ${p.lines.toLocaleString()} lines.`, loadAnyway(b)); return; }
       highlight(p, langOf(baseOf(b.item.rel)));
-      const split = splitFor(scroller.clientWidth);
-      const wrap = wrapOn();
+      const split = opts.split ? opts.split() : splitFor(scroller.clientWidth);
+      const wrap = opts.wrap ? opts.wrap() : wrapOn();
       fill(b.body, linesEl(p, split, wrap), p.truncated ? noteEl('This diff was cut off because it is too long.') : null);
       b.painted = split + '|' + wrap;
     }
@@ -546,7 +544,7 @@ FEAT.code = (() => {
       b.caret = h('button', { class: 'cv-ib cvd-caret', onclick: flip }, ic('chevronDown', 15));
       b.stat = statEl(item.add || 0, item.del || 0);
       b.body = h('div', { class: 'cvd-body' }, skeleton(item));
-      b.el = h('section', { class: 'cvd-file', 'data-rel': rel, 'data-root': opts.root() },
+      b.el = h('section', { class: 'cvd-file', 'data-rel': rel, 'data-root': item.root || opts.root() },
         h('header', { class: 'cvd-head', onclick: flip },
           b.caret,
           letterEl(item.letter),
@@ -588,7 +586,7 @@ FEAT.code = (() => {
     return {
       list, set,
       repaintAll() {
-        const key = splitFor(scroller.clientWidth) + '|' + wrapOn();
+        const key = (opts.split ? opts.split() : splitFor(scroller.clientWidth)) + '|' + (opts.wrap ? opts.wrap() : wrapOn());
         for (const b of blocks.values()) if (b.parsed && b.painted !== key) paintBlock(b);
       },
       reload() { for (const b of blocks.values()) { if (b.state === 'loading') b.ctl?.abort(); b.state = 'idle'; } pump(); },
@@ -608,16 +606,15 @@ FEAT.code = (() => {
     };
   }
 
-  function addToChat(anchor, root, label, session) {
+  function addToChat(anchor, root, label) {
     const insert = async name => {
       try {
         const { text } = await api('wip-brief?root=' + enc(root));
         FEAT.wip.insertDraft(name, text);
-        if (!session) openTerm(name);
+        openTerm(name);
         toast(label + ' added to the draft. Review and send it.', 'ok');
       } catch (e) { toast('Could not add it: ' + e.message, 'err'); }
     };
-    if (session) { insert(session); return; }
     const live = S.runtime.sessions.filter(s => s.claude && s.claude.state !== 'ended');
     if (!live.length) { toast('No live Claude session to add it to', 'err'); return; }
     openMenu({ currentTarget: anchor }, [{ header: 'Add work in progress to' }, ...live.map(s => ({ label: s.claude.label || chatTitle(s.claude) || s.name, sub: s.name, onclick: () => insert(s.name) }))]);
@@ -656,24 +653,17 @@ FEAT.code = (() => {
     return null;
   }
 
-  function make(kind) {
-    const panel = kind === 'panel';
-    const C = { root: null, tab: panel ? PREF.panelTab : PREF.tab, step: 'list', layers: 0, sess: null, ws: null, fromTerm: null, sel: null, one: null, want: null, commit: null, commitData: null, port: null, pin: null };
+  function make() {
+    const C = { root: null, tab: PREF.tab, step: 'list', layers: 0, sess: null, ws: null, fromTerm: null, sel: null, one: null, want: null, commit: null, commitData: null, port: null };
     const TREE = { open: new Set(readOpenFolders()), sel: null, mode: 'auto', line: 0, editing: false, wide: false };
     const HIST = { root: null, sig: null, commits: [], more: false, loading: false, tok: 0, err: null };
-    const D = { focusBtns: [] };
-    const PK = { tabs: [], key: '' };
-    const stamp = { tree: null, live: '', frame: null, commitTok: 0, avatar: '', arrows: '', empty: '', meta: '', pk: '', wide: null, sized: false };
+    const D = {};
+    const stamp = { tree: null, live: '', frame: null, commitTok: 0, avatar: '', arrows: '', empty: '', meta: '', wide: null, sized: false };
     const rowBusy = new Set();
     const busyBy = new Map();
     const errBy = new Map();
 
-    const focused = () => panel && WS.size === 'focus' && !phone();
-    const stacked = () => (panel && !focused()) || phone();
-    const single = () => panel || phone();
-    const layered = () => !panel && phone();
-    const active = () => panel ? panelOn() : UI.view === 'code';
-    const hostEl = () => panel ? WS.host : document.getElementById('code');
+    const active = () => UI.view === 'code';
     const detail = () => C.root ? det.get(C.root)?.data || null : null;
     const info = () => detail()?.root || (C.root ? rootInfo(C.root) : null);
     const files = () => detail()?.files || [];
@@ -957,9 +947,8 @@ FEAT.code = (() => {
     }
 
     function openRow(f, sec) {
-      C.turn = null;
       C.sel = sec + ':' + f.rel;
-      if (single()) { C.one = f.rel; enterView(); paint(); return; }
+      if (phone()) { C.one = f.rel; enterView(); paint(); return; }
       if ((PREF.scope === 'staged' && !isStaged(f)) || (PREF.scope === 'unstaged' && !isChange(f))) setScope('all');
       paint();
       D.stack.scrollTo(f.rel);
@@ -968,28 +957,27 @@ FEAT.code = (() => {
     function enterView() {
       if (C.step === 'view') return;
       C.step = 'view';
-      if (layered()) { pushLayer('code'); C.layers = 1; }
+      if (phone()) { pushLayer('code'); C.layers = 1; }
     }
 
     function closeView() { C.step = 'list'; C.one = null; }
 
     function dropViewLayer() {
-      if (C.layers && layered()) { C.layers = 0; popLayer(); }
+      if (C.layers && phone()) { C.layers = 0; popLayer(); }
     }
 
     function openFile(rel, mode = 'auto', line = 0) {
-      C.turn = null;
       TREE.sel = rel; TREE.mode = mode; TREE.line = line; TREE.editing = false;
       stamp.tree = null;
       setTab('files');
-      if (single()) enterView();
+      if (phone()) enterView();
       paint();
     }
 
     function setTab(tab) {
       if (C.tab === tab) return;
       C.tab = tab;
-      if (!panel) { PREF.tab = tab; savePrefs(); }
+      PREF.tab = tab; savePrefs();
     }
 
     function setScope(scope) { PREF.scope = scope; savePrefs(); }
@@ -1008,13 +996,6 @@ FEAT.code = (() => {
       if (stamp.live === sig) return;
       stamp.live = sig;
       TREE.refresh?.();
-    }
-
-    function fileChanged() {
-      const t = PK.tabs.find(x => x.rel === TREE.sel);
-      if (t && !t.kept && DRAFTS.has(fileKey(C.root, t.rel))) { keepTab(t); return; }
-      stamp.pk = null;
-      if (panel) paintPeek();
     }
 
     function createFile(rel) {
@@ -1038,7 +1019,7 @@ FEAT.code = (() => {
           const needle = q.replace(/\s+/g, '');
           const hits = needle
             ? data.list.map(rel => ({ rel, score: fuzzyScore(needle, rel) })).filter(x => x.score >= 0).sort((a, b) => b.score - a.score).slice(0, MAX_RESULTS).map(x => x.rel)
-            : [...new Set([...PK.tabs.map(t => t.rel), ...data.list])].slice(0, MAX_RESULTS);
+            : data.list.slice(0, MAX_RESULTS);
           return [
             ...hits.map(fileOpt),
             path && !path.endsWith('/') && !data.list.includes(path) ? opt('plus', `Create ${path}`, null, () => createFile(path)) : null,
@@ -1062,9 +1043,9 @@ FEAT.code = (() => {
       stamp.tree = C.root; stamp.live = sigOf(C.root);
       const box = h('div', { class: 'cv-treebox' });
       D.treeHost.replaceChildren(box);
-      tabFiles(box, { id: C.root, isGit: true, name: r.name, rel: '', path: r.path }, { st: TREE, key: 'bd.code.fopen', newIn: dir => quickOpen(dir + '/'), changed: fileChanged });
+      tabFiles(box, { id: C.root, isGit: true, name: r.name, rel: '', path: r.path }, { st: TREE, key: 'bd.code.fopen', newIn: dir => quickOpen(dir + '/') });
       D.fileV.replaceChildren(box.querySelector('.fprev'));
-      box.addEventListener('click', ev => { if (ev.target.closest('.frow.file') && single()) { enterView(); paint(); } });
+      box.addEventListener('click', ev => { if (ev.target.closest('.frow.file') && phone()) { enterView(); paint(); } });
     }
 
     function buildHistory() {
@@ -1140,7 +1121,7 @@ FEAT.code = (() => {
       C.commit = { root: C.root, hash: c.hash, subject: c.subject, short: c.short };
       C.commitData = null;
       const tok = ++stamp.commitTok; const id = C.root;
-      if (stacked()) enterView();
+      if (phone()) enterView();
       paint();
       const d = await api(`git/${enc(id)}/commit/${enc(c.hash)}`).catch(e => ({ error: e.message, files: [] }));
       if (tok !== stamp.commitTok) return;
@@ -1203,7 +1184,7 @@ FEAT.code = (() => {
     }
 
     function serverRow(s) {
-      const pick = () => { C.port = s.port; if (stacked()) enterView(); paint(); };
+      const pick = () => { C.port = s.port; if (phone()) enterView(); paint(); };
       return h('div', {
         class: 'cv-row', role: 'button', tabindex: '0', 'data-key': String(s.port), title: urlOfPort(s.port),
         onclick: pick, onkeydown: onActivate(pick),
@@ -1300,91 +1281,7 @@ FEAT.code = (() => {
         stamp.wide = wide;
         applyView();
       }).observe(D.vScroll);
-      return h('section', { class: 'cv-pane cv-main' }, ...(panel ? [buildPeek(), D.pkTabs] : []), D.stackV, D.fileWrap, D.frameV);
-    }
-
-    const peekRel = () => C.tab === 'files' ? TREE.sel : C.tab === 'changes' ? C.one : null;
-
-    function showRel(rel) { C.want = { root: C.root, rel }; paint(); }
-
-    function buildPeek() {
-      D.pkLet = h('span', { class: 'pk-let' });
-      D.pkDir = h('span', { class: 'cvd-dir' });
-      D.pkBase = h('b');
-      D.pkStat = statEl(0, 0);
-      D.pkDiff = h('button', { class: 'pk-segb', onclick: () => showRel(peekRel()) }, 'Diff');
-      D.pkFile = h('button', { class: 'pk-segb', onclick: () => openFile(peekRel(), 'content') }, 'File');
-      D.pkWrap = h('button', { class: 'cv-ib', title: 'Wrap long lines', 'aria-label': 'Wrap long lines', onclick: toggleWrap }, ic('wrap', 16));
-      D.pkTabs = h('div', { class: 'pk-tabs', role: 'tablist', hidden: true });
-      return h('header', { class: 'pk-head' },
-        h('button', { class: 'cv-ib cv-vback', title: 'Back', 'aria-label': 'Back', onclick: () => back(true) }, ic('back', 16)),
-        D.pkLet, h('span', { class: 'pk-path' }, D.pkDir, D.pkBase), D.pkStat,
-        h('div', { class: 'pk-seg', role: 'group', 'aria-label': 'Show' }, D.pkDiff, D.pkFile),
-        D.pkWrap, focusBtn(), closeBtn());
-    }
-
-    function toggleWrap() {
-      PREF.wrapLines = !wrapOn(); savePrefs();
-      applyView();
-      if (C.tab === 'files') { stamp.tree = null; paint(); }
-    }
-
-    function trackTab(rel) {
-      const key = C.sess + '|' + C.root;
-      if (PK.key !== key) { PK.key = key; PK.tabs = []; }
-      if (PK.tabs.some(t => t.rel === rel)) return;
-      const at = PK.tabs.findIndex(t => !t.kept);
-      if (at >= 0) PK.tabs[at] = { rel, kept: false }; else PK.tabs.push({ rel, kept: false });
-    }
-
-    function keepTab(t) {
-      t.kept = true;
-      const kept = PK.tabs.filter(x => x.kept);
-      if (kept.length > MAX_KEPT) PK.tabs.splice(PK.tabs.indexOf(kept[0]), 1);
-      stamp.pk = null;
-      paintPeek();
-    }
-
-    async function closeTab(t) {
-      const key = fileKey(C.root, t.rel);
-      if (DRAFTS.has(key)) {
-        const yes = await confirmBox({ title: `Discard changes in ${baseOf(t.rel)}?`, text: 'Your unsaved edits to this file will be lost.', ok: 'Discard changes', danger: true });
-        if (!yes) return;
-        dropDraft(key);
-      }
-      const at = PK.tabs.indexOf(t);
-      PK.tabs.splice(at, 1);
-      if (t.rel === peekRel()) showRel(PK.tabs[Math.min(at, PK.tabs.length - 1)].rel);
-      else { stamp.pk = null; paintPeek(); }
-    }
-
-    function paintPeek() {
-      const rel = peekRel();
-      const on = !!rel && (!stacked() || C.step === 'view');
-      D.el.classList.toggle('pk', on);
-      if (!on) { show(D.pkTabs, false); return; }
-      trackTab(rel);
-      const f = files().find(x => x.rel === rel);
-      const diffOn = C.tab === 'changes' || (!!f && TREE.mode !== 'content');
-      fill(D.pkLet, f ? letterEl(letterOf(f)) : null);
-      setText(D.pkDir, dirOf(rel) ? dirOf(rel) + '/' : '');
-      setText(D.pkBase, baseOf(rel));
-      D.pkStat.set(f?.add || 0, f?.del || 0);
-      D.pkDiff.disabled = !f;
-      D.pkDiff.classList.toggle('on', diffOn);
-      D.pkFile.classList.toggle('on', !diffOn);
-      D.pkWrap.setAttribute('aria-pressed', String(wrapOn()));
-      show(D.pkTabs, PK.tabs.length > 1);
-      const dirty = t => DRAFTS.has(fileKey(C.root, t.rel));
-      const key = PK.tabs.map(t => t.rel + (t.kept ? '!' : '') + (dirty(t) ? '*' : '')).join('|') + '@' + rel;
-      if (stamp.pk === key) return;
-      stamp.pk = key;
-      fill(D.pkTabs, ...PK.tabs.map(t => h('div', {
-        class: 'pk-tab' + (t.rel === rel ? ' on' : '') + (t.kept ? '' : ' pv'), role: 'tab', tabindex: '0', title: t.rel,
-        onclick: () => { if (t.rel === rel) keepTab(t); else showRel(t.rel); },
-        ondblclick: () => keepTab(t),
-        onkeydown: onActivate(() => showRel(t.rel)),
-      }, h('span', null, baseOf(t.rel)), dirty(t) ? h('i', { class: 'pk-dirty', title: 'Unsaved changes' }) : null, h('button', { class: 'pk-x', title: 'Close this tab', 'aria-label': 'Close this tab', onclick: ev => { ev.stopPropagation(); closeTab(t); } }, ic('x', 11)))));
+      return h('section', { class: 'cv-pane cv-main' }, D.stackV, D.fileWrap, D.frameV);
     }
 
     function applyView() {
@@ -1438,31 +1335,14 @@ FEAT.code = (() => {
       stamp.empty = key;
     }
 
-    const bigSkel = () => [h('div', { class: 'cv-skel big' }, skelBars(10, 30, 60))];
 
-    function paintTurnView() {
-      const t = C.turn;
-      const items = t.files.map(f => {
-        const url = `checkpoint-diff?session=${enc(t.session)}&id=${enc(t.id)}&top=${enc(t.top)}&file=${enc(f.f)}`;
-        return { key: f.f, rel: f.f, letter: f.s, add: f.a || 0, del: f.d || 0, binary: false, url, sig: url };
-      });
-      const one = single() ? C.one : null;
-      show(D.vScope, false); show(D.vPos, false); show(D.vPrev, false); show(D.vNext, false);
-      show(D.vMeta, false); stamp.meta = '';
-      setText(D.vLabel, one ? baseOf(one) : t.title);
-      D.vLabel.title = one || t.title;
-      D.stack.set(one ? items.filter(i => i.rel === one) : items, 'turn|' + t.id);
-      paintStat();
-      paintEmpty('', null);
-    }
 
     function paintChangesView() {
-      if (C.turn?.root === C.root) { paintTurnView(); return; }
       const d = detail();
       show(D.vScope, true);
       setText(D.vScopeT, SCOPES[PREF.scope]);
       show(D.vMeta, false); stamp.meta = '';
-      const one = single() ? C.one : null;
+      const one = phone() ? C.one : null;
       const shown = one ? orderedFiles().filter(f => f.rel === one) : scopeFiles();
       const list = orderedFiles();
       const pos = list.findIndex(f => f.rel === one);
@@ -1528,7 +1408,7 @@ FEAT.code = (() => {
 
     function pickRepo(id) {
       closePop();
-      if (stacked() && C.step === 'view') { closeView(); dropViewLayer(); }
+      if (phone() && C.step === 'view') { closeView(); dropViewLayer(); }
       select(id);
     }
 
@@ -1551,10 +1431,6 @@ FEAT.code = (() => {
       const low = q.toLowerCase();
       const hit = (...texts) => !low || texts.some(t => String(t || '').toLowerCase().includes(low));
       const none = () => [h('div', { class: 'cv-optnone' }, 'No repo matches')];
-      if (panel) {
-        const rows = sessionRoots(C.ws).map(rootInfo).filter(r => hit(r.name, r.branch)).map(r => repoRow(r.id, r.name, { project: r.project, sub: r.branch }));
-        return rows.length ? rows : none();
-      }
       const wip = wipList().filter(r => hit(r.name, r.branch, r.org));
       const taken = new Set(wip.map(r => r.id));
       const mains = S.projects.filter(p => p.isGit && !p.hidden).sort((a, b) => a.name.localeCompare(b.name));
@@ -1577,9 +1453,9 @@ FEAT.code = (() => {
     function openRepos(ev) {
       const anchor = ev.currentTarget;
       openPop(anchor, 'cv-repopop', el => {
-        comboBox(el, panel ? 'Find a repo of this chat' : 'Find a repo', repoRows);
+        comboBox(el, 'Find a repo', repoRows);
         const r = info();
-        if (r) el.append(h('div', { class: 'cv-popfoot' }, h('button', { class: 'cv-footbtn', onclick: () => { closePop(); addToChat(anchor, r.id, r.name, panel ? TERM.active : null); } }, ic('chat', 15), 'Add work in progress to chat')));
+        if (r) el.append(h('div', { class: 'cv-popfoot' }, h('button', { class: 'cv-footbtn', onclick: () => { closePop(); addToChat(anchor, r.id, r.name); } }, ic('chat', 15), 'Add work in progress to chat')));
       });
     }
 
@@ -1629,14 +1505,6 @@ FEAT.code = (() => {
       });
     }
 
-    function focusBtn() {
-      const b = h('button', { class: 'cv-ib', onclick: () => setSize(focused() ? 'side' : 'focus') }, ic('full', 15));
-      D.focusBtns.push(b);
-      return b;
-    }
-
-    const closeBtn = () => h('button', { class: 'cv-ib', title: 'Close this panel', 'aria-label': 'Close this panel', onclick: () => toggleWs(false) }, ic('x', 15));
-
     function leftHead() {
       D.backChat = h('button', { class: 'cv-ib cv-backchat', title: 'Back to the chat', 'aria-label': 'Back to the chat', hidden: true, onclick: () => { const n = 1 + C.layers; C.fromTerm = null; C.layers = 0; closeView(); goBack(n); } }, ic('back', 16));
       D.repoAv = h('span', { class: 'cv-repoav' });
@@ -1647,17 +1515,11 @@ FEAT.code = (() => {
       D.branchAhead = h('span', { class: 'cv-arrow', hidden: true, title: 'Commits to push' });
       D.branchBehind = h('span', { class: 'cv-arrow', hidden: true, title: 'Commits to pull' });
       D.branchBtn = h('button', { class: 'cv-branch', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', title: 'Switch or create a branch', onclick: openBranches }, ic('branch', 15), D.branchName, D.branchAhead, D.branchBehind, h('span', { class: 'cv-chev' }, ic('chevronDown', 14)));
-      const pickTab = key => { C.turn = null; if (stacked() && C.step === 'view') { closeView(); dropViewLayer(); } if (panel) { PREF.panelTab = key; savePrefs(); } setTab(key); paint(); };
-      const moreMenu = ev => openMenu(ev, [
-        ...TABS.slice(2).map(([key, label]) => ({ label, cur: C.tab === key, onclick: () => pickTab(key) })),
-        'sep',
-        { label: 'Open the full Code view', onclick: () => V.open({ root: C.root, session: TERM.active }) },
-      ]);
-      D.seg = h('div', { class: 'cv-seg', role: 'tablist', 'aria-label': 'Code sections' }, (panel ? TABS.slice(0, 2) : TABS).map(([key, label, icon]) => h('button', {
+      const pickTab = key => { if (phone() && C.step === 'view') { closeView(); dropViewLayer(); } setTab(key); paint(); };
+      D.seg = h('div', { class: 'cv-seg', role: 'tablist', 'aria-label': 'Code sections' }, TABS.map(([key, label, icon]) => h('button', {
         class: 'cv-segb', role: 'tab', title: label, 'aria-label': label, 'data-tab': key, onclick: () => pickTab(key),
-      }, ic(icon, 17))), panel ? h('button', { class: 'cv-segb', 'data-tab': 'more', title: 'More', 'aria-label': 'More', 'aria-haspopup': 'menu', onclick: moreMenu }, ico('dots', 17)) : null);
-      const panelBtns = panel ? [focusBtn(), closeBtn()] : [];
-      return h('div', { class: 'cv-lhead' }, h('div', { class: 'cv-reporow' }, D.backChat, D.repoBtn, panelBtns), D.branchBtn, D.seg);
+      }, ic(icon, 17))));
+      return h('div', { class: 'cv-lhead' }, h('div', { class: 'cv-reporow' }, D.backChat, D.repoBtn), D.branchBtn, D.seg);
     }
 
     function buildLeft() {
@@ -1684,20 +1546,19 @@ FEAT.code = (() => {
     }
 
     function ensure() {
-      const host = hostEl(); if (!host) return false;
+      const host = document.getElementById('code'); if (!host) return false;
       if (!D.el) {
-        D.el = h('div', { class: 'cv-root' + (panel ? ' cvp' : '') });
-        const left = buildLeft();
-        const main = buildViewer();
-        D.grip = panel ? null : h('div', {
+        D.el = h('div', { class: 'cv-root' });
+        const left = buildLeft(); const main = buildViewer();
+        D.grip = h('div', {
           class: 'cv-grip', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Resize the file list', 'aria-valuemin': '280', 'aria-valuemax': '600', tabindex: '0',
           onpointerdown: startGrip,
           onkeydown: ev => { if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') { ev.preventDefault(); setWidth(PREF.w + (ev.key === 'ArrowLeft' ? -20 : 20)); savePrefs(); } },
         });
-        D.el.append(left, ...(D.grip ? [D.grip] : []), main);
-        if (D.grip) setWidth(PREF.w);
+        D.el.append(left, D.grip, main);
+        setWidth(PREF.w);
       }
-      if (D.el.parentElement !== host) host.replaceChildren(...(panel ? [WS.handle, h('div', { class: 'cvp-grip', title: 'Drag to resize', onpointerdown: grip }), D.el, WS.ret] : [D.el]));
+      if (D.el.parentElement !== host) host.replaceChildren(D.el);
       return true;
     }
 
@@ -1711,32 +1572,19 @@ FEAT.code = (() => {
 
     function select(id) {
       if (C.root === id) { paint(); return; }
-      if (C.turn?.root !== id) C.turn = null;
       C.root = id; C.sel = null; C.one = null; C.commit = null; C.commitData = null; C.port = null;
       stamp.tree = null; stamp.frame = null; TREE.sel = null;
-      if (!panel && id) localStorage.setItem('bd.code.root', id);
+      if (id) localStorage.setItem('bd.code.root', id);
       if (D.msg) { D.msg.value = id ? localStorage.getItem(draftKey(id)) || '' : ''; sizeMsg(); }
       paint();
     }
 
-    function syncPanelSession() {
-      if (C.sess !== TERM.active) { C.sess = TERM.active; C.root = null; C.pin = null; closeView(); }
-      C.ws = wsOf(C.sess);
-      const ids = sessionRoots(C.ws);
-      if (C.ws && !ids.includes(C.root) && (!C.root || C.root !== C.pin)) {
-        C.root = null;
-        if (ids[0]) select(ids[0]);
-      }
-    }
-
     function syncSession() {
-      if (panel) { syncPanelSession(); return; }
       if (C.sess && !sessOf(C.sess)) C.sess = null;
       C.ws = C.sess ? wsOf(C.sess) : null;
     }
 
     function ensureRoot() {
-      if (panel) return;
       if (C.root && !known(C.root)) C.root = null;
       if (!C.root) { const id = defaultRoot(); if (id) select(id); }
     }
@@ -1744,12 +1592,12 @@ FEAT.code = (() => {
     function resolveWant() {
       const w = C.want;
       if (!w || w.root !== C.root || !detail()) return;
-      C.want = null; C.turn = null;
+      C.want = null;
       const f = files().find(x => x.rel === w.rel);
       if (!f || w.line) { openFile(w.rel, w.line ? 'content' : 'auto', w.line); return; }
       C.sel = secOf(f) + ':' + f.rel;
       setTab('changes');
-      if (single()) { C.one = f.rel; enterView(); return; }
+      if (phone()) { C.one = f.rel; enterView(); return; }
       setScope('all');
       queueMicrotask(() => D.stack.scrollTo(f.rel));
     }
@@ -1761,10 +1609,7 @@ FEAT.code = (() => {
         stamp.avatar = avatarKey;
         D.repoAv.replaceChildren(...(r ? [avatar(r.project, 'sm')] : []));
       }
-      setText(D.repoName, r ? r.name : panel ? 'No repo yet' : 'No repo');
-      const several = !panel || sessionRoots(C.ws).length > 1;
-      D.repoBtn.disabled = !several;
-      show(D.repoChev, several);
+      setText(D.repoName, r ? r.name : 'No repo');
       setText(D.branchName, r ? (r.detached ? 'Detached HEAD' : r.branch || 'Reading…') : '');
       D.branchBtn.disabled = !r;
       show(D.branchAhead, !!r?.ahead); show(D.branchBehind, !!r?.behind);
@@ -1774,20 +1619,15 @@ FEAT.code = (() => {
         D.branchAhead.replaceChildren(ic('arrowUp', 12), String(r?.ahead || 0));
         D.branchBehind.replaceChildren(ic('arrowDown', 12), String(r?.behind || 0));
       }
-      show(D.backChat, !panel && !!C.fromTerm);
+      show(D.backChat, !!C.fromTerm);
       for (const b of D.seg.children) {
-        const on = b.dataset.tab === 'more' ? !TABS.slice(0, 2).some(t => t[0] === C.tab) : b.dataset.tab === C.tab;
+        const on = b.dataset.tab === C.tab;
         b.classList.toggle('on', on);
         b.setAttribute('aria-selected', String(on));
       }
-      for (const b of D.focusBtns) {
-        labelBtn(b, focused() ? 'Back to the side panel' : 'Focus on the files');
-        b.hidden = phone();
-      }
-      D.el.classList.toggle('focus', focused());
       for (const [k, t] of Object.entries(D.tabs)) show(t, k === C.tab && !!C.root);
       show(D.noRepo, !C.root);
-      if (!C.root) setText(D.noRepo, panel ? 'This chat has not touched a repo yet.' : 'No git repos found.');
+      if (!C.root) setText(D.noRepo, 'No git repos found.');
     }
 
     function paintTab() {
@@ -1804,19 +1644,17 @@ FEAT.code = (() => {
       ensureRoot();
       if (C.root) loadDetail(C.root);
       resolveWant();
-      if (stacked()) D.el.dataset.step = C.step; else delete D.el.dataset.step;
+      if (phone()) D.el.dataset.step = C.step; else delete D.el.dataset.step;
       paintHead();
       if (!C.root) return;
       paintTab();
       paintViewer();
-      if (panel) paintPeek();
       if (!stamp.sized && D.msg.offsetParent) { stamp.sized = true; sizeMsg(); }
     }
 
     function leave() {
       closePop();
       C.fromTerm = null;
-      if (panel) return;
       const top = C.layers && LAYERS.hist[LAYERS.depth]?.bd === 'code';
       C.layers = 0;
       closeView();
@@ -1826,22 +1664,9 @@ FEAT.code = (() => {
     function back(fromButton) {
       if (!active() || C.step !== 'view') return false;
       closeView();
-      if (layered() && C.layers) { C.layers = 0; if (fromButton) popLayer(); }
+      if (phone() && C.layers) { C.layers = 0; if (fromButton) popLayer(); }
       paint();
       return true;
-    }
-
-    function openPath(root, rel, line = 0) {
-      C.want = { root, rel, line }; C.pin = root;
-      if (C.root !== root) select(root); else paint();
-    }
-
-    function openTurn(root, turn) {
-      C.turn = { ...turn, root }; C.pin = root; C.want = null;
-      C.one = turn.file || null; C.sel = null;
-      setTab('changes');
-      if (single()) enterView();
-      if (C.root !== root) select(root); else paint();
     }
 
     async function open(o = {}) {
@@ -1880,184 +1705,16 @@ FEAT.code = (() => {
       if (ensure() && target) select(target); else paint();
     }
 
-    const step = dir => { if (C.tab === 'changes' && C.one) stepFile(dir); };
-
-    const edit = () => { if (!TREE.edit) return false; TREE.edit(); return true; };
-
-    return { C, paint, back, open, openPath, openTurn, leave, step, quickOpen, edit };
+    return { C, paint, back, open, leave };
   }
 
-  const V = make('view');
-  const P = make('panel');
+  const V = make();
 
-  function repaint() { V.paint(); paintPanel(); }
-
-  function panelOn() { return WS.on && TERM.open && !!TERM.active && !!sessOf(TERM.active)?.claude; }
-
-  function sheetOpen() { return WS.layer; }
-
-  function paintRet() {
-    const cl = sessOf(TERM.active)?.claude;
-    const waiting = !!FEAT.requests?.waiting?.(TERM.active);
-    const state = displayState(cl);
-    WS.ret.className = 'cvp-ret st-' + stCss(state) + (waiting ? ' waiting' : '');
-    fill(WS.ret, h('span', { class: 'rdot' }), h('b', null, chatTitle(cl)), h('span', { class: 'cvp-rs' }, waiting ? 'Waiting on you' : stateLabel(cl)), ic('back', 15));
-  }
-
-  function dragSheet(ev) {
-    const y0 = ev.clientY;
-    WS.host.style.transition = 'none';
-    const move = e => { WS.host.style.transform = `translateY(${Math.max(0, e.clientY - y0)}px)`; };
-    const up = e => {
-      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
-      WS.host.style.transition = ''; WS.host.style.transform = '';
-      if (e.clientY - y0 > 90) toggleWs(false);
-    };
-    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
-  }
-
-  function paintPanel() {
-    const frames = document.getElementById('term-frames');
-    const on = panelOn();
-    if (frames) {
-      if (!WS.host || !frames.contains(WS.host)) {
-        WS.host = h('aside', { class: 'cvpanel', id: 'term-ws', tabindex: '-1' });
-        WS.handle = h('div', { class: 'cvp-handle', onpointerdown: dragSheet }, h('i'));
-        WS.ret = h('button', { class: 'cvp-ret', title: 'Back to the chat', onclick: () => setSize('side') });
-        frames.append(WS.host);
-      }
-      frames.classList.toggle('ws-on', on);
-      frames.classList.toggle('ws-focus', on && WS.size === 'focus');
-      frames.style.setProperty('--ws-w', WS.w + 'px');
-    }
-    if (on) { paintRet(); P.paint(); }
-  }
-
-  function toggleWs(v) {
-    WS.on = v == null ? !WS.on : v;
-    if (phone()) {
-      if (WS.on && !WS.layer) { WS.layer = true; pushLayer('peek'); }
-      if (!WS.on && WS.layer) { WS.layer = false; popLayer(); }
-    } else localStorage.setItem('bd.code.ws', WS.on ? '1' : '0');
-    if (!WS.on) WS.size = 'side';
-    if (WS.on) feat('rightOpen', 'files');
-    closePop();
-    paintPanel();
-    if (TERM.open) renderTermPanel(true);
-  }
-
-  function closeSheet() {
-    WS.layer = false;
-    WS.on = false;
-    WS.size = 'side';
-    paintPanel();
-    if (TERM.open) renderTermPanel(true);
-  }
-
-  function toChat() {
-    if (!WS.on || (!phone() && WS.size === 'side')) return false;
-    if (phone()) toggleWs(false); else setSize('side');
-    return true;
-  }
-
-  function setSize(size) {
-    if (phone() || !WS.on) return;
-    WS.size = size;
-    paintPanel();
-  }
-
-  function peekKey(ev) {
-    const mod = ev.metaKey || ev.ctrlKey;
-    const claudeChat = TERM.open && !!sessOf(TERM.active)?.claude;
-    if (mod && ev.altKey && (ev.code === 'KeyF' || ev.code === 'KeyE') && claudeChat) {
-      ev.preventDefault(); ev.stopPropagation();
-      if (ev.code === 'KeyF') toggleWs();
-      else if (!phone()) {
-        if (!WS.on) toggleWs(true);
-        setSize(WS.size === 'focus' ? 'side' : 'focus');
-      }
-      if (WS.on) WS.host.focus({ preventScroll: true });
-      return;
-    }
-    if (mod && !ev.altKey && !ev.shiftKey && ev.code === 'KeyP' && panelOn()) {
-      ev.preventDefault(); ev.stopPropagation();
-      P.quickOpen();
-      return;
-    }
-    const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
-    if (!panelOn() || typing || mod || ev.altKey || !WS.host.contains(document.activeElement)) return;
-    if (ev.key === 'Escape' && !POP.close && !UI.menuOpen && $('#modal').classList.contains('hidden')) {
-      ev.preventDefault(); ev.stopPropagation();
-      if (WS.size === 'focus') setSize('side'); else toggleWs(false);
-    } else if (ev.key === '[' || ev.key === ']') {
-      ev.preventDefault(); ev.stopPropagation();
-      P.step(ev.key === ']' ? 1 : -1);
-    } else if (ev.key.toLowerCase() === 'e' && P.edit()) {
-      ev.preventDefault(); ev.stopPropagation();
-    }
-  }
-  document.addEventListener('keydown', peekKey, true);
-
-  function grip(ev) {
-    ev.preventDefault();
-    const frames = document.getElementById('term-frames'); if (!frames) return;
-    const right = frames.getBoundingClientRect().right;
-    frames.classList.add('ws-drag');
-    const mv = e => { WS.w = Math.max(320, Math.min(right - 380 - frames.getBoundingClientRect().left, Math.round(right - e.clientX))); frames.style.setProperty('--ws-w', WS.w + 'px'); };
-    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); frames.classList.remove('ws-drag'); localStorage.setItem('bd.code.wsw', String(WS.w)); };
-    addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
-  }
-
-  function badge(name) {
-    if (!sessOf(name)?.claude) return null;
-    const ws = wsOf(name); if (!ws) return null;
-    const rs = wsRoots(ws); if (!rs.length) return null;
-    return { repos: rs.length, files: rs.reduce((a, id) => a + pending(wipRoot(id)), 0) };
-  }
-
-  function termBar(name) {
-    if (!sessOf(name)?.claude) return null;
-    queueMicrotask(paintPanel);
-    const b = badge(name);
-    return h('button', { class: 'btn sm ghost cvfiles' + (WS.on ? ' on' : ''), 'aria-pressed': WS.on ? 'true' : 'false', title: 'Repos of this chat with their changes', onclick: () => toggleWs() },
-      ico('folder', 14), h('span', { class: 'desk' }, 'Files'), b ? h('span', { class: 'pill' + (b.files ? ' warn' : '') }, b.files || plural(b.repos, 'repo')) : null);
-  }
-
-  function showFiles() { toggleWs(true); }
-
-  function termBarKey(name) { const b = badge(name); return [WS.on, b && b.repos, b && b.files]; }
-
-  function toolOpen(t, ctx) {
-    if (!t || !t.file || !['Edit', 'MultiEdit', 'Write'].includes(t.name)) return null;
-    return h('button', { class: 'tr-open', title: 'open ' + t.file + ' in the viewer', onclick: ev => { ev.stopPropagation(); openAbs(t.file); } }, 'open');
-  }
-
-  function peek(abs, line = 0) {
-    const hit = rootForPath(abs);
-    if (!hit) return false;
-    if (!TERM.open || !sessOf(TERM.active)?.claude) { V.open({ root: hit.root, file: hit.rel }); return true; }
-    if (!WS.on) toggleWs(true);
-    P.C.sess = TERM.active;
-    P.openPath(hit.root, hit.rel, line);
-    return true;
-  }
-
-  function openDiff(turn) {
-    const hit = rootForPath(turn.top + '/');
-    if (!hit || !TERM.open || !sessOf(TERM.active)?.claude) return false;
-    if (!WS.on) toggleWs(true);
-    P.C.sess = TERM.active;
-    P.openTurn(hit.root, turn);
-    return true;
-  }
-
-  function openAbs(abs, line = 0) {
-    if (!peek(abs, line)) toast('Not inside a known git repo: ' + abs, 'err');
-  }
+  function repaint() { V.paint(); FEAT.peek?.paint(); }
 
   function onState() {
     if (UI.view !== 'code' && (V.C.layers || V.C.step !== 'list' || V.C.fromTerm)) V.leave();
-    repaint();
+    V.paint();
   }
 
   function deepLink(q) {
@@ -2067,9 +1724,6 @@ FEAT.code = (() => {
     V.open({ ...o, overview: !o.set && !o.root && !o.session });
     return true;
   }
-
-  const rightOpen = which => { if (which !== 'files' && panelOn()) toggleWs(false); };
-  const filesOn = panelOn;
 
   const STATUS_TITLE = { M: 'modified', A: 'added', D: 'deleted', R: 'renamed', '?': 'untracked', U: 'conflict' };
   // o: { st: own state (open folders / selection), key: localStorage key for open folders, select: checkboxes + bulk
@@ -2126,7 +1780,7 @@ FEAT.code = (() => {
       const draft = keepView ? null : DRAFTS.get(dk);
       if (draft) { st.mode = 'content'; st.editing = true; }
       const top = flash ? prev.querySelector('.cvd-file, .fdiff')?.scrollTop : 0;
-      if (!flash) { prev.innerHTML = ''; prev.append(h('div', { class: 'dim', style: 'padding:20px' }, 'loading…')); cur.e = e; st.edit = null; }
+      if (!flash) { prev.innerHTML = ''; prev.append(h('div', { class: 'dim', style: 'padding:20px' }, 'loading…')); cur.e = e; }
       const status = e.status; const wantDiff = status && status !== '?' && status !== 'A' ? (st.mode === 'auto' || st.mode === 'diff') : st.mode === 'diff' && status === '?';
       let content = null, diff = null;
       if (e.isNew) content = { text: '', mtime: 0, size: 0, isNew: true };
@@ -2136,7 +1790,6 @@ FEAT.code = (() => {
       cur.mtime = content.mtime; cur.text = content.text;
       const canEdit = !o.noEdit && !content.error && !content.binary && !content.truncated;
       const startEdit = () => { if (st.editing) return; st.mode = 'content'; st.editing = true; render(); };
-      st.edit = canEdit ? startEdit : null;
       render();
       const box = prev.querySelector('.cvd-file, .fdiff');
       if (top && box) box.scrollTop = top;
@@ -2159,20 +1812,18 @@ FEAT.code = (() => {
           discardBtn.textContent = dirty ? 'Discard' : 'Close';
         }
         function changed() {
-          const was = DRAFTS.has(dk);
           if (isDirty()) setDraft(dk, { text: editor.area.value, mtime: base.mtime, isNew: !!content.isNew }); else dropDraft(dk);
           paintBar();
-          if (was !== DRAFTS.has(dk)) o.changed?.();
         }
         function discard() {
           const gone = content.isNew;
-          dropDraft(dk); st.editing = false; o.changed?.();
+          dropDraft(dk); st.editing = false;
           if (!gone) { showFile(e, null, true); return; }
           st.sel = null;
           prev.replaceChildren(h('div', { class: 'dim fempty', style: 'padding:20px' }, 'Pick a file.'));
         }
         function takeTheirs() {
-          e.isNew = false; dropDraft(dk); st.editing = false; o.changed?.();
+          e.isNew = false; dropDraft(dk); st.editing = false;
           showFile(e, null, true);
         }
         function compare() {
@@ -2262,5 +1913,5 @@ FEAT.code = (() => {
     loadDir('', tree, 0).then(() => { if (st.sel) { const row = tree.querySelector(`.frow.file[data-path="${CSS.escape(st.sel)}"]`); if (row) row.click(); else if (DRAFTS.get(fileKey(p.id, st.sel))?.isNew) showFile({ name: st.sel.split('/').pop(), path: st.sel, size: 0, isNew: true }); else { const parts = st.sel.split('/'); if (parts.length > 1) { for (let i = 1; i < parts.length; i++) st.open.add(parts.slice(0, i).join('/')); loadDir('', tree, 0).then(() => setTimeout(() => { const r2 = tree.querySelector(`.frow.file[data-path="${CSS.escape(st.sel)}"]`); if (r2) r2.click(); }, 400)); } } } else if (o.newest && !IS_PHONE) tree.querySelector('.frow.file')?.click(); });
   }
 
-  return { tabFiles, diff: diffEl, hunks: hunksEl, lines: codeEl, open: V.open, back: V.back, onState, rightOpen, filesOn, deepLink, termBar, termBarKey, toolOpen, showFiles, openFile: openAbs, peek, openDiff, sheetOpen, closeSheet, setSize, toChat, state: V.C };
+  return { tabFiles, diff: diffEl, hunks: hunksEl, lines: codeEl, open: V.open, back: V.back, onState, deepLink, state: V.C, stack: makeStack, parse: parseDiff, stat: statEl, letter: letterEl, icon: ic, changed: changedLines, rootInfo, rootForPath, sessionRoots, wsOf, pending: id => pending(wipRoot(id)), detail: id => { loadDetail(id); return det.get(id)?.data || null; } };
 })();
