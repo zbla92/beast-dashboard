@@ -131,7 +131,7 @@ body.chat-wide { --chat-col: 100%; --chat-user-max: 100%; }
 .ltool .ic { color: var(--chat-tool); }
 
 .conv .reqs > .rq { --rq: var(--signal); position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--glass-2); box-shadow: var(--hl-soft); animation: rq-in .18s var(--ease); }
-.conv .reqs > .rq::before { content: ''; position: absolute; top: -1px; left: var(--r-lg); right: var(--r-lg); height: 2px; border-radius: 2px; background: var(--rq); }
+.conv .reqs > .rq::before { content: ''; position: absolute; top: -1px; left: var(--r-lg); right: var(--r-lg); height: 2px; background: linear-gradient(90deg, transparent, var(--rq) 25%, var(--rq) 75%, transparent); }
 .conv .reqs > .rq-q { --rq: var(--signal); }
 .conv .reqs > .rq-perm { --rq: var(--perm); }
 .conv .reqs > .rq-prob { --rq: var(--red); }

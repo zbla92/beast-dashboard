@@ -274,7 +274,7 @@ body:not(.term-open) .fp2-scrim, body:not(.term-open) .fp2-panel.sheet { display
 .fp2-task.skipped, .fp2-task.skipped .fp2-task-t { color: var(--dim); }
 
 .fp2-fc, .fp2-lr { --fc: var(--green); position: relative; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--glass-2); }
-.fp2-fc::before, .fp2-lr::before { content: ''; position: absolute; top: -1px; left: var(--r); right: var(--r); height: 2px; border-radius: 2px; background: var(--fc); }
+.fp2-fc::before, .fp2-lr::before { content: ''; position: absolute; top: -1px; left: var(--r); right: var(--r); height: 2px; background: linear-gradient(90deg, transparent, var(--fc) 25%, var(--fc) 75%, transparent); }
 .fp2-lr { --fc: var(--amber); }
 .fp2-lr.nearly { --fc: var(--cyan); }
 .fp2-lr.idle, .fp2-lr.gone, .fp2-lr.released, .fp2-lr.quiet, .fp2-lr.replaced { --fc: var(--dim); }
