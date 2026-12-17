@@ -1032,6 +1032,10 @@ async function api(req, res, url) {
     const q = k => url.searchParams.get(k) || '';
     const r = await checkpoints.diff(q('session'), q('id'), q('top'), q('file')); return json(res, r.error ? 404 : 200, r);
   }
+  if (m === 'GET' && parts[0] === 'turn-diff') {
+    const q = k => url.searchParams.get(k) || '';
+    const r = await checkpoints.liveDiff(q('session'), q('top'), q('file')); return json(res, r.error ? 404 : 200, r);
+  }
   if (m === 'GET' && parts[0] === 'wip' && parts[1]) {
     const d = await wip.detail(parts[1]); return d ? json(res, 200, d) : json(res, 404, { error: 'no root' });
   }

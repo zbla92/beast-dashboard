@@ -53,6 +53,30 @@ test('a turn records added, modified and deleted files without touching the real
   assert.ok((await ck.diff('claude-t', e.id, '/nope')).error);
 });
 
+test('the open turn shows a live diff with untracked files, one snapshot per 2s, and refuses unknown tops', async t => {
+  const { dir, repo, sess } = setup(t);
+  assert.deepStrictEqual(await ck.liveDiff('claude-t', fs.realpathSync(repo)), { error: 'no open turn' });
+  await ck.begin(sess);
+  const [e] = ck.items('claude-t'); const top = fs.realpathSync(repo);
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'one\nTWO\nthree\n');
+  fs.writeFileSync(path.join(repo, 'new.txt'), 'fresh\n');
+  const l = await ck.liveDiff('claude-t', top);
+  assert.strictEqual(l.id, e.id); assert.strictEqual(l.n, 1); assert.strictEqual(l.startAt, e.startAt); assert.strictEqual(l.top, top);
+  assert.deepStrictEqual(l.list, [{ f: 'a.txt', s: 'M', a: 2, d: 1 }, { f: 'new.txt', s: 'A', a: 1, d: 0 }]);
+  assert.strictEqual(l.files, 2); assert.strictEqual(l.add, 3); assert.strictEqual(l.del, 1);
+  fs.writeFileSync(path.join(repo, 'later.txt'), 'later\n');
+  const [f, g] = await Promise.all([ck.liveDiff('claude-t', top, 'new.txt'), ck.liveDiff('claude-t', top)]);
+  assert.strictEqual(f.id, e.id); assert.strictEqual(f.n, 1); assert.strictEqual(f.truncated, false);
+  assert.match(f.text, /^\+\+\+ b\/new\.txt$/m); assert.match(f.text, /^\+fresh$/m); assert.doesNotMatch(f.text, /a\.txt/);
+  assert.deepStrictEqual(g.list.map(x => x.f), ['a.txt', 'new.txt']);
+  const other = path.join(dir, 'other'); fs.mkdirSync(other); sh(other, 'init', '-q');
+  for (const bad of [other, top + '/.', top + '/', '/', '']) assert.deepStrictEqual(await ck.liveDiff('claude-t', bad), { error: 'repo not in this turn' });
+  assert.deepStrictEqual(await ck.liveDiff('_known', top), { error: 'no open turn' });
+  await ck.end('claude-t', sess);
+  assert.deepStrictEqual(await ck.liveDiff('claude-t', top), { error: 'no open turn' });
+  assert.deepStrictEqual(ck.items('claude-t')[0].repos[0].list.map(x => x.f), ['a.txt', 'later.txt', 'new.txt']);
+});
+
 test('undo restores only the turn\'s files, flags later edits, and can itself be undone', async t => {
   const { repo, sess } = setup(t);
   await ck.begin(sess);

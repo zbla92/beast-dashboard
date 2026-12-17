@@ -133,6 +133,9 @@ json "/api/usage/models?days=7"
 json "/api/usage/history"
 if [ -n "$CLS" ]; then json "/api/subagents/$CLS" 200 404; else ok "no claude session for /api/subagents"; fi
 json "/api/history-last?id=gate-nope" 404
+json "/api/turn-diff?session=claude-gate-nope&top=%2Ftmp&file=a.txt" 404
+json "/api/turn-diff?session=_known&top=%2Ftmp" 404
+[ "$(jq_ 'd.error')" = "no open turn" ] && ok "GET turn-diff without an open turn -> no open turn" || fail "GET turn-diff -> $(head -c 200 /tmp/gate-$$.body)"
 r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{"id":"nope","path":"/"}' "$B/api/worktree-remove")"
 [ "$r" = 404 ] && ok "POST worktree-remove unknown project -> 404" || fail "POST worktree-remove unknown project -> $r"
 r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{"session":"claude-gate-nope","target":{"kind":"root"}}' "$B/api/chat-move")"
