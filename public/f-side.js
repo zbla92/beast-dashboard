@@ -138,17 +138,34 @@ FEAT.side = (() => {
     if (ST.composer) ST.composer.querySelector('.side-send').classList.toggle('stop', ST.busy);
   }
 
+  const grow = ta => { ta.style.height = '0px'; ta.style.height = ta.scrollHeight + 2 + 'px'; };
+
+  async function attachFiles(files) {
+    const ta = ST.composer && ST.composer.querySelector('.side-ta');
+    if (!ta) return;
+    for (const f of [...files].filter(Boolean)) {
+      try { const p = await uploadFile(f, { session: ST.parent }); ta.value = (ta.value ? ta.value.replace(/\s*$/, ' ') : '') + p + ' '; grow(ta); } catch (e) { toast('upload failed: ' + e.message, 'err'); }
+    }
+    ta.focus();
+  }
+
   function composer() {
     const ta = h('textarea', { class: 'side-ta', rows: 1, placeholder: 'Ask a side question…', enterkeyhint: 'send' });
     const send = () => {
       const text = ta.value.trim();
       if (!text || ST.busy || ST.asked) return;
       ta.value = '';
+      grow(ta);
       ask(text);
     };
     ta.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); send(); } });
+    ta.addEventListener('input', () => grow(ta));
+    ta.addEventListener('paste', ev => { const dt = ev.clipboardData; if (!dt || dt.getData('text/plain')) return; const files = [...(dt.files || [])]; if (files.length) { ev.preventDefault(); attachFiles(files); } });
+    const fileIn = h('input', { type: 'file', multiple: true, style: 'display:none' });
+    fileIn.addEventListener('change', () => { const files = [...fileIn.files]; fileIn.value = ''; attachFiles(files); });
+    const clip = h('button', { class: 'side-clip', 'aria-label': 'attach files', title: 'Attach files (or drop / paste them here)', onclick: () => fileIn.click() }, ico('clip', 16));
     const button = h('button', { class: 'csend primary side-send', 'aria-label': 'send', onclick: () => { if (ST.busy) api('key', { session: ST.name, key: 'esc' }).catch(e => toast(e.message, 'err')); else send(); } }, ico('send', 16), h('i'));
-    return h('div', { class: 'side-comp' }, ta, button);
+    return h('div', { class: 'side-comp' }, clip, ta, button, fileIn);
   }
 
   function selectionText() {
@@ -182,7 +199,10 @@ FEAT.side = (() => {
     ST.view = h('div', { class: 'side-view' });
     ST.composer = composer();
     ST.pop = popover();
-    return h('div', { id: 'side-panel', class: 'side-panel' + (isPhone() ? ' sheet' : '') }, ST.view, ST.composer, ST.pop);
+    const panel = h('div', { id: 'side-panel', class: 'side-panel' + (isPhone() ? ' sheet' : '') }, ST.view, ST.composer, ST.pop);
+    panel.addEventListener('dragover', ev => { if (!hasFiles(ev)) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; });
+    panel.addEventListener('drop', ev => { if (!hasFiles(ev)) return; ev.preventDefault(); attachFiles(ev.dataTransfer.files); });
+    return panel;
   }
 
   function teardown() {

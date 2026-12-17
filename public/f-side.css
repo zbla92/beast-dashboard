@@ -42,7 +42,9 @@ body:not(.term-open) .side-panel.sheet { display: none; }
 .side-ta { flex: 1; min-height: 38px; max-height: 140px; resize: none; padding: 9px 14px; border: 1px solid var(--line2); border-radius: 19px; background: var(--fill); color: var(--text); font: inherit; font-size: 14px; line-height: 1.4; box-sizing: border-box; }
 .side-ta:focus { outline: none; border-color: color-mix(in srgb, var(--purple) 55%, var(--line2)); }
 .side-panel.sheet .side-ta { min-height: 44px; border-radius: 22px; }
-.side-send { flex: none; width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 50%; }
+.side-send { flex: none; display: inline-flex; align-items: center; width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 50%; }
+.side-clip { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
+.side-clip:hover { background: var(--fill); color: var(--text); }
 .side-send i { display: none; width: 10px; height: 10px; border-radius: 2px; background: currentColor; }
 .side-send.stop i { display: block; }
 .side-send.stop .ico { display: none; }
