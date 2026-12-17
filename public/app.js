@@ -1282,7 +1282,7 @@ function railMenu(ev, name) {
   openMenu(ev, menuItems([
     { header: sessTitle(sess) },
     { label: 'Rename…', icon: ico('pencil', 15), onclick: () => renameDialog(name) },
-    ...feat('railMenu', name, sess, cl),
+    ...feat('railMenu', name, sess, cl).map(x => x.sub ? { ...x, sub: null, title: x.title || x.sub } : x),
     cl ? { label: 'New chat here', icon: ico('plus', 15), onclick: () => newChatHere(name) } : null,
     'sep',
     unreadItem(name, cl),
