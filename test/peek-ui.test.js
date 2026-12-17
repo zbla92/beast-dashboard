@@ -12,8 +12,8 @@ const constSource = name => {
   return src.slice(start, src.indexOf('\n', start) + 1);
 };
 const sandbox = { MIN_W: 480, MAX_DEFAULT: 1100, MIN_CHAT: 360, EDITS: ['Edit', 'MultiEdit', 'Write'] };
-vm.runInNewContext(['defaultWidth', 'clampWidth', 'insetOf', 'firstScope', 'editCounts', 'cardSig', 'pillText'].map(constSource).join('\n') + 'Object.assign(this, { defaultWidth, clampWidth, insetOf, firstScope, editCounts, cardSig, pillText });', sandbox);
-const { defaultWidth, clampWidth, insetOf, firstScope, editCounts, cardSig, pillText } = sandbox;
+vm.runInNewContext(['defaultWidth', 'clampWidth', 'insetOf', 'firstScope', 'editCounts', 'cardSig', 'closing', 'pillText'].map(constSource).join('\n') + 'Object.assign(this, { defaultWidth, clampWidth, insetOf, firstScope, editCounts, cardSig, closing, pillText });', sandbox);
+const { defaultWidth, clampWidth, insetOf, firstScope, editCounts, cardSig, closing, pillText } = sandbox;
 
 test('the default width leaves 400px for the chat, between 480 and 1100', () => {
   assert.strictEqual(defaultWidth(1000), 600);
@@ -74,6 +74,33 @@ test('follow turns off on the reader\'s own input and never on a scroll event', 
   assert.match(src, /USER_KEYS\.includes\(ev\.key\)\) unfollow/);
   assert.match(src, /onclick: \(\) => \{ unfollow\(\); toCard/);
   assert.doesNotMatch(src, /addEventListener\('scroll'/);
+});
+
+test('a turn that has ended but is still being snapshotted counts as closing until every repo has its post', () => {
+  assert.strictEqual(closing({ endAt: null, repos: [{ post: null }] }), false);
+  assert.strictEqual(closing({ endAt: 5, repos: [{ post: 'a' }, { post: null }] }), true);
+  assert.strictEqual(closing({ endAt: 5, repos: [{ post: 'a' }] }), false);
+});
+
+test('the checkpoints are fetched again after a delay while a turn is closing', () => {
+  assert.match(src, /if \(c\.items\.some\(closing\)\) c\.retry = setTimeout\(\(\) => \{ if \(R\.ck === c && panelOn\(\)\) loadCk\(true\); \}, CLOSE_MS\)/);
+  assert.match(src, /const shown = live \|\| closing\(e\)/);
+  assert.match(src, /\(shown \? N\.lists\.get\(x\.top\) \|\| \[\] : x\.list\)/);
+});
+
+test('a failed turn diff list keeps the previous list and a failed transcript leaves the state alone', () => {
+  assert.match(src, /lists\[i\]\?\.list \|\| \(N\.id === e\.id && N\.lists\.get\(x\.top\)\) \|\| \[\]/);
+  assert.match(src, /catch\(\(\) => null\);\n    if \(!t\) return 0;/);
+});
+
+test('closing the panel stops the Now refresh and nothing fetches while it is closed', () => {
+  assert.match(src, /if \(!on\) \{ clearTimeout\(R\.now\.timer\);/);
+  assert.match(src, /clearTimeout\(N\.timer\);\n    if \(!panelOn\(\)\) return;/);
+  assert.match(src, /const \{ sess, scope \} = R;\n    if \(!panelOn\(\)\) return 0;/);
+});
+
+test('Now only takes over the scope while the chat is busy', () => {
+  assert.match(src, /else if \(R\.auto && isBusy\(claude\(R\.sess\)\)\) Object\.assign/);
 });
 
 test('the tool card open button opens the file as a plain path', () => {

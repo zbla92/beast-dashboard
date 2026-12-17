@@ -77,6 +77,28 @@ test('the open turn shows a live diff with untracked files, one snapshot per 2s,
   assert.deepStrictEqual(ck.items('claude-t')[0].repos[0].list.map(x => x.f), ['a.txt', 'later.txt', 'new.txt']);
 });
 
+test('the live view writes no commit objects and is cached per turn start', async t => {
+  const { repo, sess } = setup(t);
+  await ck.begin(sess);
+  const top = fs.realpathSync(repo); const [e] = ck.items('claude-t');
+  const commits = () => sh(repo, 'cat-file', '--batch-all-objects', '--batch-check').split('\n').filter(l => / commit /.test(l)).length;
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'one\nTWO\n');
+  const before = commits();
+  const l = await ck.liveDiff('claude-t', top);
+  assert.deepStrictEqual(l.list, [{ f: 'a.txt', s: 'M', a: 1, d: 1 }]);
+  assert.strictEqual(commits(), before);
+  const tree = await ck.snapshot(top, 'x', true);
+  assert.strictEqual(sh(repo, 'cat-file', '-t', tree).trim(), 'tree');
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'one\nTWO\nthree\n');
+  const cached = await ck.liveDiff('claude-t', top);
+  assert.deepStrictEqual(cached.list, l.list);
+  await ck.end('claude-t', sess);
+  await ck.begin(sess);
+  const next = await ck.liveDiff('claude-t', top);
+  assert.notStrictEqual(ck.items('claude-t')[0].id, e.id);
+  assert.deepStrictEqual(next.list, []);
+});
+
 test('undo restores only the turn\'s files, flags later edits, and can itself be undone', async t => {
   const { repo, sess } = setup(t);
   await ck.begin(sess);
