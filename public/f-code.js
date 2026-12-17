@@ -244,8 +244,10 @@ FEAT.code = (() => {
     }
   }
 
-  const uniRow = r => `<div class="cvl ${r.t}"><span class="cvn" data-n="${r.o}"></span><span class="cvn" data-n="${r.n}"></span><span class="cvc">${r.htmlNew || r.html || ' '}</span></div>`;
-  const sideRow = (r, side) => r ? `<div class="cvl ${r.t}"><span class="cvn" data-n="${side === 'o' ? r.o : r.n}"></span><span class="cvc">${(side === 'n' && r.htmlNew) || r.html || ' '}</span></div>` : '<div class="cvl blank"><span class="cvn"></span><span class="cvc"> </span></div>';
+  const gut = (cls, n) => `<span class="cvn ${cls}" data-n="${n}"></span>`;
+  const uniNo = r => (r.t === 'del' ? r.o : r.n);
+  const uniRow = (r, wrap) => `<div class="cvl ${r.t}">${wrap ? gut('', uniNo(r)) : ''}<span class="cvc">${r.htmlNew || r.html || ' '}</span></div>`;
+  const sideRow = (r, side, wrap) => `<div class="cvl ${r ? r.t : 'blank'}">${wrap ? gut('', r ? r[side] : '') : ''}<span class="cvc">${r ? (side === 'n' && r.htmlNew) || r.html || ' ' : ' '}</span></div>`;
   const hunkRow = hunk => `<div class="cvl hunk"><span class="cvc">${esc(hunk.head)}</span></div>`;
 
   function pairRows(rows) {
@@ -264,17 +266,18 @@ FEAT.code = (() => {
   }
 
   function diffHtml(p, split, wrap) {
-    const width = `--nw:${String(p.top).length + 1}ch`;
-    if (!split) return `<div class="cvd-uni" style="${width}">${p.hunks.map(x => hunkRow(x) + x.rows.map(uniRow).join('')).join('')}</div>`;
+    if (wrap && !split) return p.hunks.map(x => hunkRow(x) + x.rows.map(r => uniRow(r, true)).join('')).join('');
     const sides = p.hunks.map(x => ({ head: x, cells: pairRows(x.rows) }));
-    if (wrap) return `<div class="cvd-grid" style="${width}">${sides.map(x => `<div class="cvd-span">${hunkRow(x.head)}</div>` + x.cells.map(([a, b]) => sideRow(a, 'o') + sideRow(b, 'n')).join('')).join('')}</div>`;
-    const col = (k, side) => `<div class="cvd-col"><div class="cvd-colin" style="${width}">${sides.map(x => hunkRow(x.head) + x.cells.map(c => sideRow(c[k], side)).join('')).join('')}</div></div>`;
-    return `<div class="cvd-cols">${col(0, 'o')}${col(1, 'n')}</div>`;
+    if (wrap) return `<div class="cvd-grid">${sides.map(x => `<div class="cvd-span">${hunkRow(x.head)}</div>` + x.cells.map(([a, b]) => sideRow(a, 'o', true) + sideRow(b, 'n', true)).join('')).join('')}</div>`;
+    const pane = (nums, rows) => `<div class="cvg">${nums}</div><div class="cvx"><div class="cvr">${rows}</div></div>`;
+    if (!split) return pane(p.hunks.map(x => gut('hunk', '') + x.rows.map(r => gut(r.t, uniNo(r))).join('')).join(''), p.hunks.map(x => hunkRow(x) + x.rows.map(r => uniRow(r)).join('')).join(''));
+    const col = (k, side) => pane(sides.map(x => gut('hunk', '') + x.cells.map(c => (c[k] ? gut(c[k].t, c[k][side]) : gut('blank', ''))).join('')).join(''), sides.map(x => hunkRow(x.head) + x.cells.map(c => sideRow(c[k], side)).join('')).join(''));
+    return col(0, 'o') + col(1, 'n');
   }
 
-  const wrapOn = () => PREF.wrapLines ?? phone();
+  const wrapOn = () => PREF.wrapLines ?? true;
   const splitFor = width => PREF.layout === 'split' || (PREF.layout === 'auto' && width >= SPLIT_MIN);
-  const linesEl = (p, split, wrap) => h('div', { class: 'cvd-lines' + (wrap ? ' wrap' : ''), html: diffHtml(p, split, wrap) });
+  const linesEl = (p, split, wrap) => h('div', { class: 'cvd-lines ' + (wrap ? 'wrap' : 'nowrap' + (split ? ' split' : '')), style: `--nw:${String(p.top).length + 1}ch`, html: diffHtml(p, split, wrap) });
   const noteEl = text => h('div', { class: 'cvd-note' }, h('span', null, text));
 
   function emptyReason(p) {
@@ -325,8 +328,10 @@ FEAT.code = (() => {
 
   function codeEl(text, lang, o = {}) {
     const clipped = text.split('\n').map(l => (l.length > MAX_LINE ? l.slice(0, MAX_LINE) + ` … [${l.length - MAX_LINE} more characters hidden]` : l)).join('\n');
-    const rows = hlLines(clipped, lang).map((l, i) => `<div class="cvl${i + 1 === o.line ? ' hit' : ''}${o.flash?.has(i + 1) ? ' flash' : ''}"><span class="cvn" data-n="${i + 1}"></span><span class="cvc">${l || ' '}</span></div>`);
-    return h('div', { class: 'cvd-lines cvd-file' + (o.wrap ?? wrapOn() ? ' wrap' : ''), 'data-rel': o.rel, 'data-root': o.root, html: `<div class="cvd-uni" style="--nw:${String(rows.length).length + 1}ch">${rows.join('')}</div>` });
+    const wrap = o.wrap ?? wrapOn();
+    const lines = hlLines(clipped, lang);
+    const rows = lines.map((l, i) => `<div class="cvl${i + 1 === o.line ? ' hit' : ''}${o.flash?.has(i + 1) ? ' flash' : ''}">${wrap ? gut('', i + 1) : ''}<span class="cvc">${l || ' '}</span></div>`).join('');
+    return h('div', { class: 'cvd-lines cvd-file ' + (wrap ? 'wrap' : 'nowrap'), style: `--nw:${String(lines.length).length + 1}ch`, 'data-rel': o.rel, 'data-root': o.root, html: wrap ? rows : `<div class="cvg">${lines.map((_, i) => gut('', i + 1)).join('')}</div><div class="cvx"><div class="cvr">${rows}</div></div>` });
   }
 
   function fuzzyScore(query, path) {

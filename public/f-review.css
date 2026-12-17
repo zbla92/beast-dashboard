@@ -1,4 +1,4 @@
-[data-rel] .cvl:not(.hunk):not(.blank) .cvn { cursor: pointer; }
+[data-rel] .cvl:not(.hunk):not(.blank) .cvn, [data-rel] .cvg > .cvn:not(.hunk):not(.blank) { cursor: pointer; }
 [data-root] .cvd-lines:not(.cvd-file) .cvl:not(.hunk):not(.blank) .cvc { cursor: pointer; }
 [data-root] .cvd-lines:not(.cvd-file) .cvl:not(.hunk):not(.blank):hover .cvc { box-shadow: inset 2px 0 0 var(--accent); }
 .cvl.rv-has .cvc { box-shadow: inset 3px 0 0 var(--amber); }

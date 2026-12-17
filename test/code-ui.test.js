@@ -127,3 +127,54 @@ test('the tool card open button opens the file as a plain path', () => {
 test('every diff section carries the file it shows', () => {
   assert.match(fnSource('diffEl'), /class: 'cvd-sec', 'data-rel': name/);
 });
+
+const constSource = name => {
+  const start = src.indexOf(`  const ${name} = `);
+  assert.ok(start >= 0, name);
+  return src.slice(start, src.indexOf('\n', start));
+};
+const rowSandbox = { esc, PREF: { wrapLines: null } };
+vm.runInNewContext(['gut', 'uniNo', 'uniRow', 'sideRow', 'hunkRow', 'wrapOn'].map(constSource).concat(['pairRows', 'diffHtml'].map(fnSource)).join('\n') + '\nObject.assign(globalThis, { diffHtml, wrapOn });', rowSandbox);
+const { diffHtml, wrapOn } = rowSandbox;
+const lineDiff = () => {
+  const p = parseDiff('@@ -1,3 +1,3 @@\n ctx\n-old\n+new\n tail');
+  highlight(p, null);
+  return p;
+};
+const count = (html, re) => (html.match(re) || []).length;
+
+test('lines wrap by default and only an explicit choice turns it off', () => {
+  assert.strictEqual(wrapOn(), true);
+  rowSandbox.PREF.wrapLines = false;
+  assert.strictEqual(wrapOn(), false);
+  rowSandbox.PREF.wrapLines = null;
+});
+
+test('a unified diff shows one number per row: the new number, or the old one for a deleted row', () => {
+  const html = diffHtml(lineDiff(), false, true);
+  assert.deepStrictEqual([...html.matchAll(/data-n="(\d*)"/g)].map(m => m[1]), ['1', '2', '2', '3']);
+  assert.strictEqual(count(html, /class="cvl /g), 5);
+  assert.strictEqual(count(html, /class="cvn /g), 4);
+});
+
+test('with wrap off the gutter is a sibling of the scrolling code column, never inside it', () => {
+  const html = diffHtml(lineDiff(), false, false);
+  const code = html.slice(html.indexOf('<div class="cvx">'));
+  assert.ok(html.startsWith('<div class="cvg">'));
+  assert.strictEqual(count(html, /class="cvn /g), 5);
+  assert.doesNotMatch(code, /cvn/);
+  assert.strictEqual(count(code, /class="cvl /g), 5);
+});
+
+test('a split diff without wrap gets a gutter and a code column for each side', () => {
+  const html = diffHtml(lineDiff(), true, false);
+  assert.strictEqual(count(html, /class="cvg"/g), 2);
+  assert.strictEqual(count(html, /class="cvx"/g), 2);
+  assert.doesNotMatch(html.replace(/<div class="cvg">.*?<\/div>/g, ''), /cvn/);
+});
+
+test('a split diff with wrap numbers each side on its own row', () => {
+  const html = diffHtml(lineDiff(), true, true);
+  assert.match(html, /^<div class="cvd-grid">/);
+  assert.deepStrictEqual([...html.matchAll(/data-n="(\d+)"/g)].map(m => m[1]), ['1', '1', '2', '2', '3', '3']);
+});

@@ -9,12 +9,18 @@
   function save() { try { localStorage.setItem(KEY, JSON.stringify(RV.list.slice(-MAX))); } catch {} renderPill(); }
 
   const textOf = row => row.querySelector(':scope > .cvc').textContent.replace(/\u00a0/g, '');
-  const numOf = row => +row.querySelector(':scope > .cvn').dataset.n;
+  const indexOf = el => [...el.parentElement.children].indexOf(el);
+  const numCell = row => row.querySelector(':scope > .cvn') || row.closest('.cvx').previousElementSibling.children[indexOf(row)];
+  const numOf = row => +numCell(row).dataset.n;
+  const rowOf = el => {
+    const cell = el.closest('.cvg > .cvn');
+    return cell ? cell.parentElement.nextElementSibling.firstElementChild.children[indexOf(cell)] : el.closest('.cvl');
+  };
   const isFileView = row => !!row.closest('.cvd-lines.cvd-file');
 
   function rightOf(row) {
-    const col = row.closest('.cvd-col');
-    if (col) return col.nextElementSibling?.firstElementChild.children[[...row.parentElement.children].indexOf(row)] || null;
+    const col = row.closest('.cvx');
+    if (col) return col.nextElementSibling?.nextElementSibling.firstElementChild.children[indexOf(row)] || null;
     if (!row.parentElement.classList.contains('cvd-grid')) return null;
     let before = 0;
     for (let p = row.previousElementSibling; p && !p.classList.contains('cvd-span'); p = p.previousElementSibling) before++;
@@ -24,9 +30,8 @@
   function lineAt(row) {
     if (!row || row.classList.contains('hunk') || row.classList.contains('blank')) return null;
     const kind = row.classList.contains('add') ? 'add' : row.classList.contains('del') ? 'del' : 'ctx';
-    const nums = row.querySelectorAll(':scope > .cvn');
-    const partner = kind === 'ctx' && nums.length === 1 ? rightOf(row) : null;
-    const line = nums.length === 2 ? +nums[kind === 'del' ? 0 : 1].dataset.n : numOf(partner || row);
+    const partner = kind === 'ctx' ? rightOf(row) : null;
+    const line = numOf(partner || row);
     return line ? { kind, line, side: kind === 'del' ? 'old' : 'new', code: textOf(row) } : null;
   }
 
@@ -135,13 +140,13 @@
         h('button', { class: 'btn sm ghost', onclick: closeEditor }, 'Cancel'),
         h('button', { class: 'btn sm primary', onclick: add }, ico('comment', 13), 'Add to review')));
     RV.editor.style.width = Math.min(560, lineEl.closest('.cvd-lines').clientWidth - 24) + 'px';
-    lineEl.after(RV.editor);
+    (lineEl.closest('.cvr') ? lineEl.closest('.cvd-lines') : lineEl).after(RV.editor);
     setTimeout(() => ta.focus(), 20);
   }
 
   document.addEventListener('click', e => {
     if (e.target.closest('.rv-ask, .rv-ed')) return;
-    const row = e.target.closest('.cvl');
+    const row = rowOf(e.target);
     const at = lineAt(row); const where = at && whereOf(row);
     if (!where) { clearPick(); return; }
     const sel = window.getSelection();
