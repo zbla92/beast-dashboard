@@ -607,13 +607,22 @@ test('fake runner: an answer that says a login is needed raises a login problem 
   };
   await answer({ from: 'claude-other-261111-0000' }, 'Login needed on example.com\nrun it', who);
   assert.deepStrictEqual(raised.map(r => [r.session, r.cwd, r.kind]), [['claude-chat-261111-0912', '/work/repo', 'login']]);
-  assert.ok(raised[0].text.startsWith(`${p.name} needs a login: Login needed on example.com. Tap Log in to open its browser`));
+  assert.ok(raised[0].text.startsWith(`${p.name} needs a login: Login needed on example.com. Enter it below`));
+  assert.deepStrictEqual(raised[0].login, { bot: p.name, site: 'example.com', user: 'EXAMPLE_COM_USER', password: 'EXAMPLE_COM_PASSWORD' });
   await answer({}, '  > **`login needed` on example.com', who);
   assert.strictEqual(raised.length, 2);
+  assert.strictEqual(raised[1].login.site, 'example.com');
+  await answer({}, 'login needed: https://www.Mail.Atomic-Mail.io/inbox?x=1', who);
+  assert.deepStrictEqual(raised[2].login, { bot: p.name, site: 'mail.atomic-mail.io', user: 'MAIL_ATOMIC_MAIL_IO_USER', password: 'MAIL_ATOMIC_MAIL_IO_PASSWORD' });
+  await answer({}, 'login needed: 1password.com', who);
+  assert.strictEqual(raised[3].login.password, 'SITE_1PASSWORD_COM_PASSWORD');
+  await answer({}, 'login needed for the admin page', who);
+  assert.strictEqual(raised[4].login, null);
+  assert.ok(raised[4].text.includes('Tap Log in to open its browser'));
   await answer({ from: 'claude-chat-261111-0912' }, 'all good, no login needed', who);
   await answer({ from: 'claude-chat-261111-0912', callerCwd: '/work/repo' }, 'login needed on example.com');
   await answer({}, 'treba login on example.com', who);
-  assert.strictEqual(raised.length, 2);
+  assert.strictEqual(raised.length, 5);
 });
 
 test('fake runner: a continue replaces the caller with the verified one, and an unverified continue stops login cards', async () => {

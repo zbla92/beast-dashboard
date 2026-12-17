@@ -27,11 +27,12 @@ const boot = problems => {
     mdLite: t => t,
     $: () => ({ classList: { add() {}, remove() {} }, replaceChildren() {} }),
     openTerm: name => opened.push(name),
-    api: async ep => { calls.push(ep); return { ok: true }; },
+    api: async (ep, body) => { calls.push(ep); bodies.push(body); return { ok: true }; },
     paintRequests: name => painted.push(name),
   };
+  const bodies = [];
   vm.runInNewContext(src, ctx);
-  return { problems: ctx.FEAT.problems, calls, opened, painted, state: ctx.S };
+  return { problems: ctx.FEAT.problems, calls, bodies, opened, painted, state: ctx.S };
 };
 const report = { id: 'p1', at: 1, session: 'claude-a', cwd: '/p', kind: 'missing-file', text: 'no .env here', seen: false };
 const HEADER = '[unattended run] started 2026-04-09 14:05, budget 60 min, finish by 2026-04-09 15:05 (local time)';
@@ -61,6 +62,35 @@ test('Seen posts to the seen route and Open chat opens the chat', async () => {
   assert.deepStrictEqual(calls, ['problem/p1/seen']);
   findAll(card, n => n.tag === 'button' && textOf(n) === 'Open chat')[0].attrs.onclick();
   assert.deepStrictEqual(opened, ['claude-a']);
+});
+
+test('a login card with a site saves the username and password as the bot\'s credentials, marks it seen and tells the chat to call the bot again', async () => {
+  const login = { id: 'p2', at: 1, session: 'claude-a', cwd: '/p', kind: 'login', text: 'browser needs a login', seen: false, login: { bot: 'browser', site: 'example.com', user: 'EXAMPLE_COM_USER', password: 'EXAMPLE_COM_PASSWORD' } };
+  const { problems, calls, bodies } = boot([login]);
+  let closed = 0;
+  const card = problems.card(login, () => closed++);
+  const who = findAll(card, n => n.tag === 'input' && n.attrs.type !== 'password')[0];
+  const pass = findAll(card, n => n.tag === 'input' && n.attrs.type === 'password')[0];
+  const save = findAll(card, n => n.tag === 'button' && textOf(n) === 'Save and retry')[0];
+  assert.ok(findAll(card, n => n.tag === 'button' && textOf(n) === 'Open its browser').length);
+  who.value = ' me@example.com '; pass.value = '';
+  await save.onclick();
+  assert.deepStrictEqual(calls, []);
+  pass.value = 'pw-dummy';
+  await save.onclick();
+  assert.deepStrictEqual(calls, ['specialist/browser/accesses', 'specialist/browser/accesses', 'problem/p2/seen', 'send']);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(bodies.slice(0, 2))), [{ name: 'EXAMPLE_COM_USER', value: 'me@example.com', note: 'example.com login' }, { name: 'EXAMPLE_COM_PASSWORD', value: 'pw-dummy', note: 'example.com password' }]);
+  assert.strictEqual(bodies[3].session, 'claude-a');
+  assert.ok(!bodies[3].text.includes('pw-dummy') && bodies[3].text.includes('EXAMPLE_COM_PASSWORD'));
+  assert.strictEqual(pass.value, '');
+  assert.strictEqual(closed, 1);
+});
+
+test('a login card without a site has no form, only the browser button', () => {
+  const login = { id: 'p3', at: 1, session: 'claude-a', cwd: '/p', kind: 'login', text: 'browser needs a login', seen: false };
+  const card = boot([login]).problems.card(login);
+  assert.strictEqual(findAll(card, n => n.tag === 'input').length, 0);
+  assert.ok(findAll(card, n => n.tag === 'button' && textOf(n) === 'Log in').length);
 });
 
 test('a chat with an unseen report gets a marker in its header, other chats get none', () => {

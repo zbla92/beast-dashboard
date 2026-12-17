@@ -41,11 +41,36 @@ FEAT.problems = (() => {
     const login = r.kind === 'login' ? h('button', { class: 'btn primary ibx-btn', type: 'button', title: 'open the bot browser here to log in', onclick: async () => {
       login.disabled = true;
       try { const v = await api('browser-view', {}); view.href = v.url; view.hidden = false; login.hidden = true; } catch (e) { toast(e.message, 'err'); login.disabled = false; }
-    } }, ico('link', 15), 'Log in') : null;
+    } }, ico('link', 15), r.login ? 'Open its browser' : 'Log in') : null;
     return h('div', { class: 'ibx-row prcard rq rq-prob', 'data-id': r.id },
       h('div', { class: 'ibx-head rq-h' }, ico('alert', 14), h('span', { class: 'rq-t' }, claudeOf(r.session)?.label || r.session), h('span', { class: 'badge tag' }, KINDS[r.kind] || r.kind), h('span', { class: 'sp' }), h('span', { class: 'rq-age' }, ago(r.at))),
       h('div', { class: 'prtext' }, r.text),
+      r.login ? credsForm(r, done) : null,
       h('div', { class: 'ibx-acts' }, h('span', { class: 'sp' }), seen, login, login ? view : null, inChat ? null : open));
+  }
+
+  function credsForm(r, done) {
+    const { bot, site, user, password } = r.login;
+    const who = h('input', { class: 'txt', placeholder: 'email or username', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+    const pass = h('input', { class: 'txt', type: 'password', placeholder: 'password', autocomplete: 'new-password', autocapitalize: 'off', spellcheck: 'false' });
+    const save = h('button', { class: 'btn primary', type: 'button' }, 'Save and retry');
+    const submit = async () => {
+      if (!who.value.trim() || !pass.value) { toast('Type the username and the password.', 'err'); return; }
+      save.disabled = true;
+      const path = 'specialist/' + encodeURIComponent(bot) + '/accesses';
+      try {
+        await api(path, { name: user, value: who.value.trim(), note: site + ' login' });
+        await api(path, { name: password, value: pass.value, note: site + ' password' });
+      } catch (e) { toast(e.message, 'err'); save.disabled = false; return; }
+      who.value = ''; pass.value = '';
+      await api(`problem/${r.id}/seen`, {}).catch(() => {});
+      try { await api('send', { session: r.session, text: `The ${site} login is saved in the ${bot} bot's credentials as ${user} and ${password}. Call the bot again with the same task.` }); toast('Saved. The chat calls the bot again.', 'ok'); }
+      catch (e) { toast('Saved, but the chat did not get the message: ' + e.message, 'err'); }
+      if (done) done();
+    };
+    save.onclick = submit;
+    for (const el of [who, pass]) el.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submit(); } };
+    return h('div', { class: 'prlogin' }, h('div', { class: 'dim prsite' }, site), who, pass, save);
   }
 
   function requests(name) {

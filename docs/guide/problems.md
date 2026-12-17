@@ -52,6 +52,7 @@ A report:
 | `kind` | `missing-file`, `credential`, `tool`, `task` or `other` |
 | `text` | the report, trimmed, at most 2000 characters (longer text is cut); line breaks are kept |
 | `seen` | `false` until you mark it seen in the dashboard |
+| `login` | only on `login` cards a bot run raised whose answer named a site: `{ bot, site, user, password }`, the last two being credential names (bots, section 7) |
 
 ## CLI side
 

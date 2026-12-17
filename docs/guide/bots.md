@@ -514,7 +514,8 @@ Existing (`lib/accesses.js`), with the **NEW** guards marked.
   reads the file (`--accesses <dir>`) and puts every access into the Claude process's environment
   (and so the commands it runs). The names and notes, never the values, are added with
   `--append-system-prompt` (`Accesses, as environment variables: DB_URL (read replica), …; use them
-  by name, never print them`). A live chat keeps the accesses it started with until restarted.
+  by name, never print them`). `BD_ACCESSES` holds the names, comma-separated, so a tool the run
+  starts (such as `bd-browser mcp`) can find them. A live chat keeps the accesses it started with until restarted.
   Nothing else gets the values: not other sessions, not agents that load the bot as a skill, not
   `openai` / `xai` runs, not the old trainer.
 - **Never returned or written elsewhere.** Values are never returned by any API, logged, put in
@@ -986,7 +987,20 @@ profile that cannot be read remove it. A skill the owner edited by hand is kept,
 spaces, backticks, `*` and `>` are ignored), the dashboard raises a problem card of kind `login` in
 the chat that made the call, as the dashboard itself verified it from the connection (`verified` on the
 run record; a call whose chat cannot be verified raises none; a `--continue` replaces the caller), with the bot's line and what to do (log in, call again). Teaching runs
-raise none. The card's **Log in** button runs `bd-browser view 30` on the machine (`POST /api/browser-view`) and turns
+raise none.
+
+When the line names a site (`login needed: example.com`, also `on`/`for`/`at`, a URL, or `www.`), the
+card gets `login`: the bot, the host and two credential names made from it, upper-cased with every other
+character turned into `_` (`EXAMPLE_COM_USER`, `EXAMPLE_COM_PASSWORD`; a host that starts with a digit
+gets `SITE_` in front). The card then shows a username and a password field. **Save and retry** saves
+both as the bot's credentials (`POST /api/specialist/<bot>/accesses`, the same as the settings form),
+marks the card seen and sends the chat a message naming the credentials and asking it to call the bot
+again. The browser bot's `bd-browser mcp` passes every access in `BD_ACCESSES` to Playwright MCP as
+`--secrets`, so the bot types the names and the browser types the values; the values never reach the
+model. A value with a line break, or with both `'` and `` ` ``, is not passed on.
+
+The card's browser button (**Log in** without a site, **Open its browser** with one, for 2FA or a
+captcha) runs `bd-browser view 30` on the machine (`POST /api/browser-view`) and turns
 into **Open browser**, a link to that remote view with its one-time password filled in: type the credentials there.
 Without `bd-browser` on the machine the button says it is not installed.
 

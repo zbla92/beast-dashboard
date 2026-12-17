@@ -23,7 +23,7 @@ const SHORT = 'abc1234';
 const KNOWN = "this message contains one of the bot's credentials; set credentials in the bot's settings";
 process.env.FAKE_ARGS = FAKE_ARGS;
 process.env.FAKE_INPUT = FAKE_INPUT;
-process.env.FAKE_ENV_SHOW = 'DB_URL';
+process.env.FAKE_ENV_SHOW = 'DB_URL,BD_ACCESSES';
 fs.mkdirSync(procs); fs.mkdirSync(bin);
 fs.writeFileSync(path.join(bin, 'tmux'), `#!/bin/sh
 D=${JSON.stringify(procs)}
@@ -158,6 +158,7 @@ test('a call runs with --settings call-settings.json next to --accesses under by
   assert.deepStrictEqual(settingsOf(a.argv), ownSettings(path.join(p.dir, '.bd', 'call-settings.json')));
   assert.ok(a.argv.includes('--dangerously-skip-permissions'));
   assert.strictEqual(a.env.DB_URL, SECRET);
+  assert.strictEqual(a.env.BD_ACCESSES, 'DB_URL');
   assert.ok(!a.argv.join('\n').includes(SECRET));
   assert.deepStrictEqual(claude.get(asked.tmux).runner.settings, path.join(p.dir, '.bd', 'call-settings.json'));
   assert.deepStrictEqual(claude.get(asked.tmux).runner.accesses, p.dir);

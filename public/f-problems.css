@@ -2,6 +2,12 @@
 .prtext { font-size: var(--fs-md); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .prwhen { font-size: var(--fs-sm); white-space: nowrap; }
 .prcard .ibx-btn[hidden] { display: none; }
+.prlogin { display: grid; grid-template-columns: auto 1fr 1fr auto; gap: 8px; align-items: center; }
+.prsite { font-size: var(--fs-sm); }
+@media (max-width: 700px) {
+  .prlogin { grid-template-columns: 1fr; }
+  .prlogin .btn { height: 40px; }
+}
 .prmark { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, transparent); }
 .prdialog .sbody { padding: 14px; }
 .unnote { margin-bottom: 6px; font-size: var(--fs-sm); }
