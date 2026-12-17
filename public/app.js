@@ -1420,6 +1420,9 @@ function renderBanner() {
       busy ? '' : upd.error ? h('span', { class: 'dim mono', style: 'font-size:11.5px' }, ' ' + upd.error) : ` — you are on ${S.claude.installed || 'an older version'}.`),
       h('span', { style: 'flex:1' }), busy ? null : update));
   }
+  const dri = S.host.devRootIssue;
+  if (dri && UI.view === 'home') parts.push(h('div', { class: 'ban err' }, h('span', null, h('b', null, ico('alert', 14), ` ${S.host.devRoot.startsWith(S.host.home + '/') ? '~' + S.host.devRoot.slice(S.host.home.length) : S.host.devRoot} ${dri === 'missing' ? 'does not exist' : 'has no projects'}`), ' — the dashboard scans this folder for projects. Nothing was lost; point Dev root at your projects folder.'),
+    h('span', { style: 'flex:1' }), h('button', { class: 'btn sm primary', onclick: () => { try { localStorage.setItem('bd.settingsSection', 'connection'); } catch {} settingsModal(); $('#modal input[data-k="devRoot"]')?.focus(); } }, 'Open Dev root')));
   const newVer = cv && !cv.error && !cv.checking && cv.current && cv.using === cv.current ? cv.current : null;
   if (ts && ts.online === false) parts.push(h('div', { class: 'ban err' }, h('b', null, gl('⚠ Tailscale is offline on the server')), ' (' + (ts.backend || '') + '). ' + (ts.health || []).join(' ')));
   // dev servers started from the dashboard that died with a non-zero exit in the last 15 minutes
