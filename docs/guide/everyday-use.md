@@ -3,7 +3,8 @@
 - **Home** — who needs you, what is happening now, the machine and the limits of each login, the spend chart
   (Day, Week, Month, Year; *Models* under it for the cost by model), heavy processes, the running table
   (processes, containers) with ports, CPU, memory, logs and stop, and finished plans to close.
-  On a phone Home also lists the agents.
+  On a phone Home also lists the agents. **AI health** opens into alarms and eight tiles on how well the AI setup
+  works this week (see [Features](features.md#see-how-well-the-ai-is-working)).
 - **Rail** (desktop) — every live session in a fixed order (alphabetical by name — positions
   never jump), its state, what it is doing and which Claude login it runs on; a session opens beside it. The focus button in the
   session bar hides the rail for screen sharing.

@@ -2,6 +2,10 @@
 
 ## 4.3
 
+- **AI health on Home** replaces the Recap: a row of eight status dots that opens into the alarms and a tile each for
+  cost per task, rework, interrupts, guard blocks, 3+ compacts, cold cache, Opus subagents and limits, with the change
+  against the previous 7 days. A tile opens 28 daily bars, the split per login and the top contributors, and
+  `GET /api/analytics` serves it. See [Analytics](analytics.md).
 - **Removed:** the Recap on Home (what you did today and yesterday, per project) and `GET /api/recap`. Cost and the
   spend chart stay.
 

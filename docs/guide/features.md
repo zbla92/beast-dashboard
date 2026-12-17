@@ -71,6 +71,19 @@ any Linux machine you can SSH into, and on a Mac. No accounts, no cloud, nothing
 
 ![Home: the agent that needs you on top, every Claude Code session, the machine, the spend, what is running](../screenshots/home.png)
 
+### See how well the AI is working
+
+**AI health** on Home is a row that stays closed until you open it: eight status dots and the number of alarms.
+Open it and the alarms come first, then a tile for each of Cost per task, Rework, Interrupts, Guard blocks,
+3+ compacts, Cold cache, Opus subs and Limits, with the change against the previous 7 days and an 8-week sparkline.
+Click a tile for 28 daily bars, the split per login and the top contributors: sessions (with **Open conversation**),
+guards, plans, agent types and limit stalls.
+
+![AI health opened on Home: three alarms, eight tiles and the daily bars of Guard blocks with the sessions behind them](../screenshots/analytics.png)
+
+The server recomputes it every 5 minutes. The first run reads the last 28 days, and the panel says *collecting
+data* until that is done. The formulas, thresholds and alarm rules are in [Analytics](analytics.md).
+
 ### Talk to Claude from anywhere
 
 **Chat** renders the session from its transcript the way the Claude app does: your messages on the

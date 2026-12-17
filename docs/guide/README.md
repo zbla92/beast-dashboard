@@ -5,6 +5,7 @@
 - [Access](access.md) — who can reach it, SSH tunnel, VPS, HTTPS, push notifications and the phone
 - [Claude Code](claude-code.md) — chats, Peek, checkpoints, work in progress, hooks, queue, cost and limits
 - [Everyday use](everyday-use.md) — Home, rail, Peek, typing in a session, tunnels, menubar
+- [Analytics](analytics.md) — the AI health panel on Home: the eight KPIs, their formulas and thresholds, the alarm rules and the routes
 - [Configuration](configuration.md) — settings, process probe, project icons, Sleep button, voice input
 - [Plans](plans.md) — plans outside repos: the `plan` command, the file format, the hook and the API
 - [Session waste report](cost-report.md) — `bin/cost-report`: where transcripts spent tokens that a cheaper model, a fresh start or a smaller read would have saved
