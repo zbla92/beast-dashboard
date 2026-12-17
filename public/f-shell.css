@@ -2,13 +2,13 @@
 .cshell.hidden { display: none; }
 .cshbadge { flex: none; padding: 1px 8px; border-radius: 999px; font-family: var(--mono); font-size: var(--fs-xs); font-weight: 600; color: var(--cyan); background: color-mix(in srgb, var(--cyan) 14%, transparent); }
 .cshint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cbox2.shellmode .cfield { border-color: color-mix(in srgb, var(--cyan) 55%, var(--line2)); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--cyan) 70%, transparent); }
+.cbox2.shellmode .cfield { border-color: color-mix(in srgb, var(--cyan) 55%, var(--line2)); }
 .cbox2.shellmode .creply { font-family: var(--mono); font-size: var(--fs-md); }
-.shcard { width: min(100%, 680px); }
+.shcard { position: relative; width: min(100%, 680px); }
 .shcard .who { justify-content: flex-start; flex-wrap: wrap; row-gap: 2px; }
 .shcard .who .sp { flex: 1; }
 .shcard .who .btn { gap: 5px; margin: -3px -6px -3px 0; }
-.shcard.running { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--cyan) 70%, transparent); }
+.shcard.running::before { content: ''; position: absolute; top: -1px; left: 16px; right: 16px; height: 2px; border-radius: 2px; background: color-mix(in srgb, var(--cyan) 70%, transparent); }
 .shchip { padding: 0 8px; border-radius: 999px; font-family: var(--mono); font-size: var(--fs-xs); background: var(--fill); color: var(--muted); }
 .shchip.run { color: var(--cyan); background: color-mix(in srgb, var(--cyan) 12%, transparent); }
 .shchip.bad { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
