@@ -34,6 +34,7 @@
 .pk-scroll, .pk-file { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; }
 .pk-scroll { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
 .pk-scroll[hidden], .pk-file[hidden] { display: none; }
+.pk-scroll .cvd-list > .cvd-file { flex: none; padding: 0; overflow: clip; }
 .pk-file { padding: 8px 0; }
 .pk-empty { padding: 28px 16px; text-align: center; color: var(--dim); font-size: var(--fs-sm); }
 .pk-empty[hidden] { display: none; }
@@ -48,6 +49,24 @@
 .pk-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pk-nm b { font-weight: 600; }
 .pk-nm i { font-style: normal; color: var(--dim); margin-left: 6px; font-size: var(--fs-xs); }
+.pk-follow { all: unset; box-sizing: border-box; flex: none; height: 28px; padding: 0 12px; border-radius: 14px; background: var(--fill2); color: var(--dim); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
+.pk-follow.on { background: color-mix(in srgb, var(--st-work) 14%, transparent); color: var(--st-work); }
+.pk-follow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pk-follow[hidden], .pk-now[hidden] { display: none; }
+.pk-scope.new::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--st-work); animation: breathe 1.4s ease-in-out infinite; }
+.pk-now { flex: none; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; background: color-mix(in srgb, var(--st-work) 8%, var(--code-bg)); box-shadow: inset 0 -1px 0 var(--line); font-size: var(--fs-sm); cursor: pointer; white-space: nowrap; overflow: hidden; }
+.pk-now.perm { background: color-mix(in srgb, var(--st-perm) 10%, var(--code-bg)); color: var(--st-perm); }
+.pk-now code { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
+.pk-verb { color: var(--dim); }
+.pk-el { color: var(--dim); font-variant-numeric: tabular-nums; }
+.pk-live, .pk-row.live::after, .cvd-file.live .cvd-path::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--st-work); animation: breathe 1.4s ease-in-out infinite; }
+.pk-now.perm .pk-live { background: var(--st-perm); }
+.pk-x, .cvd-path[data-x]:not([data-x=""])::after { flex: none; margin-left: 6px; font-style: normal; font-size: var(--fs-xs); color: var(--dim); }
+.cvd-path[data-x]:not([data-x=""])::after { content: attr(data-x); }
+.pk-note { flex: none; padding-right: 8px; font-size: var(--fs-xs); color: var(--dim); }
+.pk-scroll .cvl.flash { animation: pk-flash 1.6s ease-out; }
+@keyframes pk-flash { from { background: color-mix(in srgb, var(--accent) 24%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .pk-scroll .cvl.flash, .pk-live, .pk-scope.new::after { animation: none; } }
 .pk-ret { all: unset; box-sizing: border-box; display: none; flex: none; align-items: center; gap: 10px; height: 28px; padding: 0 12px; box-shadow: inset 0 1px 0 var(--line); font-size: var(--fs-xs); cursor: pointer; }
 .pk-ret:hover { background: var(--fill2); }
 .pk-ret:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

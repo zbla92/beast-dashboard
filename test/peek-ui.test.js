@@ -11,9 +11,9 @@ const constSource = name => {
   assert.ok(start >= 0, name);
   return src.slice(start, src.indexOf('\n', start) + 1);
 };
-const sandbox = { MIN_W: 480, MAX_DEFAULT: 1100, MIN_CHAT: 360 };
-vm.runInNewContext(['defaultWidth', 'clampWidth', 'insetOf', 'firstScope'].map(constSource).join('\n') + 'Object.assign(this, { defaultWidth, clampWidth, insetOf, firstScope });', sandbox);
-const { defaultWidth, clampWidth, insetOf, firstScope } = sandbox;
+const sandbox = { MIN_W: 480, MAX_DEFAULT: 1100, MIN_CHAT: 360, EDITS: ['Edit', 'MultiEdit', 'Write'] };
+vm.runInNewContext(['defaultWidth', 'clampWidth', 'insetOf', 'firstScope', 'editCounts', 'cardSig', 'pillText'].map(constSource).join('\n') + 'Object.assign(this, { defaultWidth, clampWidth, insetOf, firstScope, editCounts, cardSig, pillText });', sandbox);
+const { defaultWidth, clampWidth, insetOf, firstScope, editCounts, cardSig, pillText } = sandbox;
 
 test('the default width leaves 400px for the chat, between 480 and 1100', () => {
   assert.strictEqual(defaultWidth(1000), 600);
@@ -32,9 +32,48 @@ test('the chat inset never takes more than the frame minus 360px', () => {
   assert.strictEqual(insetOf(1100, 1200), 840);
 });
 
-test('the panel opens on the last turn when there is one, else on uncommitted changes', () => {
-  assert.deepEqual(firstScope([{ kind: 'undo', id: 'u' }, { kind: 'turn', id: 't2' }, { kind: 'turn', id: 't1' }]), { kind: 'turn', id: 't2' });
-  assert.deepEqual(firstScope([]), { kind: 'wip' });
+test('the panel opens on the last finished turn when there is one, else on uncommitted changes', () => {
+  const items = [{ kind: 'undo', id: 'u', endAt: 5 }, { kind: 'turn', id: 't2', endAt: 9 }, { kind: 'turn', id: 't1', endAt: 4 }];
+  assert.deepEqual(firstScope(items, false), { kind: 'turn', id: 't2' });
+  assert.deepEqual(firstScope([], false), { kind: 'wip' });
+});
+
+test('the panel opens on Now while a turn runs and ignores an open turn when the chat is idle', () => {
+  const items = [{ kind: 'turn', id: 't3', endAt: null }, { kind: 'turn', id: 't2', endAt: 9 }];
+  assert.deepEqual(firstScope(items, true), { kind: 'turn', id: 't3' });
+  assert.deepEqual(firstScope(items, false), { kind: 'turn', id: 't2' });
+  assert.deepEqual(firstScope(items.slice(0, 1), false), { kind: 'wip' });
+});
+
+test('edit counts per file cover finished edits only', () => {
+  const steps = [
+    { k: 'tool', name: 'Edit', file: '/r/a.js', done: true }, { k: 'tool', name: 'Write', file: '/r/a.js', done: true }, { k: 'tool', name: 'MultiEdit', file: '/r/b.js', done: true },
+    { k: 'tool', name: 'Edit', file: '/r/b.js', done: false }, { k: 'tool', name: 'Read', file: '/r/a.js', done: true }, { k: 'text' },
+  ];
+  assert.deepEqual([...editCounts(steps)], [['/r/a.js', 2], ['/r/b.js', 1]]);
+});
+
+test('a card reloads only when its own edit count or numbers change', () => {
+  const e = { id: 't1', endAt: null };
+  const before = cardSig(e, { a: 1, d: 1 }, 1);
+  assert.strictEqual(cardSig(e, { a: 1, d: 1 }, 1), before);
+  assert.notStrictEqual(cardSig(e, { a: 1, d: 1 }, 2), before);
+  assert.notStrictEqual(cardSig(e, { a: 2, d: 1 }, 1), before);
+  assert.notStrictEqual(cardSig({ id: 't1', endAt: 7 }, { a: 1, d: 1 }, 1), before);
+});
+
+test('the follow pill says Following, or counts the edits that landed out of view', () => {
+  assert.strictEqual(pillText(true, 3), 'Following');
+  assert.strictEqual(pillText(false, 0), 'Follow');
+  assert.strictEqual(pillText(false, 2), 'Follow ↓ 2');
+});
+
+test('follow turns off on the reader\'s own input and never on a scroll event', () => {
+  assert.match(src, /\['wheel', 'touchmove'\]\) R\.scroll\.addEventListener\(type, unfollow/);
+  assert.match(src, /pointerdown', ev => \{ if \(ev\.target === R\.scroll\) unfollow/);
+  assert.match(src, /USER_KEYS\.includes\(ev\.key\)\) unfollow/);
+  assert.match(src, /onclick: \(\) => \{ unfollow\(\); toCard/);
+  assert.doesNotMatch(src, /addEventListener\('scroll'/);
 });
 
 test('the tool card open button opens the file as a plain path', () => {

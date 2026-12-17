@@ -10,17 +10,25 @@ FEAT.peek = (() => {
   const SNAP = 60;
   const STEP = 32;
   const REFRESH_MS = 3000;
+  const REFRESH_NOW = 1000;
+  const SNAP_MS = 2100;
+  const LAND_MS = 10000;
   const MAX_TURNS = 30;
+  const EDITS = ['Edit', 'MultiEdit', 'Write'];
+  const USER_KEYS = ['PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', 'Home', 'End', ' '];
   const phone = () => matchMedia('(max-width: 900px)').matches;
   const saved = (() => { try { return JSON.parse(localStorage.getItem('bd.peek')) || {}; } catch { return {}; } })();
   const PK = { on: !phone() && !!saved.on, w: saved.w, full: !!saved.full, rail: saved.rail !== false, wrap: saved.wrap !== false, split: !!saved.split };
-  const R = { host: null, sess: null, scope: null, ck: null, items: [], file: null, keep: 0, cur: null, want: null, pop: false, layer: false, railSig: '', fileSig: '', retSig: '' };
+  const R = { host: null, sess: null, scope: null, ck: null, items: [], file: null, keep: 0, cur: null, want: null, pop: false, layer: false, railSig: '', fileSig: '', retSig: '', now: null, nowId: null, nowSig: '', auto: true, dot: false, ended: null, follow: true, missed: 0, fallSig: '' };
   const save = () => localStorage.setItem('bd.peek', JSON.stringify({ on: !phone() && PK.on, w: PK.w, full: PK.full, rail: PK.rail, wrap: PK.wrap, split: PK.split }));
 
   const defaultWidth = fw => Math.max(MIN_W, Math.min(MAX_DEFAULT, fw - 400));
   const clampWidth = (w, fw) => Math.max(MIN_W, Math.min(w ?? defaultWidth(fw), fw - MIN_CHAT));
   const insetOf = (w, fw) => Math.min(w, fw - MIN_CHAT);
-  const firstScope = items => { const t = items.find(e => e.kind === 'turn'); return t ? { kind: 'turn', id: t.id } : { kind: 'wip' }; };
+  const firstScope = (items, busy) => { const t = (busy && items.find(e => e.kind === 'turn' && e.endAt == null)) || items.find(e => e.kind === 'turn' && e.endAt != null); return t ? { kind: 'turn', id: t.id } : { kind: 'wip' }; };
+  const editCounts = steps => steps.reduce((m, s) => (s.k === 'tool' && s.done && s.file && EDITS.includes(s.name) ? m.set(s.file, (m.get(s.file) || 0) + 1) : m), new Map());
+  const cardSig = (e, f, edits) => [e.id, e.endAt, f.a, f.d, edits].join('|');
+  const pillText = (follow, missed) => (follow ? 'Following' : missed ? 'Follow ↓ ' + missed : 'Follow');
 
   const frames = () => document.getElementById('term-frames');
   const claude = name => S.runtime.sessions.find(s => s.name === name)?.claude || null;
@@ -31,26 +39,36 @@ FEAT.peek = (() => {
   const hm = ts => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const baseOf = rel => rel.slice(rel.lastIndexOf('/') + 1);
   const dirOf = rel => rel.slice(0, rel.lastIndexOf('/') + 1);
-  const turnsOf = () => (R.ck.items || []).filter(e => e.kind === 'turn');
+  const turnsOf = () => (R.ck.items || []).filter(e => e.kind === 'turn' && e.endAt != null);
+  const openOf = () => (R.ck.items || []).find(e => e.kind === 'turn' && e.endAt == null) || null;
+  const blockOf = key => [...R.stack.list.children].find(el => el.cvBlock.key === key)?.cvBlock;
   const sumOf = e => e.repos.reduce((t, x) => ({ files: t.files + (x.files || 0), add: t.add + (x.add || 0), del: t.del + (x.del || 0) }), { files: 0, add: 0, del: 0 });
   const stepText = t => '+' + t.add + ' −' + t.del;
 
   function turnLabel(e) {
     if (e.kind === 'undo') return 'Undo at ' + hm(e.startAt);
-    return turnsOf()[0]?.id === e.id ? 'Last turn' : 'Turn ' + e.n;
+    return e.endAt == null ? 'Now' : turnsOf()[0]?.id === e.id ? 'Last turn' : 'Turn ' + e.n;
   }
 
   function scopeLabel() {
     if (R.scope?.kind === 'wip') return 'Uncommitted';
     const e = R.scope && R.ck.items?.find(x => x.id === R.scope.id);
+    if (e && e.endAt != null && R.ended === e.id) return 'Turn ' + e.n + ' · ' + durTxt(e.endAt - e.startAt);
     return e ? turnLabel(e) : 'Turn';
   }
 
+  function liveFile() {
+    const cl = claude(R.sess); const t = cl.touched?.[0];
+    if (!isBusy(cl)) return null;
+    return (t && t.at >= cl.toolAt ? t.path : R.now.steps.findLast(s => s.k === 'tool' && !s.done && s.file)?.file) || null;
+  }
+
   function turnItems(e) {
+    const N = R.now; const live = e.endAt == null; const lf = live && liveFile(); const edits = N.id === e.id ? N.edits : new Map();
     return e.repos.flatMap(x => {
       const hit = rootForPath(x.top + '/'); const info = hit && rootInfo(hit.root);
-      return x.list.map(f => ({ key: x.top + '|' + f.f, rel: f.f, rid: hit?.root, root: x.top, repo: info?.name || baseOf(x.top), branch: info?.branch, letter: f.s === '?' ? 'U' : f.s, add: f.a || 0, del: f.d || 0, binary: false,
-        url: `checkpoint-diff?session=${enc(R.sess)}&id=${enc(e.id)}&top=${enc(x.top)}&file=${enc(f.f)}`, sig: [e.id, e.endAt, f.a, f.d].join('|') }));
+      return (live ? N.lists.get(x.top) || [] : x.list).map(f => { const abs = x.top + '/' + f.f; return { key: x.top + '|' + f.f, rel: f.f, rid: hit?.root, root: x.top, repo: info?.name || baseOf(x.top), branch: info?.branch, letter: f.s === '?' ? 'U' : f.s, add: f.a || 0, del: f.d || 0, binary: false,
+        url: `${live ? 'turn-diff?' : `checkpoint-diff?id=${enc(e.id)}&`}session=${enc(R.sess)}&top=${enc(x.top)}&file=${enc(f.f)}`, sig: cardSig(e, f, edits.get(abs)), live: abs === lf, edits: edits.get(abs) || 0 }; });
     });
   }
 
@@ -68,30 +86,38 @@ FEAT.peek = (() => {
   function scopeItems() {
     if (R.scope.kind === 'wip') return wipItems();
     const e = R.ck.items?.find(x => x.id === R.scope.id);
-    return e ? turnItems(e) : [];
+    if (!e) return [];
+    const N = R.now; const items = turnItems(e);
+    return N.id === e.id ? items.sort((a, b) => (N.order.get(a.key) ?? 1e9) - (N.order.get(b.key) ?? 1e9)) : items;
   }
 
   function loadCk(force) {
     const c = R.ck; const state = claude(c.name)?.state;
     if (c.loading || (c.items && !force && c.state === state)) return;
     c.loading = true; c.state = state;
-    api('checkpoints/' + enc(c.name)).then(r => { c.items = r.items || []; }, () => { c.items = c.items || []; }).then(() => { c.loading = false; paint(); });
+    return api('checkpoints/' + enc(c.name)).then(r => { c.items = r.items || []; }, () => { c.items = c.items || []; }).then(() => { c.loading = false; paint(); });
   }
 
   function reset() {
-    Object.assign(R, { sess: TERM.active, scope: null, file: null, keep: 0, cur: null, want: null, pop: false, railSig: '', fileSig: '', ck: { name: TERM.active, items: null, state: null, loading: false } });
+    clearTimeout(R.now?.timer);
+    Object.assign(R, { sess: TERM.active, scope: null, file: null, keep: 0, cur: null, want: null, pop: false, railSig: '', fileSig: '', fallSig: '', nowId: null, nowSig: '', auto: true, dot: false, ended: null, follow: true, missed: 0,
+      now: { id: null, steps: [], lists: new Map(), edits: new Map(), order: new Map(), tool: new Map(), seen: null, land: [], last: null, at: 0, busy: false, timer: 0 },
+      ck: { name: TERM.active, items: null, state: null, loading: false } });
     R.stack.set([], 'none');
   }
 
   function setScope(scope) {
-    Object.assign(R, { scope, file: null, cur: null, pop: false });
+    Object.assign(R, { scope, file: null, cur: null, pop: false, auto: false, dot: false, ended: null, follow: true, missed: 0 });
     paint();
+    if (scope.id && scope.id === openOf()?.id) refreshNow();
   }
 
   function scopeMenu(ev) {
     const turns = turnsOf().slice(0, MAX_TURNS);
     const wip = R.scope?.kind === 'wip';
+    const now = openOf();
     openMenu(ev, [
+      ...(now ? [{ label: 'Now', sub: [hm(now.startAt), (now.prompt || '').slice(0, 60)].filter(Boolean).join(' · '), cur: R.scope?.id === now.id, onclick: () => setScope({ kind: 'turn', id: now.id }) }] : []),
       ...turns.map(e => ({ label: turnLabel(e), sub: [hm(e.startAt), stepText(sumOf(e)), (e.prompt || '').slice(0, 60)].filter(Boolean).join(' · '), cur: !wip && R.scope?.id === e.id, onclick: () => setScope({ kind: 'turn', id: e.id }) })),
       ...(turns.length ? ['sep'] : []),
       { label: 'Uncommitted', cur: wip, onclick: () => setScope({ kind: 'wip' }) },
@@ -114,7 +140,7 @@ FEAT.peek = (() => {
     if (!R.file) R.keep = R.scroll.scrollTop;
     R.file = { root, rel, line, text: null, mtime: 0, binary: false, truncated: false, error: null, flash: null, at: 0, tok: 0 };
     R.cur = R.items.find(x => x.rid === root && x.rel === rel)?.key || null;
-    R.pop = false;
+    R.pop = false; R.auto = false;
     paint();
     fetchFile();
   }
@@ -147,6 +173,80 @@ FEAT.peek = (() => {
   }
 
   function toggleAll() { R.stack.setAll(R.stack.allClosed()); paint(); }
+
+  function unfollow() {
+    if (!R.follow) return;
+    R.follow = false;
+    paintNow();
+  }
+
+  function reveal(l, go) {
+    const b = blockOf(l.key); if (!b?.parsed) return;
+    const doms = [...b.el.querySelectorAll('.cvl')]; const rows = []; let i = 0;
+    for (const hk of b.parsed.hunks) { i++; for (const r of hk.rows) { if (r.t === 'add' && l.adds.has(r.s) && (!l.from || (r.n >= l.from && r.n < l.to))) rows.push(doms[i]); i++; } }
+    rows.forEach(r => { r.classList.remove('flash'); void r.offsetWidth; r.classList.add('flash'); });
+    if (!go || R.file) return;
+    const box = R.scroll.getBoundingClientRect();
+    R.scroll.scrollTop += (rows[0] || b.el).getBoundingClientRect().top - box.top - box.height / 3;
+  }
+
+  function landed() {
+    const N = R.now;
+    N.land = N.land.filter(l => {
+      const b = blockOf(l.key);
+      if (!b || Date.now() - l.at > LAND_MS) return false;
+      if (b.state !== 'ready' || !b.parsed || b.text === l.text) return true;
+      N.last = l;
+      reveal(l, R.follow);
+      return false;
+    });
+  }
+
+  function resume() {
+    const N = R.now;
+    Object.assign(R, { follow: true, missed: 0 });
+    paintNow();
+    if (N.last) reveal(N.last, true);
+  }
+
+  async function pull() {
+    const N = R.now; const { sess, scope } = R;
+    const t = await fetchTranscript(sess, CHAT_FIRST_N).catch(() => null);
+    if (!openOf()?.repos.length) await loadCk(true);
+    const e = openOf();
+    if (R.sess !== sess || R.scope !== scope || e?.id !== scope.id) return 0;
+    const last = t?.turns?.[t.turns.length - 1];
+    const steps = last?.role === 'assistant' && !last.dur ? last.steps : [];
+    const lists = await Promise.all(e.repos.map(x => api(`turn-diff?session=${enc(sess)}&top=${enc(x.top)}`).catch(() => null)));
+    if (R.sess !== sess || R.scope !== scope) return 0;
+    const done = steps.filter(s => s.k === 'tool' && s.done && s.file && EDITS.includes(s.name));
+    Object.assign(N, { id: e.id, steps, edits: editCounts(steps), lists: new Map(e.repos.map((x, i) => [x.top, lists[i]?.list || []])) });
+    const items = turnItems(e);
+    const firstEdit = x => { const i = steps.findIndex(s => s.file === x.root + '/' + x.rel && EDITS.includes(s.name)); return i < 0 ? 1e9 : i; };
+    items.filter(x => !N.order.has(x.key)).sort((a, b) => firstEdit(a) - firstEdit(b)).forEach(x => N.order.set(x.key, N.order.size));
+    const fresh = N.seen ? done.filter(s => !N.seen.has(s.id)) : [];
+    N.seen = new Set(done.map(s => s.id));
+    const covered = abs => items.some(x => x.root + '/' + x.rel === abs);
+    await Promise.all(done.filter(s => !N.tool.has(s.id) && (fresh.includes(s) || !covered(s.file))).map(s => api(`transcript-tool?session=${enc(sess)}&id=${enc(s.id)}`).then(d => N.tool.set(s.id, d), () => {})));
+    if (R.sess !== sess || R.scope !== scope) return 0;
+    if (!R.follow) R.missed += fresh.length;
+    for (const s of fresh) {
+      const x = items.find(y => y.root + '/' + y.rel === s.file); const hk = N.tool.get(s.id)?.hunks || [];
+      if (x) N.land.push({ key: x.key, text: blockOf(x.key)?.text ?? null, at: Date.now(), adds: new Set(hk.flatMap(k => k.lines.filter(l => l[0] === '+').map(l => l.slice(1)))), from: Math.min(...hk.map(k => k.n)), to: Math.max(...hk.map(k => k.n + k.lines.filter(l => l[0] !== '-').length)) });
+    }
+    paint();
+    const next = blockOf(N.land.at(-1)?.key);
+    if (R.follow && fresh.length && next && !next.vis) next.el.scrollIntoView({ block: 'start' });
+    return fresh.length;
+  }
+
+  function refreshNow(wait = 0) {
+    const N = R.now; clearTimeout(N.timer);
+    const left = Math.max(wait, N.at + REFRESH_NOW - Date.now());
+    if (N.busy || left > 0) { N.timer = setTimeout(refreshNow, N.busy ? REFRESH_NOW : left); return; }
+    N.busy = true; N.at = Date.now();
+    pull().catch(() => 0).then(n => { N.busy = false; if (n) refreshNow(SNAP_MS); });
+  }
 
   function toggleWrap() {
     PK.wrap = !PK.wrap; save();
@@ -253,19 +353,25 @@ FEAT.peek = (() => {
     R.sumRepo = h('span', { class: 'pk-repo' });
     R.sum = h('div', { class: 'pk-sum' }, R.sumN, R.sumStat, R.sumRepo);
     R.crumb = h('div', { class: 'pk-crumb', hidden: true });
+    R.followBtn = h('button', { class: 'pk-follow', title: 'Follow the edits as they land (F)', onclick: resume });
+    R.bar = h('div', { class: 'pk-now', hidden: true, onclick: () => { const x = R.items.find(y => y.live); if (x) toCard(x.key); } });
     R.wrapBtn = btn('wrap', 'Wrap long lines (W)', toggleWrap, 'pk-wrap');
     R.allBtn = btn('collapseAll', 'Collapse or expand all files (Shift+X)', toggleAll, 'pk-all');
     R.fullBtn = btn('full', 'Full width (Ctrl+Alt+E)', () => setFull(!PK.full));
-    R.head = h('header', { class: 'pk-head' }, R.railBtn, R.scopeBtn, R.sum, R.crumb, h('span', { class: 'pk-sp' }), R.wrapBtn, R.allBtn, btn('dots', 'More', moreMenu), R.fullBtn, btn('x', 'Close (Esc)', () => (phone() ? toggle(false) : toggle(false))));
+    R.head = h('header', { class: 'pk-head' }, R.railBtn, R.scopeBtn, R.sum, R.crumb, h('span', { class: 'pk-sp' }), R.followBtn, R.wrapBtn, R.allBtn, btn('dots', 'More', moreMenu), R.fullBtn, btn('x', 'Close (Esc)', () => (phone() ? toggle(false) : toggle(false))));
     R.rail = h('nav', { class: 'pk-rail', 'aria-label': 'Changed files' });
     R.scroll = h('div', { class: 'pk-scroll' });
-    R.stack = stack({ scroller: R.scroll, onStat: () => paintSum(), onOpen: x => (x.rid ? openAt(x.rid, x.rel) : toast('This repo is not known to the dashboard', 'err')), root: () => '', split: () => false, wrap: wrapOn });
+    for (const type of ['wheel', 'touchmove']) R.scroll.addEventListener(type, unfollow, { passive: true });
+    R.scroll.addEventListener('pointerdown', ev => { if (ev.target === R.scroll) unfollow(); });
+    R.stack = stack({ scroller: R.scroll, onStat: () => { paintSum(); landed(); }, onOpen: x => (x.rid ? openAt(x.rid, x.rel) : toast('This repo is not known to the dashboard', 'err')), root: () => '', split: () => false, wrap: wrapOn });
     R.empty = h('div', { class: 'pk-empty' });
-    R.scroll.append(R.empty, R.stack.list);
+    R.fall = h('div', { class: 'cvd-list' });
+    R.scroll.append(R.empty, R.stack.list, R.fall);
     R.fileEl = h('div', { class: 'pk-file', hidden: true });
     R.ret = h('button', { class: 'pk-ret', title: 'Back to the chat', onclick: () => setFull(false) });
     R.grip = h('div', { class: 'pk-grip', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Resize the panel', tabindex: '0', title: 'Drag to resize, double-click to reset', onpointerdown: grip, onkeydown: gripKey, ondblclick: () => { PK.w = undefined; save(); paint(); } });
-    R.host = h('aside', { class: 'pk', id: 'term-ws', tabindex: '-1' }, h('div', { class: 'pk-handle', onpointerdown: dragSheet }, h('i')), R.grip, R.head, h('div', { class: 'pk-body' }, R.rail, h('div', { class: 'pk-main' }, R.scroll, R.fileEl)), R.ret);
+    R.host = h('aside', { class: 'pk', id: 'term-ws', tabindex: '-1' }, h('div', { class: 'pk-handle', onpointerdown: dragSheet }, h('i')), R.grip, R.head, R.bar, h('div', { class: 'pk-body' }, R.rail, h('div', { class: 'pk-main' }, R.scroll, R.fileEl)), R.ret);
+    R.host.addEventListener('keydown', ev => { if (USER_KEYS.includes(ev.key)) unfollow(); }, true);
     fr.append(R.host);
     new ResizeObserver(() => paint()).observe(fr);
     reset();
@@ -290,14 +396,14 @@ FEAT.peek = (() => {
   }
 
   function paintRail() {
-    const sig = R.items.map(x => [x.key, x.letter, x.add, x.del].join(':')).join(',') + '|' + R.cur;
+    const sig = R.items.map(x => [x.key, x.letter, x.add, x.del, x.live, x.edits].join(':')).join(',') + '|' + R.cur;
     if (sig === R.railSig) return;
     R.railSig = sig;
     const multi = new Set(R.items.map(x => x.repo)).size > 1;
     let repo = null;
     R.rail.replaceChildren(h('div', { class: 'pk-rh' }, 'Changed', h('span', null, R.items.length)), ...R.items.flatMap(x => [
       multi && x.repo !== repo ? h('div', { class: 'pk-rg' }, (repo = x.repo)) : null,
-      h('button', { class: 'pk-row' + (x.key === R.cur ? ' on' : ''), title: x.rel, onclick: () => toCard(x.key) }, letter(x.letter), h('span', { class: 'pk-nm' }, h('b', null, baseOf(x.rel)), h('i', null, dirOf(x.rel))), x.add || x.del ? stat(x.add, x.del) : null),
+      h('button', { class: 'pk-row' + (x.key === R.cur ? ' on' : '') + (x.live ? ' live' : ''), title: x.rel, onclick: () => { unfollow(); toCard(x.key); } }, letter(x.letter), h('span', { class: 'pk-nm' }, h('b', null, baseOf(x.rel)), h('i', null, dirOf(x.rel))), x.edits > 1 ? h('em', { class: 'pk-x' }, '×' + x.edits) : null, x.add || x.del ? stat(x.add, x.del) : null),
     ]).filter(Boolean));
   }
 
@@ -324,18 +430,57 @@ FEAT.peek = (() => {
     R.fileEl.querySelector('.cvl.hit')?.scrollIntoView({ block: 'center' });
   }
 
+  function nowSwitch() {
+    const e = openOf();
+    if (e?.id === R.nowId) return;
+    if (!e) { R.dot = false; if (R.scope?.id === R.nowId) R.ended = R.nowId; } else if (R.auto) Object.assign(R, { scope: { kind: 'turn', id: e.id }, follow: true, missed: 0 }); else R.dot = true;
+    R.nowId = e?.id || null;
+  }
+
+  function paintNow() {
+    const e = openOf(); const cl = claude(R.sess);
+    const on = !!e && R.scope?.id === e.id && !R.file && isBusy(cl);
+    R.bar.hidden = R.followBtn.hidden = !on;
+    R.scopeBtn.classList.toggle('new', R.dot);
+    R.followBtn.classList.toggle('on', R.follow);
+    R.followBtn.textContent = pillText(R.follow, R.missed);
+    if (!on) return;
+    const perm = cl.state === 'permission'; const [verb, ...rest] = (cl.lastTool || 'Working').split(' ');
+    R.bar.classList.toggle('perm', perm);
+    R.bar.replaceChildren(h('span', { class: 'pk-live' }), ...(perm ? [h('span', null, 'Waiting for permission · ')] : []), h('span', { class: 'pk-verb' }, verb), h('code', null, rest.join(' ')), h('span', { class: 'pk-sp' }), h('span', { class: 'pk-el' }, durTxt(Date.now() - e.startAt)));
+  }
+
+  function paintFall() {
+    const N = R.now; const by = new Map(); const covered = new Set(R.items.map(x => x.root + '/' + x.rel));
+    if (R.scope?.id === N.id) N.steps.filter(s => s.done && EDITS.includes(s.name) && !covered.has(s.file) && N.tool.get(s.id)?.hunks).forEach(s => by.set(s.file, [...(by.get(s.file) || []), s]));
+    const sig = [...by].map(([f, ss]) => f + ss.map(s => s.id)).join();
+    if (sig === R.fallSig) return;
+    R.fallSig = sig;
+    R.fall.replaceChildren(...[...by].map(([file, ss]) => h('section', { class: 'cvd-file', 'data-rel': file },
+      h('header', { class: 'cvd-head' }, letter(ss[0].name === 'Write' ? 'A' : 'M'), h('span', { class: 'cvd-path', title: file }, h('span', { class: 'cvd-dir' }, dirOf(file)), h('b', null, baseOf(file))), h('span', { class: 'pk-note' }, 'edits in order')),
+      ...ss.map(s => FEAT.code.hunks(N.tool.get(s.id).hunks, langOf(file))))));
+  }
+
   function paintBody() {
     loadCk();
-    if (!R.scope && R.ck.items) R.scope = firstScope(R.ck.items);
+    if (!R.scope && R.ck.items) { R.scope = firstScope(R.ck.items, isBusy(claude(R.sess))); R.auto = true; }
+    if (R.ck.items) nowSwitch();
     R.items = R.scope ? scopeItems() : [];
     R.stack.set(R.items, R.scope ? R.scope.kind + ':' + (R.scope.id || '') : 'none');
+    for (const el of R.stack.list.children) {
+      const x = R.items.find(y => y.key === el.cvBlock.key);
+      el.classList.toggle('live', !!x?.live);
+      el.querySelector('.cvd-path').dataset.x = x?.edits > 1 ? '×' + x.edits : '';
+    }
+    paintFall();
     const loading = !R.scope || (R.scope.kind === 'wip' && (!wsOf(R.sess) || sessionRoots(wsOf(R.sess)).some(id => !detail(id))));
-    R.empty.hidden = R.items.length > 0;
-    R.empty.textContent = loading ? 'Loading…' : R.scope.kind === 'wip' ? 'No changes yet.' : 'This turn changed no files.';
+    R.empty.hidden = R.items.length > 0 || R.fall.childElementCount > 0;
+    R.empty.textContent = loading ? 'Loading…' : R.scope.kind === 'wip' ? 'No changes yet.' : R.scope.id === openOf()?.id ? 'No changes yet in this turn.' : 'This turn changed no files.';
     if (R.want && R.items.some(x => x.key === R.want)) { R.stack.scrollTo(R.want); R.want = null; }
     paintRail();
     paintSum();
     paintFile();
+    paintNow();
   }
 
   function paint() {
@@ -370,7 +515,14 @@ FEAT.peek = (() => {
 
   function onState() {
     paint();
-    if (panelOn()) refreshFile();
+    if (!panelOn()) return;
+    refreshFile();
+    const e = openOf(); const cl = claude(R.sess);
+    if (!e || R.scope?.id !== e.id || !isBusy(cl)) return;
+    const sig = [cl.state, cl.lastTool, cl.lastEventAt, ...sessionRoots(wsOf(R.sess)).map(id => pending(id))].join('|');
+    if (sig === R.nowSig) return;
+    R.nowSig = sig;
+    refreshNow();
   }
 
   function onKey(ev) {
@@ -393,7 +545,7 @@ FEAT.peek = (() => {
   const KEYS = {
     t: toggleRail, w: toggleWrap, X: toggleAll, x: collapseCard,
     j: () => stepCard(1), ']': () => stepCard(1), k: () => stepCard(-1), '[': () => stepCard(-1),
-    1: () => setScope(firstScope(R.ck.items || [])), 2: () => setScope({ kind: 'wip' }),
+    f: resume, 1: () => setScope(firstScope(R.ck.items || [], isBusy(claude(R.sess)))), 2: () => setScope({ kind: 'wip' }),
   };
   document.addEventListener('keydown', onKey, true);
 
@@ -435,7 +587,7 @@ FEAT.peek = (() => {
     if (!live() || turn.session !== TERM.active || !rootForPath(turn.top + '/')) return false;
     if (!PK.on) toggle(true);
     if (R.sess !== TERM.active) reset();
-    Object.assign(R, { scope: { kind: 'turn', id: turn.id }, file: null, want: turn.file ? turn.top + '|' + turn.file : null });
+    Object.assign(R, { scope: { kind: 'turn', id: turn.id }, auto: false, file: null, want: turn.file ? turn.top + '|' + turn.file : null });
     R.ck.items?.some(e => e.id === turn.id) || loadCk(true);
     paint();
     return true;
