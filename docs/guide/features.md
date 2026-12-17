@@ -116,9 +116,7 @@ its changes, commits and files, with a diff or file viewer, and which live Claud
 
 ![Code view: repos with staged, modified and untracked counts, unpushed commits, live session dots, and a diff on the right](../screenshots/code.png)
 
-**Icons** — every project gets one: found in the project, a tech glyph otherwise, or your own.
-
-![Set icon sheet: upload an image or ask Claude to draw an SVG](../screenshots/icons.png)
+**Icons** — every project gets one: found in the project, a tech glyph otherwise.
 
 ### Files
 
