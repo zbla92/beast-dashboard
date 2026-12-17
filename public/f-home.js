@@ -103,26 +103,25 @@ FEAT.home = (() => {
     const tot = D.pts.map(sum); const max = nice(Math.max(.01, ...tot, ...(D.ghost || [])));
     const X = i => D.n > 1 ? i / (D.n - 1) * 1000 : 500; const Y = v => 100 - v / max * 94;
     const xs = D.pts.map((_, i) => X(i)); const live = D.ids.map((a, k) => D.pts.some(p => p[k] > 0));
-    const tops = D.ids.map((_, k) => D.pts.map(p => sum(p.slice(0, k + 1))));
-    const layers = D.ids.map((a, k) => ({ a, k, top: tops[k].map(Y), bot: (k ? tops[k - 1] : D.pts.map(() => 0)).map(Y) })).filter(l => live[l.k]);
-    const back = (ys) => curve(xs.slice().reverse(), ys.slice().reverse()).replace(/^M/, 'L');
+    const layers = D.ids.map((a, k) => ({ a, k, ys: D.pts.map(p => Y(p[k])) })).filter(l => live[l.k]);
+    const lines = [...(layers.length > 1 ? [{ cls: 'sum', ys: tot.map(Y) }] : []), ...layers.map(l => ({ cls: accCls(l.a), ys: l.ys }))];
     const svg = `<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><defs>${layers.map(l => `<linearGradient id="hmg-${l.k}" class="${accCls(l.a)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="s0"/><stop offset="1" class="s1"/></linearGradient>`).join('')}</defs>`
       + (D.ghost ? `<path class="hm-ghost" d="${curve(D.ghost.map((_, i) => X(i)), D.ghost.map(Y))}"/>` : '')
-      + layers.map(l => `<path class="hm-area" fill="url(#hmg-${l.k})" d="${curve(xs, l.top)}${back(l.bot)}Z"/>`).join('')
-      + layers.map(l => `<path class="hm-ln ${accCls(l.a)}" d="${curve(xs, l.top)}"/>`).join('') + '</svg>';
-    const last = D.pts.length - 1; const topL = layers.at(-1);
+      + layers.map(l => `<path class="hm-area" fill="url(#hmg-${l.k})" d="${curve(xs, l.ys)}L${xs.at(-1).toFixed(1)},100L${xs[0].toFixed(1)},100Z"/>`).join('')
+      + lines.map(l => `<path class="hm-ln ${l.cls}" d="${curve(xs, l.ys)}"/>`).join('') + '</svg>';
+    const last = D.pts.length - 1;
     const cross = h('i', { class: 'hm-x' }); const dots = h('span', { class: 'hm-dots' }); const tip = h('div', { class: 'hm-tip' });
     const box = h('div', { class: 'hm-plot', html: svg },
       ...[max, max / 2].map(v => h('span', { class: 'hm-gl', style: `top:${Y(v)}%` }, h('em', null, usd(v)))),
-      topL && last >= 0 ? h('i', { class: 'hm-end ' + accCls(topL.a), style: `left:${X(last) / 10}%;top:${Y(tot[last])}%` }) : null,
+      lines.length && last >= 0 ? h('i', { class: 'hm-end ' + lines[0].cls, style: `left:${X(last) / 10}%;top:${Y(tot[last])}%` }) : null,
       cross, dots, tip);
     let hideAt = 0;
     const show = i => {
       const p = D.pts[i]; const g = D.ghost?.[i]; clearTimeout(hideAt); box.classList.add('hov'); SP.hov = i;
       cross.style.left = dots.style.left = tip.style.left = X(i) / 10 + '%'; tip.classList.toggle('flip', X(i) > 560);
-      dots.replaceChildren(...(p ? layers.map(l => h('i', { class: accCls(l.a), style: `top:${l.top[i]}%` })) : []));
+      dots.replaceChildren(...(p ? lines.map(l => h('i', { class: l.cls, style: `top:${l.ys[i]}%` })) : []));
       tip.replaceChildren(h('span', { class: 'hm-tt' }, D.tip(i)), h('b', { class: 'hm-tv' }, p ? usd(sum(p)) : '–'),
-        ...(p && layers.length > 1 ? layers.filter(l => p[l.k] > 0).reverse().map(l => h('span', { class: 'hm-tr ' + accCls(l.a) }, h('i'), h('b', null, usd(p[l.k])), acctL(l.a))) : []),
+        ...(p && layers.length > 1 ? layers.filter(l => p[l.k] > 0).sort((x, y) => p[y.k] - p[x.k]).map(l => h('span', { class: 'hm-tr ' + accCls(l.a) }, h('i'), h('b', null, usd(p[l.k])), acctL(l.a))) : []),
         ...(g != null ? [h('span', { class: 'hm-tr ghost' }, h('i'), h('b', null, usd(g)), 'yesterday')] : []));
     };
     const at = e => { const r = box.getBoundingClientRect(); return Math.min(D.n - 1, Math.max(0, Math.round((e.clientX - r.left) / r.width * (D.n - 1)))); };
