@@ -1,7 +1,8 @@
 # Configuration
 
 Everything lives in `state/` (gitignored) and is edited through ⚙ Settings, which writes
-`state/settings.json`. The keys and their defaults are in [`lib/settings.js`](../../lib/settings.js):
+`state/settings.json`. The keys and their defaults are in [`lib/settings.js`](../../lib/settings.js). Keys of
+features that are gone (from before 4.0) stay in the file and are ignored:
 
 | Key | Default | What |
 |---|---|---|
@@ -15,11 +16,15 @@ Everything lives in `state/` (gitignored) and is edited through ⚙ Settings, wh
 | `autoExpose` | `true` | forward loopback ports onto the tailnet with socat |
 | `idleStopHours` | `0` | stop a dev server, process or container outside tmux after this many hours (1 to 72) without traffic or CPU, with one push per sweep; `0` = off |
 | `autoRestore` | `false` | bring Claude sessions back automatically after a reboot |
+| `autoResume` | `false` | a chat that hits a usage limit sends "continue" a minute after the limit resets |
+| `claudeAutoUpdate` | `true` | update Claude Code hourly; off shows an Update button on Home instead |
+| `chatAutoUpgrade` | `true` | move chats to a new Claude Code build once it passes the test start |
+| `hiddenNav` | `[]` | sidebar items to hide: `code`, `bots`, `downloads` |
 | `accountLabels` | `{personal: 'Personal', company: 'Company'}` | display names of the two Claude logins (`~/.claude`, `~/.claude-company`) |
 | `pushContact` | `mailto:admin@example.com` | VAPID contact sent to push services — set it to yours |
 | `orgColors` | `{}` | colour per org folder, e.g. `{"work": "#82a8f5"}` (hex or `var(--…)`); unset orgs get one from the palette |
 | `orgAccounts` | `{}` | Claude account an org uses in Code filters, e.g. `{"work": "company"}` |
-| `claudeAttach` | `''` | template for *Copy attach command* on Claude sessions, e.g. `cs {c}{name}` (`{c}` = `-c ` for company sessions, `{name}` = session name without `claude-`) |
+| `claudeAttach` | `''` | template for *Copy attach command* in the session menu, e.g. `cs {c}{name}` (`{c}` = `-c ` for company sessions, `{name}` = session name without `claude-`) |
 | `attachVia` | `ssh` | `ssh` or `mosh` for the copied attach command of other sessions |
 | `sleepButton` | `false` | show the Sleep button ([below](#sleep-button-optional)) |
 | `shutdownButton` | `false` | show the Shut down button ([below](#shut-down-button-optional)) |
@@ -27,6 +32,7 @@ Everything lives in `state/` (gitignored) and is edited through ⚙ Settings, wh
 | `serverName` | hostname | name in system push titles (*"myserver CPU 92 °C"*) |
 | `deviceCache` | `true` | over HTTPS, phones and laptops keep the app files and open without waiting for the network; `false` clears that cache on every device (read on each request, no restart) |
 | `plans` | `false` | agents keep plans outside your repos and sessions show them; turning it on links the `plan` command and adds its hook — see [Plans](plans.md) |
+| `windowStart` | off | per login: send one message at a set time so the 5-hour window starts early (Settings → Claude accounts) |
 | `pastedGuard` | `true` | the hook that stops a search of the whole upload folder or another project's folder; change it with `node bin/install-hooks.js --no-pasted-guard` or `--pasted-guard` — see [Uploaded files](claude-code.md#uploaded-files) |
 
 **Cached app.** On HTTPS the service worker keeps the app shell, scripts, styles and fonts on the

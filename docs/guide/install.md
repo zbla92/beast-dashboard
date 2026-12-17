@@ -4,30 +4,30 @@
 
 You keep your repositories on one always-on Linux machine and work on them from wherever you are.
 You run one or more **Claude Code** sessions on it and want to see at a glance what each one is
-doing, answer a permission prompt from the phone, start the dev server, check a diff, and get a
-push when an agent is done — without opening a laptop or juggling SSH windows.
+doing, answer a permission prompt from the phone, check a diff, and get a push when an agent is
+done — without opening a laptop or juggling SSH windows.
 
 If that is you, Beast Dash is the page you leave open.
 
 ## Requirements
 
-- Linux with **systemd** (Ubuntu/Debian/Fedora/Arch … — the installer uses `systemctl --user`)
+- Linux with **systemd** (Ubuntu/Debian/Fedora/Arch … — the installer uses `systemctl --user`), or a Mac ([macOS](macos.md))
 - **Node 18+** (developed on 24) — no `npm install` needed
-- **tmux** — required; every command the dashboard runs lives in a tmux session, chats included
+- **tmux** — required, used under the hood: every chat runs in a tmux pane so it outlives the dashboard. You never touch it
+- **Claude Code** — the sessions the dashboard runs
 - **Tailscale** on the server and on your devices — the intended way to reach it (see [Access](access.md))
 
 Optional, each one unlocks a feature and is skipped cleanly when missing:
 
 | Tool | Gives you |
 |---|---|
-| `git` | branch / changes / commits on the cards; also the Code view, worktrees and checkpoints |
+| `git` | the Code view (changes, commits, push), worktrees and checkpoints |
 | `socat` | automatic port forwarding onto the tailnet |
 | `docker` | container list, compose up/down, container logs |
 | `jq` | smaller Claude hook payloads (falls back to a size cap) |
 | NVIDIA driver | the GPU tile (read through NVML by the Rust probe, `nvidia-smi` otherwise) |
 | `cargo` 1.78+ (Rust, via rustup) | the faster process probe — see [Configuration](configuration.md#process-probe-optional) |
 | `python3` | icon regeneration |
-| **Claude Code** | the agent cards, transcript view, usage limits, and chat sessions (they run `claude -p`) |
 | `mise` | the update button for a Claude Code that mise installed (`mise outdated claude`) |
 | `sudo` without a password for `rtcwake` and `systemd-run` | only for the optional Sleep button |
 
@@ -43,8 +43,8 @@ cd ~/beast-dash
 ./install.sh
 ```
 
-The installer writes two `systemd --user` units (dashboard + terminal), starts them, registers the
-Claude Code hooks, offers the [agent rules](agent-rules.md), enables *linger* (so the services survive logout) and — if `tailscale` and
+The installer writes a `systemd --user` unit for the dashboard, starts it, registers the
+Claude Code hooks, offers the three opt-in sets of [agent rules](agent-rules.md), enables *linger* (so the service survives logout) and — if `tailscale` and
 `ufw` are both present — allows the tailnet interface through the firewall. It prints the URL at
 the end, normally `http://<tailscale-ip>:8787`.
 
@@ -54,6 +54,8 @@ Open it, click ⚙ **Settings**:
    it becomes the "org" grouping (`~/dev/acme/web` → org *acme*, project *web*).
 2. **SSH host alias** — the name of this server in `~/.ssh/config` on your laptop. It makes the
    *VS Code* button open the folder over Remote-SSH and the *copy ssh command* actions work.
+
+Then start a **New chat**, type what you want done, and watch it work.
 
 That is the whole setup. Everything else has defaults.
 
@@ -89,12 +91,12 @@ git pull && ./install.sh
 ```
 
 Then reload the page. A plain `git pull` is not enough: `install.sh` restarts the services, registers new hooks and
-offers the [agent rules](agent-rules.md). Nothing in `state/` needs migrating. See [What's new](whats-new.md).
+offers the [agent rules](agent-rules.md) (three opt-in sets: dashboard, context, code). Nothing in `state/` needs migrating. See [What's new](whats-new.md).
 
 ## Uninstall
 
 ```bash
-./install.sh --uninstall          # stops and removes the two services
+./install.sh --uninstall          # stops and removes the services
 node bin/install-hooks.js --remove   # takes our hooks out of Claude Code's settings
 node bin/agent-rules.js --remove     # takes the agent rules out of CLAUDE.md, if you added them
 ./bin/enable-https.sh off         # if you set up tailscale serve

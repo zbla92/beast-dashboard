@@ -1,5 +1,78 @@
 # What's new
 
+## 4.2
+
+- **Peek is wider.** It shows the last turn or the uncommitted changes of the chat's repos with a rail of changed
+  files, opens a file at the line you pick, and you resize it by dragging its edge.
+- **Peek follows a working chat.** It opens on **Now** with the running tool and each edited file reloading as the
+  edit lands; **Follow** stops when you scroll. The live diff of the open turn is also at `GET /api/turn-diff`.
+- **Finding your way in Peek:** **Changed** and **Files** in the rail, **Cmd/Ctrl+P** quick open, **N** / **P**
+  between changed blocks, **S** for side by side on a wide panel.
+- **Better diffs:** changed words are marked inside a line, and the gap between hunks shows how many lines it hides
+  and expands in place.
+- **Code views** keep line numbers fixed while long lines scroll sideways, and wrap long lines by default.
+- **A chat follows a streaming reply** until you scroll up yourself, and picks it up again only at the very bottom.
+- **Agent rules come in three opt-in sets:** `dashboard`, `context` (guardrails for context, tokens and
+  auto-compact) and `code` (how to write code). See [Agent rules](agent-rules.md).
+- **New screenshots** for 4.x; the demo video is gone.
+
+Upgrading from 4.1: `git pull && ./install.sh`, then reload the page.
+
+## 4.1
+
+- **Spend is a line chart** on Home: stacked areas per login, a tooltip with the amount per login, and **Day** (per
+  hour, yesterday dashed), **Week**, **Month** and **Year**. Month and Year appear once there is enough history.
+  *Models* under the chart opens the cost by model.
+- **A smaller limits card.** It fits several logins, and a single login gets larger meters.
+- **Bot calls run on the login of the chat that made them.** The bot's own login stays for its chat and for
+  teaching, and there is no fallback to another login at a limit.
+- **Home cards keep their glass blur on phones**, and a hovered point on the spend chart keeps its tooltip while the
+  numbers update.
+
+Upgrading from 4.0: `git pull && ./install.sh`, then reload the page.
+
+## 4.0
+
+The dashboard is now about chats. What only made sense for tmux and terminals is gone.
+
+- **Removed:** the Projects view with its cards and drawer, the dev-server run menu, plans in `docs/<topic>/PLAN.md`
+  (use `plan import` to copy one into the store), Tasks, Inbox, Schedule (timed and repeating runs), the Android
+  emulator tile, CI watch, and the embedded terminal and plain shells. "After the turn" and auto-resume keep their
+  queue. A tmux session that is not a chat shows its pane as a read-only view.
+- **Home is analytics.** What is happening now (chats working, agents running, the busiest process, spend against a
+  usual day), one machine row with sparklines, one row per login with its limits, and the spend chart.
+- **Peek.** The panel beside a chat, in three sizes: Side, Focus (the whole window) and a sheet on the phone. Every
+  file reference in a chat opens it at that file and line, with one renderer for every diff and file. **E** edits in
+  place and Ctrl/Cmd+S saves, with Compare, Keep mine or Take theirs when the file changed on disk. Ctrl/Cmd+P finds
+  or creates a file. Selecting lines offers *Ask about this*.
+- **One card per request.** Every question, permission, plan approval, secret, sudo prompt and problem has its own
+  card in one frame, and a pill above the composer counts what waits on you.
+- **Plans.** A plan records how it ended. A finished plan asks once whether to archive it and is never archived by
+  itself. A *Loose ends* block and a Home tile list finished plans and plans nobody works on, and a *Clear and
+  continue* card clears the chat and continues from the plan in one tap.
+- **Bots.** A bot is always called, never loaded as a skill. The Bots page has one row per bot, with its calls,
+  memory, access and teaching.
+- **Stop idle services** (Settings → Tools, off by default), a sidebar that can hide Code, Bots and Downloads, and
+  voice that speaks English unless you switch the chat to another language.
+
+Upgrading from 3.x: `git pull && ./install.sh`, then reload the page. The installer removes the old terminal service
+(`beast-term`; `com.beastdash.term` on macOS). Settings and `state/` from 3.x still load, and the options for removed
+features are ignored. Anything that lived in the old Tasks, Inbox or Schedule is not migrated.
+
+## 3.9 – 3.22
+
+- **Bots** (3.15): standing agents with their own chat and memory, called with `bd-bot <name> "<task>"`.
+- **Secrets and sudo from a chat** (3.20): `bd-secret` and `bd-sudo` ask on a card and the value never enters the
+  conversation.
+- **Agents hand work to a new chat** (3.14, 3.19): `bd-chat new` starts a chat, `bd-wait` marks background work a chat
+  is waiting for.
+- **Prompt-cache countdown, compact point and spend by agent type** (3.11); **continue after a usage limit** (3.12);
+  **start the 5-hour window early** (3.13).
+- **More than two Claude logins** (3.21), and **sign-in from the dashboard** when a login expires (3.15, 3.22).
+- **macOS** (3.17) and a **Shut down** button (3.22).
+- **Find in chat, earlier prompts with the arrow keys, image thumbnails, drawing on images** (3.20); **in-app help and
+  a sectioned Settings** (3.18); **quiet pushes while you are at the computer** and **a flat session list** (3.19).
+
 ## 3.8
 
 - **Plans.** Agents keep multi-step work in a plan outside your repos, through the `plan` command. Sessions show it

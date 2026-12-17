@@ -1,6 +1,6 @@
 # Problem reports from a chat
 
-Runs nobody watches (a scheduled run, a bot call) find things that are broken around their task: a file that is
+Runs nobody watches (a bot call) find things that are broken around their task: a file that is
 not there, a credential that is refused, a tool that fails without an error, a task that can't be done as written.
 `bd-report` lets the agent say so in one line and carry on. The report shows up in the dashboard and as a push,
 and stays on disk for later audits.
@@ -20,9 +20,9 @@ cards in the UI. Change it only on purpose, and all of them together.
 
 Only a process that runs inside a chat the dashboard runs, checked exactly as for `bd-secret`
 ([Who may ask](secrets.md#who-may-ask)): the loopback socket, `ss`, the parent walk to a tmux pane, a known chat
-with a folder. The server does not take the session or folder from the request. Interactive chats, scheduled runs
-into a chat, scheduled runs that open a fresh chat and bot calls all run their agent under the chat's tmux pane, so
-all of them can report. Terminal sessions, processes outside tmux and macOS are refused.
+with a folder. The server does not take the session or folder from the request. Chats and bot calls run their
+agent under the chat's tmux pane, so both can report. Processes outside a chat, tmux sessions that are not chats and
+macOS are refused.
 
 ## Where it lives
 

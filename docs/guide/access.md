@@ -1,6 +1,6 @@
 # Access — read this before exposing anything
 
-**There is no login screen.** The dashboard runs commands and opens shells as your user; whoever
+**There is no login screen.** The dashboard drives Claude sessions that run commands as your user; whoever
 can reach the port owns the machine. Its only protection is *who can connect*:
 
 - requests from `127.0.0.1` and from the **Tailscale** range (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`)
@@ -30,13 +30,13 @@ addresses, `*.ts.net`, short host names — and refuses requests from any other 
 The dashboard port has no login of its own, so it must never be reachable from outside your tailnet / LAN
 (keep the firewall closed).
 
-**Upgrading from 1.1.x:** `git pull && ./install.sh` (re-installs the unit). If the page now says *forbidden (unknown Host)*, you open it by a name that isn't an IP,
+If the page says *forbidden (unknown Host)*, you open it by a name that isn't an IP,
 `localhost` or `*.ts.net` — add it to `allowedHosts` as above.
 
 ## On a VPS
 
 Same steps. `./install.sh` works on any systemd distro as an unprivileged user; it needs `sudo`
-twice (linger + the ufw rule) and tells you if it can't. Tailscale on the VPS + Tailscale on the
+for (linger + the ufw rule) and tells you if it can't. Tailscale on the VPS + Tailscale on the
 phone is the whole networking story — the VPS firewall can stay closed except for SSH.
 
 ## HTTPS, push notifications and the phone

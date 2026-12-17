@@ -7,10 +7,15 @@ here fails silently (a service that restarts in a loop, a hook that never fires)
 
 ## What this is
 
-A zero-dependency Node HTTP server (no npm install — everything is Node stdlib) that scans a dev
-folder for projects, starts and stops them inside **tmux** sessions, shows processes/ports/docker/git,
-and tracks what every **Claude Code** session is doing via Claude Code hooks. tmux panes show in the
-dashboard as a read-only, auto-refreshing view.
+A zero-dependency Node HTTP server (no npm install — everything is Node stdlib) that runs **Claude
+Code** sessions as chats and shows them in a web app: what every session is doing, what it changed,
+the repos with work in progress, plans, the machine and the spend. Each chat is a headless
+`claude -p` that the dashboard drives itself; Claude Code hooks tell it when a session is thinking,
+waiting for permission or done.
+
+tmux is the engine under the chats (each one runs in a tmux pane, so it survives a dashboard
+restart). It must be installed; the user never works in it. tmux sessions that are not chats show as
+a read-only pane view.
 
 All mutable state lives in `state/` (gitignored). Nothing in the repo needs editing to run it —
 configuration is done in the ⚙ Settings UI, which writes `state/settings.json`.
@@ -28,33 +33,38 @@ configuration is done in the ⚙ Settings UI, which writes `state/settings.json`
    to call them and set `accountLabels` in Settings.
 4. **Do they want plans?** Agents keep multi-step plans outside the repos and the dashboard shows them
    live. It is off by default. See *Plans* below.
-5. **Do they want the agent rules in their `CLAUDE.md`?** See *Agent rules* below. Never add them
-   without a yes.
+5. **Do they want the agent rules in their `CLAUDE.md`?** There are three opt-in sets (`dashboard`,
+   `context`, `code`) and you ask about each one. See *Agent rules* below. Never add any without a yes.
 
 ## Requirements
 
-Node 18+ (no external packages; developed on v24). Then:
+Node 18+ (no external packages; developed on v24), Claude Code, and Linux with systemd (or macOS,
+see [docs/guide/macos.md](docs/guide/macos.md)). Then:
 
 | Tool | Needed for | Without it |
 |---|---|---|
-| `tmux` | **required** — every command the dashboard runs | nothing starts |
-| `git` | branch/dirty/ahead-behind on cards | git panel stays empty |
+| `tmux` | **required** — the engine under every chat | the installer stops |
+| `git` | branch/dirty/ahead-behind, the Code view, worktrees, checkpoints | those stay empty |
 | `socat` | auto-forwarding loopback ports onto the tailnet | ⇄ tunnels do nothing |
 | `docker` | container list and compose actions | docker section stays empty |
 | `tailscale` | the intended remote access path | see *Access* |
+| `jq` | smaller Claude hook payloads | falls back to a size cap |
 | `python3` | only `bin/make-icons.py`, for regenerating PWA icons | nothing at runtime |
 | `nvidia-smi` | GPU tile in the system stats | tile is omitted |
 | `cargo` | building the Rust process probe (`bin/probe-mode.sh build`, then `rust`) | Node reads /proc and spawns `ss` — same data, a little slower |
 
-`sudo apt install tmux socat git` covers most of it. Install what's missing, then say which
+`sudo apt install tmux socat git jq` covers most of it. Install what's missing, then say which
 optional tools you skipped and what the user loses — don't silently install docker or tailscale.
 
 ## Access — decide this before installing
 
 The server listens only on `127.0.0.1:8787` and on the machine's Tailscale IPs (re-checked every 15 s,
 so it binds once tailscale is up), and **rejects every request that is not from `127.0.0.1` or a
-Tailscale address** (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) — see `allowed()` in `server.js`. That
-is the security model; the dashboard runs commands and opens shells, so it must not be exposed.
+Tailscale address** (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`, plus any `allowedPrefixes` the user set) —
+see `allowed()` in `server.js`. It also only answers to its own host names (localhost, IP addresses,
+`*.ts.net`, `publicHost`, `allowedHosts`) and refuses cross-site requests, so a web page in the user's
+browser cannot talk to it. That is the security model; the dashboard drives Claude sessions that run
+commands as the user, so it must not be exposed.
 
 - **Tailscale (what this was built for).** Install tailscale on the server and the client, then reach
   it at `http://<tailscale-ip>:8787`. `install.sh` adds a ufw rule allowing the `tailscale0`
@@ -67,8 +77,8 @@ is the security model; the dashboard runs commands and opens shells, so it must 
   Push notifications will not work (no HTTPS origin) — tell the user this rather than trying to
   widen the `allowed()` check.
 - **Do not** put this on a public IP or behind a plain reverse proxy. If the user asks for that,
-  stop and tell them what it means: anyone reaching it gets an unauthenticated root-equivalent shell
-  on their dev box. There is no login screen.
+  stop and tell them what it means: anyone reaching it gets an unauthenticated, root-equivalent
+  way to run commands on their dev box. There is no login screen.
 
 ## Install
 
@@ -80,18 +90,23 @@ cd ~/beast-dash
 
 `install.sh` is idempotent — re-run it after changing node version or moving the repo. It:
 
-1. writes `~/.config/systemd/user/beast-dash.service`, substituting the real node dir and the
-   real repo path into the shipped unit templates;
-2. enables and starts the service and removes an old `beast-term` unit if one is left over;
-3. registers the Claude Code hooks (`node bin/install-hooks.js`);
-4. offers the agent rules (`node bin/agent-rules.js --ask`). Without a terminal, which is your case, it
+1. checks for Node 18+ and tmux;
+2. writes `~/.config/systemd/user/beast-dash.service`, substituting the real node dir and the
+   real repo path into the shipped unit template, and installs the voice unit (it only runs when
+   the mic is used);
+3. enables and starts the service, and removes the old `beast-term` unit if one is left over;
+4. registers the Claude Code hooks (`node bin/install-hooks.js`);
+5. offers the agent rules (`node bin/agent-rules.js --ask`). Without a terminal, which is your case, it
    only prints a hint and changes nothing;
-5. `sudo loginctl enable-linger $USER` — **needed**, or the services die when the user logs out;
-6. adds the ufw rule if both `tailscale` and `ufw` are present, and skips it with a message if not;
-7. prints which optional tools are missing.
+6. `sudo loginctl enable-linger $USER` — **needed**, or the service dies when the user logs out;
+7. adds the ufw rule if both `tailscale` and `ufw` are present, and skips it with a message if not;
+8. prints which optional tools are missing and the URL.
 
-Steps 5 and 6 use `sudo`. If the agent session cannot sudo, run the rest and tell the user to run
+Steps 6 and 7 use `sudo`. If the agent session cannot sudo, run the rest and tell the user to run
 those two lines themselves — don't claim the install succeeded.
+
+On macOS run `./install-mac.sh` instead: it installs tmux and socat with Homebrew when missing, loads the
+launchd agent, registers the hooks and offers the agent rules. See [docs/guide/macos.md](docs/guide/macos.md).
 
 **Verify:**
 
@@ -136,7 +151,7 @@ often older), run
 
 `bin/install-hooks.js` adds `bin/claude-hook.sh` to the SessionStart / UserPromptSubmit / PreToolUse /
 PermissionRequest / Notification / Stop / StopFailure / SessionEnd hooks. The hook POSTs to the
-dashboard, which is how a card knows a session is thinking, waiting for permission, or done. It is
+dashboard, which is how a session knows it is thinking, waiting for permission, or done. It is
 idempotent and `--remove` takes it back out.
 
 The same command adds two more hooks:
@@ -146,9 +161,9 @@ The same command adds two more hooks:
   another project's session. `--no-pasted-guard` turns it off for good, `--pasted-guard` back on.
 - `bin/plan context`, a `SessionStart` hook, only while the `plans` setting is on.
 
-**Verify:** start a Claude session from a project card (✦ Claude ▾), send it a prompt, and watch the
-card change state. If it stays blank, check `~/.claude/settings.json` really contains the hook path
-and that the path exists.
+**Verify:** open the dashboard, start a **New chat** in a project folder, send it a prompt, and watch the
+session in the rail go from *working* to *done* with Claude's reply in the chat. If the state never
+changes, check `~/.claude/settings.json` really contains the hook path and that the path exists.
 
 ## Plans (optional)
 
@@ -161,16 +176,30 @@ The format and commands are in [docs/guide/plans.md](docs/guide/plans.md).
 
 ## Agent rules (optional)
 
-Beast Dash does not tell agents how to work: which model does what, when to make a plan, which upload
-folder they may read. [docs/guide/agent-rules.md](docs/guide/agent-rules.md) has a generic block for that.
-Show the user what it says and ask. If they agree:
+Beast Dash does not tell agents how to work. [docs/guide/agent-rules.md](docs/guide/agent-rules.md) has
+three opt-in sets for the user's personal `~/.claude/CLAUDE.md`:
+
+- `dashboard` — how agents use the dashboard: upload folders, plans, starting other chats, background
+  waits, bots, secrets and sudo, when to stop and ask.
+- `context` — guardrails for context and tokens: which model or subagent does what, one phase per
+  conversation, what to keep when Claude Code auto-compacts, when to clear and continue from the plan.
+- `code` — coding rules: write like the repo's best existing code, no new abstractions or comments, edit
+  files with the edit tool, "done" only with evidence, small meaningful commits.
+
+Ask the user, one question per set, never install without a yes:
+
+1. Show the set: `node bin/agent-rules.js --print <set>`.
+2. Summarise it in two lines.
+3. Ask whether to add it to their `~/.claude/CLAUDE.md`.
+
+Install only the sets they said yes to, with a comma list (no list means all three):
 
 ```bash
-node bin/agent-rules.js --install   # appends to ~/.claude/CLAUDE.md, and ~/.claude-company/CLAUDE.md if that login exists
-node bin/agent-rules.js --status    # must say "current" for each file
+node bin/agent-rules.js --install dashboard,code
+node bin/agent-rules.js --status    # one line per set and file: current|outdated|absent|broken <set> <file>
 ```
 
-It changes nothing outside its two marker lines, and `--remove` takes it out.
+`--remove <sets>` takes sets out again. They can edit the text; anything outside the markers is never touched.
 
 ## Updating an existing install
 
@@ -178,33 +207,32 @@ It changes nothing outside its two marker lines, and `--remove` takes it out.
 git pull && ./install.sh
 ```
 
-A plain `git pull` is not enough: only `install.sh` restarts the services and registers new hooks. Tell the
-user to reload the dashboard page afterwards, and run the *Agent rules* steps above if `--status` says
-`absent` or `outdated` and they want the block.
+A plain `git pull` is not enough: only `install.sh` restarts the service and registers new hooks. Tell the
+user to reload the dashboard page afterwards, and go through the *Agent rules* questions again if `--status`
+says `absent` or `outdated` for a set they want. Read [What's new](docs/guide/whats-new.md) first: an old
+install may still have the `beast-term` unit, which the installer removes.
 
 ## Verification checklist
 
 - [ ] The service is `active (running)` after a reboot (this is what linger is for).
-- [ ] Dashboard reachable from the client machine, and project cards are populated.
-- [ ] Starting a package.json script from a card produces live log output.
-- [ ] ⌨ on a dev server opens its pane view with text that refreshes.
-- [ ] A Claude session's card reflects its state.
+- [ ] The dashboard loads from the client machine and Home shows the machine and the limits card.
+- [ ] A New chat in a project folder starts, answers a prompt, and its state in the rail changes.
 - [ ] `~/.claude/settings.json` has `bin/pasted-guard.sh` under `PreToolUse`, unless the user turned it off.
 - [ ] Only if the user wanted plans: `plan help` works in a new shell.
-- [ ] Only if the user wanted the rules: `node bin/agent-rules.js --status` says `current`.
-- [ ] Only if HTTPS is set up: Settings → Push → Enable on this device, then trigger a notification.
+- [ ] Only if the user wanted rules: `node bin/agent-rules.js --status` says `current` for every set they chose.
+- [ ] Only if HTTPS is set up: Settings → Push → Enable on this device, then trigger a notification (send a
+  prompt in a chat and leave the tab).
 
 ## Things worth knowing before the user asks
 
 - The service is a `systemd --user` unit. It needs **linger** to survive logout; `install.sh`
   enables it. Without it the user will report "it stops when I disconnect".
-- The unit templates contain `__NODE_DIR__` / `__REPO__` placeholders; `install.sh` fills them in.
-  Never copy the templates by hand — always go through the installer.
+- The unit template contains `__NODE_DIR__` / `__REPO__` placeholders; `install.sh` fills them in.
+  Never copy the template by hand — always go through the installer.
 - The file upload uses `devRoot` from `state/settings.json`; uploads land in
   `<devRoot>/.pasted/<project>/`, or `_unsorted` when there is no project. Project folders are swept after
-  30 days and `_unsorted` after 7. `keep/<project>/` is not swept — task attachments live there. Details in
-  [Uploaded files](docs/guide/claude-code.md#uploaded-files).
-- The *Usage limits* tile reads the OAuth token from `~/.claude/.credentials.json` and calls
+  30 days and `_unsorted` after 7. Details in [Uploaded files](docs/guide/claude-code.md#uploaded-files).
+- The *Usage limits* card reads the OAuth token from `~/.claude/.credentials.json` and calls
   Anthropic's usage endpoint every 15 min. It shows "no credentials" until Claude Code has been
   logged in on this machine. It never refreshes the token itself.
 - Two Claude logins: `~/.claude` and optionally `~/.claude-company` (`CLAUDE_CONFIG_DIR`). The

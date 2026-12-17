@@ -1,76 +1,70 @@
 # Features
 
 Beast Dash is one Node process with **zero npm dependencies**. Point it at the folder that holds
-your projects and it gives you:
+your projects and it runs your Claude Code sessions as chats you can follow from anywhere:
 
 - **Two layouts, one app** — on a desktop a rail keeps every live session one click away (state,
   what it is doing) and the session opens right beside it; on a phone a tab bar (Home ·
-  Sessions · Code), agents as a list, sheets that slide up. Colour has one job: warm
+  Sessions · Code · Bots), sheets that slide up. Colour has one job: warm
   means *waiting on you*, cool means *the machine is working*.
-- **Home** leads with *"2 agents need you"* and their last message; click it to open it.
-
-- **Every Claude session is a chat** — a headless Claude run, rendered from the transcript with no
-  TUI in the way. A session's tmux pane shows as a read-only view (the runner log). **＋ Session → New chat** guesses the project
-  from your prompt; **Resume** finds any past conversation and opens it as a chat.
-- **Code view** — work in progress across all repos and git worktrees; checkpoints let you see and
-  undo what a Claude turn changed.
-- **Claude Code sessions as cards** — which project, what it is doing right now (`working: npm test`),
-  whether it is *done and waiting for you*, *needs permission* or *hit an error*, its last message,
-  and a reply box. Chats run on the server, so they keep working **24/7** without your laptop.
-  Busy? **After the turn** queues your message and it goes out the moment Claude finishes.
-  Unsent text is kept per chat.
-- **Pane view** — dev servers and other tmux sessions show their pane as read-only text that refreshes
-  every two seconds while it is open, on the laptop and the phone. Input goes through chats and the
-  `!command` line, not through a terminal.
+- **Home** is analytics: what is happening now (chats working, agents running, the busiest process,
+  spend against a usual day), the machine in one row, a row per Claude login with its limits, and the
+  spend as a line chart (Day, Week, Month, Year). Agents that need you come first, with their last message.
+- **Every Claude session is a chat** — a headless Claude run, rendered from the transcript. **＋ Session → New chat**
+  guesses the project from your prompt; **Resume** finds any past conversation and opens it as a chat.
+  Chats run on the server, so they keep working **24/7** without your laptop. Busy? **After the turn**
+  queues your message and it goes out the moment Claude finishes. Unsent text is kept per chat.
+- **Peek** — a panel beside the chat (a sheet on the phone, or the whole window) with what the last turn
+  changed or the uncommitted changes of the chat's repos, any file, and an editor. Every file named in a
+  chat opens there at its line.
+- **Code view** — work in progress across all repos and git worktrees: stage, commit and push, branches,
+  diffs. Checkpoints let you see and undo what a Claude turn changed.
+- **One card per request** — a permission, a question, a plan approval, a secret or a sudo password asked
+  by Claude is a card in the chat; a pill above the message box counts what waits on you.
 - **Push notifications** to your phone and laptop when an agent finishes or needs you — tapping one
   opens that conversation, also when the app was in the background.
 - **Voice input** — tap the mic, talk, Stop: transcribed on your own server with Whisper
   (optional, [setup](configuration.md#voice-input-whisper)); falls back to the browser's speech
-  recognition. The mic is in the chat box and in the New session dialog.
-- **Git without a terminal** — read diffs and edit files in the Code view and the chat side panel.
+  recognition.
 - **Review tray** — click a line in any diff to comment on it; the comments pile up in a tray and
   go to a session as one message (or into its chat box to edit first).
 - **Project icons** — every project, and every org folder, gets a tile: the icon found in the
-  project, otherwise a glyph for its stack, or one you set yourself. They show in the rail, the
-  session list, the palette and the chat header ([details](configuration.md#project-icons)).
+  project, otherwise a glyph for its stack, or one you set yourself
+  ([details](configuration.md#project-icons)).
 - **Tunnels** — ports that projects bind on `127.0.0.1` are forwarded onto your Tailscale IP with
   `socat`, so `http://100.x.y.z:5173` just works from any of your devices.
-- **Recap** — what happened today / yesterday / the day before, per project: your commits, the
-  Claude sessions that ran (title, what you asked, files edited) and what they cost.
+- **Recap and cost** — what happened today / yesterday / the day before, per project: your commits, the
+  Claude sessions that ran (title, what you asked, files edited) and what they cost, by model.
 - **System** — CPU (per core + temperature), memory, GPU, disk, network and, on a laptop, the
-  battery (charge, on AC or on battery, time left, health); each tile opens a 24-hour detail
-  (usage + temperature charts, per-core bars, battery charge with the plugged-in stretches
-  shaded). **Heavy processes** get their own card:
-  what is keeping cores busy or holding GBs of memory, in words (`Android emulator · Pixel_8`,
-  `vite · my-app`, `Gradle daemon`), with tips for known fixes and Stop / Kill. A push when the CPU
-  runs hot, memory runs out, a process pins several cores for 10+ minutes or the battery drops to
-  25 % and again to 10 % (once per discharge, quiet hours respected).
+  battery; each tile opens a 24-hour detail. **Heavy processes** get their own card: what is keeping
+  cores busy or holding GBs of memory, in words, with Stop / Kill. A push when the CPU runs hot,
+  memory runs out, a process pins several cores for 10+ minutes or the battery runs low. Optionally,
+  **Stop idle services** stops a dev server, process or container nobody has used for hours.
 - **Downloads** — `~/Downloads` on the server in a file explorer: preview images / PDFs / text,
   tick files and download one, or several (and folders) as one zip. Ask Claude to "drop the
   report in Downloads" and grab it from your phone.
-- **Files named in a chat** — a path Claude prints to Downloads, an upload or a project file is a link: click it for a
-  preview (image, PDF, video, HTML, Markdown, text with the line it names). Code blocks have a copy button.
 - **Uploads by project** — a file you attach goes to that project's own folder, so sessions of different projects
   don't see each other's uploads by accident. See [Uploaded files](claude-code.md#uploaded-files).
 - **Plans** — turn on ⚙ Settings → Plans and agents keep multi-step work in a plan outside the repo, through the
   `plan` command. The session shows phases, tasks, what is next and what waits on you, live, and you answer from there.
-  See [Plans](plans.md). A repo that still has `docs/<topic>/PLAN.md` + `PROGRESS.md` keeps its progress chip and Plan
-  tab; `plan import` copies it into the store.
-- **Agent rules** — a ready block for `CLAUDE.md`: uploads, which model does what, plans, when to stop and ask.
-  `./install.sh` offers it. See [Agent rules](agent-rules.md).
+  Finished plans ask once whether to archive. See [Plans](plans.md).
+- **Bots** — standing agents with their own chat, memory and settings, called from any chat with `bd-bot`.
+  See [Bots](bots.md).
+- **Secrets and sudo** — a chat asks for a key or the sudo password on a card, and the value never enters the
+  conversation. See [Secrets and sudo](secrets.md).
+- **Agent rules** — three opt-in sets for your `CLAUDE.md` (dashboard, context, code). `./install.sh` offers
+  them. See [Agent rules](agent-rules.md).
 - **Git worktrees** — every worktree of a repo with ahead/behind, changes, which Claude works in it;
   diff, merge into the base branch (aborts on conflict), remove, prune.
 - **Subagents and cost by model** — the agents a session spawned (type, model, prompt, steps, cost)
-  from the chat bar; a Home card with today's and the week's API-equivalent cost per model and a
-  7-day line (all models, subagents).
-- **Sleep (optional)** — a button that suspends the server and sets an RTC alarm so it wakes
-  itself on the next weekday morning ([setup](configuration.md#sleep-button-optional)).
-- **Shut down (optional)** — a button that powers the machine off, with a push if it stays on
-  ([setup](configuration.md#shut-down-button-optional)).
-- **Updates itself** — open pages reload into a new build on their own when idle.
+  from the chat bar, and the cost per model under the Home spend chart.
+- **Sleep and Shut down (optional)** — buttons that suspend the server with a wake alarm, or power it off
+  ([setup](configuration.md#sleep-button-optional)).
+- **Updates itself** — open pages reload into a new build on their own when idle, and Claude Code is kept
+  up to date.
 
-It runs on a home server, a VPS or any Linux machine you can SSH into. No accounts, no cloud,
-nothing leaves your tailnet.
+tmux sessions that are not chats show their pane as read-only text. It runs on a home server, a VPS or
+any Linux machine you can SSH into, and on a Mac. No accounts, no cloud, nothing leaves your tailnet.
 
 ## A tour
 
@@ -104,7 +98,7 @@ you it is your turn.
 
 ![Chat of a finished session: Claude's summary with a list and a question](../screenshots/chat-done.png)
 
-A file path in a reply opens a preview: image, PDF, Markdown, or code at the named line.
+A file path in a reply opens Peek: image, PDF, Markdown, or code at the named line.
 
 ![A file named in a chat opened in the preview](../screenshots/chat-preview.png)
 
@@ -138,7 +132,7 @@ its changes, commits and files, with a diff or file viewer, and which live Claud
 
 **⌘K: jump anywhere**
 
-![Command palette with sessions, dev servers and projects](../screenshots/palette.png)
+![Command palette with sessions and projects](../screenshots/palette.png)
 
 **Recap** — what happened today, per project: your commits and the Claude sessions (what you
 asked, files edited, cost).

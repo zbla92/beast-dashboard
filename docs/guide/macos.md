@@ -15,13 +15,13 @@ launchd agents and the Claude Code hooks, and prints the URL.
 
 | | |
 |---|---|
-| Agents | `~/Library/LaunchAgents/com.beastdash.dash.plist` (dashboard), `com.beastdash.term.plist` (terminal) |
+| Agent | `~/Library/LaunchAgents/com.beastdash.dash.plist` (dashboard) |
 | Logs | `~/Library/Logs/beast-dash/` (`dash.log`, `whisper.log`) |
 | Restart | `launchctl kickstart -k gui/$(id -u)/com.beastdash.dash` |
 | Remove | `./install-mac.sh --uninstall` |
 
-The agents run while you are logged in and restart when they crash. tmux sessions keep running when the dashboard
-restarts.
+The agent runs while you are logged in and restarts when it crashes. Chats keep running (in tmux) when the dashboard
+restarts. An older install's `com.beastdash.term` agent is removed by the installer.
 
 ## Phone and HTTPS
 
@@ -63,7 +63,6 @@ not sleep if it can't. Scheduling a wake needs root, so add one sudoers line (`s
 | Battery | `/sys/class/power_supply` | AppleSmartBattery (`ioreg`) |
 | Shell for sessions | `bash -ic` | your login shell, `zsh -lic` |
 | Docker socket | `/var/run/docker.sock` | Docker Desktop, OrbStack or Colima socket, whichever exists |
-| Android SDK default | `~/Android/Sdk` | `~/Library/Android/sdk` |
 | Sleep button | `rtcwake` + `systemctl suspend` | `pmset` |
 | Shut down button | `systemctl poweroff` (logind, else sudo) | `sudo shutdown -h now` |
 

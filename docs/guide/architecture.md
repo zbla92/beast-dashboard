@@ -2,11 +2,11 @@
 
 ```
 server.js            HTTP + SSE API, one tick loop (fast while someone is watching, slow when not)
-lib/discovery.js     scans devRoot, classifies projects, finds their commands
+lib/discovery.js     scans devRoot, classifies projects
 lib/runtime.js       processes, ports, tmux sessions, containers — attributed to projects
 lib/probe.js         process table, ports and GPU from probe/ (Rust, no crates), Node fallback
-lib/detach.js        moves tmux/socat/adb into their own systemd scopes, so they outlive the service
-lib/actions.js       start/stop/restart in tmux, Claude sessions
+lib/detach.js        moves tmux/socat into their own systemd scopes, so they outlive the service
+lib/headless.js      chats: one headless claude -p per chat, in a tmux pane, behind a unix socket
 lib/claude.js        session state from hooks; restore after reboot
 lib/usage.js         transcript cost        lib/limits.js   plan limits
 lib/schedule.js      queued prompts and auto-resume
@@ -21,9 +21,9 @@ bin/                 hook script + installer, HTTPS setup, icon generator,
                      gate.sh (boots an isolated copy, checks every route and the guards)
 ```
 
-The dashboard never runs a command in its own process: everything goes through
-`tmux new-session … bash -ic`, so `nvm`, `.bashrc` and your environment are exactly what a manual
-terminal would have, and it all keeps running if the dashboard restarts.
+The dashboard never runs a chat in its own process: each one runs in a tmux pane, started with your login
+environment (`nvm`, `.bashrc`), and keeps running if the dashboard restarts. tmux is only the engine; there is no
+terminal in the app, and a tmux session that is not a chat shows its pane read-only.
 
 ## File routes
 

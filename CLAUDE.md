@@ -1,6 +1,6 @@
 # beast-dash
 
-A live dashboard that runs Claude sessions and terminals all day. People use it from a laptop and a phone; breaking it breaks their work.
+A live dashboard that runs Claude chats all day. People use it from a laptop and a phone; breaking it breaks their work.
 
 - Zero dependencies: plain Node (`server.js`, `lib/*.js`) and a vanilla frontend in `public/`. Don't add npm packages.
 - Features live in `public/f-<name>.js|css` and register `FEAT.<name>` hooks that `app.js` calls through `feat()`.

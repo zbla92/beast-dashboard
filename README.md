@@ -6,12 +6,10 @@
 
 Close the laptop. The agents keep working. Your phone tells you when one needs you.
 
-![version](https://img.shields.io/badge/version-3.10.1-6366f1?style=flat-square)
+![release](https://img.shields.io/github/v/release/zbla92/beast-dashboard?style=flat-square&color=6366f1&label=release)
 ![zero dependencies](https://img.shields.io/badge/npm%20dependencies-0-22d3ee?style=flat-square)
 ![self-hosted](https://img.shields.io/badge/self--hosted-no%20cloud-ff6b95?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)
-
-<img src="docs/demo/demo.gif" alt="Demo: start a chat from a prompt, watch Claude work, see what it changed, then the same thing on the phone" width="100%">
 
 </div>
 
@@ -85,10 +83,11 @@ A file path in a reply opens a preview. Code blocks copy in one tap.
 ## Also in the box
 
 <table>
-<tr><td width="33%">🔔 <b>Push</b><br><sub>tap it, land in that chat</sub></td><td width="33%">🎙 <b>Voice</b><br><sub>talk, transcribed on your own server</sub></td><td width="33%">🗂 <b>Code view</b><br><sub>every repo with work in progress</sub></td></tr>
-<tr><td width="33%">🌿 <b>Git</b><br><sub>diffs, file viewer, worktrees</sub></td><td width="33%">📝 <b>Review tray</b><br><sub>comment on diff lines, send as one message</sub></td><td width="33%">🌐 <b>Tunnels</b><br><sub><code>localhost:5173</code> reachable from any of your devices</sub></td></tr>
-<tr><td width="33%">📊 <b>Recap & cost</b><br><sub>what happened today, per project, per model</sub></td><td width="33%">🔥 <b>System</b><br><sub>CPU, GPU, memory, the processes eating them</sub></td><td width="33%">📁 <b>Downloads</b><br><sub>grab what Claude made, from your phone</sub></td></tr>
-<tr><td width="33%">🗺 <b>Plans</b><br><sub>agents keep multi-step work outside your repos, you watch it live</sub></td><td width="33%">📎 <b>Uploads by project</b><br><sub>one project's files stay out of another's session</sub></td><td width="33%">📜 <b>Agent rules</b><br><sub>a ready <code>CLAUDE.md</code> block for how agents should work</sub></td></tr>
+<tr><td width="33%">🔔 <b>Push</b><br><sub>tap it, land in that chat</sub></td><td width="33%">🎙 <b>Voice</b><br><sub>talk, transcribed on your own server</sub></td><td width="33%">🗂 <b>Code view</b><br><sub>every repo with work in progress: stage, commit, push</sub></td></tr>
+<tr><td width="33%">🌿 <b>Git</b><br><sub>diffs, branches, worktrees</sub></td><td width="33%">👀 <b>Peek</b><br><sub>a panel beside the chat: what changed, any file, edit in place</sub></td><td width="33%">📝 <b>Review tray</b><br><sub>comment on diff lines, send as one message</sub></td></tr>
+<tr><td width="33%">📊 <b>Home</b><br><sub>what is happening now, limits per login, spend by day, week, month, year</sub></td><td width="33%">🔥 <b>System</b><br><sub>CPU, GPU, memory, the processes eating them</sub></td><td width="33%">🌐 <b>Tunnels</b><br><sub><code>localhost:5173</code> reachable from any of your devices</sub></td></tr>
+<tr><td width="33%">🗺 <b>Plans</b><br><sub>agents keep multi-step work outside your repos, you watch it live</sub></td><td width="33%">🔐 <b>Secrets & sudo</b><br><sub>a chat asks on a card; the value never enters the conversation</sub></td><td width="33%">📁 <b>Downloads</b><br><sub>grab what Claude made, from your phone</sub></td></tr>
+<tr><td width="33%">📎 <b>Uploads by project</b><br><sub>one project's files stay out of another's session</sub></td><td width="33%">📜 <b>Agent rules</b><br><sub>three opt-in sets for your <code>CLAUDE.md</code></sub></td><td width="33%">📈 <b>Recap & cost</b><br><sub>what happened today, per project, per model</sub></td></tr>
 </table>
 
 ### Bots
@@ -106,7 +105,7 @@ cd ~/beast-dash && ./install.sh
 
 Open the URL it prints (`http://<tailscale-ip>:8787`), set your projects folder in ⚙ Settings. Done.
 
-Needs Linux with systemd, Node 18+ and tmux; Tailscale to reach it from your devices.
+Needs Linux with systemd (or macOS), Node 18+, tmux (used under the hood, you never touch it) and Claude Code; Tailscale to reach it from your devices.
 On a Mac, run `./install-mac.sh` instead; see [macOS](docs/guide/macos.md).
 **Read [Access](docs/guide/access.md) before you expose it.** Prefer to let an agent set it up? Hand it [AGENT-SETUP.md](AGENT-SETUP.md).
 

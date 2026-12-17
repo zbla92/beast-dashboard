@@ -5,8 +5,8 @@ headless `claude -p` that the dashboard drives itself and renders as a conversat
 
 ## Starting one
 
-In the new chat menu of a project there is *New chat* (type the first message), the
-chats already running there (click to open), *Resume last chat in this folder* and *Chat in a git
+**＋ Session** offers *New chat* (type the first message), the
+chats already running in a folder, *Resume last chat in this folder* and *Chat in a git
 worktree…* (a new branch and folder under `.claude/worktrees`, so two agents never edit the same
 files). Two Claude Code logins are supported: the default `~/.claude`, and a second one kept in
 `~/.claude-company`, or in the folder `BD_COMPANY_DIR` names if yours lives elsewhere (e.g. `~/.claude-work`: run
@@ -17,8 +17,7 @@ folder doesn't exist, nothing mentions it. Sessions are listed in a fixed order 
 that never changes with their state. Git worktrees are not listed as
 projects of their own: a session running in one counts for its repo, and the picker shows a ⎇ chip
 with each worktree's branch and status (the repo itself has to be inside `devRoot` for its
-worktrees to show up). For a plain terminal use **No project — just start a shell** (or *+ Plain
-shell*): a bash in tmux.
+worktrees to show up).
 
 ## Chat sessions
 
@@ -26,10 +25,9 @@ shell*): a bash in tmux.
 chat**. The dashboard starts a small runner in tmux (`claude-chat-<date>-<time>`) that keeps one
 headless `claude -p` process (stream-json) behind a unix socket, in the project it guessed, on the
 account you picked. Messages, Stop, questions Claude asks and permission prompts all go through
-that socket, so a chat needs no terminal at all, survives a dashboard restart like any other
-session, and is restored after a reboot like the rest. It writes the same transcript files Claude
-Code always writes,
-so Recap, cost, search, the inbox and push work unchanged. The guess weighs project names in your
+that socket, so a chat needs no terminal at all, survives a dashboard restart, and is restored
+after a reboot. It writes the same transcript files Claude Code always writes,
+so Recap, cost, search and push work unchanged. The guess weighs project names in your
 text (also with case endings), paths, the folder you are in, what you used lately and which account
 a project usually runs on; it costs no tokens. Chats run with `--dangerously-skip-permissions`, like
 the sessions the dashboard starts.
@@ -39,12 +37,11 @@ The chat header shows a **context meter** and a menu: *New chat here*,
 another project or folder), mute, copy the attach command, *Kill session*. A chat that is waiting
 on a question or a permission prompt pushes to your phone.
 
-A message that starts with **`!`** is a shell command, as in Claude Code's terminal: the box
+A message that starts with **`!`** is a shell command, as in Claude Code: the box
 turns into shell mode, Enter runs it with your login shell in the chat's folder, and a card in the
 chat shows the output live, with Stop while it runs (10 min limit, `BD_HL_SHELL_MS`) and × to
 drop it. Claude doesn't answer it; the command and its output go along with your next message, in
-the same `<bash-input>` / `<bash-stdout>` form the terminal uses. There is no input to type into,
-so commands that ask for something (logins, `sudo`, prompts) belong in a terminal.
+the same `<bash-input>` / `<bash-stdout>` form Claude Code uses. A command can wait for input: type a line into its card.
 
 **Resume** in New session lists every past conversation of both accounts (title, first and last
 prompt, the projects it touched, grouped by day) and opens one as a chat.
@@ -67,9 +64,7 @@ bd-wait b1x2y3z4
 sent over the network, and the id has to be written out in the command: `bd-wait "$ID"` is not seen. A marked command holds until it ends, with no time limit. An unmarked one (a dev server, a
 file watcher) never holds, so the chat shows *Done* as soon as the turn ends. A chat whose runner started before
 this rule keeps the older one until it restarts: commands started for the last prompt hold for up to 15 minutes
-after the turn ended. Terminal sessions follow the same rule from their transcript: starts from the tool results,
-ends from task notifications, marks from `bd-wait` calls. A terminal session whose transcript can't be read yet
-falls back to the Stop hook. `./install.sh` links `bd-wait` next to `bd-chat`.
+after the turn ended. `./install.sh` links `bd-wait` next to `bd-chat`.
 
 ### From an agent or a script
 
@@ -100,8 +95,8 @@ outlives `--timeout` (default 900 s) keeps going; `bd-bot --wait <runId>` picks 
 Exit codes: 0 ok, 1 run error, 2 usage, 3 dashboard unreachable, 4 timed out. `./install.sh` links both names next to `bd-chat`.
 
 Don't start a chat any other way. A `claude-chat-*` tmux session made by hand, or by loading the dashboard's `lib/`
-code in another process, runs the chat runner, but the dashboard never records it as a chat and shows it as a plain
-terminal.
+code in another process, runs the chat runner, but the dashboard never records it as a chat and shows it only as a
+read-only pane.
 
 ## What changed
 
@@ -111,8 +106,14 @@ the list of files, `+/−` and a diff. The chat shows *3 files changed +42 −7*
 **Diff** and **Undo**; Undo puts back only the files that turn changed (and **Redo** brings them
 back), it is refused while Claude is working, and a file the snapshot could not hold (too large) is
 left alone and reported. *Changes by turn…* in the session menu lists them all. Checkpoints are kept
-for 14 days. The **Files** button beside the chat opens a side panel with the repos the session
-edited, their pending changes and a file or diff viewer; **± WIP** adds a brief of the pending
+for 14 days. **Peek**, the panel beside the chat, shows the last turn's changes or the pending changes of the repos
+the session edited (**Changes**), any file (**Files**) and an editor: **E** edits in place and Ctrl/Cmd+S saves. It is a
+sheet on a phone, and **Focus** fills the window. Every file named in the chat opens in it at its line.
+While Claude works, Peek opens on **Now**: the tool it is running, and each edited file reloading as the edit lands
+with the changed lines flashed; **Follow** stops when you scroll and counts what landed out of view. The rail has
+**Changed** and **Files** (a repo tree with a filter), **Cmd/Ctrl+P** opens any file of the chat's repos, **N** and
+**P** jump between changed blocks, and **S** shows a diff side by side once the panel is wide enough. Diffs mark the
+changed words inside a line, and a fold between hunks expands in place. **± WIP** adds a brief of the pending
 work to the message you are writing. On the diffs, a click on a line opens a comment box; the
 comments go to the **review tray** (a pill at the bottom, also in the palette), from which they are
 sent to a session, or into its chat box.
@@ -120,8 +121,8 @@ sent to a session, or into its chat box.
 ## Settle and snooze
 
 *Settle* in the session menu dims a session until it needs you again
-(a question, a permission prompt, an error or a usage limit); it leaves the inbox meanwhile.
-*Snooze* mutes the *done* push and the inbox entry for an hour or until 8:00 tomorrow.
+(a question, a permission prompt, an error or a usage limit).
+*Snooze* mutes the *done* push for an hour or until 8:00 tomorrow.
 *Unsettle* / *Unsnooze* brings it back.
 
 ## Work in progress
@@ -140,13 +141,12 @@ The brief of any scope can be added to a session's message. `?view=code` opens i
 `bin/install-hooks.js` registers `bin/claude-hook.sh` as a Claude Code
 hook (SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest, Notification, Stop,
 StopFailure, SessionEnd). Every event is POSTed to the dashboard tagged with the tmux session, so a
-card knows within milliseconds that its agent is running `npm test`, waiting for a permission, or done.
-Permission prompts and questions Claude asks are shown in the chat and the inbox as buttons.
+session knows within milliseconds that its agent is running `npm test`, waiting for a permission, or done.
+Permission prompts and questions Claude asks are shown in the chat as cards with buttons.
 
 ## Talking to it
 
-Type in the reply box on the card (from the phone, without a terminal), or open
-the session — the conversation rendered from the transcript: your messages on
+Open the session — the conversation rendered from the transcript: your messages on
 the right, Claude's on the left in the order it happened, tool calls folded into rows between its
 text (open one for the Edit / Write diff, the Bash command and output, an agent's answer — loaded
 only when opened), *worked 3m 12s* at the end of each turn, and while Claude works a live turn with what it is running and its
@@ -167,7 +167,7 @@ after 7 days in `_unsorted`; task attachments in `keep/<project>/` stay until yo
 command forms, not all of them: sessions can read the whole disk, so this prevents accidents and is not a lock.
 To turn it off, also for later installs, run `node bin/install-hooks.js --no-pasted-guard`; `--pasted-guard` turns it back on.
 
-The hook only stops the search. To have agents follow the same rule from the start, add the [agent rules](agent-rules.md).
+The hook only stops the search. To have agents follow the same rule from the start, add the [agent rules](agent-rules.md) (three opt-in sets: dashboard, context, code).
 
 ## Queue
 
