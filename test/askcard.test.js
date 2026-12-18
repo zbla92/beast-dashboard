@@ -86,6 +86,11 @@ test('a real question keeps its options and Skip', () => {
 
 const perm = (rid, at) => ({ rid, kind: 'permission', tool: 'Bash', what: 'run ' + rid, at });
 
+test('a permission card shows why a guard asks', () => {
+  const { askCard } = boot();
+  assert.match(textOf(askCard('claude-x', { ...perm('a', 10), reason: 'writes to production' }, () => {})), /run a.*writes to production/);
+});
+
 test('bug D: every pending request gets its own card, oldest first', () => {
   const { requestTail } = boot({ lv: { pending: [perm('b', 20), perm('a', 10)] } });
   const cards = requestTail(box(), 'claude-x').kids;

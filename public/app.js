@@ -420,7 +420,7 @@ function askCard(name, req, done) {
       h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', onclick: () => reply('allow', {}) }, isPlan ? 'Approve and start' : 'Allow'),
         h('button', { class: 'btn sm', onclick: () => reply('deny', null, isPlan ? 'The user wants to keep planning.' : 'The user denied this.') }, isPlan ? 'Keep planning' : 'Deny')));
   } else if (req.kind !== 'question') {
-    card = h('div', { class: 'turn assistant cmenu ask rq rq-perm' }, requestHead('alert', 'Claude wants to use ' + (req.tool || 'a tool'), req.at), h('div', { class: 'cmenu-q mono' }, req.what || req.tool || ''),
+    card = h('div', { class: 'turn assistant cmenu ask rq rq-perm' }, requestHead('alert', 'Claude wants to use ' + (req.tool || 'a tool'), req.at), h('div', { class: 'cmenu-q mono' }, req.what || req.tool || ''), req.reason ? h('div', { class: 'dim' }, req.reason) : null,
       h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', onclick: () => reply('allow') }, 'Allow'), h('button', { class: 'btn sm', onclick: () => reply('deny', null, 'The user denied this.') }, 'Deny')));
   } else {
     const qs = req.questions || []; const picked = qs.map(() => new Set()); const other = qs.map(() => '');

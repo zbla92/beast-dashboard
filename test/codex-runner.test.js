@@ -18,7 +18,7 @@ const workdir = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-
 function runner(t, flow, start = 'new', extraArgs = [], dir = workdir(), env = {}) {
   const sock = path.join(dir, 'run', 's.sock'), sent = path.join(dir, 'sent.jsonl'), home = path.join(dir, 'codex-home');
   const p = spawn(process.execPath, [RUNNER, '--sock', sock, '--cwd', dir, '--session-id', SID, '--start', start, '--account', 'cx', '--codex-home', home, '--codex', flow ? FAKE : FAKE_RPC, '--name', 'claude-test', ...extraArgs],
-    { env: { ...process.env, ...(flow ? { FAKE_CODEX_FLOW: path.join(FLOWS, flow + '.jsonl') } : {}), FAKE_CODEX_LOG: sent, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    { env: { ...process.env, HOME: dir, ...(flow ? { FAKE_CODEX_FLOW: path.join(FLOWS, flow + '.jsonl') } : {}), FAKE_CODEX_LOG: sent, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; p.stdout.on('data', d => { log += d; });
   t.after(() => { try { p.kill('SIGKILL'); } catch {} });
   const transcript = () => {
@@ -269,7 +269,8 @@ test('a failed start with a queued message ends the runner under --exit-after-re
 
 test('a send after a failed first start is refused, not restarted in a loop', async t => {
   const r = runner(t, null, 'new', [], workdir(), { FAKE_CODEX_FAIL_START: '1' }); const k = await client(t, r.sock);
-  await k.until(e => e.ev === 'state' && e.state === 'exited');
+  k.c.write('{"op":"hello"}\n');
+  await k.until(e => (e.ev === 'state' || e.ev === 'snapshot') && e.state === 'exited');
   const failed = await k.op({ op: 'send', text: 'hi' });
   assert.deepStrictEqual([failed.ev, failed.error], ['error', 'thread/start refused']);
   assert.strictEqual(r.sent().filter(m => m.method === 'thread/start').length, 1);
@@ -333,7 +334,82 @@ test('a command wrapped in any shell with -c or -lc is unwrapped, and one that c
     await k.op({ op: 'send', text: 'approve:' + wrapped });
     const pending = await k.until(e => e.ev === 'pending');
     assert.strictEqual(pending.req.input.command, command, wrapped);
+    assert.strictEqual(!!pending.req.reason, wrapped === command, wrapped);
     await k.op({ op: 'answer', rid: pending.req.rid, decision: 'allow' });
     await k.until(e => e.ev === 'result');
   }
+});
+
+function guarded(hook) {
+  const dir = workdir();
+  fs.mkdirSync(path.join(dir, '.claude'));
+  fs.writeFileSync(path.join(dir, '.claude', 'settings.json'), JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: hook, timeout: 5 }] }] } }));
+  return dir;
+}
+const decisions = r => r.sent().filter(m => m.id === 100 && !m.method).map(m => m.result.decision);
+
+test('a guard that blocks declines the command under full access, files the reason as its result and tells the model', async t => {
+  const dir = guarded('cat > payload.json; echo "use another file" >&2; exit 2');
+  const r = runner(t, null, 'new', [], dir); const k = await client(t, r.sock);
+  await idle(k);
+  await k.op({ op: 'send', text: "approve:/bin/bash -lc 'touch x'" });
+  await k.until(e => e.ev === 'result');
+  assert.ok(!k.evs.some(e => e.ev === 'pending'));
+  assert.deepStrictEqual(decisions(r), ['decline']);
+  const steer = r.sent().find(m => m.method === 'turn/steer').params;
+  assert.deepStrictEqual([steer.threadId, steer.expectedTurnId], [THREAD, 't1']);
+  assert.match(steer.input[0].text, /`touch x` was blocked before it ran, by a guard and not by the user\. use another file/);
+  assert.ok(r.sent().findIndex(m => m.method === 'turn/steer') < r.sent().findIndex(m => m.id === 100 && !m.method));
+  const result = r.transcript().flatMap(e => Array.isArray(e.message && e.message.content) ? e.message.content : []).find(c => c.type === 'tool_result');
+  assert.deepStrictEqual([result.content, result.is_error], ['use another file', true]);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'payload.json'), 'utf8')), { session_id: SID, transcript_path: path.join(dir, '.bd', 'conversations', SID + '.jsonl'), cwd: dir,
+    hook_event_name: 'PreToolUse', permission_mode: 'bypassPermissions', tool_name: 'Bash', tool_input: { command: 'touch x' }, tool_use_id: 'i1' });
+});
+
+test('a guard that asks shows the card with its reason under full access, and a guard with nothing to say lets the command run', async t => {
+  const verdict = JSON.stringify({ hookSpecificOutput: { permissionDecision: 'ask', permissionDecisionReason: 'writes to production' } });
+  const r = runner(t, null, 'new', [], guarded(`grep -q deploy && echo '${verdict}'; exit 0`)); const k = await client(t, r.sock);
+  await idle(k);
+  await k.op({ op: 'send', text: "approve:/bin/bash -lc 'deploy now'" });
+  const pending = await k.until(e => e.ev === 'pending');
+  assert.deepStrictEqual([pending.req.reason, pending.req.input.command], ['writes to production', 'deploy now']);
+  await k.op({ op: 'answer', rid: pending.req.rid, decision: 'deny' });
+  await k.until(e => e.ev === 'result');
+  k.clear();
+  await k.op({ op: 'send', text: "approve:/bin/bash -lc 'ls'" });
+  await k.until(e => e.ev === 'result');
+  assert.ok(!k.evs.some(e => e.ev === 'pending'));
+  assert.deepStrictEqual(decisions(r), ['decline', 'accept']);
+});
+
+test('a command of a subagent goes through the guards with its agent id, and the main thread hears why it was blocked',async t => {
+  const dir = guarded('cat > payload.json; echo no >&2; exit 2');
+  const r = runner(t, null, 'new', [], dir); const k = await client(t, r.sock);
+  await idle(k);
+  await k.op({ op: 'send', text: "subagent:/bin/bash -lc 'touch x'" });
+  await k.until(e => e.ev === 'result');
+  assert.deepStrictEqual(decisions(r), ['decline']);
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'payload.json'), 'utf8')).agent_id, 'sub-thread');
+  const steer = r.sent().find(m => m.method === 'turn/steer').params;
+  assert.strictEqual(steer.threadId, THREAD);
+  assert.match(steer.input[0].text, /of a subagent was blocked/);
+});
+
+test('stop while a guard is still checking declines the command at once, and its late answer is dropped', async t => {
+  const r = runner(t, null, 'new', [], guarded('sleep 0.6; exit 0')); const k = await client(t, r.sock);
+  await idle(k);
+  await k.op({ op: 'send', text: "approve:/bin/bash -lc 'touch x'" });
+  await k.until(e => e.ev === 'tool');
+  await k.op({ op: 'interrupt' });
+  await k.until(e => e.ev === 'result');
+  await new Promise(done => setTimeout(done, 900));
+  assert.deepStrictEqual(decisions(r), ['decline']);
+});
+
+test('typing into a running command is switched off when a thread starts and when it resumes', async t => {
+  const dir = workdir();
+  const first = runner(t, null, 'new', [], dir); await idle(await client(t, first.sock));
+  first.p.kill('SIGKILL'); fs.rmSync(first.sock, { force: true });
+  const second = runner(t, null, 'resume', [], dir); await idle(await client(t, second.sock));
+  for (const method of ['thread/start', 'thread/resume']) assert.strictEqual(second.sent().find(m => m.method === method).params.config['features.unified_exec_tty'], false, method);
 });

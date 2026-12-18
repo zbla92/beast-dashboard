@@ -71,8 +71,8 @@ Start-up (`handshake.jsonl`):
 1. `initialize {clientInfo: {name: 'beast-dash', title: 'beast-dash', version}, capabilities: {experimentalApi: true}}`,
    then the notification `initialized`. The Codex version is the part of `result.userAgent` after the first `/`
    (`beast-dash/0.164.0 (…`).
-2. `--start new`: `thread/start {cwd, model, config: {model_reasoning_effort}, approvalPolicy, sandbox,
-   developerInstructions}`. The Codex thread id is `result.thread.id` (a UUIDv7); the runner writes it to the
+2. `--start new`: `thread/start {cwd, model, config: {model_reasoning_effort, 'features.unified_exec_tty': false},
+   approvalPolicy, sandbox, developerInstructions}` (the second setting: see Guards). The Codex thread id is `result.thread.id` (a UUIDv7); the runner writes it to the
    transcript (below). The dashboard's session id stays the id of the chat.
 3. `--start resume`: the last `codex_thread` entry of the transcript gives the thread id;
    `thread/resume {threadId, cwd, model, config, approvalPolicy, sandbox, developerInstructions, excludeTurns: true}`
@@ -127,7 +127,7 @@ hide the Claude-only actions.
 | `item/started` fileChange | one `tool` per `changes[]` entry, `name: 'Edit'`, id `<item.id>:<n>` |
 | `item/started` mcpToolCall / webSearch | `tool` with name `mcp__<server>__<tool>` / `WebSearch` |
 | `item/completed` of those | `tool-done {id, error}`; `error` when `status` is not `completed` or `exitCode` is not 0 (`declined` counts) |
-| `item/commandExecution/requestApproval` (id `n`) | guards, then by permission mode (below): reply, or `pending {req: {rid: 'codex-<n>', kind: 'permission', tool: 'Bash', what, input: {command}, at}}` |
+| `item/commandExecution/requestApproval` (id `n`) | guards, then by permission mode (below): reply, or `pending {req: {rid: 'codex-<n>', kind: 'permission', tool: 'Bash', what, input: {command}, reason, at}}`, `reason` only when a guard asks |
 | `item/fileChange/requestApproval` | by permission mode, or `pending` with `tool: 'Edit'`, `input: {file_path}` |
 | `item/tool/requestUserInput` | `pending` with `kind: 'question'` and `questions` in the AskUserQuestion shape (schema only, not seen in the spike) |
 | `serverRequest/resolved {requestId}` | `resolved {rid}` |
@@ -227,12 +227,24 @@ So the runner, on `item/commandExecution/requestApproval`:
    permission_mode: <mode>, tool_name: 'Bash', tool_input: {command}, tool_use_id: itemId}` with the unwrapped
    command;
 2. runs every `PreToolUse` command hook of the personal login's `settings.json` whose `matcher` matches `Bash`
-   (a missing matcher matches), except the dashboard's own `bin/claude-hook.sh`, each with its `timeout`;
-3. exit 2, or `hookSpecificOutput.permissionDecision: 'deny'`: reply `decline` and show the reason in the chat
-   log; `ask`: a `pending` card for the user, whatever the mode; anything else (exit 0, `allow`, another exit
-   code): the mode decides as in the table.
+   (a missing matcher matches), except the dashboard's own `bin/claude-hook.sh` and `async` ones, each with its
+   `timeout` (`lib/guards.js`; the settings are read again for every command);
+3. exit 2, or `hookSpecificOutput.permissionDecision: 'deny'`: reply `decline`; `ask`: a `pending` card with the
+   guard's `reason` for the user, whatever the mode; anything else (exit 0, `allow`, another exit code): the mode
+   decides as in the table. A `deny` wins over an `ask`.
 
-Codex hooks can be added later on top, only so the model sees why a command was blocked.
+- A command the mode declines anyway is declined without running the guards.
+- The guards fail towards the user: one that times out or cannot start, a settings file that cannot be read, and a
+  command whose shell wrapper cannot be read exactly (`/bin/fish -c …`, an unquoted `$`) all show the card.
+- Codex tells the model only "rejected by user". So before the `decline` the runner sends the reason with
+  `turn/steer {threadId, expectedTurnId, input}`, puts it in the log, and files it as the command's tool result.
+- The commands of a subagent arrive with the `threadId` of the subagent and go through the same guards, with that id
+  as `agent_id` in the payload. Codex refuses `turn/steer` for a subagent, so the reason goes to the main thread.
+- Text typed into a running command (`write_stdin`) raises no approval request under full access, so a shell left
+  open would be a way around the guards. `config: {'features.unified_exec_tty': false}` on thread start and resume
+  closes the input of every command at once; `features.unified_exec: false` had no effect. A `writeStdin` approval
+  request, if one still comes, shows the card.
+- Not read: hooks in a project's own settings, hooks that are not commands, and `updatedInput`.
 
 ## Version
 

@@ -30,13 +30,19 @@ function onTurn(m) {
   started();
   if (text === 'hang') return;
   if (text === 'bad-usage') notify('thread/tokenUsage/updated', { turnId: 't' + turn, tokenUsage: null });
-  if (text.startsWith('approve:')) return send({ id: 100, method: 'item/commandExecution/requestApproval', params: { threadId, turnId: 't' + turn, itemId: 'i' + turn, command: text.slice(8), commandActions: [] } });
+  const [, who, command] = /^(approve|subagent):([\s\S]*)$/.exec(text) || [];
+  if (who === 'approve') notify('item/started', { item: { type: 'commandExecution', id: 'i' + turn, command, status: 'inProgress' } });
+  if (who) return send({ id: 100, method: 'item/commandExecution/requestApproval', params: { kind: 'command', threadId: who === 'approve' ? threadId : 'sub-thread', turnId: 't' + turn, itemId: 'i' + turn, command, commandActions: [] } });
   finish('completed', 'ok');
 }
 
 function onMessage(m) {
-  if (m.id === 100 && !m.method) return finish('completed', 'done');
+  if (m.id === 100 && !m.method) {
+    notify('item/completed', { item: { type: 'commandExecution', id: 'i' + turn, status: m.result.decision === 'accept' ? 'completed' : 'declined', exitCode: null, aggregatedOutput: null } });
+    return finish('completed', 'done');
+  }
   switch (m.method) {
+    case 'turn/steer': return send({ id: m.id, result: { turnId: m.params.expectedTurnId } });
     case 'initialize': return setTimeout(() => send({ id: m.id, result: { userAgent: 'beast-dash/0.164.0 (fake)' } }), +process.env.FAKE_CODEX_INIT_DELAY_MS || 0);
     case 'thread/start':
       if (starts++ >= failStartAfter || process.env.FAKE_CODEX_FAIL_START) return send({ id: m.id, error: { code: -32000, message: 'thread/start refused' } });

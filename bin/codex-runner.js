@@ -8,6 +8,7 @@ const { randomUUID } = require('crypto');
 const { describeTool } = require('../lib/tooldesc');
 const providers = require('../lib/providers');
 const { chatPrompt } = require('../lib/chatprompt');
+const guards = require('../lib/guards');
 const pkg = require('../package.json');
 
 const arg = name => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -46,7 +47,7 @@ const clients = new Set();
 const calls = new Map();
 const pending = new Map();
 const inbox = [];
-const run = { child: null, acc: { env: {}, prompt: null, error: null }, files: new Map(), threadId: null, turnId: null, itemId: null, sid: SID, last: null, seq: 0, rpc: 0, childAt: 0, tail: '', restarting: false, stopAsked: false, stopping: false, exitTimer: null, sockIno: 0 };
+const run = { child: null, acc: { env: {}, prompt: null, error: null }, files: new Map(), checking: new Set(), blocked: new Map(), threadId: null, turnId: null, itemId: null, sid: SID, last: null, seq: 0, rpc: 0, childAt: 0, tail: '', restarting: false, stopAsked: false, stopping: false, exitTimer: null, sockIno: 0 };
 
 const dim = s => `\x1b[2m${s}\x1b[0m`;
 const line = s => { try { process.stdout.write(s + '\n'); } catch {} };
@@ -55,6 +56,7 @@ const brief = s => String(s).replace(/[\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 2
 const lstat = p => { try { return fs.lstatSync(p); } catch { return null; } };
 const transcriptFile = () => providers.transcriptFile(CWD, run.sid);
 const SHELL_WRAP = /^(\S*\/)?(bash|sh|zsh|dash|ksh) -l?c ([\s\S]+)$/;
+const ANY_WRAP = /^\S+ (-\S+ )*-\w*c\s/;
 function unquote(s) {
   let out = '', i = 0;
   while (i < s.length) {
@@ -81,6 +83,7 @@ function unquote(s) {
   return out;
 }
 const unwrap = command => { const m = SHELL_WRAP.exec(command); return (m && unquote(m[3])) ?? command; };
+const readable = command => !!command && (!ANY_WRAP.test(command) || unwrap(command) !== command);
 const versionOf = userAgent => (/\/(\d+)\.(\d+)\.(\d+)/.exec(userAgent || '') || []).slice(1).map(Number);
 const older = (a, b) => { const i = b.findIndex((n, k) => a[k] !== n); return i >= 0 && a[i] < b[i]; };
 
@@ -129,7 +132,7 @@ function sandboxPolicy() {
   if (MODE.sandbox === 'workspace-write') return { type: 'workspaceWrite', writableRoots: [CWD, ...ADD_DIRS], networkAccess: true };
   return { type: 'readOnly' };
 }
-const threadParams = () => ({ cwd: CWD, model: S.model || undefined, config: S.effort ? { model_reasoning_effort: S.effort } : undefined, approvalPolicy: 'untrusted', sandbox: MODE.sandbox, developerInstructions: chatPrompt(run.acc.prompt, PLAN_ASK) });
+const threadParams = () => ({ cwd: CWD, model: S.model || undefined, config: { model_reasoning_effort: S.effort || undefined, 'features.unified_exec_tty': false }, approvalPolicy: 'untrusted', sandbox: MODE.sandbox, developerInstructions: chatPrompt(run.acc.prompt, PLAN_ASK) });
 
 function adopt(r) {
   run.threadId = r.thread.id;
@@ -167,7 +170,7 @@ function startChild() {
   run.acc = accessesForRun();
   if (run.acc.error) line(dim(`[${clock()}] ${run.acc.error}`));
   const p = spawn(CODEX, ['app-server'], { cwd: CWD, env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
-  run.child = p; run.childAt = Date.now(); run.tail = '';
+  run.child = p; run.childAt = Date.now(); run.tail = ''; run.checking.clear(); run.blocked.clear();
   let buf = '';
   p.stdout.setEncoding('utf8');
   p.stdout.on('data', d => {
@@ -197,6 +200,7 @@ function ended(reason) {
   run.child = null; run.threadId = null; run.turnId = null;
   for (const [id, c] of calls) { calls.delete(id); c.reject(new Error('codex exited')); }
   line(dim(`[${clock()}] codex exited (${reason})`) + (S.error ? '  ' + S.error : ''));
+  dropRequests(() => true);
   endTurn('exited', reason, true);
   setState('exited');
   emit(snapshot());
@@ -288,7 +292,7 @@ function onItemCompleted(item) {
   if (item.type === 'contextCompaction') return record({ type: 'system', subtype: 'compact_boundary', compactMetadata: { trigger: 'auto' } });
   run.files.delete(item.id);
   const error = (item.status ?? 'completed') !== 'completed' || (item.exitCode ?? 0) !== 0;
-  callsOf(item).forEach((call, n) => finishTool(call.id, error, outputOf(item), item.changes ? { toolUseResult: patchOf(item.changes[n]) } : {}));
+  callsOf(item).forEach((call, n) => finishTool(call.id, error, run.blocked.get(item.id) || outputOf(item), item.changes ? { toolUseResult: patchOf(item.changes[n]) } : {}));
 }
 
 function onItemStarted(item) {
@@ -310,12 +314,15 @@ function onError(e) {
   if (/usageLimitExceeded/.test(JSON.stringify(e.error.codexErrorInfo))) { S.rate = { ...S.rate, status: 'rejected' }; emit({ ev: 'rate', rate: S.rate }); }
 }
 
+function dropRequests(over) {
+  for (const [rid, p] of pending) if (over(p)) { pending.delete(rid); emit({ ev: 'resolved', rid }); }
+}
+
 function endTurn(subtype, reason, isError, interrupted = false) {
   const turn = S.turn;
   if (!turn) return;
   for (const t of turn.tools) finishTool(t.id, true, '');
-  for (const rid of pending.keys()) emit({ ev: 'resolved', rid });
-  pending.clear();
+  dropRequests(p => p.main);
   S.turn = null; run.turnId = null; run.itemId = null; run.stopAsked = false;
   const ms = Date.now() - turn.startedAt;
   const result = { ev: 'result', subtype, reason, ms, tools: turn.tools.length, text: turn.text, truncated: turn.text.length >= MAX_TEXT, isError, end: 'turn', interrupted, wake: null };
@@ -336,7 +343,7 @@ function onTurnCompleted(turn) {
 }
 
 function onNotification(method, p) {
-  if (p.threadId && p.threadId !== run.threadId) return;
+  if (p.threadId && p.threadId !== run.threadId && method !== 'serverRequest/resolved') return;
   switch (method) {
     case 'turn/started': beginTurn(); return learnTurn(p.turn.id);
     case 'thread/status/changed': if (p.status.type === 'active') beginTurn(); return;
@@ -348,7 +355,7 @@ function onNotification(method, p) {
       return;
     case 'item/started': return onItemStarted(p.item);
     case 'item/completed': return onItemCompleted(p.item);
-    case 'serverRequest/resolved': if (pending.delete(`codex-${p.requestId}`)) emit({ ev: 'resolved', rid: `codex-${p.requestId}` }); return;
+    case 'serverRequest/resolved': run.checking.delete(p.requestId); if (pending.delete(`codex-${p.requestId}`)) emit({ ev: 'resolved', rid: `codex-${p.requestId}` }); return;
     case 'thread/tokenUsage/updated': return setCtx({ used: p.tokenUsage.last.inputTokens + p.tokenUsage.last.outputTokens, window: p.tokenUsage.modelContextWindow });
     case 'account/rateLimits/updated': S.rate = rateOf(p.rateLimits); emit({ ev: 'rate', rate: S.rate }); return;
     case 'error': return onError(p);
@@ -357,9 +364,9 @@ function onNotification(method, p) {
 }
 
 function ask(m, req, extra = {}) {
-  beginTurn();
-  const rid = `codex-${m.id}`;
-  pending.set(rid, { id: m.id, req: { rid, ...req, at: Date.now() }, ...extra });
+  const rid = `codex-${m.id}`, main = m.params.threadId === run.threadId;
+  if (main) beginTurn();
+  pending.set(rid, { id: m.id, main, req: { rid, ...req, at: Date.now() }, ...extra });
   emit({ ev: 'pending', req: pending.get(rid).req });
   line(`? ${brief(req.kind === 'question' ? req.questions.map(q => q.question).join(' ') : `allow ${req.what}`)}`);
 }
@@ -369,11 +376,36 @@ function commandRule(actions) {
   return actions.length && actions.every(a => READ_ONLY_ACTIONS.includes(a.type)) ? 'accept' : 'decline';
 }
 
-function onCommandApproval(m) {
-  const command = unwrap(m.params.command);
+const decide = (id, decision) => write({ id, result: { decision } });
+
+async function guardVerdict(p, command) {
+  if (p.kind === 'writeStdin' || !readable(p.command)) return { decision: 'ask', reason: 'the guards cannot read this command exactly' };
+  return guards.check({ session_id: run.sid, transcript_path: transcriptFile(), cwd: p.cwd || CWD, hook_event_name: 'PreToolUse', permission_mode: PERMISSION,
+    tool_name: 'Bash', tool_input: { command }, tool_use_id: p.itemId, ...(p.threadId === run.threadId ? {} : { agent_id: p.threadId }) }, CWD);
+}
+
+function block(m, command, reason) {
+  const main = m.params.threadId === run.threadId;
+  if (main) run.blocked.set(m.params.itemId, reason);
+  line(`✗ ${brief(command)}: ${brief(reason)}`);
+  if (run.turnId) {
+    const text = `The command \`${brief(command)}\`${main ? '' : ' of a subagent'} was blocked before it ran, by a guard and not by the user. ${reason}`;
+    request('turn/steer', { threadId: run.threadId, expectedTurnId: run.turnId, input: [{ type: 'text', text }] }).catch(e => line(dim(`[${clock()}] ${brief(e.message)}`)));
+  }
+  decide(m.id, 'decline');
+}
+
+async function onCommandApproval(m) {
+  const command = m.params.command ? unwrap(m.params.command) : 'input for a running command';
   const rule = commandRule(m.params.commandActions || []);
-  if (rule !== 'ask') return write({ id: m.id, result: { decision: rule === 'accept' ? 'accept' : 'decline' } });
-  ask(m, { kind: 'permission', tool: 'Bash', what: describeTool('Bash', { command }), input: { command } });
+  if (rule === 'decline') return decide(m.id, 'decline');
+  const child = run.child;
+  run.checking.add(m.id);
+  const verdict = await guardVerdict(m.params, command).catch(e => ({ decision: 'ask', reason: e.message }));
+  if (run.child !== child || !run.checking.delete(m.id)) return;
+  if (verdict.decision === 'deny') return block(m, command, verdict.reason);
+  if (rule === 'accept' && !verdict.decision) return decide(m.id, 'accept');
+  ask(m, { kind: 'permission', tool: 'Bash', what: describeTool('Bash', { command }), ...(verdict.decision ? { reason: verdict.reason } : {}), input: { command } });
 }
 
 function onFileApproval(m) {
@@ -397,7 +429,7 @@ function onChildLine(l) {
 function onChildMessage(m) {
   if (m.method && m.id !== undefined) {
     switch (m.method) {
-      case 'item/commandExecution/requestApproval': return onCommandApproval(m);
+      case 'item/commandExecution/requestApproval': return onCommandApproval(m).catch(e => { line(dim(`[${clock()}] ${brief(e.message)}`)); decide(m.id, 'decline'); });
       case 'item/fileChange/requestApproval': return onFileApproval(m);
       case 'item/tool/requestUserInput': return onQuestion(m);
       default: return write({ id: m.id, error: { code: -32601, message: `beast-dash does not handle ${m.method}` } });
@@ -484,6 +516,8 @@ async function interrupt() {
   if (!S.turn) return;
   if (!run.turnId) { run.stopAsked = true; return; }
   for (const [rid, p] of pending) respond(rid, declined(p));
+  for (const id of run.checking) decide(id, 'decline');
+  run.checking.clear();
   line(dim(`[${clock()}] interrupt`));
   try { await request('turn/interrupt', { threadId: run.threadId, turnId: run.turnId }); } catch (e) { line(dim(`[${clock()}] ${brief(e.message)}`)); }
 }
@@ -493,6 +527,7 @@ async function restart() {
   const old = run.child;
   run.child = null; run.threadId = null;
   for (const [id, c] of calls) { calls.delete(id); c.reject(new Error('codex restarted')); }
+  dropRequests(() => true);
   endTurn('restarted', 'restart', false);
   setState('starting');
   if (old) stopChild(old);
