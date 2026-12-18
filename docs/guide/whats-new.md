@@ -10,6 +10,8 @@
   off; after five tries without a finished step it stops and says so.
 - **Fewer pop-ups.** Messages that only said a thing worked (attached, saved, started, committed) are gone. Errors and
   the rest show at the top, so they never cover the message box or Send, and a tap goes through them.
+- **A card that waits for you keeps the focus.** While a chat works, a half-typed login, password or answer no longer
+  flickers or loses its place, with the next letters landing in the message box.
 
 ## 4.3
 
