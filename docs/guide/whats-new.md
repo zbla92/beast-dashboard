@@ -2,8 +2,15 @@
 
 ## 4.4
 
-Nothing changes for an install without a Codex login. Chats, settings and limits work as before.
+Without a Codex login only the first three points concern you: chats, settings and limits work as before.
 
+- **Faster search.** Searching all chats uses ripgrep when it is installed and answers in well under a second. A common
+  word no longer loses chats: the newest 40 that match are read. Without ripgrep it uses grep as before.
+- **Less mobile data.** Coming back to the page downloads about a tenth of what it did, and an open chat where nothing
+  happens asks the server about 10 times a minute instead of about 50.
+- **Harder to take down.** A malformed request, an unexpected error or a broken line from a chat is logged instead of
+  ending the server or the chat. The worktree counts on the project tiles also cost far fewer git processes; a file
+  added by hand in a worktree can take up to 5 minutes to show there.
 - **A login can be a Codex login.** Bring your ChatGPT subscription: in Settings → Claude accounts, **More logins** →
   **Add**, pick **Codex** as the kind and a folder like `~/.codex-work`. A chat on it runs the Codex CLI instead of
   Claude Code, in the same chat view, with the same plans, rules, skills and command guards. It needs the `codex`
