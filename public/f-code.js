@@ -703,13 +703,12 @@ FEAT.code = (() => {
     };
   }
 
-  function addToChat(anchor, root, label) {
+  function addToChat(anchor, root) {
     const insert = async name => {
       try {
         const { text } = await api('wip-brief?root=' + enc(root));
         FEAT.wip.insertDraft(name, text);
         openTerm(name);
-        toast(label + ' added to the draft. Review and send it.', 'ok');
       } catch (e) { toast('Could not add it: ' + e.message, 'err'); }
     };
     const live = S.runtime.sessions.filter(s => s.claude && s.claude.state !== 'ended');
@@ -826,19 +825,17 @@ FEAT.code = (() => {
       const id = C.root; const text = D.msg.value;
       return run(amend ? 'Amending' : 'Committing', async () => {
         if (all) await gitOp(id, { op: 'stage', all: true });
-        const r = await gitOp(id, { op: 'commit', message: text, ...(amend ? { amend: true } : {}) });
+        await gitOp(id, { op: 'commit', message: text, ...(amend ? { amend: true } : {}) });
         clearDraft(id);
-        toast(`${amend ? 'Amended' : 'Committed'} ${r.hash}`, 'ok');
         if (!push) return;
         busyBy.set(id, 'Pushing'); paintCta();
         await gitOp(id, { op: 'push' });
-        toast('Pushed', 'ok');
       });
     }
 
-    const simpleOp = (label, body, done) => () => { const id = C.root; return run(label, async () => { await gitOp(id, body); if (done) toast(done, 'ok'); }); };
-    const doPush = simpleOp('Pushing', { op: 'push' }, 'Pushed');
-    const doPull = simpleOp('Pulling', { op: 'pull' }, 'Pulled');
+    const simpleOp = (label, body) => () => { const id = C.root; return run(label, () => gitOp(id, body)); };
+    const doPush = simpleOp('Pushing', { op: 'push' });
+    const doPull = simpleOp('Pulling', { op: 'pull' });
     const doStageAll = simpleOp('Staging', { op: 'stage', all: true });
     const doUnstageAll = simpleOp('Unstaging', { op: 'unstage', all: true });
 
@@ -1523,7 +1520,7 @@ FEAT.code = (() => {
       openPop(anchor, 'cv-repopop', el => {
         comboBox(el, 'Find a repo', repoRows);
         const r = info();
-        if (r) el.append(h('div', { class: 'cv-popfoot' }, h('button', { class: 'cv-footbtn', onclick: () => { closePop(); addToChat(anchor, r.id, r.name); } }, ic('chat', 15), 'Add work in progress to chat')));
+        if (r) el.append(h('div', { class: 'cv-popfoot' }, h('button', { class: 'cv-footbtn', onclick: () => { closePop(); addToChat(anchor, r.id); } }, ic('chat', 15), 'Add work in progress to chat')));
       });
     }
 
@@ -1532,7 +1529,7 @@ FEAT.code = (() => {
       const go = () => {
         closePop();
         if (b.current) return;
-        run('Switching branch', async () => { const r = await gitOp(id, { op: 'checkout', branch: b.name }); toast('On ' + r.branch, 'ok'); });
+        run('Switching branch', () => gitOp(id, { op: 'checkout', branch: b.name }));
       };
       return h('button', { class: 'cv-opt' + (b.current ? ' cur' : ''), role: 'option', disabled: held, title: held ? `Checked out in another worktree: ${b.worktree}` : b.name, onclick: go },
         h('span', { class: 'cv-optic' }, ic('branch', 15)),
@@ -1551,7 +1548,7 @@ FEAT.code = (() => {
         const data = { list: null, truncated: false, error: null };
         const create = q => h('button', {
           class: 'cv-opt', role: 'option',
-          onclick: () => { closePop(); run('Creating branch', async () => { const r = await gitOp(id, { op: 'branch', name: q }); toast('On new branch ' + r.branch, 'ok'); }); },
+          onclick: () => { closePop(); run('Creating branch', () => gitOp(id, { op: 'branch', name: q })); },
         }, h('span', { class: 'cv-optic' }, ic('plus', 15)), h('span', { class: 'cv-optt' }, h('span', { class: 'cv-optn1' }, `Create branch ${q}`)));
         const rows = q => {
           if (data.error) return [h('div', { class: 'cv-optnone' }, data.error)];
@@ -1928,7 +1925,6 @@ FEAT.code = (() => {
             base.mtime = r.mtime; cur.mtime = r.mtime; cur.text = text;
             setConflict(null);
             changed();
-            toast('Saved ' + e.name, 'ok');
             if (created) { PATHS.delete(p.id); reveal(e.path); }
           } catch (err) { toast('save failed: ' + err.message, 'err'); } finally { state.saving = false; paintBar(); }
         }

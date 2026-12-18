@@ -52,7 +52,7 @@ FEAT.icons = (() => {
       if (!TYPES.has(ext)) return say('Pick an svg, png, jpg, webp or ico file.', true);
       if (f.size > MAX) return say(`That file is ${Math.round(f.size / 1024)} KB — the limit is ${MAX / 1024} KB.`, true);
       setBusy(true); say('Uploading…');
-      try { const data = await readB64(f); await api('icon-set', { kind: t.kind, id: t.id, ext, data }); toast(`Icon set for ${info.name}`, 'ok'); close(); }
+      try { const data = await readB64(f); await api('icon-set', { kind: t.kind, id: t.id, ext, data }); close(); }
       catch (e) { say('Upload failed: ' + e.message, true); setBusy(false); }
     }
     async function ask() {
@@ -62,7 +62,7 @@ FEAT.icons = (() => {
     }
     async function reset() {
       setBusy(true);
-      try { await api('icon-reset', { kind: t.kind, id: t.id }); toast(`${info.name}: back to the automatic icon`, 'ok'); close(); }
+      try { await api('icon-reset', { kind: t.kind, id: t.id }); close(); }
       catch (e) { say('Reset failed: ' + e.message, true); setBusy(false); }
     }
 

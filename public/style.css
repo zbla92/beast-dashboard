@@ -241,11 +241,12 @@ input[type=checkbox] { accent-color: var(--accent); }
 .menu .sep { height: 1px; background: var(--line); margin: 6px 4px; }
 
 /* toasts */
-.toasts { position: fixed; right: 20px; bottom: 20px; z-index: 100; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
-.toast { pointer-events: auto; max-width: 440px; padding: 10px 14px 10px 12px; border-radius: var(--r); background: var(--panel3); border: 1px solid var(--line2); box-shadow: var(--shadow); font-size: var(--fs-md); white-space: pre-wrap; display: flex; gap: 10px; animation: pop .22s var(--ease); }
+.toasts { position: fixed; right: 20px; top: calc(env(safe-area-inset-top) + 64px); z-index: 100; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
+.toast { max-width: 440px; padding: 10px 14px 10px 12px; border-radius: var(--r); background: var(--panel3); border: 1px solid var(--line2); box-shadow: var(--shadow); font-size: var(--fs-md); white-space: pre-wrap; display: flex; gap: 10px; animation: pop .22s var(--ease); }
 .toast::before { content: ''; flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--accent); }
 .toast.err::before { background: var(--red); } .toast.ok::before { background: var(--green); }
 @keyframes pop { from { transform: translateY(8px); opacity: 0; } }
+.toast button { pointer-events: auto; }
 #newbuild { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 200; box-shadow: var(--shadow); }
 
 /* modal = centred sheet; palette */
@@ -913,9 +914,8 @@ body.recording .ckeys > :not(.mic) { pointer-events: none; opacity: .4; }
   .tbn.need { background: var(--signal); color: var(--on-signal); }
   body.term-open:not(.sess-list) .tabbar { display: none; }
   body.sess-list .tabbar { z-index: 46; }
-  .toasts { left: 12px; right: 12px; bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 12px); align-items: stretch; }
+  .toasts { left: 12px; right: 12px; align-items: stretch; }
   .toast { max-width: none; }
-  body.term-open .toasts { bottom: calc(76px + env(safe-area-inset-bottom)); }
 
   /* home: hero, agents as one grouped list, the machine as a compact cluster */
   #view-home { gap: 24px; padding: 10px 12px 0; }

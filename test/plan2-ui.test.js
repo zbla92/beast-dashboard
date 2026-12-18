@@ -264,10 +264,11 @@ test('sendToSession sends to the active session when it runs the plan, else to t
   const one = sendBoot(sessions, 'claude-b');
   assert.strictEqual(await one.p.sendToSession({ sessions: ['claude-a', 'claude-b'] }, 'hi'), true);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(one.calls.api)), [['send', { session: 'claude-b', text: 'hi' }]]);
-  assert.deepStrictEqual(one.calls.toast, [['Sent to L:claude-b', 'ok']]);
+  assert.deepStrictEqual(one.calls.toast, []);
   const two = sendBoot(sessions, 'claude-x');
   await two.p.sendToSession({ sessions: ['claude-a', 'claude-b'] }, 'hi');
   assert.strictEqual(two.calls.api[0][1].session, 'claude-a');
+  assert.deepStrictEqual(two.calls.toast, [['Sent to L:claude-a', 'ok']]);
 });
 
 test('sendToSession refuses with a toast when nothing live runs the plan, or at a permission prompt', async () => {
@@ -596,7 +597,7 @@ test('Complete on the viewed plan falls back to the session plan and does not co
   t.dialogButton('Complete').attrs.onclick();
   await tick();
   assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-complete'), ['plan-complete', { id: 'api/other' }]);
-  assert.deepStrictEqual(t.calls.toast, [['other completed', 'ok']]);
+  assert.deepStrictEqual(t.calls.toast, []);
   assert.strictEqual(t.topic(), 'own');
   t.store.sums = [own, finishedPlan('api/other', 'api')];
   t.p.live();
@@ -655,7 +656,7 @@ test('phone: Complete on the session plan closes the panel', async () => {
   t.footButton().attrs.onclick();
   t.dialogButton('Complete').attrs.onclick();
   await tick();
-  assert.deepStrictEqual(t.calls.toast, [['own completed', 'ok']]);
+  assert.deepStrictEqual(t.calls.toast, []);
   assert.strictEqual(t.panel(), null);
 });
 
@@ -889,7 +890,7 @@ test('Restore in the preview posts the archived id with no question and shows th
   await tick();
   assert.strictEqual(t.dialog(), null);
   assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-restore'), ['plan-restore', { id: 'web/_archive/2026-10-12-old-web' }]);
-  assert.deepStrictEqual(t.calls.toast, [['old-web restored', 'ok']]);
+  assert.deepStrictEqual(t.calls.toast, []);
   assert.strictEqual(t.topic(), 'old-web');
   assert.strictEqual(t.byClass('fp2-tag').length, 0);
   assert.strictEqual(t.byClass('fp2-edit').length, 1);
@@ -975,7 +976,7 @@ test('no-plan row: a row opens the preview and Restore opens the panel on the re
   t.footButton().attrs.onclick();
   await tick();
   assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-restore'), ['plan-restore', { id: 'web/_archive/2026-10-12-old-web' }]);
-  assert.deepStrictEqual(t.calls.toast, [['old-web restored', 'ok']]);
+  assert.deepStrictEqual(t.calls.toast, []);
   assert.ok(planBtn(t));
   assert.strictEqual(t.topic(), 'old-web');
   assert.ok(!t.panelText().includes('read only'));
@@ -1478,7 +1479,7 @@ test('phone Options: Archived plans opens the preview with no plan, Restore need
   await tick();
   t.footButton().attrs.onclick();
   await tick();
-  assert.deepStrictEqual(t.calls.toast, [['old-web restored', 'ok']]);
+  assert.deepStrictEqual(t.calls.toast, []);
   assert.strictEqual(t.dialog(), null);
   assert.strictEqual(t.topic(), 'old-web');
   assert.strictEqual(t.byClass('fp2-edit').length, 1);

@@ -75,7 +75,6 @@ FEAT.newproj = (() => {
         const acct = r.account || st.acct;
         close();
         if (!r.id) { toast('Project created, will show after the next scan', 'ok'); return; }
-        toast('Created ' + (r.rel || r.id), 'ok');
         for (let i = 0; i < 15 && !S.projects.some(p => p.id === r.id); i++) await new Promise(res => setTimeout(res, 200));
         newSessionModal('new', '', { project: r.id, account: acct });
       } catch (e) {

@@ -172,7 +172,7 @@ FEAT.botSettings = (() => {
     };
     const remove = async a => {
       C.ask = null; fail(err, '');
-      try { await api(url('/accesses/' + enc(a.name) + '/delete'), {}); toast('Removed ' + a.name, 'ok'); await load(); } catch (e) { fail(err, e.message); paint(); }
+      try { await api(url('/accesses/' + enc(a.name) + '/delete'), {}); await load(); } catch (e) { fail(err, e.message); paint(); }
     };
     const add = async () => {
       const n = name.value.trim();
@@ -184,7 +184,6 @@ FEAT.botSettings = (() => {
       try {
         await api(url('/accesses'), body);
         value.value = ''; name.value = ''; note.value = '';
-        toast('Saved ' + n, 'ok');
         await load();
       } catch (e) { fail(err, e.message); }
       save.disabled = false;
@@ -230,7 +229,7 @@ FEAT.botSettings = (() => {
     };
     const undo = async c => {
       M.ask = null; fail(err, '');
-      try { await api(url('/train/undo'), { commit: c.id }); toast('Change undone', 'ok'); await load(); } catch (e) { fail(err, undoMessage(e)); paint(); }
+      try { await api(url('/train/undo'), { commit: c.id }); await load(); } catch (e) { fail(err, undoMessage(e)); paint(); }
     };
     const row = c => {
       const o = M.open.get(c.id);
@@ -331,7 +330,6 @@ FEAT.botSettings = (() => {
     const doArchive = async () => {
       try {
         await api(url('/archive'), { endChat: true });
-        toast('Archived ' + (D.p.title || D.name), 'ok');
         close();
         if (ownsSession(TERM.active)) closeTermPanel();
         reloadLists();

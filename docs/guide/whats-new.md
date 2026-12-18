@@ -8,6 +8,8 @@
   failed step, and at the end lists what it did, what is left for you and every question it decided. Production,
   secrets, deleting data and messages to other people stay with you. A line under the chat shows it is on and turns it
   off; after five tries without a finished step it stops and says so.
+- **Fewer pop-ups.** Messages that only said a thing worked (attached, saved, started, committed) are gone. Errors and
+  the rest show at the top, so they never cover the message box or Send, and a tap goes through them.
 
 ## 4.3
 

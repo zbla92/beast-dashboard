@@ -11,15 +11,12 @@
   async function fork(name) {
     try {
       const r = await api('chat-fork', { session: name });
-      toast(`Forked: ${r.label}`, 'ok');
       openTerm(r.name, { chat: true });
     } catch (e) { toast('Fork failed: ' + e.message, 'err'); }
   }
 
   function settle(name, until) {
-    api('claude-settle', { session: name, until })
-      .then(r => toast(!r.settled ? 'Back in the list' : r.settled.until ? 'Snoozed until ' + hm(r.settled.until) : 'Settled — it wakes up when it needs you'))
-      .catch(e => toast(e.message, 'err'));
+    api('claude-settle', { session: name, until }).catch(e => toast(e.message, 'err'));
   }
 
   function sessMenu(name, sess, cl) {

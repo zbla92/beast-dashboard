@@ -195,7 +195,7 @@
     const cl = claudeOf(target);
     if (cl.state === 'permission') { toast('Claude is at a permission prompt — answer it first', 'err'); return false; }
     try { await api('send', { session: target, text }); } catch (e) { toast(e.message, 'err'); return false; }
-    toast('Sent to ' + sessLabel(target), 'ok');
+    if (target !== TERM.active) toast('Sent to ' + sessLabel(target), 'ok');
     return true;
   }
 
@@ -278,7 +278,6 @@
 
   async function saveAnswer(id, q, text) {
     try { await api('plan-answer', { id, q, text }); } catch (e) { toast(e.message, 'err'); return false; }
-    toast(`${q} saved into the plan`, 'ok');
     load();
     return true;
   }
@@ -583,7 +582,6 @@
       if (isPhone()) PH.name = null;
       else { delete OPEN[name]; persistOpen(); }
     }
-    toast(p.topic + ' completed', 'ok');
     load();
   }
 
@@ -592,7 +590,6 @@
     if (!r) return;
     APV.restored = r.id;
     ARCH.list = null;
-    toast(p.topic + ' restored', 'ok');
     sync(true);
     load();
   }
