@@ -26,6 +26,10 @@
   when a chat stops after marking a step done or failed, updating the Next note or asking a question since your last
   message, not only when Claude writes `/clear`. After each phase it shows only when the turn finished a phase, and
   with *Never* only when Claude writes `/clear`.
+- **Chats know the dashboard commands.** Every chat the dashboard runs learns `bd-secret`, `bd-sudo`, `bd-wait` and
+  `bd-chat` from its start-up prompt, even without the `dashboard` agent rules. Mention a key or password and the chat
+  opens the card instead of asking for it in the chat. With Plans on, before a large request it asks on a card whether
+  to make a plan; switch that off in Your setup. Bot calls never ask.
 - **`bd-chat new --cwd` accepts the Beast Dash folder itself**, so a chat can work on the dashboard's own repo.
 - **Removed:** the Recap on Home (what you did today and yesterday, per project) and `GET /api/recap`. Cost and the
   spend chart stay.

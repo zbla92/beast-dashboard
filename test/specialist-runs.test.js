@@ -143,6 +143,17 @@ test('runnerArgs maps profile settings to runner flags', () => {
     ['--permission-mode', 'plan', '--add-dir', '/a', '--model', 'opus[1m]', '--effort', 'max', '--exit-after-result']);
 });
 
+test('runnerArgs asks for the plan question only with Plans on, the preference on and a chat that is not a one-shot call', () => {
+  const settings = require('../lib/settings');
+  assert.deepStrictEqual(headless.runnerArgs({}), []);
+  settings.update({ plans: true });
+  assert.deepStrictEqual(headless.runnerArgs({}), ['--plan-ask', 'on']);
+  assert.deepStrictEqual(headless.runnerArgs({ exitAfterResult: true }), ['--exit-after-result']);
+  settings.update({ prefs: { ...settings.get().prefs, planAsk: 'off' } });
+  assert.deepStrictEqual(headless.runnerArgs({}), []);
+  settings.update({ plans: false, prefs: { ...settings.get().prefs, planAsk: 'on' } });
+});
+
 test('transcript fallback: the text blocks of the last main-thread assistant message after the prompt', () => {
   const f = path.join(tmp, 'tr.jsonl');
   const line = o => JSON.stringify(o);

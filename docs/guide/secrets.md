@@ -13,7 +13,8 @@ bd-sudo --note "the service file changed" systemctl restart nginx
 ```
 
 Both block until you answer, for at most 10 minutes. Give the Bash call a timeout of 600000 ms so it is not cut
-off earlier. `./install.sh` links both commands into `~/.local/bin` next to `bd-chat`.
+off earlier. `./install.sh` links both commands into `~/.local/bin` next to `bd-chat`. Every chat the dashboard runs
+knows both commands from its system prompt, even when the `dashboard` agent rules are not set.
 
 This page is the contract between the server (`lib/secrets.js`, the routes in `server.js`), the two commands and
 the card in the UI. Change it only on purpose, and all of them together.

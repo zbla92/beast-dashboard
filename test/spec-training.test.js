@@ -265,7 +265,7 @@ test('runs of a claude specialist get accesses as env with names and notes in th
   assert.strictEqual(run.state, 'done');
   const a = fakeArgs().slice(n0).find(x => x.cwd === p.dir);
   assert.strictEqual(a.env.DB_URL, SECRET);
-  assert.strictEqual(a.argv[a.argv.indexOf('--append-system-prompt') + 1], 'Accesses, as environment variables: DB_URL (read replica); use them by name, never print them');
+  assert.ok(a.argv[a.argv.indexOf('--append-system-prompt') + 1].endsWith('\nAccesses, as environment variables: DB_URL (read replica); use them by name, never print them'));
   assert.ok(!a.argv.join(' ').includes('s3cret'));
   assert.ok(!fs.readFileSync(path.join(p.dir, '.bd', 'runs', asked.runId + '.json'), 'utf8').includes('s3cret'));
   assert.ok(!JSON.stringify(claude.get(asked.tmux) || {}).includes('s3cret'));

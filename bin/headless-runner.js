@@ -18,7 +18,7 @@ const PERMISSION = arg('permission-mode') || 'bypassPermissions';
 const ADD_DIRS = process.argv.flatMap((a, i) => a === '--add-dir' && process.argv[i + 1] ? [process.argv[i + 1]] : []);
 const EXIT_AFTER_RESULT = process.argv.includes('--exit-after-result');
 const START_MODEL = arg('model') || null, START_EFFORT = arg('effort') || null;
-const SETTINGS = arg('settings') || null, ACCESSES = arg('accesses') || null;
+const SETTINGS = arg('settings') || null, ACCESSES = arg('accesses') || null, PLAN_ASK = arg('plan-ask') === 'on';
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}(\[1m\])?$/;
 if (!PERMISSION_MODES.includes(PERMISSION) || ADD_DIRS.some(d => !path.isAbsolute(d)) || (START_MODEL && !MODEL_ID.test(START_MODEL)) || (START_EFFORT && !['low', 'medium', 'high', 'xhigh', 'max'].includes(START_EFFORT))) {
   process.stderr.write('headless-runner.js: bad --permission-mode, --add-dir, --model or --effort\n');
@@ -29,7 +29,7 @@ if ((SETTINGS && !path.isAbsolute(SETTINGS)) || (ACCESSES && !path.isAbsolute(AC
   process.exit(2);
 }
 if (!SOCK || !/^[0-9a-f-]{36}$/.test(SID || '') || !['new', 'resume', 'fork'].includes(arg('start')) || (arg('start') === 'fork' && !/^[0-9a-f-]{36}$/.test(FORK || ''))) {
-  process.stderr.write('usage: headless-runner.js --sock <path> --cwd <dir> --session-id <uuid> --start new|resume|fork [--fork-from <uuid>] [--account personal|company|<id>] [--claude <bin>] [--name <tmux name>] [--permission-mode <mode>] [--add-dir <dir>]... [--model <model>] [--effort <level>] [--exit-after-result] [--settings <file>] [--accesses <profile>]\n');
+  process.stderr.write('usage: headless-runner.js --sock <path> --cwd <dir> --session-id <uuid> --start new|resume|fork [--fork-from <uuid>] [--account personal|company|<id>] [--claude <bin>] [--name <tmux name>] [--permission-mode <mode>] [--add-dir <dir>]... [--model <model>] [--effort <level>] [--exit-after-result] [--settings <file>] [--accesses <profile>] [--plan-ask on]\n');
   process.exit(2);
 }
 
@@ -101,6 +101,15 @@ function accessesForRun() {
   try { return { ...require('../lib/accesses').forRun(ACCESSES), error: null }; } catch (e) { return { env: {}, prompt: null, error: `accesses were not loaded: ${e.message}` }; }
 }
 
+const DASH_PROMPT = [
+  'Keys, tokens and passwords go only through `bd-secret <NAME> [--file <path>] [--note "<why>"]` and `bd-sudo [--note "<why>"] <command>`, never through the chat. Give the Bash call a timeout of 600000 ms; exit code 5 means the user declined.',
+  'As soon as the user mentions a key, token, password or credentials to add, run `bd-secret` (its card pops up in the dashboard) instead of asking for the value in the chat.',
+  'Right after you start a background command or monitor whose end you are waiting for, run `bd-wait <task-id>` with the id the tool returned, written out in the command.',
+  'To hand work to a new chat (another repo, a fresh context), run `bd-chat new --cwd <folder> "<first message>"`.'
+];
+const PLAN_ASK_PROMPT = 'Before starting a large or unclear request (several steps or several areas), ask with AskUserQuestion "Make a plan?" with three options: "Fable writes the plan" (a Sonnet subagent first gathers the material into one brief, Opus only where gathering needs judgment; Fable writes the plan from the brief with `plan new`), "Opus writes the plan", "No plan".';
+const chatPrompt = accessPrompt => [...DASH_PROMPT, ...(PLAN_ASK ? [PLAN_ASK_PROMPT] : []), ...(accessPrompt ? [accessPrompt] : [])].join('\n');
+
 const quoted = p => `'${p.replace(/'/g, `'\\''`)}'`;
 function runSettings() {
   const base = SETTINGS ? (() => { try { return JSON.parse(fs.readFileSync(SETTINGS, 'utf8')); } catch { return null; } })() : {};
@@ -121,7 +130,7 @@ function startChild() {
   const acc = accessesForRun();
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--replay-user-messages',
     ...permissionArgs(), ...ADD_DIRS.flatMap(d => ['--add-dir', d]), ...(fork ? ['--resume', FORK, '--fork-session', '--session-id', SID] : [hasConversation ? '--resume' : '--session-id', current]),
-    ...(chosenModel ? ['--model', chosenModel] : []), ...(chosenEffort ? ['--effort', chosenEffort] : []), ...(acc.prompt ? ['--append-system-prompt', acc.prompt] : [])];
+    ...(chosenModel ? ['--model', chosenModel] : []), ...(chosenEffort ? ['--effort', chosenEffort] : []), '--append-system-prompt', chatPrompt(acc.prompt)];
   line(dim(`[${clock()}] claude ${fork ? 'fork of ' + FORK + ' as' : hasConversation ? 'resume' : 'new session'} ${fork ? SID : current}  (${ACCOUNT}, ${CWD})`));
   if (acc.error) line(dim(`[${clock()}] ${acc.error}`));
   stderrTail = ''; heard = false; unheard = []; S.version = binVersion(CLAUDE); S.error = acc.error; childAt = Date.now(); sentWhileWorking = false;

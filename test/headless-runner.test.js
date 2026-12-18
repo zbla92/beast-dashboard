@@ -303,7 +303,7 @@ test('model and effort switch live, carry over a restart as --model / --effort, 
   await k.until(e => e.ev === 'result' && e.subtype === 'success');
   const a = r.args().filter(x => x.argv);
   assert.strictEqual(a.length, 2);
-  assert.deepStrictEqual(a[1].argv.slice(a[1].argv.indexOf('--model')), ['--model', 'sonnet', '--effort', 'max']);
+  assert.deepStrictEqual(a[1].argv.slice(a[1].argv.indexOf('--model'), a[1].argv.indexOf('--append-system-prompt')), ['--model', 'sonnet', '--effort', 'max']);
   await k.until(e => e.ev === 'snapshot' && e.model === 'claude-sonnet-9' && e.effort === 'max');
 });
 
@@ -483,7 +483,7 @@ test('--start fork forks the old conversation into the new id once, then resumes
   await k.op({ op: 'send', text: 'crash' }); await k.until(e => e.ev === 'state' && e.state === 'exited');
   k.clear(); await k.op({ op: 'send', text: 'y' }); await k.until(e => e.ev === 'result');
   const a = fs.readFileSync(argsLog, 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(x => x.argv);
-  const tail = x => x.argv.slice(x.argv.indexOf('--settings') + 2);
+  const tail = x => x.argv.slice(x.argv.indexOf('--settings') + 2, x.argv.indexOf('--append-system-prompt'));
   assert.deepStrictEqual(tail(a[0]), ['--resume', OLD, '--fork-session', '--session-id', SID]);
   assert.deepStrictEqual(tail(a[a.length - 1]), ['--resume', SID]);
 
@@ -658,4 +658,29 @@ test('inbox: an echo the old claude sends while a restart stops it still counts,
   await new Promise(res => setTimeout(res, 200));
   assert.doesNotMatch(r.log(), /sending again/);
   assert.ok(!k.evs.some(e => e.ev === 'delta'));
+});
+
+const systemPrompts = r => r.args().filter(x => x.argv).map(x => x.argv.flatMap((a, i) => a === '--append-system-prompt' ? [x.argv[i + 1]] : []));
+
+test('every chat gets one system prompt that names bd-secret, bd-sudo, bd-wait and bd-chat, with the plan question only when asked for', async t => {
+  const on = runner(t, 'new', {}, ['--plan-ask', 'on']); const k = await client(t, on.sock);
+  await k.op({ op: 'send', text: 'hi' }); await k.until(e => e.ev === 'result');
+  const [[prompt]] = systemPrompts(on);
+  assert.match(prompt, /bd-secret/); assert.match(prompt, /bd-sudo/); assert.match(prompt, /600000 ms/); assert.match(prompt, /bd-wait <task-id>/); assert.match(prompt, /bd-chat new/);
+  assert.match(prompt, /"Make a plan\?"/); assert.match(prompt, /Fable writes the plan/);
+
+  const off = runner(t); const ko = await client(t, off.sock);
+  await ko.op({ op: 'send', text: 'hi' }); await ko.until(e => e.ev === 'result');
+  const [[bare]] = systemPrompts(off);
+  assert.match(bare, /bd-secret/); assert.doesNotMatch(bare, /Make a plan/);
+});
+
+test('a bot access prompt is joined to the chat prompt in the same single --append-system-prompt', async t => {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-acc-'));
+  require('../lib/accesses').set(profile, { name: 'SHOP_KEY', value: 'x', note: 'the shop' });
+  const r = runner(t, 'new', {}, ['--accesses', profile, '--plan-ask', 'on']); const k = await client(t, r.sock);
+  await k.op({ op: 'send', text: 'hi' }); await k.until(e => e.ev === 'result');
+  const [prompts] = systemPrompts(r);
+  assert.strictEqual(prompts.length, 1);
+  assert.match(prompts[0], /bd-secret/); assert.match(prompts[0], /Make a plan/); assert.match(prompts[0], /Accesses, as environment variables: SHOP_KEY \(the shop\)/);
 });
