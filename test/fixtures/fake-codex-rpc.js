@@ -1,0 +1,65 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('fs');
+
+const LOG = process.env.FAKE_CODEX_LOG;
+const MARK = LOG + '.crashed';
+const THREAD = '01a289eb-90f4-7811-b584-018d03bf3cdc';
+const MODELS = [
+  { id: 'm-a', hidden: false, defaultReasoningEffort: 'high', supportedReasoningEfforts: ['low', 'high', 'xhigh'].map(reasoningEffort => ({ reasoningEffort })) },
+  { id: 'm-b', hidden: false, defaultReasoningEffort: 'medium', supportedReasoningEfforts: ['low', 'medium'].map(reasoningEffort => ({ reasoningEffort })) },
+];
+const failStartAfter = process.env.FAKE_CODEX_FAIL_START_AFTER === undefined ? Infinity : +process.env.FAKE_CODEX_FAIL_START_AFTER;
+const restarted = fs.existsSync(MARK);
+let threadId = THREAD, turn = 0, starts = 0, buf = '';
+
+const send = o => process.stdout.write(JSON.stringify(o) + '\n');
+const notify = (method, params) => send({ method, params: { threadId, ...params } });
+const finish = (status, text) => {
+  if (text) notify('item/agentMessage/delta', { turnId: 't' + turn, itemId: 'a' + turn, delta: text });
+  notify('turn/completed', { turn: { id: 't' + turn, status, durationMs: 1, error: null } });
+};
+
+function onTurn(m) {
+  const text = m.params.input[0].text;
+  if (text === 'crash' && !restarted) { fs.writeFileSync(MARK, ''); process.exit(1); }
+  turn++;
+  const started = () => notify('turn/started', { turn: { id: 't' + turn, status: 'inProgress' } });
+  if (text === 'slow') return setTimeout(() => { send({ id: m.id, result: { turn: { id: 't' + turn } } }); started(); }, 300);
+  send({ id: m.id, result: { turn: { id: 't' + turn } } });
+  started();
+  if (text === 'hang') return;
+  if (text === 'bad-usage') notify('thread/tokenUsage/updated', { turnId: 't' + turn, tokenUsage: null });
+  if (text.startsWith('approve:')) return send({ id: 100, method: 'item/commandExecution/requestApproval', params: { threadId, turnId: 't' + turn, itemId: 'i' + turn, command: text.slice(8), commandActions: [] } });
+  finish('completed', 'ok');
+}
+
+function onMessage(m) {
+  if (m.id === 100 && !m.method) return finish('completed', 'done');
+  switch (m.method) {
+    case 'initialize': return setTimeout(() => send({ id: m.id, result: { userAgent: 'beast-dash/0.164.0 (fake)' } }), +process.env.FAKE_CODEX_INIT_DELAY_MS || 0);
+    case 'thread/start':
+      if (starts++ >= failStartAfter || process.env.FAKE_CODEX_FAIL_START) return send({ id: m.id, error: { code: -32000, message: 'thread/start refused' } });
+      threadId = THREAD + (starts > 1 ? starts : '');
+      return send({ id: m.id, result: { thread: { id: threadId }, model: m.params.model || 'm-a', reasoningEffort: (m.params.config || {}).model_reasoning_effort || 'high' } });
+    case 'thread/resume':
+      threadId = m.params.threadId;
+      return send({ id: m.id, result: { thread: { id: threadId }, model: m.params.model || 'm-a', reasoningEffort: (m.params.config || {}).model_reasoning_effort || 'high' } });
+    case 'model/list': return send({ id: m.id, result: { data: MODELS } });
+    case 'turn/start': return onTurn(m);
+    case 'turn/interrupt': send({ id: m.id, result: {} }); return finish('interrupted');
+  }
+}
+
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', d => {
+  buf += d;
+  let i;
+  while ((i = buf.indexOf('\n')) >= 0) {
+    const line = buf.slice(0, i); buf = buf.slice(i + 1);
+    if (!line) continue;
+    if (LOG) fs.appendFileSync(LOG, line + '\n');
+    onMessage(JSON.parse(line));
+  }
+});
+process.stdin.on('end', () => process.exit(0));

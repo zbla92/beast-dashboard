@@ -46,7 +46,7 @@ const clients = new Set();
 const calls = new Map();
 const pending = new Map();
 const inbox = [];
-const run = { child: null, acc: { env: {}, prompt: null, error: null }, files: new Map(), threadId: null, turnId: null, itemId: null, sid: SID, last: null, seq: 0, rpc: 0, childAt: 0, tail: '', restarting: false, stopping: false, exitTimer: null, sockIno: 0 };
+const run = { child: null, acc: { env: {}, prompt: null, error: null }, files: new Map(), threadId: null, turnId: null, itemId: null, sid: SID, last: null, seq: 0, rpc: 0, childAt: 0, tail: '', restarting: false, stopAsked: false, stopping: false, exitTimer: null, sockIno: 0 };
 
 const dim = s => `\x1b[2m${s}\x1b[0m`;
 const line = s => { try { process.stdout.write(s + '\n'); } catch {} };
@@ -54,8 +54,33 @@ const clock = () => new Date().toTimeString().slice(0, 8);
 const brief = s => String(s).replace(/[\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 200);
 const lstat = p => { try { return fs.lstatSync(p); } catch { return null; } };
 const transcriptFile = () => providers.transcriptFile(CWD, run.sid);
-const unquote = s => s.replace(/'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)|([^'"\\]+)/gs, (_, single, double, escaped, plain) => single ?? (double !== undefined ? double.replace(/\\(["\\$`])/g, '$1') : escaped ?? plain));
-const unwrap = command => { const m = /^\S*bash -lc ([\s\S]+)$/.exec(command); return m ? unquote(m[1]) : command; };
+const SHELL_WRAP = /^(\S*\/)?(bash|sh|zsh|dash|ksh) -l?c ([\s\S]+)$/;
+function unquote(s) {
+  let out = '', i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (c === "'") {
+      const end = s.indexOf("'", i + 1);
+      if (end < 0) return null;
+      out += s.slice(i + 1, end); i = end + 1;
+    } else if (c === '"') {
+      let j = i + 1;
+      while (j < s.length && s[j] !== '"') {
+        if (s[j] === '$' || s[j] === '`') return null;
+        if (s[j] === '\\' && '"\\$`'.includes(s[j + 1])) j++;
+        out += s[j++];
+      }
+      if (j >= s.length) return null;
+      i = j + 1;
+    } else if (c === '\\') {
+      if (i + 1 >= s.length) return null;
+      out += s[i + 1]; i += 2;
+    } else if (/[\s$`;&|<>(){}*?~!#]/.test(c)) return null;
+    else out += s[i++];
+  }
+  return out;
+}
+const unwrap = command => { const m = SHELL_WRAP.exec(command); return (m && unquote(m[3])) ?? command; };
 const versionOf = userAgent => (/\/(\d+)\.(\d+)\.(\d+)/.exec(userAgent || '') || []).slice(1).map(Number);
 const older = (a, b) => { const i = b.findIndex((n, k) => a[k] !== n); return i >= 0 && a[i] < b[i]; };
 
@@ -120,13 +145,17 @@ function adopt(r) {
   if (r.reasoningEffort) S.effort = r.reasoningEffort;
 }
 
-async function startThread() {
-  adopt(await request('thread/start', threadParams()));
+async function startThread(sid = run.sid) {
+  const r = await request('thread/start', threadParams());
+  run.sid = sid; run.last = null;
+  adopt(r);
   record({ type: 'system', subtype: 'codex_thread', threadId: run.threadId, version: S.version });
 }
 
+const recordedThread = () => readEntries().reverse().find(e => e.type === 'system' && e.subtype === 'codex_thread' && typeof e.threadId === 'string');
+
 async function resumeThread() {
-  const entry = readEntries().reverse().find(e => e.type === 'system' && e.subtype === 'codex_thread' && typeof e.threadId === 'string');
+  const entry = recordedThread();
   if (!entry) throw new Error(`no Codex conversation to resume in ${path.relative(CWD, transcriptFile())}`);
   adopt(await request('thread/resume', { threadId: entry.threadId, ...threadParams(), excludeTurns: true }));
 }
@@ -295,7 +324,7 @@ function endTurn(subtype, reason, isError, interrupted = false) {
   for (const t of turn.tools) finishTool(t.id, true, '');
   for (const rid of pending.keys()) emit({ ev: 'resolved', rid });
   pending.clear();
-  S.turn = null; run.turnId = null; run.itemId = null;
+  S.turn = null; run.turnId = null; run.itemId = null; run.stopAsked = false;
   const ms = Date.now() - turn.startedAt;
   const result = { ev: 'result', subtype, reason, ms, tools: turn.tools.length, text: turn.text, truncated: turn.text.length >= MAX_TEXT, isError, end: 'turn', interrupted, wake: null };
   emit(result);
@@ -317,7 +346,7 @@ function onTurnCompleted(turn) {
 function onNotification(method, p) {
   if (p.threadId && p.threadId !== run.threadId) return;
   switch (method) {
-    case 'turn/started': run.turnId = p.turn.id; beginTurn(); return;
+    case 'turn/started': beginTurn(); return learnTurn(p.turn.id);
     case 'thread/status/changed': if (p.status.type === 'active') beginTurn(); return;
     case 'item/agentMessage/delta':
       beginTurn();
@@ -370,6 +399,10 @@ function onQuestion(m) {
 function onChildLine(l) {
   let m; try { m = JSON.parse(l); } catch { return; }
   if (!m || typeof m !== 'object') return;
+  try { onChildMessage(m); } catch (e) { line(dim(`[${clock()}] ${brief(e.message)}: ${brief(l)}`)); }
+}
+
+function onChildMessage(m) {
   if (m.method && m.id !== undefined) {
     switch (m.method) {
       case 'item/commandExecution/requestApproval': return onCommandApproval(m);
@@ -407,16 +440,21 @@ function answer(m) {
   return null;
 }
 
+function learnTurn(id) {
+  run.turnId = id;
+  if (run.stopAsked) { run.stopAsked = false; interrupt(); }
+}
+
 async function startTurn(text) {
-  beginTurn();
-  S.error = null; run.itemId = null; run.turnId = null;
+  S.error = null; run.itemId = null; run.turnId = null; run.stopAsked = false;
   line(`> ${brief(text)}`);
   record({ type: 'user', message: { role: 'user', content: text } });
+  beginTurn();
   try {
     const r = await request('turn/start', { threadId: run.threadId, input: [{ type: 'text', text }], model: S.model || undefined, effort: S.effort || undefined,
       approvalPolicy: 'untrusted', approvalsReviewer: 'user', sandboxPolicy: sandboxPolicy(),
       ...(PERMISSION === 'plan' ? { collaborationMode: { mode: 'plan', settings: { model: S.model, reasoning_effort: S.effort } } } : {}) });
-    if (!run.turnId) run.turnId = r.turn.id;
+    if (!run.turnId) learnTurn(r.turn.id);
   } catch (e) {
     S.error = e.message;
     endTurn('error_during_execution', e.message, true);
@@ -425,10 +463,8 @@ async function startTurn(text) {
 
 async function clearThread() {
   run.threadId = null;
-  run.sid = randomUUID();
-  run.last = null;
   try {
-    await startThread();
+    await startThread(randomUUID());
   } catch (e) {
     return giveUp(e.message);
   }
@@ -453,7 +489,8 @@ function send(text) {
 }
 
 async function interrupt() {
-  if (!S.turn || !run.turnId) return;
+  if (!S.turn) return;
+  if (!run.turnId) { run.stopAsked = true; return; }
   for (const [rid, p] of pending) respond(rid, declined(p));
   line(dim(`[${clock()}] interrupt`));
   try { await request('turn/interrupt', { threadId: run.threadId, turnId: run.turnId }); } catch (e) { line(dim(`[${clock()}] ${brief(e.message)}`)); }
@@ -465,6 +502,7 @@ async function restart() {
   run.child = null; run.threadId = null;
   for (const [id, c] of calls) { calls.delete(id); c.reject(new Error('codex restarted')); }
   endTurn('restarted', 'restart', false);
+  setState('starting');
   if (old) stopChild(old);
   await connect(true);
   run.restarting = false;
@@ -476,6 +514,7 @@ async function setModel(id) {
     const hit = (await request('model/list', {})).data.find(x => x.id === id && !x.hidden);
     if (!hit) return `${id} is not a model of this login`;
     S.model = id;
+    if (S.effort && !hit.supportedReasoningEfforts.some(e => e.reasoningEffort === S.effort)) S.effort = hit.defaultReasoningEffort;
   } catch (e) { return e.message; }
   line(dim(`[${clock()}] model ${id}`));
   emit(snapshot());
@@ -494,12 +533,23 @@ async function setEffort(level) {
   return null;
 }
 
+function failQueued() {
+  if (!inbox.length) return;
+  const reason = S.error || 'codex is not running';
+  line(dim(`[${clock()}] ${inbox.length} queued message(s) not sent: ${brief(reason)}`));
+  inbox.length = 0;
+  emit({ ev: 'inbox', inbox: [] });
+  emit({ ev: 'result', subtype: 'error_during_execution', reason, ms: 0, tools: 0, text: '', truncated: false, isError: true, end: 'turn', interrupted: false, wake: null });
+  S.lastResult = { at: Date.now(), end: 'turn', interrupted: false, isError: true, subtype: 'error_during_execution', reason, wakeOutcome: null };
+}
+
 function exitWhenQuiet() {
   clearTimeout(run.exitTimer);
   run.exitTimer = setTimeout(() => {
     run.exitTimer = null;
     if (run.stopping) return;
-    if (S.turn || pending.size || inbox.length || run.restarting) return exitWhenQuiet();
+    if (S.turn || pending.size || run.restarting || (inbox.length && S.state !== 'exited')) return exitWhenQuiet();
+    failQueued();
     line(dim(`[${clock()}] the run is done, ending this session`));
     shutdown();
   }, EXIT_MS);
@@ -516,9 +566,11 @@ function onClientOp(c, m) {
       if (run.stopping) return fail('runner is stopping');
       const text = typeof m.text === 'string' ? m.text : '';
       if (!text.trim() || text.length > MAX_SEND) return fail(`text must be 1..${MAX_SEND} chars`);
-      if (S.state === 'exited') return fail(S.error || 'codex is not running');
+      if (S.state === 'exited' && !recordedThread()) return fail(S.error || 'codex is not running');
       clearTimeout(run.exitTimer);
-      return ack({ id: send(text) });
+      const id = send(text);
+      if (S.state === 'exited') { restart(); if (EXIT_AFTER_RESULT) exitWhenQuiet(); }
+      return ack({ id });
     }
     case 'interrupt': interrupt(); return ack();
     case 'answer': return done(answer(m));

@@ -8,16 +8,17 @@ const { spawn } = require('node:child_process');
 
 const RUNNER = path.join(__dirname, '..', 'bin', 'codex-runner.js');
 const FAKE = path.join(__dirname, 'fixtures', 'fake-codex.js');
+const FAKE_RPC = path.join(__dirname, 'fixtures', 'fake-codex-rpc.js');
 const FLOWS = path.join(__dirname, 'fixtures', 'codex');
 const SID = '11111111-2222-4333-8444-555555555555';
 const THREAD = '01a289eb-90f4-7811-b584-018d03bf3cdc';
 
 const workdir = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-cx-')));
 
-function runner(t, flow, start = 'new', extraArgs = [], dir = workdir()) {
+function runner(t, flow, start = 'new', extraArgs = [], dir = workdir(), env = {}) {
   const sock = path.join(dir, 'run', 's.sock'), sent = path.join(dir, 'sent.jsonl'), home = path.join(dir, 'codex-home');
-  const p = spawn(process.execPath, [RUNNER, '--sock', sock, '--cwd', dir, '--session-id', SID, '--start', start, '--account', 'cx', '--codex-home', home, '--codex', FAKE, '--name', 'claude-test', ...extraArgs],
-    { env: { ...process.env, FAKE_CODEX_FLOW: path.join(FLOWS, flow + '.jsonl'), FAKE_CODEX_LOG: sent }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const p = spawn(process.execPath, [RUNNER, '--sock', sock, '--cwd', dir, '--session-id', SID, '--start', start, '--account', 'cx', '--codex-home', home, '--codex', flow ? FAKE : FAKE_RPC, '--name', 'claude-test', ...extraArgs],
+    { env: { ...process.env, ...(flow ? { FAKE_CODEX_FLOW: path.join(FLOWS, flow + '.jsonl') } : {}), FAKE_CODEX_LOG: sent, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; p.stdout.on('data', d => { log += d; });
   t.after(() => { try { p.kill('SIGKILL'); } catch {} });
   const transcript = () => {
@@ -202,4 +203,120 @@ test('workspace-write modes send the writable roots of the folder and the added 
   await k.until(e => e.ev === 'result');
   const turn = r.sent().find(m => m.method === 'turn/start');
   assert.deepStrictEqual(turn.params.sandboxPolicy, { type: 'workspaceWrite', writableRoots: [r.dir, extra], networkAccess: true });
+});
+
+const idle = async (k, op = 'hello') => { k.c.write(`{"op":"${op}"}\n`); await k.until(e => (e.ev === 'state' || e.ev === 'snapshot') && e.state === 'idle'); };
+const exited = (k, p) => new Promise(resolve => { p.once('exit', resolve); setTimeout(() => resolve(null), 5000); });
+
+test('a send to a chat whose app-server exited starts it again and resumes the thread', async t => {
+  const r = runner(t, null); const k = await client(t, r.sock);
+  await k.op({ op: 'send', text: 'crash' });
+  await k.until(e => e.ev === 'state' && e.state === 'exited');
+  assert.strictEqual((await k.op({ op: 'send', text: 'again' })).ev, 'ack');
+  const res = await k.until(e => e.ev === 'result' && e.subtype === 'success');
+  assert.strictEqual(res.text, 'ok');
+  assert.strictEqual(r.sent().find(m => m.method === 'thread/resume').params.threadId, THREAD);
+  assert.strictEqual(r.sent().filter(m => m.method === 'turn/start').pop().params.input[0].text, 'again');
+});
+
+test('a restart reports starting until the thread is back, not exited with a fresh childAt', async t => {
+  const r = runner(t, null, 'new', [], workdir(), { FAKE_CODEX_INIT_DELAY_MS: '600' }); const k = await client(t, r.sock);
+  await k.op({ op: 'send', text: 'crash' });
+  await k.until(e => e.ev === 'state' && e.state === 'exited');
+  assert.strictEqual((await k.op({ op: 'restart' })).ev, 'ack');
+  k.clear(); k.c.write('{"op":"hello"}\n');
+  assert.strictEqual((await k.until(e => e.ev === 'snapshot')).state, 'starting');
+  await k.until(e => e.ev === 'state' && e.state === 'idle');
+});
+
+test('a message of an unexpected shape is logged and the runner carries on', async t => {
+  const r = runner(t, null); const k = await client(t, r.sock);
+  await k.op({ op: 'send', text: 'bad-usage' });
+  assert.strictEqual((await k.until(e => e.ev === 'result')).subtype, 'success');
+  assert.strictEqual(r.p.exitCode, null);
+  assert.match(r.log(), /tokenUsage/);
+  await k.op({ op: 'send', text: 'next' });
+  await k.until(e => e.ev === 'result' && e.text === 'ok');
+});
+
+test('a failed start with a queued message ends the runner under --exit-after-result and reports the message as failed', async t => {
+  const r = runner(t, null, 'new', ['--exit-after-result'], workdir(), { FAKE_CODEX_FAIL_START: '1', FAKE_CODEX_INIT_DELAY_MS: '300', BD_HL_EXIT_MS: '100' });
+  const k = await client(t, r.sock); const gone = exited(k, r.p);
+  assert.strictEqual((await k.op({ op: 'send', text: 'hi' })).ev, 'ack');
+  assert.strictEqual(await gone, 0);
+  const res = await k.until(e => e.ev === 'result');
+  assert.deepStrictEqual([res.isError, res.reason], [true, 'thread/start refused']);
+  assert.deepStrictEqual((await k.until(e => e.ev === 'inbox' && !e.inbox.length)).inbox, []);
+  assert.strictEqual(r.sent().filter(m => m.method === 'thread/start').length, 1);
+});
+
+test('a send after a failed first start is refused, not restarted in a loop', async t => {
+  const r = runner(t, null, 'new', [], workdir(), { FAKE_CODEX_FAIL_START: '1' }); const k = await client(t, r.sock);
+  await k.until(e => e.ev === 'state' && e.state === 'exited');
+  const failed = await k.op({ op: 'send', text: 'hi' });
+  assert.deepStrictEqual([failed.ev, failed.error], ['error', 'thread/start refused']);
+  assert.strictEqual(r.sent().filter(m => m.method === 'thread/start').length, 1);
+});
+
+test('stop pressed before the turn id is known interrupts as soon as it arrives', async t => {
+  const r = runner(t, null); const k = await client(t, r.sock);
+  await idle(k);
+  await k.op({ op: 'send', text: 'slow' });
+  assert.strictEqual((await k.op({ op: 'interrupt' })).ev, 'ack');
+  const res = await k.until(e => e.ev === 'result');
+  assert.deepStrictEqual([res.interrupted, res.reason], [true, 'interrupted']);
+  assert.deepStrictEqual(r.sent().find(m => m.method === 'turn/interrupt').params, { threadId: THREAD, turnId: 't1' });
+});
+
+test('/clear keeps the session id and transcript when the new thread cannot start', async t => {
+  const r = runner(t, null, 'new', [], workdir(), { FAKE_CODEX_FAIL_START_AFTER: '1' }); const k = await client(t, r.sock);
+  await idle(k);
+  await k.op({ op: 'send', text: '/clear' });
+  await k.until(e => e.ev === 'state' && e.state === 'exited');
+  k.clear(); k.c.write('{"op":"hello"}\n');
+  assert.strictEqual((await k.until(e => e.ev === 'snapshot')).sessionId, SID);
+  assert.deepStrictEqual(fs.readdirSync(path.join(r.dir, '.bd', 'conversations')), [SID + '.jsonl']);
+});
+
+test('/clear moves to the new session id once its thread has started', async t => {
+  const r = runner(t, null); const k = await client(t, r.sock);
+  await idle(k);
+  k.clear();
+  await k.op({ op: 'send', text: '/clear' });
+  const snap = await k.until(e => e.ev === 'snapshot' && e.sessionId !== SID);
+  assert.ok(fs.existsSync(path.join(r.dir, '.bd', 'conversations', snap.sessionId + '.jsonl')));
+});
+
+test('changing the model falls back to its default effort when the old effort is not supported', async t => {
+  const r = runner(t, null, 'new', ['--model', 'm-a', '--effort', 'xhigh']); const k = await client(t, r.sock);
+  await idle(k);
+  assert.strictEqual((await k.op({ op: 'model', model: 'm-b' })).ev, 'ack');
+  k.clear(); k.c.write('{"op":"hello"}\n');
+  const snap = await k.until(e => e.ev === 'snapshot');
+  assert.deepStrictEqual([snap.model, snap.effort], ['m-b', 'medium']);
+  await k.op({ op: 'send', text: 'hi' });
+  await k.until(e => e.ev === 'result');
+  const turn = r.sent().find(m => m.method === 'turn/start');
+  assert.deepStrictEqual([turn.params.model, turn.params.effort], ['m-b', 'medium']);
+});
+
+test('a command wrapped in any shell with -c or -lc is unwrapped, and one that cannot be unwrapped safely is kept whole', async t => {
+  const r = runner(t, null, 'new', ['--permission-mode', 'manual']); const k = await client(t, r.sock);
+  await idle(k);
+  const cases = [
+    ["/bin/zsh -lc 'ls -la'", 'ls -la'],
+    ["/usr/bin/bash -c 'echo '\\''hi'\\'''", "echo 'hi'"],
+    ['sh -lc "echo \\"a b\\""', 'echo "a b"'],
+    ["/bin/zsh -lc 'a' 'b'", "/bin/zsh -lc 'a' 'b'"],
+    ['/bin/bash -lc "echo $HOME"', '/bin/bash -lc "echo $HOME"'],
+    ['/bin/fish -c ls', '/bin/fish -c ls'],
+  ];
+  for (const [wrapped, command] of cases) {
+    k.clear();
+    await k.op({ op: 'send', text: 'approve:' + wrapped });
+    const pending = await k.until(e => e.ev === 'pending');
+    assert.strictEqual(pending.req.input.command, command, wrapped);
+    await k.op({ op: 'answer', rid: pending.req.rid, decision: 'allow' });
+    await k.until(e => e.ev === 'result');
+  }
 });
