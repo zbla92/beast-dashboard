@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const net = require('node:net');
 const path = require('node:path');
+const http = require('node:http');
+const zlib = require('node:zlib');
 const { spawn } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
@@ -55,6 +57,19 @@ test('an error nobody caught is logged once and the server keeps running', async
   assert.strictEqual(await raw('/api/version'), 200);
   assert.strictEqual(proc.exitCode, null);
   assert.strictEqual(log.split('uncaught exception, still running').length, 2);
+});
+
+test('gzip event streams closed in the middle of a write leave the server and a later stream working', async () => {
+  const open = () => new Promise((resolve, reject) => { http.get({ host: '127.0.0.1', port, path: '/api/events', agent: false, headers: { 'accept-encoding': 'gzip' } }, resolve).on('error', reject); });
+  for (let i = 0; i < 20; i++) (await open()).destroy();
+  const res = await open();
+  assert.strictEqual(res.headers['content-encoding'], 'gzip');
+  let text = '';
+  res.pipe(zlib.createGunzip()).on('error', () => {}).on('data', d => { text += d; });
+  await until(() => text.includes('event: state\n') && text.includes('event: history\n'));
+  res.destroy();
+  assert.strictEqual(await raw('/api/version'), 200);
+  assert.ok(!log.includes('gzip failed'), log);
 });
 
 test('a server whose port is taken exits with an error', async t => {

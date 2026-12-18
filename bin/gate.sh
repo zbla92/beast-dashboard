@@ -62,6 +62,14 @@ r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' --path-as-is "$B/api/plan/../..
 curl -s -N -m 4 "$B/api/events" > /tmp/gate-$$.sse 2>/dev/null & SSEPID=$!
 sleep 1; printf '\n' >> "$PLANS/demo-app/search-v2/events.jsonl"; wait $SSEPID 2>/dev/null
 grep -q 'event: plan' /tmp/gate-$$.sse && grep -q '"id":"demo-app/search-v2"' /tmp/gate-$$.sse && ok "SSE event: plan after a plan change" || fail "no plan event on /api/events"
+curl -s -N -m 10 --compressed -D /tmp/gate-$$.hdr "$B/api/events" > /tmp/gate-$$.ssez 2>/dev/null & SSEPID=$!
+ssez() { for _ in $(seq 1 20); do grep -q "^event: $1" /tmp/gate-$$.ssez && return 0; sleep 0.1; done; return 1; }
+ssez state && grep -qi '^content-encoding: gzip' /tmp/gate-$$.hdr && ok "SSE with gzip: state within 2 s" || fail "no state event within 2 s on the gzip /api/events"
+printf '\n' >> "$PLANS/demo-app/search-v2/events.jsonl"
+ssez plan && ok "SSE with gzip: a plan change arrives within 2 s" || fail "the gzip /api/events is not flushed after an event"
+kill $SSEPID 2>/dev/null; wait $SSEPID 2>/dev/null
+curl -s -N -m 1 -D /tmp/gate-$$.hdr -o /dev/null "$B/api/events"
+grep -qi '^content-type: text/event-stream' /tmp/gate-$$.hdr && ! grep -qi '^content-encoding' /tmp/gate-$$.hdr && ok "SSE without accept-encoding stays plain" || fail "SSE without accept-encoding: $(head -c 300 /tmp/gate-$$.hdr)"
 pa() { local d="$1"; shift; curl -s -m 15 -o /tmp/gate-$$.body -w '%{http_code}' -X POST -H 'content-type: application/json' "$@" -d "$d" "$B/api/plan-answer"; }
 for c in '404 {"id":"demo-app/nope","q":"q1","text":"x"}' '404 {"id":"../../etc","q":"q1","text":"x"}' '404 {"id":5,"q":"q1","text":"x"}' \
          "400 {\"id\":\"demo-app/_archive/$ARCH\",\"q\":\"q1\",\"text\":\"x\"}" '409 {"id":"demo-app/search-v2","q":"1;rm","text":"x"}' \

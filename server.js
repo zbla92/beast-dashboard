@@ -304,11 +304,12 @@ const WHATS_NEW = path.join(ROOT, 'docs', 'guide', 'whats-new.md');
 const whatsNewBody = () => whatsnew.body(fs.existsSync(WHATS_NEW) ? fs.readFileSync(WHATS_NEW, 'utf8') : '', VERSION, settings.get().seenVersion);
 
 const MAX_CLIENT_BACKLOG = 8 * 1024 * 1024;
-function dropClient(res) { if (!clients.delete(res)) return; clearInterval(res.ka); res.destroy(); setPace(); }
+const backlog = res => res.writableLength + (res.gz ? res.gz.writableLength : 0);
+function dropClient(res) { if (!clients.delete(res)) return; clearInterval(res.ka); if (res.gz) res.gz.destroy(); res.destroy(); setPace(); }
 function broadcast(event, data) {
   const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   for (const res of [...clients]) {
-    try { if (res.writableLength > MAX_CLIENT_BACKLOG) dropClient(res); else res.write(msg); } catch (e) { console.error('broadcast: dropped a client', e.message); dropClient(res); }
+    try { if (backlog(res) > MAX_CLIENT_BACKLOG) dropClient(res); else (res.gz || res).write(msg); } catch (e) { console.error('broadcast: dropped a client', e.message); dropClient(res); }
   }
 }
 function pushStateLater() { setTimeout(() => { try { pushState(false); } catch (e) { console.error('push state', e); } }, 0); }
@@ -898,7 +899,14 @@ function sendStatic(req, res, fp, url) {
   res.writeHead(200, { ...headers, 'content-encoding': 'gzip', vary: 'accept-encoding', 'content-length': c.gz.length }); res.end(c.gz);
 }
 const body = readBody;
-function sse(res) { res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' }); res.write(': hi\n\n'); }
+const SSE_HEADERS = { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' };
+function sse(res) { res.writeHead(200, SSE_HEADERS); res.write(': hi\n\n'); }
+function sseGzip(res) {
+  res.writeHead(200, { ...SSE_HEADERS, 'content-encoding': 'gzip', vary: 'accept-encoding' });
+  res.gz = zlib.createGzip({ flush: zlib.constants.Z_SYNC_FLUSH });
+  res.gz.on('error', e => { console.error('event stream: gzip failed', e.message); dropClient(res); });
+  res.gz.pipe(res); res.gz.write(': hi\n\n');
+}
 const proj = id => projects.find(p => p.id === id);
 
 // ---- Whisper on demand ----
@@ -971,11 +979,13 @@ async function api(req, res, url) {
   if (m === 'POST' && parts[0] === 'whats-new' && parts[1] === 'seen') { settings.update({ seenVersion: VERSION }); return json(res, 200, whatsNewBody()); }
   if (m === 'GET' && parts[0] === 'events') {
     if (!base) pushState(true);
-    sse(res); clients.add(res); setPace();
-    res.write(`event: state\ndata: ${JSON.stringify({ ...base, seq: baseSeq })}\n\n`);
-    res.write(`event: history\ndata: ${JSON.stringify(sys.history())}\n\n`);
-    if (sys.latest()) res.write(`event: stats\ndata: ${JSON.stringify(sys.latest())}\n\n`);
-    res.ka = setInterval(() => { try { res.write('event: ping\ndata: 1\n\n'); } catch { dropClient(res); } }, 20000);
+    if (wantsGzip(req)) sseGzip(res); else sse(res);
+    const out = res.gz || res;
+    clients.add(res); setPace();
+    out.write(`event: state\ndata: ${JSON.stringify({ ...base, seq: baseSeq })}\n\n`);
+    out.write(`event: history\ndata: ${JSON.stringify(sys.history())}\n\n`);
+    if (sys.latest()) out.write(`event: stats\ndata: ${JSON.stringify(sys.latest())}\n\n`);
+    res.ka = setInterval(() => { try { out.write('event: ping\ndata: 1\n\n'); } catch { dropClient(res); } }, 20000);
     req.on('close', () => dropClient(res));
     return;
   }
