@@ -4,6 +4,45 @@ A login can be a Codex (OpenAI) login instead of a Claude Code one. A chat on a 
 `codex app-server` instead of `claude`, in the same chat view, with the same plans, rules, skills and guards.
 A folder can allow several logins, Claude and Codex mixed, and each chat picks one of them.
 
+## Setting one up
+
+1. **Install the Codex CLI**, version 0.164 (`>= 0.164.0 < 0.165.0`), and make sure the dashboard finds
+   `codex`: next to `node`, in `~/.local/bin` or in `/usr/local/bin`. Run `codex --version` to check. An older Codex
+   stops the chat with "Codex … is too old"; a newer one runs, with a warning in the runner log.
+2. **Create the login.** Open Settings → Claude accounts → **More logins** → **Add**. Fill in a short id (letters and
+   digits, for example `work`), choose **Codex** as the kind, and give its folder, for example `~/.codex-work`. The
+   folder is named `.codex-<id>`. Press **Save**. The login shows up once that folder exists (`mkdir ~/.codex-work`).
+   `~/.codex` is never used, so the Codex CLI in your terminal keeps its own login.
+3. **Sign in.** A Codex login that is not signed in gets an **Authenticate (name)** button at the top. The sheet shows
+   a one-time code and **Open sign-in page**, the OpenAI device page. Open it, sign in with your ChatGPT account and
+   enter the code. There is nothing to paste back; the sheet ends with **Signed in**. Some ChatGPT workspaces switch
+   device codes off, and the sheet then shows the error Codex printed. In that case sign in on the machine itself:
+
+   ```bash
+   CODEX_HOME=~/.codex-work codex login
+   ```
+
+   It opens a browser and listens on `localhost:1455`, so run it where you have a browser, or forward that port to
+   your laptop.
+4. **Choose the folder's logins.** Under **Folder logins** press **Add**, give the folder (for example `~/dev/work`),
+   its default login, and tick **also** for every other login it may use. A folder with no entry offers every login.
+   A new chat starts on the default, and the login picker lists only the allowed logins. The picker marks a Codex
+   login with **Codex**.
+5. **Link your rules and skills** (optional). In **Help → Your setup**, the **Codex logins** card has **Add**, **Update**
+   and **Remove** for the links from the login's `AGENTS.md` and `skills` folder to your Claude rules and skills. A
+   real file or folder already there is left alone. From a terminal: `node bin/agent-rules.js --link`.
+6. **Start a chat.** **＋ Session** → *New chat* in that folder, and pick the Codex login if the folder allows more
+   than one.
+
+Common setups:
+
+- **Only Claude.** Do nothing. Nothing on this page applies.
+- **Claude plus a personal Codex.** Add one Codex login and no folder entry. Every folder offers both.
+- **A work Codex for one folder.** Add the login and a folder entry for `~/dev/work` with the Codex login as the
+  default. Tick **also** for a Claude login if chats there may still use it.
+
+## The contract
+
 This page is the contract between settings (`lib/settings.js`, `lib/accounts.js`), the Codex runner
 (`bin/codex-runner.js`), the login and limits code (`lib/authlogin.js`, `lib/limits.js`) and the UI. Change it only
 on purpose, and all of them together. The messages it names are recorded from Codex CLI 0.164.0 in

@@ -1,5 +1,35 @@
 # What's new
 
+## 4.4
+
+Nothing changes for an install without a Codex login. Chats, settings and limits work as before.
+
+- **A login can be a Codex login.** Bring your ChatGPT subscription: in Settings → Claude accounts, **More logins** →
+  **Add**, pick **Codex** as the kind and a folder like `~/.codex-work`. A chat on it runs the Codex CLI instead of
+  Claude Code, in the same chat view, with the same plans, rules, skills and command guards. It needs the `codex`
+  command, version 0.164. See [Codex logins](codex.md#setting-one-up).
+- **A folder can allow several logins.** Under **Folder logins** each folder has a default login and an **also** tick for
+  every other login it allows, Claude and Codex mixed. A new chat there starts on the default, and the login picker
+  shows only the allowed ones. A folder with one login works as before.
+- **Sign in from the dashboard.** A Codex login that is not signed in gets an **Authenticate** button. The sheet shows a
+  one-time code and a link to the OpenAI device page; you enter the code there, with nothing to paste back. If your
+  workspace has device codes switched off, sign in on the machine itself, see
+  [Setting one up](codex.md#setting-one-up).
+- **Limits and models.** Home shows the plan windows of a Codex login, read every 15 minutes; a plan with only a weekly
+  window shows no 5-hour bar. The model and effort pickers list what that login offers. **Start the 5-hour window** is
+  not offered for a Codex login.
+- **Rules and skills reach Codex too.** Codex reads `AGENTS.md` and a `skills` folder in its own folder. **Help → Your
+  setup** has a **Codex logins** card whose **Add**, **Update** and **Remove** link them to your Claude rules and
+  skills. A real file or folder already there is never replaced. `./install.sh` asks about the same links.
+- **Command guards apply.** Every command a Codex chat runs, a subagent's too, passes the same guards as a Claude chat
+  (the PreToolUse hooks of your Personal login) before it starts. A block reaches the model with its reason, and a guard
+  that asks shows the card. Typing into a running shell is switched off, because it would go around the guards.
+- **Where the conversation lives.** A Codex chat is written to `.bd/conversations/` in the project folder. The folder
+  gets its own `.gitignore`, so git never sees it. A chat shows in History and Continue last like any other.
+- **What a Codex chat doesn't have**: Compact, Update Claude Code, Hand off, Fork chat, Side chat, Changes by turn,
+  the `!` shell mode, background tasks and the subagents panel. Bots stay on Claude: a bot call from a Codex chat runs
+  on the first Claude login the folder allows.
+
 ## 4.3.1
 
 - **Run plan to the end.** The card under a chat on a plan has two buttons. **Continue once** clears the chat and does

@@ -13,13 +13,17 @@ files). Two Claude Code logins are supported: the default `~/.claude`, and a sec
 `systemctl --user edit beast-dash`, add `Environment=BD_COMPANY_DIR=%h/.claude-work` under `[Service]`, restart, then
 re-run `BD_COMPANY_DIR=~/.claude-work node bin/install-hooks.js`). What they are called on the cards is
 yours — ⚙ Settings → *Claude accounts* (e.g. "Me" / "Work"). The second one is optional; if the
-folder doesn't exist, nothing mentions it. Sessions are listed in a fixed order (by org, then project)
+folder doesn't exist, nothing mentions it. A login can also be a Codex login, and a folder can allow several logins
+with a default for a new chat; see [Codex logins](codex.md). Sessions are listed in a fixed order (by org, then project)
 that never changes with their state. Git worktrees are not listed as
 projects of their own: a session running in one counts for its repo, and the picker shows a ⎇ chip
 with each worktree's branch and status (the repo itself has to be inside `devRoot` for its
 worktrees to show up).
 
 ## Chat sessions
+
+A chat on a Codex login looks the same but runs the Codex CLI, and a few actions are missing from it. See
+[Codex logins](codex.md#hidden-on-a-codex-chat).
 
 **＋ Session** opens *New session*: type a prompt and press **Start
 chat**. The dashboard starts a small runner in tmux (`claude-chat-<date>-<time>`) that keeps one
@@ -181,7 +185,8 @@ The *spent today* figure and the 7-day bars price the tokens in the local transc
 (on a subscription nothing is billed per token — it measures how much work the agents did). *Usage
 limits* shows the same 5-hour / 7-day windows as `/usage` inside Claude Code. For that it reads the
 OAuth token Claude Code keeps in `~/.claude/.credentials.json` and asks Anthropic's usage
-endpoint — the token is never sent anywhere else and never refreshed by the dashboard.
+endpoint — the token is never sent anywhere else and never refreshed by the dashboard. A Codex login's windows come
+from its own Codex CLI instead, every 15 minutes; see [Login, limits and models](codex.md#login-limits-and-models).
 
 ## Claude Code versions
 

@@ -35,6 +35,12 @@ your own rules outside. If a marker is missing or doubled, that set is left alon
 You can also copy a set by hand and change it. Keep its two marker lines so the tool can find it. `./install.sh` then
 offers to replace your version on each run; answer no to keep it.
 
+A Codex login ([Codex logins](codex.md)) gets no sets of its own. Codex reads `AGENTS.md` and a `skills` folder in its
+own folder, so `./install.sh` offers to link them to the `CLAUDE.md` and the skills of your Claude login, and **Help →
+Your setup** has **Add**, **Update** and **Remove** for the same links. The `CLAUDE.md` is the one of the Claude login
+whose folder has the same name (`.claude-work` for `.codex-work`), else `~/.claude`. A real file or folder is never
+replaced. By hand: `node bin/agent-rules.js --link` and `--unlink`.
+
 ## What backs them up
 
 - **Uploads:** `bin/install-hooks.js` installs `bin/pasted-guard.sh`, which refuses a search of the whole `.pasted`

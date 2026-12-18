@@ -53,6 +53,8 @@ your projects and it runs your Claude Code sessions as chats you can follow from
   conversation. See [Secrets and sudo](secrets.md).
 - **Agent rules** — three opt-in sets for your `CLAUDE.md` (dashboard, context, code). `./install.sh` offers
   them. See [Agent rules](agent-rules.md).
+- **Codex logins** — a login can run the Codex CLI instead of Claude Code, and a folder can allow several logins. See
+  [Codex logins](codex.md).
 - **Git worktrees** — every worktree of a repo with ahead/behind, changes, which Claude works in it;
   diff, merge into the base branch (aborts on conflict), remove, prune.
 - **Subagents and cost by model** — the agents a session spawned (type, model, prompt, steps, cost)
