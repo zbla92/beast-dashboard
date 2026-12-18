@@ -466,7 +466,7 @@ const lifeBoot = async ({ sums, archived = [], files = false, stored = null, pho
   };
   dom.document.getElementById = id => reg[id] || null;
   const main = { style: { setProperty() {} }, classList: { toggle() {}, remove() {} }, append() {}, prepend() {} };
-  const calls = { api: [], toast: [], feat: [], saved: [], opened: [], undo: [] };
+  const calls = { api: [], toast: [], feat: [], saved: [], opened: [], undo: [], chat: [] };
   const store = { sums, archived };
   const filesState = { on: files };
   const FEAT = { peek: { filesOn: () => filesState.on } };
@@ -477,7 +477,7 @@ const lifeBoot = async ({ sums, archived = [], files = false, stored = null, pho
     FEAT,
     feat: (hook, ...a) => { calls.feat.push([hook, ...a]); return []; },
     localStorage: { getItem: () => stored, setItem: (k, v) => calls.saved.push(JSON.parse(v)) },
-    TERM, matchMedia: () => ({ matches: phone }), openTerm: name => { calls.opened.push(name); TERM.showList = false; },
+    TERM, matchMedia: () => ({ matches: phone }), openTerm: name => { calls.opened.push(name); TERM.showList = false; }, renderChatPane: force => calls.chat.push(force),
     window: { dispatchEvent() {} }, Event: class {}, setTimeout, clearTimeout,
     $: sel => sel === '.termmain' ? main : sel === '#toasts' ? { append: el => calls.undo.push(el) } : { after() {} },
     claudeOf: name => (S.runtime.sessions.find(x => x.name === name) || {}).claude || null,
@@ -1881,4 +1881,48 @@ test('no Clear and continue card for a turn that did not move the plan, or while
   assert.strictEqual(freshCard(term, conv(runs('plan done T10'))), '');
   const loose = await lifeBoot({ sums: [plan('web/one', 'web')], claude: { state: 'idle', mode: 'chat' } });
   assert.strictEqual(freshCard(loose, conv(runs('plan done T10'))), '');
+});
+
+const task = (id, status) => ({ id, title: id, status, model: 'Sonnet' });
+const twoPhases = (mtime = 1) => ({
+  phases: [
+    { n: 1, name: 'Server', done: 2, total: 2, tasks: [task('T1', 'done'), task('T2', 'done')] },
+    { n: 2, name: 'Pages', done: 1, total: 2, tasks: [task('T3', 'done'), task('T4', 'todo')] },
+  ],
+  timeline: [], waiting: [], mtime,
+});
+const clearAfter = (t, mode) => { t.S.settings.prefs = { clearAfter: mode }; };
+
+test('with Clear after each phase the card shows only for a turn that finished a phase, or when Claude writes /clear', async () => {
+  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'idle', mode: 'chat' }, detail: twoPhases() });
+  clearAfter(t, 'phase');
+  t.p.convTail('claude-a', null, conv(runs('plan done T2')));
+  await tick();
+  assert.ok(freshCard(t, conv(runs('plan done T2 --gate "green"'), says('Phase 1 is done'))).startsWith('Fresh context, same plan'));
+  assert.ok(freshCard(t, conv(runs('cd /x/web && plan done T3; plan done T1'))).startsWith('Fresh context'));
+  for (const cmd of ['plan done T3', 'plan next "T4 next"', 'plan fail T4 --gate "red"', 'plan ask "Keep it?"', 'plan done T9']) assert.strictEqual(freshCard(t, conv(runs(cmd))), '', cmd);
+  assert.ok(freshCard(t, conv(says('Done. Run /clear and continue'))).startsWith('Fresh context'));
+});
+
+test('with Clear after each phase the card waits for the plan detail and redraws the chat once it is in', async () => {
+  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'], mtime: 2 })], claude: { state: 'idle', mode: 'chat' }, detail: twoPhases(1) });
+  clearAfter(t, 'phase');
+  assert.strictEqual(freshCard(t, conv(runs('plan done T2'))), '');
+  await tick();
+  assert.deepStrictEqual(t.calls.chat, []);
+  t.store.sums[0].mtime = 1;
+  t.p.plan({ id: 'web/one' });
+  assert.strictEqual(freshCard(t, conv(runs('plan done T2'))), '');
+  await tick();
+  assert.deepStrictEqual(t.calls.chat, [true]);
+  assert.ok(freshCard(t, conv(runs('plan done T2'))).startsWith('Fresh context'));
+});
+
+test('with Clear never the card shows only when Claude writes /clear', async () => {
+  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'idle', mode: 'chat' } });
+  clearAfter(t, 'off');
+  for (const cmd of ['plan done T10', 'plan next "T11"', 'plan fail T3', 'plan ask "Keep it?"']) assert.strictEqual(freshCard(t, conv(runs(cmd))), '', cmd);
+  assert.ok(freshCard(t, conv(runs('plan done T10'), says('Run /clear, then nastavi'))).startsWith('Fresh context'));
+  clearAfter(t, 'step');
+  assert.ok(freshCard(t, conv(runs('plan done T10'))).startsWith('Fresh context'));
 });

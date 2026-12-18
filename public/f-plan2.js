@@ -209,9 +209,29 @@
   const clearJob = name => ((S.claude && S.claude.schedule) || []).find(j => j.session === name && j.prompts[0] === '/clear' && j.state !== 'done' && j.state !== 'failed');
   const lastWords = t => { const last = t && t.turns[t.turns.length - 1]; return last && last.role === 'assistant' ? (last.steps || []).filter(st => st.k === 'text').map(st => st.text).join('\n') : ''; };
   const PLAN_MOVE = /(^|[\s;&|(/])plan\s+(done|fail|next|ask)\b/;
-  const movedPlan = t => {
+  const PLAN_DONE = /(^|[\s;&|(/])plan\s+done\s+([\w.-]+)/g;
+  const turnCmds = t => {
     const turns = (t && t.turns) || [];
-    return turns.slice(turns.map(x => x.role).lastIndexOf('user') + 1).some(x => x.role === 'assistant' && (x.steps || []).some(st => st.k === 'tool' && PLAN_MOVE.test(st.cmd || '')));
+    return turns.slice(turns.map(x => x.role).lastIndexOf('user') + 1).filter(x => x.role === 'assistant').flatMap(x => (x.steps || []).filter(st => st.k === 'tool').map(st => st.cmd || ''));
+  };
+  const movedPlan = t => turnCmds(t).some(cmd => PLAN_MOVE.test(cmd));
+  const doneIds = t => turnCmds(t).flatMap(cmd => [...cmd.matchAll(PLAN_DONE)].map(m => m[2]));
+  const freshDetail = p => { const d = DET[p.id]; return d && d.phases && d.mtime === p.mtime && !STALE.has(p.id) ? d : null; };
+  const finishedPhase = (p, t) => {
+    const ids = doneIds(t);
+    if (!ids.length) return false;
+    const d = freshDetail(p);
+    if (!d) {
+      if (!FETCHING.has(p.id)) ensureDetail(p).then(() => { if (freshDetail(p)) renderChatPane(true); });
+      return false;
+    }
+    return d.phases.some(ph => ph.total && ph.done === ph.total && ph.tasks.some(x => ids.includes(x.id)));
+  };
+  const clearDue = (p, t) => {
+    const mode = (S.settings && S.settings.prefs && S.settings.prefs.clearAfter) || 'step';
+    if (/\/clear\b/.test(lastWords(t))) return true;
+    if (mode === 'phase') return finishedPhase(p, t);
+    return mode !== 'off' && movedPlan(t);
   };
 
   async function clearAndContinue(name, p) {
@@ -223,7 +243,7 @@
 
   function convTail(name, lv, t) {
     const p = enabled() ? planFor(ST.sums, name) : null; const cl = claudeOf(name);
-    if (!p || !cl || cl.mode !== 'chat' || !restingState(cl) || (lv && lv.turn) || clearJob(name) || !(movedPlan(t) || /\/clear\b/.test(lastWords(t)))) return [];
+    if (!p || !cl || cl.mode !== 'chat' || !restingState(cl) || (lv && lv.turn) || clearJob(name) || !clearDue(p, t)) return [];
     return [h('div', { class: 'fp2-fc' },
       h('div', { class: 'fp2-fc-h' }, ico('play', 14), h('b', null, 'Fresh context, same plan')),
       h('div', { class: 'fp2-fc-t' }, h('span', { class: 'fp2-cn' }, p.topic), p.title && p.title !== p.topic ? h('span', { class: 'fp2-fc-n' }, p.title) : null),
