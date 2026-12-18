@@ -15,8 +15,9 @@ FEAT.setup = (() => {
   const SUBAGENT_LIMITS = Array.from({ length: 9 }, (_, n) => [n, n ? String(n) : 'No limit']);
   const GROUPS = [['add', 'Add'], ['could', 'Could add'], ['skip', 'Not needed']];
 
-  const D = { data: null, error: null, sig: null };
+  const D = { data: null, error: null, sig: null, auto: false };
   const MOUNTS = new Map();
+  const LINKED = !!location.search;
 
   const paint = () => {
     for (const [el, view] of MOUNTS) {
@@ -154,7 +155,23 @@ FEAT.setup = (() => {
     await Promise.all([whatsNew(body), load()]);
   };
 
+  const blocked = () => LINKED || document.body.classList.contains('recording') || Object.values(OVERLAY_OPEN).some(isOpen => isOpen());
+
+  async function autoOpen() {
+    const wn = await api('whats-new');
+    if (!wn.pending || blocked()) return;
+    FEAT.help.open('whats-new', () => api('whats-new/seen', {}).catch(e => toast(e.message, 'err')));
+    const sc = (await api('setup')).scan;
+    if (sc.state === 'running' || sc.version === wn.version) return;
+    await scan();
+    paint();
+  }
+
   function onState() {
+    if (!D.auto && S.host?.version && !S.host.test) {
+      D.auto = true;
+      autoOpen().catch(() => {});
+    }
     const sig = JSON.stringify(S.setupScan);
     if (sig === D.sig) return;
     D.sig = sig;

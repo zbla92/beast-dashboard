@@ -3,7 +3,7 @@ FEAT.help = (() => {
   ICONS.help = '<circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.5a2.4 2.4 0 0 1 4.6.9c0 1.6-2.3 2-2.3 3.5"/><circle cx="12" cy="16.9" r=".6" fill="currentColor"/>';
   const TINTS = ['var(--purple)', 'var(--cyan)', 'var(--amber)', 'var(--green)', 'var(--pink)', 'var(--indigo)', 'var(--blue)', 'var(--red)'];
   const POP = { box: null, scrim: null, anchor: null, off: null, layered: false };
-  const LAYER = { el: null, layered: false };
+  const LAYER = { el: null, layered: false, onClose: null };
   const find = id => HELP.find(t => t.id === id) || null;
   const tintOf = t => TINTS[Math.max(0, HELP.indexOf(t)) % TINTS.length];
   const isPhone = () => matchMedia('(max-width: 900px)').matches;
@@ -25,10 +25,11 @@ FEAT.help = (() => {
 
   function closeLayer(pop = true) {
     if (!LAYER.el) return;
-    const { layered } = LAYER;
+    const { layered, onClose } = LAYER;
     LAYER.el.remove();
-    Object.assign(LAYER, { el: null, layered: false });
+    Object.assign(LAYER, { el: null, layered: false, onClose: null });
     if (layered && pop) popLayer();
+    if (onClose) onClose();
   }
 
   window.addEventListener('keydown', e => {
@@ -128,7 +129,7 @@ FEAT.help = (() => {
       t.docs ? h('p', { class: 'hp-docs' }, 'Full reference: ', h('code', null, t.docs), ' in the beast-dash repo') : null);
   }
 
-  function open(id) {
+  function open(id, onClose = null) {
     closeTip();
     const panes = new Map();
     const title = h('h3', null, 'Help');
@@ -155,7 +156,7 @@ FEAT.help = (() => {
     const layer = h('div', { class: 'modal hp-layer', onclick: e => { if (e.target === layer) close(); } }, box);
     if (had) closeLayer(false);
     document.body.append(layer);
-    Object.assign(LAYER, { el: layer, layered: true });
+    Object.assign(LAYER, { el: layer, layered: true, onClose });
     if (!had) pushLayer('help');
     show(id, !!find(id));
   }

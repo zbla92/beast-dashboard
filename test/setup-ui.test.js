@@ -46,16 +46,20 @@ const setupData = (scan = doneScan()) => ({
   scan,
 });
 
-const boot = (data, calls) => {
+const boot = (data, calls, page = {}) => {
   const HELP_LIVE = {};
   const toasts = [];
-  const document = { createElement: t => new El(t), createTextNode: s => String(s) };
+  const opened = [];
+  const body = { classList: { contains: c => c === 'recording' && !!page.recording } };
+  const document = { body, createElement: t => new El(t), createTextNode: s => String(s) };
   const ctx = vm.createContext({
-    document, HELP_LIVE, FEAT: {}, S: { setupScan: null },
+    document, HELP_LIVE, FEAT: { help: { open: (id, onClose) => opened.push({ id, onClose }) } }, S: { setupScan: null, host: page.host },
+    location: { search: page.search || '' }, OVERLAY_OPEN: { modal: () => !!page.modal, palette: () => false },
     $: (sel, el) => el.find(sel.slice(1))[0] || null,
     toast: (msg, kind) => toasts.push([msg, kind]),
     api: async (p, body) => {
       calls.push(JSON.parse(JSON.stringify([p, body ?? null])));
+      if (p.startsWith('whats-new')) return structuredClone(data.whatsNew);
       if (p === 'setup') {
         if (!data.current) throw new Error(data.fail);
         return structuredClone(data.current);
@@ -65,7 +69,7 @@ const boot = (data, calls) => {
     },
   });
   vm.runInContext(hSrc + '\nHELP_LIVE["whats-new"] = async body => { $(".hp-wn", body) || body.appendChild(h("div", { class: "hp-wn" })); };\n' + read('f-setup.js'), ctx);
-  return { HELP_LIVE, FEAT: ctx.FEAT, S: ctx.S, toasts };
+  return { HELP_LIVE, FEAT: ctx.FEAT, S: ctx.S, toasts, opened };
 };
 
 const render = async (current = setupData(), extra = {}) => {
@@ -233,4 +237,65 @@ test('a changed scan state in the push refetches the setup', async () => {
   env.S.setupScan = { state: 'done', at: 2, version: '4.3.0' };
   env.FEAT.setup.onState();
   assert.equal(calls.length, before + 2);
+});
+
+const settle = () => new Promise(r => setTimeout(r, 0));
+const idleScan = () => ({ state: 'idle', at: null, version: null, error: null, summary: null, items: [] });
+const autoBoot = async (page = {}, over = {}) => {
+  const calls = [];
+  const data = { current: setupData(idleScan()), whatsNew: { version: '4.3.0', pending: true }, ...over };
+  const env = boot(data, calls, { host: { version: '4.3.0', test: false }, ...page });
+  env.FEAT.setup.onState();
+  await settle();
+  return { env, calls, paths: () => calls.map(c => c[0]) };
+};
+
+test('after an update Help opens on What\'s new, the scan starts, and closing marks it seen', async () => {
+  const { env, calls, paths } = await autoBoot();
+  assert.deepStrictEqual(env.opened.map(o => o.id), ['whats-new']);
+  assert.deepStrictEqual(paths(), ['whats-new', 'setup', 'setup/scan']);
+  env.opened[0].onClose();
+  await settle();
+  assert.deepStrictEqual(calls.at(-1), ['whats-new/seen', {}]);
+});
+
+test('it opens once per load', async () => {
+  const { env, paths } = await autoBoot();
+  env.FEAT.setup.onState();
+  await settle();
+  assert.equal(paths().filter(p => p === 'whats-new').length, 1);
+  assert.equal(env.opened.length, 1);
+});
+
+test('a scan already made for this version, or one running, is not started again', async () => {
+  for (const scan of [doneScan(), { ...idleScan(), state: 'running', version: '4.2.1' }]) {
+    const { env, paths } = await autoBoot({}, { current: setupData(scan) });
+    assert.equal(env.opened.length, 1);
+    assert.deepStrictEqual(paths(), ['whats-new', 'setup']);
+  }
+});
+
+test('nothing opens when nothing is pending', async () => {
+  const { env, paths } = await autoBoot({}, { whatsNew: { version: '4.3.0', pending: false } });
+  assert.equal(env.opened.length, 0);
+  assert.deepStrictEqual(paths(), ['whats-new']);
+});
+
+test('a test copy never opens it, and nothing is asked before the first state', async () => {
+  const copy = await autoBoot({ host: { version: '4.3.0', test: true } });
+  assert.deepStrictEqual(copy.paths(), []);
+  const early = await autoBoot({ host: undefined });
+  assert.deepStrictEqual(early.paths(), []);
+  early.env.S.host = { version: '4.3.0', test: false };
+  early.env.FEAT.setup.onState();
+  await settle();
+  assert.equal(early.env.opened.length, 1);
+});
+
+test('it stays shut over a dialog, a recording or a deep link', async () => {
+  for (const page of [{ modal: true }, { recording: true }, { search: '?help=plans' }]) {
+    const { env, paths } = await autoBoot(page);
+    assert.equal(env.opened.length, 0);
+    assert.deepStrictEqual(paths(), ['whats-new']);
+  }
 });
