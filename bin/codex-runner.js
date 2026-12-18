@@ -107,16 +107,8 @@ function readEntries() {
   } catch { return []; }
 }
 
-function conversationDir() {
-  for (const d of [path.join(CWD, '.bd'), path.dirname(transcriptFile())]) {
-    const st = lstat(d);
-    if (!st) fs.mkdirSync(d, { mode: 0o700 });
-    else if (st.isSymbolicLink() || !st.isDirectory()) throw new Error(`${path.relative(CWD, d)} in the project folder is not a plain folder`);
-  }
-}
-
 function append(entry) {
-  conversationDir();
+  providers.projectConversations(CWD);
   const full = { ...entry, uuid: randomUUID(), parentUuid: run.last, sessionId: run.sid, cwd: CWD, timestamp: new Date().toISOString() };
   const fd = fs.openSync(transcriptFile(), fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | fs.constants.O_NOFOLLOW, 0o600);
   try { fs.writeSync(fd, JSON.stringify(full) + '\n'); } finally { fs.closeSync(fd); }

@@ -161,7 +161,8 @@ that is missing is `null`: the recorded ChatGPT plan has only the weekly window.
 `<cwd>/.bd/conversations/<session id>.jsonl` (`providers.transcriptFile`), written like `bin/api-runner.js`
 writes it: the `.bd` folders must be plain folders, the file is opened `O_APPEND | O_CREAT | O_NOFOLLOW` with mode
 `0600`, and every entry gets `uuid`, `parentUuid` (the previous entry's), `sessionId`, `cwd` and `timestamp` (ISO).
-The entries, in order of the Codex messages:
+`providers.projectConversations` makes the folders and puts a `.bd/.gitignore` with `*` in, so git never sees the
+conversations; one that is already there is kept, and the project's own `.gitignore` is not touched. The entries, in order of the Codex messages:
 
 | When | Entry |
 |---|---|

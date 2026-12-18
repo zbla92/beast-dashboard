@@ -1301,7 +1301,7 @@ async function api(req, res, url) {
       try {
         const L = await headless.status(name);
         if (L ? (L.state !== 'idle' || L.turn || (L.pending || []).length || hookBusy(name)) : !['idle', 'needs-you', 'error', 'ended'].includes(claude.info(name).state)) return json(res, 409, { error: 'busy' });
-        if (codex) { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL); copied = true; }
+        if (codex) { providers.projectConversations(cwd); fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL); copied = true; }
         const r = await headless.respawn(name, cwd, account, sid);
         if (!r.ok) return json(res, 500, r);
         if (codex) fs.rmSync(from, { force: true });

@@ -93,5 +93,6 @@ test('moving a Codex chat takes its conversation file along and leaves the old f
   const moved = await post('chat-move', { session: 'cx-chat', target: { kind: 'project', id: target.id } });
   assert.strictEqual(moved.status, 200, JSON.stringify(moved.body));
   assert.ok(fs.existsSync(path.join(two, '.bd', 'conversations', SID + '.jsonl')));
+  assert.strictEqual(fs.readFileSync(path.join(two, '.bd', '.gitignore'), 'utf8'), '*\n');
   assert.ok(!fs.existsSync(path.join(one, '.bd', 'conversations', SID + '.jsonl')));
 });

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const net = require('node:net');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 
 const RUNNER = path.join(__dirname, '..', 'bin', 'codex-runner.js');
 const FAKE = path.join(__dirname, 'fixtures', 'fake-codex.js');
@@ -78,6 +78,23 @@ test('a text turn streams the answer, ends with a result and writes the transcri
   for (const e of entries) assert.deepStrictEqual([e.sessionId, e.cwd, typeof e.uuid, typeof e.timestamp], [SID, r.dir, 'string', 'string']);
   assert.ok(entries.some(e => e.type === 'system' && e.subtype === 'turn_duration'));
   assert.match(r.log(), /you: |> Reply with the word ok/);
+});
+
+test('git never sees the conversations in a project, and a .gitignore already in .bd is kept', async t => {
+  const dir = workdir();
+  execFileSync('git', ['init', '-q'], { cwd: dir });
+  const r = runner(t, 'turn-text', 'new', [], dir); const k = await client(t, r.sock);
+  await k.op({ op: 'send', text: 'hi' });
+  await k.until(e => e.ev === 'result');
+  assert.ok(r.transcript().length);
+  assert.doesNotMatch(execFileSync('git', ['status', '--porcelain', '-uall'], { cwd: dir, encoding: 'utf8' }), /\.bd/);
+  const own = workdir();
+  fs.mkdirSync(path.join(own, '.bd'));
+  fs.writeFileSync(path.join(own, '.bd', '.gitignore'), 'conversations/\n');
+  const q = runner(t, 'turn-text', 'new', [], own); const kq = await client(t, q.sock);
+  await kq.op({ op: 'send', text: 'hi' });
+  await kq.until(e => e.ev === 'result');
+  assert.strictEqual(fs.readFileSync(path.join(own, '.bd', '.gitignore'), 'utf8'), 'conversations/\n');
 });
 
 test('an exec turn shows the command as a Bash tool and files its output as the tool result', async t => {
