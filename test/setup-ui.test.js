@@ -195,6 +195,22 @@ test('a scan item button says what its action does, whatever the title claims', 
     [['Turn off Upload guard'], ['Remove Dashboard rules'], ['Subagents at a time: 3'], ['Clear the context: After each phase']]);
 });
 
+test('a scan item that is already in effect shows Done instead of its button', async () => {
+  const items = [item('add', 'Plans', 'feature:plans:on'), item('could', 'Context', 'rules:context:install'), item('could', 'Dashboard', 'rules:dashboard:remove'),
+    item('could', 'Clear', 'pref:clearAfter:phase'), item('could', 'Fewer', 'pref:maxSubagents:3'), item('add', 'Codex', 'links:codex:install')];
+  const { body, data } = await render({ ...setupData({ ...doneScan(), items }), codex: codexLogins() });
+  const left = () => body.find('su-item').map(i => i.find('badge').map(b => b.text()).join() || 'button');
+  assert.deepStrictEqual(left(), Array(6).fill('button'));
+  data.current.features[0].on = true;
+  await body.find('su-item')[0].button('Turn on Plans').fire('click');
+  assert.deepStrictEqual(left(), ['✓ Done', ...Array(5).fill('button')]);
+  Object.assign(data.current.rules[0].sets, { context: 'current', dashboard: 'absent' });
+  Object.assign(data.current.prefs, { clearAfter: 'phase', maxSubagents: 3 });
+  data.current.codex = [{ login: 'cx', dir: '/home/u/.codex-cx', links: { agents: 'current', skills: 'conflict' } }];
+  await body.find('su-item')[2].button('Add Context rules').fire('click');
+  assert.deepStrictEqual(left(), Array(6).fill('✓ Done'));
+});
+
 test('a running scan shows its state and disables Scan again', async () => {
   const { body } = await render(setupData({ ...doneScan(), state: 'running', items: [] }));
   assert.match(body.find('su-scan')[0].text(), /looking at your setup/);

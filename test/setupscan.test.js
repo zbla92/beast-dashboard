@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createScan, offered, promptOf, ownText, checked, SCHEMA } = require('../lib/setupscan');
 const { createSetup } = require('../lib/setup');
-const { rulesBlocks, MARKS } = require('../bin/agent-rules');
+const { rulesBlocks, prefsBlock, MARKS } =require('../bin/agent-rules');
 
 const FAKE = path.join(__dirname, 'fixtures', 'fake-claude-scan');
 const { code, context } = rulesBlocks();
@@ -122,11 +122,12 @@ test('items with an action that was not offered or a wrong shape are dropped, nu
     { group: 'add', title: 'No action key', why: 'x' },
     null,
     { group: 'skip', title: 'Advice', why: 'x', action: null },
-    { group: 'add', title: 'Off', why: 'x', action: 'feature:pastedGuard:off' },
+    { group: 'add', title: 'Turns off', why: 'x', action: 'feature:pastedGuard:off' },
+    { group: 'add', title: 'On', why: 'x', action: 'feature:plans:on' },
   ]) });
   const { scan, setup } = scanIn(t, h);
   await scan.start().done;
-  assert.deepEqual(setup.status().scan.items.map(i => i.title), ['Advice', 'Off']);
+  assert.deepEqual(setup.status().scan.items.map(i => i.title), ['Advice', 'On']);
 });
 
 test('over-long fields are cut and at most eight items are kept', () => {
@@ -177,7 +178,7 @@ test('with no scan file the scan is idle and the push carries state, at and vers
   assert.deepEqual(scan.brief(), { state: 'idle', at: null, version: null });
 });
 
-test('the prompt has every beast-dash block cut out of the personal CLAUDE.md and is trimmed to 12 000 characters', async t => {
+test('the prompt has every beast-dash block cut out of the personal CLAUDE.md and is trimmed to 60 000 characters', async t => {
   const h = home(t);
   const prefs = `${MARKS.prefs.start}\n## Preferences\n- whatever\n${MARKS.prefs.end}`;
   const own = `# Mine\n\nKeep this line.\n\n${code}\n\nAnd this one.\n\n${context}\n\n${prefs}\n\n${MARKS.dashboard.start}\nhalf a block\n\n${'z'.repeat(20000)}`;
@@ -194,8 +195,8 @@ test('the prompt has every beast-dash block cut out of the personal CLAUDE.md an
   assert.ok(!tail.includes('whatever'));
   assert.ok(!tail.includes('COMPANY ONLY'));
   assert.ok(!prompt.includes('z'.repeat(100)));
-  const long = ownText(`intro\n\n${'y'.repeat(20000)}`);
-  assert.equal(long.length, 12000);
+  const long = ownText(`intro\n\n${'y'.repeat(70000)}`);
+  assert.equal(long.length, 60000);
   assert.ok(long.startsWith('intro'));
 });
 
@@ -221,10 +222,9 @@ test('the offered actions follow today\'s status', t => {
   fs.writeFileSync(path.join(h, '.claude-company', 'CLAUDE.md'), `${code.replace('## Writing code', '## Writing code, old')}\n`);
   const { setup } = scanIn(t, h, { settings: { plans: true, prefs: { clearAfter: 'phase', maxSubagents: 3, subagentModel: 'inherit' } } });
   const ids = offered(setup.status()).map(a => a.id);
-  assert.ok(ids.includes('feature:plans:off') && !ids.includes('feature:plans:on'));
+  assert.ok(!ids.some(id => id.startsWith('feature:plans:')));
   assert.ok(ids.includes('feature:autoResume:on') && !ids.includes('feature:autoResume:off'));
-  assert.ok(ids.includes('rules:code:install') && ids.includes('rules:code:remove'));
-  assert.ok(ids.includes('rules:dashboard:install') && !ids.includes('rules:dashboard:remove'));
+  assert.ok(ids.includes('rules:code:install') && ids.includes('rules:dashboard:install'));
   assert.ok(!ids.includes('pref:clearAfter:phase') && ids.includes('pref:clearAfter:step') && ids.includes('pref:clearAfter:off'));
   assert.ok(!ids.includes('pref:maxSubagents:3') && ids.includes('pref:maxSubagents:0') && ids.includes('pref:maxSubagents:8'));
   assert.ok(!ids.includes('pref:subagentModel:inherit') && ids.includes('pref:subagentModel:haiku'));
@@ -232,7 +232,7 @@ test('the offered actions follow today\'s status', t => {
   assert.match(install.meaning, /of company$/);
 });
 
-test('the Codex links are offered and described only with a Codex login, install while a link is open and remove while one is made', t => {
+test('the Codex links are offered and described only with a Codex login, while a link is open', t => {
   const h = home(t);
   const plain = scanIn(t, h).setup.status();
   assert.ok(!offered(plain).some(a => a.id.startsWith('links:')));
@@ -246,15 +246,12 @@ test('the Codex links are offered and described only with a Codex login, install
   fs.symlinkSync(path.join(h, '.claude', 'skills'), path.join(codexDir, 'skills'));
   fs.symlinkSync(path.join(h, '.claude', 'CLAUDE.md'), path.join(codexDir, 'AGENTS.md'));
   const done = scanIn(t, h, { settings }).setup.status();
-  assert.deepEqual(offered(done).filter(a => a.id.startsWith('links:')).map(a => a.id), ['links:codex:remove']);
+  assert.deepEqual(offered(done).filter(a => a.id.startsWith('links:')), []);
 });
 
-test('rules:code:install is not offered when every login has the current code rules', t => {
+test('a set every login has is neither offered again nor offered for removal', t => {
   const h = home(t);
-  fs.writeFileSync(path.join(h, '.claude', 'CLAUDE.md'), `${code}\n`);
-  fs.writeFileSync(path.join(h, '.claude-company', 'CLAUDE.md'), `${code}\n`);
+  for (const dir of ['.claude', '.claude-company']) fs.writeFileSync(path.join(h, dir, 'CLAUDE.md'), `${code}\n\n${prefsBlock()}\n`);
   const { setup } = scanIn(t, h);
-  const ids = offered(setup.status()).map(a => a.id);
-  assert.ok(!ids.includes('rules:code:install') && ids.includes('rules:code:remove'));
-  assert.ok(ids.every(id => !/^rules:\w+:remove$/.test(id) || id === 'rules:code:remove'));
+  assert.deepEqual(offered(setup.status()).map(a => a.id).filter(id => id.startsWith('rules:')), ['rules:dashboard:install', 'rules:context:install']);
 });

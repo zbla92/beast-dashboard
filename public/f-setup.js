@@ -70,10 +70,20 @@ FEAT.setup = (() => {
     return `${label}: ${choices.find(c => c[0] === value)[1]}`;
   }
 
+  function isDone(action) {
+    const [kind, name, value] = action.split(':');
+    if (kind === 'feature') return D.data.features.some(f => f.id === name && f.on === (value === 'on'));
+    if (kind === 'pref') return String(D.data.prefs[name]) === value;
+    const states = kind === 'rules' ? D.data.rules.filter(r => r.sets).map(r => r.sets[name]) : D.data.codex.flatMap(c => Object.values(c.links));
+    return !states.some(s => s === 'outdated' || s === (value === 'install' ? 'absent' : 'current'));
+  }
+
+  const scanAction = action => (isDone(action) ? h('span', { class: 'badge su-st current' }, '✓ Done') : actionBtn(actionLabel(action), action));
+
   function scanItem(it) {
     return h('div', { class: 'su-item' },
       h('div', { class: 'su-item-t' }, h('b', null, it.title), h('p', { class: 'su-why' }, it.why)),
-      it.action ? actionBtn(actionLabel(it.action), it.action) : null);
+      it.action ? scanAction(it.action) : null);
   }
 
   function scanBody(sc) {

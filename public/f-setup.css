@@ -13,7 +13,7 @@
 .hpmodal .su-gh { margin: 12px 0 2px; color: var(--dim); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 .hpmodal .su-item { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line2); }
 .hpmodal .su-item-t { flex: 1; min-width: 0; font-size: var(--fs-md); }
-.hpmodal .su-item .btn { flex: none; }
+.hpmodal .su-item .btn, .hpmodal .su-item .badge { flex: none; }
 .hpmodal .su-login { padding: 10px 14px; }
 .hpmodal .su-login + .su-login { border-top: 1px solid var(--line2); }
 .hpmodal .su-login-n { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: var(--fs-md); }
