@@ -369,6 +369,10 @@ r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: appli
 [ "$r" = 404 ] && ok "same-origin POST passes the guard (404 unknown project)" || fail "same-origin POST -> $r"
 r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -H "Origin: http://127.0.0.1:$PORT" -d '{"org":"..","name":"x"}' "$B/api/project-new")"
 [ "$r" = 400 ] && ok "POST project-new bad org -> 400" || fail "POST project-new bad org -> $r"
+for u in "//" "http://[" "//evil.example:99999/"; do
+  r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' --request-target "$u" "$B/") $(curl -s -m 5 -o /dev/null -w '%{http_code}' "$B/api/version")"
+  [ "$r" = "400 200" ] && kill -0 "$PID" 2>/dev/null && ok "GET $u -> 400, server still up" || fail "GET $u -> $r"
+done
 for h in "Sec-Fetch-Site: cross-site" "Origin: https://evil.example"; do
   r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -H "$h" -d '{"session":"claude-gate-nope","cmd":"id"}' "$B/api/hl-shell")"
   [ "$r" = 403 ] && ok "POST hl-shell with $h -> 403" || fail "POST hl-shell with $h -> $r"; done

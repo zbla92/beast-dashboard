@@ -68,7 +68,7 @@ const idleStop = idlestop.createIdleStop({ hours: () => settings.get().idleStopH
 const headless = require('./lib/headless');
 const claudever = require('./lib/claudever');
 const claudeupdate = require('./lib/claudeupdate');
-claudever.init({ stateDir: STATE, versionsDir: process.env.BD_CLAUDE_VERSIONS, link: process.env.BD_CLAUDE_LINK, fake: TEST && !(process.env.BD_CLAUDE_VERSIONS && process.env.BD_CLAUDE_LINK) ? (process.env.BD_FAKE_CLAUDE || 'claude') : null, onChange: (st, prev) => { setTimeout(() => pushState(false), 0); if (st.using && st.using !== prev) setTimeout(rollChats, 0); } });
+claudever.init({ stateDir: STATE, versionsDir: process.env.BD_CLAUDE_VERSIONS, link: process.env.BD_CLAUDE_LINK, fake: TEST && !(process.env.BD_CLAUDE_VERSIONS && process.env.BD_CLAUDE_LINK) ? (process.env.BD_FAKE_CLAUDE || 'claude') : null, onChange: (st, prev) => { pushStateLater(); if (st.using && st.using !== prev) setTimeout(rollChats, 0); } });
 headless.init({ port: settings.get().port, test: TEST, claudeBin: () => claudever.chatBin() });
 const specialists = require('./lib/specialists');
 const accesses = require('./lib/accesses');
@@ -241,7 +241,7 @@ const authLogin = require('./lib/authlogin').createAuthLogin({
   restart: name => restartChat(name),
   send: (name, text) => chatSend(name, text),
   idle: async name => { const L = await headless.status(name); return !L || (['idle', 'exited'].includes(L.state) && !L.turn && !(L.pending || []).length && !(L.inbox || []).length); },
-  onChange: () => setTimeout(() => pushState(false), 0),
+  onChange: () => pushStateLater(),
 });
 headless.onEvent((name, o) => authLogin.onEvent(name, o));
 const secrets = require('./lib/secrets').createSecrets({
@@ -263,7 +263,7 @@ const setupScan = require('./lib/setupscan').createScan({
   bin: () => TEST ? path.join(__dirname, 'test', 'fixtures', 'fake-claude-scan') : claudever.bin(),
   whatsNew: () => whatsNewBody(),
   status: () => setup.status(),
-  onChange: () => setTimeout(() => pushState(false), 0),
+  onChange: () => pushStateLater(),
 });
 const setup = require('./lib/setup').createSetup({
   home: SETUP_HOME,
@@ -303,7 +303,15 @@ const VERSION = readJson(path.join(ROOT, 'package.json'), {}).version;
 const WHATS_NEW = path.join(ROOT, 'docs', 'guide', 'whats-new.md');
 const whatsNewBody = () => whatsnew.body(fs.existsSync(WHATS_NEW) ? fs.readFileSync(WHATS_NEW, 'utf8') : '', VERSION, settings.get().seenVersion);
 
-function broadcast(event, data) { const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`; for (const res of clients) res.write(msg); }
+const MAX_CLIENT_BACKLOG = 8 * 1024 * 1024;
+function dropClient(res) { if (!clients.delete(res)) return; clearInterval(res.ka); res.destroy(); setPace(); }
+function broadcast(event, data) {
+  const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const res of [...clients]) {
+    try { if (res.writableLength > MAX_CLIENT_BACKLOG) dropClient(res); else res.write(msg); } catch (e) { console.error('broadcast: dropped a client', e.message); dropClient(res); }
+  }
+}
+function pushStateLater() { setTimeout(() => { try { pushState(false); } catch (e) { console.error('push state', e); } }, 0); }
 let base = null, baseSeq = 0;
 const isObjOrArr = x => x !== null && typeof x === 'object';
 function diffOps(a, b, p = [], ops = []) {
@@ -742,7 +750,7 @@ function restoreHeld() {
 }
 restoreHeld();
 watching.onChange(on => { if (!on) releaseHeld().catch(e => console.error('held push', e)); });
-setInterval(() => { watching.check(); saveHeld(); }, 5000).unref();
+setInterval(() => { try { watching.check(); saveHeld(); } catch (e) { console.error('watching', e); } }, 5000).unref();
 headless.onEvent((name, o) => {
   const wake = o.ev === 'wake' || o.ev === 'result' ? o.wake : null;
   if (wake && wake.outcome === 'updated') updatedWake.set(name, wake.at || Date.now());
@@ -930,9 +938,11 @@ function planFinishedPush(r) {
   return true;
 }
 function planSweep() {
-  if (!planOps.allowed()) return;
-  releaseGoneClaims();
-  planStore.sweep(planFinishedPush, { projects });
+  try {
+    if (!planOps.allowed()) return;
+    releaseGoneClaims();
+    planStore.sweep(planFinishedPush, { projects });
+  } catch (e) { console.error('plan sweep', e); }
 }
 async function saveSettings(b) {
   if (b.idleStopHours !== undefined && !idlestop.validHours(b.idleStopHours)) return { error: 'idleStopHours: 0 (off) or 1 to 72 hours' };
@@ -965,14 +975,14 @@ async function api(req, res, url) {
     res.write(`event: state\ndata: ${JSON.stringify({ ...base, seq: baseSeq })}\n\n`);
     res.write(`event: history\ndata: ${JSON.stringify(sys.history())}\n\n`);
     if (sys.latest()) res.write(`event: stats\ndata: ${JSON.stringify(sys.latest())}\n\n`);
-    const ka = setInterval(() => res.write('event: ping\ndata: 1\n\n'), 20000);
-    req.on('close', () => { clients.delete(res); clearInterval(ka); setPace(); });
+    res.ka = setInterval(() => { try { res.write('event: ping\ndata: 1\n\n'); } catch { dropClient(res); } }, 20000);
+    req.on('close', () => dropClient(res));
     return;
   }
   if (m === 'GET' && parts[0] === 'hl-live' && parts[1]) {
     const name = decodeSeg(parts[1]); if (name === null) return json(res, 400, { error: 'bad name' }); if (!SAFE_NAME.test(name) || !isChat(name)) return json(res, 404, { error: 'not a chat session' });
     sse(res);
-    const out = o => { try { res.write(`event: ${o.ev}\ndata: ${JSON.stringify(o)}\n\n`); if (o.forgotten) res.end(); } catch {} };
+    const out = o => { try { if (res.writableLength > MAX_CLIENT_BACKLOG) return res.destroy(); res.write(`event: ${o.ev}\ndata: ${JSON.stringify(o)}\n\n`); if (o.forgotten) res.end(); } catch {} };
     const snap = headless.live(name); if (snap) out(snap);
     const off = headless.subscribe(name, out);
     const ka = setInterval(() => { try { res.write('event: ping\ndata: 1\n\n'); } catch {} }, 15000);
@@ -1584,7 +1594,7 @@ async function api(req, res, url) {
 async function handle(req, res) {
   if (!allowed(req)) { res.writeHead(403); return res.end('forbidden (not localhost / tailnet)'); }
   if (!hostOk(req)) { res.writeHead(403); return res.end('forbidden (unknown Host — reach it by IP, localhost or *.ts.net, or add this name to allowedHosts in state/settings.json and restart)'); }
-  const url = new URL(req.url, 'http://x');
+  let url; try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); return res.end('bad request'); }
   if (!sameOrigin(req, url.pathname)) { res.writeHead(403); return res.end('forbidden (cross-site request)'); }
   try {
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
@@ -1637,7 +1647,24 @@ async function bindTailnet(port) {
     setInterval(() => dailySummary().catch(e => console.error('daily', e)), 60000);   // scheduled prompts: own clock, not tied to the (slow when unwatched) tick
     setInterval(() => idleStop.sweep(snapshot).then(stopped => { if (stopped.length) setTimeout(tick, 500); }).catch(e => console.error('idle-stop', e)), idlestop.EVERY);
   }
+  server.on('error', e => { console.error(`beast-dash: cannot listen on port ${s.port} (${e.code || e.message})`); process.exit(1); });
   server.listen(s.port, (TEST && process.env.BD_BIND) || '127.0.0.1',   // BD_BIND: a test copy may listen on the tailnet IP (design preview)
    () => console.log(`beast-dash on http://127.0.0.1:${s.port}  (${projects.length} projects)`));
   if (!TEST) { await bindTailnet(s.port); setInterval(() => bindTailnet(s.port).catch(e => console.error('bind', e)), 15000); }
-})();
+})().catch(e => { console.error('beast-dash: boot failed', e); process.exit(1); });
+
+const lastLogged = new Map();
+function logStray(kind, e) {
+  try {
+    const text = String(e && e.message || e), key = kind + text, now = Date.now();
+    if (now - (lastLogged.get(key) || 0) < 5 * 60e3) return;
+    if (lastLogged.size > 200) lastLogged.clear();
+    lastLogged.set(key, now);
+    console.error(`beast-dash: ${kind}, still running`, e);
+    if (now - (sysAlertAt.get('stray') || 0) < 3600e3 || !pushAllowed('system')) return;
+    sysAlertAt.set('stray', now);
+    push.notify({ title: '⚠️ Dashboard error, still running', body: oneLine(text, 80), url: '/?view=home', tag: 'sys-stray' }).catch(() => {});
+  } catch {}
+}
+process.on('uncaughtException', e => logStray('uncaught exception', e));
+process.on('unhandledRejection', e => logStray('unhandled rejection', e));
