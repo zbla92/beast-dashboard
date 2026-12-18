@@ -19,14 +19,17 @@ test('HELP is a non-empty list of topics with unique ids', () => {
 });
 
 test('every topic has its fields with the right types', () => {
-  const allowed = new Set(['id', 'title', 'icon', 'short', 'sections', 'docs']);
+  const allowed = new Set(['id', 'title', 'icon', 'short', 'sections', 'docs', 'live']);
   for (const t of HELP) {
     for (const k of Object.keys(t)) assert.ok(allowed.has(k), `${t.id}: unknown field ${k}`);
     nonEmpty(t.title, `${t.id}: title`);
     nonEmpty(t.icon, `${t.id}: icon`);
     nonEmpty(t.short, `${t.id}: short`);
-    assert.ok(Array.isArray(t.sections) && t.sections.length > 0, `${t.id}: sections`);
-    for (const s of t.sections) {
+    if ('live' in t) {
+      assert.strictEqual(t.live, true, `${t.id}: live`);
+      assert.ok(!('sections' in t), `${t.id}: a live topic has no sections`);
+    } else assert.ok(Array.isArray(t.sections) && t.sections.length > 0, `${t.id}: sections`);
+    for (const s of t.sections || []) {
       assert.deepEqual(Object.keys(s).sort(), ['h', 'md'], `${t.id}: section fields`);
       nonEmpty(s.h, `${t.id}: section heading`);
       nonEmpty(s.md, `${t.id}: section ${s.h}`);

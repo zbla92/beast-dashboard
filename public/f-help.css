@@ -25,6 +25,20 @@
 .hpmodal .hp-md b, .hpmodal .hp-md code { color: var(--text); }
 .hpmodal .hp-md .mtbl { margin: 4px 0; }
 .hpmodal .hp-md .mcode { margin: 4px 0; }
+.hpmodal .hp-now { margin: 0 2px 4px; color: var(--dim); font-size: var(--fs-sm); }
+.hpmodal .hp-err { margin: 12px 2px; color: var(--red); font-size: var(--fs-md); }
+.hpmodal .hp-ver { margin: 10px 0 0; border: 1px solid var(--card-edge); border-radius: var(--r); overflow: hidden; }
+.hpmodal .hp-ver > summary { display: flex; align-items: center; gap: 8px; padding: 12px 14px; font-size: var(--fs-md); color: var(--text); cursor: pointer; list-style: none; }
+.hpmodal .hp-ver > summary::-webkit-details-marker { display: none; }
+.hpmodal .hp-ver > summary::before { content: ''; width: 7px; height: 7px; border-right: 1.6px solid var(--muted); border-bottom: 1.6px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; }
+.hpmodal .hp-ver[open] > summary::before { transform: rotate(45deg); margin-top: -4px; }
+.hpmodal .hp-new { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.hpmodal .hp-items { margin: 0; padding: 0 14px 4px; list-style: none; }
+.hpmodal .hp-item { padding: 8px 0; border-top: 1px solid var(--line2); }
+.hpmodal .hp-item .hp-md, .hpmodal .hp-upg { padding: 0; border-radius: 0; background: none; }
+.hpmodal .hp-item.removed { padding-left: 10px; border-left: 2px solid var(--red); }
+.hpmodal .hp-item.removed .hp-md { color: var(--dim); }
+.hpmodal .hp-upg { margin: 0 14px 12px; padding-top: 8px; border-top: 1px solid var(--line2); }
 .hpmodal .hp-docs { margin: 18px 2px 4px; color: var(--dim); font-size: var(--fs-sm); }
 .hpmodal .hp-docs code { font-family: var(--mono); font-size: var(--fs-xs); background: var(--fill2); padding: 1px 5px; border-radius: var(--r-sm); }
 @media (max-width: 900px) {

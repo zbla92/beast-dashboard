@@ -82,11 +82,49 @@ FEAT.help = (() => {
     return b;
   }
 
+  const versionLabel = s => s.version === s.upTo ? s.version : `${s.version} – ${s.upTo}`;
+  const guideMd = md => mdLite(md.replace(/\[([^\]\n]+)\]\((?!https?:|~?\/)[^\s()]+\)/g, '$1'));
+
+  function whatsNewSummary(d) {
+    if (d.fresh) return `Version ${d.version} · first install`;
+    return d.seen && d.seen !== d.version ? `Version ${d.version} · you last saw ${d.seen}` : `Version ${d.version} · up to date`;
+  }
+
+  function whatsNewItem(it) {
+    return h('li', { class: 'hp-item' + (it.removed ? ' removed' : '') }, h('div', { class: 'ttext hp-md', html: guideMd(it.md) }));
+  }
+
+  function whatsNewSection(s, open) {
+    return h('details', { class: 'hp-ver' + (s.isNew ? ' new' : ''), open },
+      h('summary', null, h('b', null, versionLabel(s)), s.isNew ? h('span', { class: 'badge hp-new' }, 'new') : null),
+      h('ul', { class: 'hp-items' }, s.items.map(whatsNewItem)),
+      s.upgrading ? h('div', { class: 'ttext hp-md hp-upg', html: guideMd(s.upgrading) }) : null);
+  }
+
+  function whatsNewBody(d) {
+    const sections = [...d.sections.filter(s => s.isNew), ...d.sections.filter(s => !s.isNew)];
+    const anyNew = sections.some(s => s.isNew);
+    return [h('p', { class: 'hp-now' }, whatsNewSummary(d)), sections.map((s, i) => whatsNewSection(s, s.isNew || (!anyNew && i === 0)))];
+  }
+
+  HELP_LIVE['whats-new'] = async body => {
+    const list = $('.hp-wn', body) || body.appendChild(h('div', { class: 'hp-wn' }));
+    if (!list.children.length) list.append(h('p', { class: 'dim' }, 'Loading…'));
+    try {
+      list.replaceChildren(...whatsNewBody(await api('whats-new')).flat());
+    } catch (e) {
+      list.replaceChildren(h('p', { class: 'hp-err' }, 'Could not load what\'s new: ' + e.message));
+    }
+  };
+
   function pane(t) {
+    const live = t.live ? h('div', { class: 'hp-live' }) : null;
+    if (live) HELP_LIVE[t.id](live);
     return h('section', { class: 'sm-pane hp-pane', 'data-sec': t.id },
       h('div', { class: 'sg-t' }, badge(t, 16, 'sg-ic'), t.title),
       h('p', { class: 'hp-lead' }, t.short),
-      t.sections.map(s => h('div', { class: 'hp-sec' }, h('h4', null, s.h), h('div', { class: 'ttext hp-md', html: mdLite(s.md) }))),
+      live,
+      (t.sections || []).map(s => h('div', { class: 'hp-sec' }, h('h4', null, s.h), h('div', { class: 'ttext hp-md', html: mdLite(s.md) }))),
       t.docs ? h('p', { class: 'hp-docs' }, 'Full reference: ', h('code', null, t.docs), ' in the beast-dash repo') : null);
   }
 
@@ -102,6 +140,7 @@ FEAT.help = (() => {
     const show = (want, opened) => {
       const cur = find(want) || HELP[0];
       if (!panes.has(cur.id)) { const p = pane(cur); panes.set(cur.id, p); main.append(p); }
+      else if (cur.live) HELP_LIVE[cur.id]($('.hp-live', panes.get(cur.id)));
       for (const [k, p] of panes) p.classList.toggle('on', k === cur.id);
       for (const i of items) i.classList.toggle('on', i.dataset.sec === cur.id);
       title.textContent = opened && isPhone() ? cur.title : 'Help';

@@ -801,4 +801,13 @@ const HELP = [
       },
     ],
   },
+  {
+    id: 'whats-new',
+    title: 'What\'s new',
+    icon: 'sparkle',
+    short: 'What changed in each version of beast-dash, newest first, and what is new since you last looked.',
+    docs: 'docs/guide/whats-new.md',
+    live: true,
+  },
 ];
+const HELP_LIVE = {};
