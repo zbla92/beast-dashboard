@@ -7,6 +7,7 @@ const { spawn } = require('child_process');
 const { randomUUID } = require('crypto');
 const { describeTool } = require('../lib/tooldesc');
 const providers = require('../lib/providers');
+const { chatPrompt } = require('../lib/chatprompt');
 const pkg = require('../package.json');
 
 const arg = name => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -15,6 +16,7 @@ const ACCOUNT = arg('account') || '', CODEX_HOME = arg('codex-home'), CODEX = ar
 const PERMISSION = arg('permission-mode') || 'bypassPermissions';
 const ADD_DIRS = process.argv.flatMap((a, i) => a === '--add-dir' && process.argv[i + 1] ? [process.argv[i + 1]] : []);
 const START_MODEL = arg('model') || null, START_EFFORT = arg('effort') || null;
+const ACCESSES = arg('accesses') || null, PLAN_ASK = arg('plan-ask') === 'on';
 const EXIT_AFTER_RESULT = process.argv.includes('--exit-after-result');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
@@ -27,8 +29,8 @@ const MODES = {
   dontAsk: { sandbox: 'read-only', command: 'reads', file: 'decline' },
   plan: { sandbox: 'read-only', command: 'reads', file: 'decline' },
 };
-if (!SOCK || !UUID.test(SID || '') || !['new', 'resume'].includes(START) || !path.isAbsolute(CODEX_HOME || '') || !Object.hasOwn(MODES, PERMISSION) || ADD_DIRS.some(d => !path.isAbsolute(d)) || (START_MODEL && !MODEL_ID.test(START_MODEL)) || (START_EFFORT && !EFFORTS.includes(START_EFFORT))) {
-  process.stderr.write('usage: codex-runner.js --sock <path> --cwd <dir> --session-id <uuid> --start new|resume --account <id> --codex-home <dir> [--codex <bin>] [--name <tmux name>] [--permission-mode <mode>] [--add-dir <dir>]... [--model <id>] [--effort <level>] [--exit-after-result]\n');
+if (!SOCK || !UUID.test(SID || '') || !['new', 'resume'].includes(START) || !path.isAbsolute(CODEX_HOME || '') || !Object.hasOwn(MODES, PERMISSION) || ADD_DIRS.some(d => !path.isAbsolute(d)) || (START_MODEL && !MODEL_ID.test(START_MODEL)) || (START_EFFORT && !EFFORTS.includes(START_EFFORT)) || (ACCESSES && !path.isAbsolute(ACCESSES))) {
+  process.stderr.write('usage: codex-runner.js --sock <path> --cwd <dir> --session-id <uuid> --start new|resume --account <id> --codex-home <dir> [--codex <bin>] [--name <tmux name>] [--permission-mode <mode>] [--add-dir <dir>]... [--model <id>] [--effort <level>] [--accesses <profile>] [--plan-ask on] [--exit-after-result]\n');
   process.exit(2);
 }
 
@@ -44,7 +46,7 @@ const clients = new Set();
 const calls = new Map();
 const pending = new Map();
 const inbox = [];
-const run = { child: null, files: new Map(), threadId: null, turnId: null, itemId: null, sid: SID, last: null, seq: 0, rpc: 0, childAt: 0, tail: '', restarting: false, stopping: false, exitTimer: null, sockIno: 0 };
+const run = { child: null, acc: { env: {}, prompt: null, error: null }, files: new Map(), threadId: null, turnId: null, itemId: null, sid: SID, last: null, seq: 0, rpc: 0, childAt: 0, tail: '', restarting: false, stopping: false, exitTimer: null, sockIno: 0 };
 
 const dim = s => `\x1b[2m${s}\x1b[0m`;
 const line = s => { try { process.stdout.write(s + '\n'); } catch {} };
@@ -110,7 +112,7 @@ function sandboxPolicy() {
   if (MODE.sandbox === 'workspace-write') return { type: 'workspaceWrite', writableRoots: [CWD, ...ADD_DIRS], networkAccess: true };
   return { type: 'readOnly' };
 }
-const threadParams = () => ({ cwd: CWD, model: S.model || undefined, config: S.effort ? { model_reasoning_effort: S.effort } : undefined, approvalPolicy: 'untrusted', sandbox: MODE.sandbox });
+const threadParams = () => ({ cwd: CWD, model: S.model || undefined, config: S.effort ? { model_reasoning_effort: S.effort } : undefined, approvalPolicy: 'untrusted', sandbox: MODE.sandbox, developerInstructions: chatPrompt(run.acc.prompt, PLAN_ASK) });
 
 function adopt(r) {
   run.threadId = r.thread.id;
@@ -129,13 +131,20 @@ async function resumeThread() {
   adopt(await request('thread/resume', { threadId: entry.threadId, ...threadParams(), excludeTurns: true }));
 }
 
+function accessesForRun() {
+  if (!ACCESSES) return { env: {}, prompt: null, error: null };
+  try { return { ...require('../lib/accesses').forRun(ACCESSES), error: null }; } catch (e) { return { env: {}, prompt: null, error: `accesses were not loaded: ${e.message}` }; }
+}
+
 function childEnv() {
   const env = { ...process.env, CODEX_HOME };
   for (const k of Object.keys(env)) if (k.startsWith('CLAUDE')) delete env[k];
-  return env;
+  return { ...env, ...run.acc.env };
 }
 
 function startChild() {
+  run.acc = accessesForRun();
+  if (run.acc.error) line(dim(`[${clock()}] ${run.acc.error}`));
   const p = spawn(CODEX, ['app-server'], { cwd: CWD, env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
   run.child = p; run.childAt = Date.now(); run.tail = '';
   let buf = '';

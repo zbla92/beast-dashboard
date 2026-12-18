@@ -124,6 +124,39 @@ test('resume reads the thread id from the transcript and calls thread/resume wit
   assert.strictEqual(r.sent().find(m => m.method === 'turn/start').params.threadId, THREAD);
 });
 
+test('thread/start carries the chat prompt as developerInstructions, with the plan question and a bot access prompt when asked for', async t => {
+  const bare = runner(t, 'turn-text'); const kb = await client(t, bare.sock);
+  kb.c.write('{"op":"hello"}\n');
+  await kb.until(e => (e.ev === 'state' || e.ev === 'snapshot') && e.state === 'idle');
+  const plain = bare.sent().find(m => m.method === 'thread/start').params.developerInstructions;
+  assert.match(plain, /bd-secret/); assert.match(plain, /bd-wait/); assert.match(plain, /bd-chat/);
+  assert.doesNotMatch(plain, /Make a plan/); assert.doesNotMatch(plain, /Accesses, as environment variables/);
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-acc-'));
+  t.after(() => fs.rmSync(profile, { recursive: true, force: true }));
+  require('../lib/accesses').set(profile, { name: 'SHOP_KEY', value: 'x', note: 'the shop' });
+  const full = runner(t, 'turn-text', 'new', ['--accesses', profile, '--plan-ask', 'on']); const kf = await client(t, full.sock);
+  kf.c.write('{"op":"hello"}\n');
+  await kf.until(e => (e.ev === 'state' || e.ev === 'snapshot') && e.state === 'idle');
+  const text = full.sent().find(m => m.method === 'thread/start').params.developerInstructions;
+  assert.ok(text.startsWith(plain));
+  assert.match(text, /Make a plan/); assert.match(text, /Accesses, as environment variables: SHOP_KEY \(the shop\)/);
+  assert.ok(!full.sent().some(m => m.method === 'turn/start'));
+});
+
+test('thread/resume carries the same developerInstructions, and a turn never sends additionalContext', async t => {
+  const dir = workdir(), conversations = path.join(dir, '.bd', 'conversations');
+  fs.mkdirSync(conversations, { recursive: true });
+  fs.writeFileSync(path.join(conversations, SID + '.jsonl'), JSON.stringify({ type: 'system', subtype: 'codex_thread', threadId: THREAD, version: '0.164.0', sessionId: SID, cwd: dir, uuid: 'u1', timestamp: new Date().toISOString() }) + '\n');
+  const r = runner(t, 'thread-resume', 'resume', ['--plan-ask', 'on'], dir); const k = await client(t, r.sock);
+  k.c.write('{"op":"hello"}\n');
+  await k.until(e => (e.ev === 'state' || e.ev === 'snapshot') && e.state === 'idle');
+  const resume = r.sent().find(m => m.method === 'thread/resume');
+  assert.match(resume.params.developerInstructions, /bd-secret/); assert.match(resume.params.developerInstructions, /Make a plan/);
+  await k.op({ op: 'send', text: 'hi' });
+  await k.until(e => e.ev === 'result');
+  assert.ok(!('additionalContext' in r.sent().find(m => m.method === 'turn/start').params));
+});
+
 test('a resume with no recorded thread ends in the exited state with the reason', async t => {
   const r = runner(t, 'thread-resume', 'resume'); const k = await client(t, r.sock);
   k.c.write('{"op":"hello"}\n');

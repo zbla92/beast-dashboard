@@ -150,6 +150,16 @@ test('a chat on a Codex login starts the Codex runner on that login directory, a
   assert.match(started(lab.name), /headless-runner\.js/);
 });
 
+test('the Codex runner gets the plan question flag like the Claude runner, only with Plans on', async t => {
+  const was = settings.get;
+  t.after(() => { settings.get = was; });
+  const off = await headless.startChat(other, 'cx', 'first');
+  assert.doesNotMatch(started(off.name), /--plan-ask/);
+  settings.get = () => ({ ...was(), plans: true });
+  const on = await headless.startChat(other, 'cx', 'first');
+  assert.match(started(on.name), /--plan-ask\W+on/);
+});
+
 test('the hook names an extra login by its folder and the server keeps it', async t => {
   const got = [];
   const srv = http.createServer((req, res) => { got.push(req.headers); req.resume(); req.on('end', () => res.end('{}')); });

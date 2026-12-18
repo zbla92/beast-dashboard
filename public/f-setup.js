@@ -7,6 +7,8 @@ FEAT.setup = (() => {
     ['prefs', 'Preferences', 'The choices below, written as rules. Kept up to date when you change them.'],
   ];
   const STATE_LABEL = { absent: 'not added', current: 'added', outdated: 'older text', broken: 'broken' };
+  const LINKS = [['agents', 'AGENTS.md'], ['skills', 'Skills']];
+  const LINK_LABEL = { absent: 'not linked', current: 'linked', outdated: 'points elsewhere', conflict: 'a real file is there' };
   const KNOBS = [
     ['clearAfter', 'Clear the context', 'When a plan is running, how often Claude suggests clearing.', [['step', 'After each step'], ['phase', 'After each phase'], ['off', 'Never']]],
     ['subagentModel', 'Subagent model', 'The model subagents start on when a task names none.', [['sonnet', 'Sonnet'], ['haiku', 'Haiku'], ['inherit', 'Same as chat']]],
@@ -62,6 +64,7 @@ FEAT.setup = (() => {
     const [kind, name, value] = action.split(':');
     if (kind === 'feature') return `Turn ${value} ${(D.data.features.find(f => f.id === name) || { label: name }).label}`;
     if (kind === 'rules') return `${value === 'install' ? 'Add' : 'Remove'} ${SETS.find(s => s[0] === name)[1]} rules`;
+    if (kind === 'links') return `${value === 'install' ? 'Link' : 'Unlink'} Codex rules and skills`;
     if (name === 'maxSubagents') return `Subagents at a time: ${SUBAGENT_LIMITS[value][1]}`;
     const [, label, , choices] = KNOBS.find(k => k[0] === name);
     return `${label}: ${choices.find(c => c[0] === value)[1]}`;
@@ -111,6 +114,23 @@ FEAT.setup = (() => {
       states.some(s => s === 'current' || s === 'outdated') ? actionBtn('Remove', `rules:${id}:remove`, 'ghost') : null), 'su-wrap');
   }
 
+  function codexLoginRow(c) {
+    return h('div', { class: 'su-login' },
+      h('div', { class: 'su-login-n' }, h('b', null, c.login), h('span', { class: 'su-file' }, c.dir)),
+      h('div', { class: 'su-states' }, LINKS.map(([id, label]) => h('span', { class: 'badge su-st ' + c.links[id] }, `${label}: ${LINK_LABEL[c.links[id]]}`))));
+  }
+
+  function codexSection(codex) {
+    const states = codex.flatMap(c => Object.values(c.links));
+    return h('div', { class: 'su-sec' },
+      h('h4', { class: 'su-h' }, 'Codex logins'),
+      h('p', { class: 'su-note' }, 'Codex reads AGENTS.md and a skills folder in its own folder. These links point them at your Claude rules and skills. A real file or folder already there is never replaced.'),
+      h('div', { class: 'su-card' }, codex.map(codexLoginRow)),
+      h('div', { class: 'su-card' }, row('Rules and skills', 'The same CLAUDE.md and skills a Claude chat reads.', h('span', { class: 'su-btns' },
+        states.some(s => s === 'absent' || s === 'outdated') ? actionBtn(states.includes('absent') ? 'Add' : 'Update', 'links:codex:install', 'primary') : null,
+        states.includes('current') ? actionBtn('Remove', 'links:codex:remove', 'ghost') : null), 'su-wrap')));
+  }
+
   function knobRow([key, label, hint, choices], prefs) {
     return row(label, hint, h('span', { class: 'seg' }, choices.map(([v, l]) =>
       h('button', { class: 'segb' + (prefs[key] === v ? ' on' : ''), onclick: ev => press(ev.currentTarget, () => apply(`pref:${key}:${v}`)) }, l))), 'su-wrap');
@@ -132,6 +152,7 @@ FEAT.setup = (() => {
         h('p', { class: 'su-note' }, 'Rules Claude reads in every chat. The buttons change them in every login at once; only the marked block is written.'),
         h('div', { class: 'su-card' }, d.rules.map(loginRow)),
         h('div', { class: 'su-card' }, SETS.map(s => setRow(s, logins)))),
+      ...(d.codex.length ? [codexSection(d.codex)] : []),
       section('Preferences', 'Written into the Preferences rules once that set is added.',
         knobRow(KNOBS[0], d.prefs), limitRow(d.prefs), knobRow(KNOBS[1], d.prefs), knobRow(KNOBS[2], d.prefs)),
     ];

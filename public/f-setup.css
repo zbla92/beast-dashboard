@@ -22,7 +22,7 @@
 .hpmodal .su-st { color: var(--muted); background: var(--fill2); }
 .hpmodal .su-st.current { color: var(--green); background: color-mix(in srgb, var(--green) 14%, transparent); }
 .hpmodal .su-st.outdated { color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }
-.hpmodal .su-st.broken { color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); }
+.hpmodal .su-st.broken, .hpmodal .su-st.conflict { color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); }
 .hpmodal .su-err { margin: 6px 0 0; }
 .hpmodal .su-btns { display: flex; gap: 6px; }
 .hpmodal .btn.busy { opacity: .55; }

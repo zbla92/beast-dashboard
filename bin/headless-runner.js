@@ -7,6 +7,7 @@ const { spawn } = require('child_process');
 const { randomUUID } = require('crypto');
 const { describeTool } = require('../lib/tooldesc');
 const { fromToolUse } = require('../lib/awaited');
+const { chatPrompt } = require('../lib/chatprompt');
 
 const arg = name => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : undefined; };
 const SOCK = arg('sock'), CWD = arg('cwd') || process.cwd(), SID = arg('session-id'), ACCOUNT = arg('account') || 'personal';
@@ -101,15 +102,6 @@ function accessesForRun() {
   try { return { ...require('../lib/accesses').forRun(ACCESSES), error: null }; } catch (e) { return { env: {}, prompt: null, error: `accesses were not loaded: ${e.message}` }; }
 }
 
-const DASH_PROMPT = [
-  'Keys, tokens and passwords go only through `bd-secret <NAME> [--file <path>] [--note "<why>"]` and `bd-sudo [--note "<why>"] <command>`, never through the chat. Give the Bash call a timeout of 600000 ms; exit code 5 means the user declined.',
-  'As soon as the user mentions a key, token, password or credentials to add, run `bd-secret` (its card pops up in the dashboard) instead of asking for the value in the chat.',
-  'Right after you start a background command or monitor whose end you are waiting for, run `bd-wait <task-id>` with the id the tool returned, written out in the command.',
-  'To hand work to a new chat (another repo, a fresh context), run `bd-chat new --cwd <folder> "<first message>"`.'
-];
-const PLAN_ASK_PROMPT = 'Before starting a large or unclear request (several steps or several areas), ask with AskUserQuestion "Make a plan?" with three options: "Fable writes the plan" (a Sonnet subagent first gathers the material into one brief, Opus only where gathering needs judgment; Fable writes the plan from the brief with `plan new`), "Opus writes the plan", "No plan".';
-const chatPrompt = accessPrompt => [...DASH_PROMPT, ...(PLAN_ASK ? [PLAN_ASK_PROMPT] : []), ...(accessPrompt ? [accessPrompt] : [])].join('\n');
-
 const quoted = p => `'${p.replace(/'/g, `'\\''`)}'`;
 function runSettings() {
   const base = SETTINGS ? (() => { try { return JSON.parse(fs.readFileSync(SETTINGS, 'utf8')); } catch { return null; } })() : {};
@@ -130,7 +122,7 @@ function startChild() {
   const acc = accessesForRun();
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--replay-user-messages',
     ...permissionArgs(), ...ADD_DIRS.flatMap(d => ['--add-dir', d]), ...(fork ? ['--resume', FORK, '--fork-session', '--session-id', SID] : [hasConversation ? '--resume' : '--session-id', current]),
-    ...(chosenModel ? ['--model', chosenModel] : []), ...(chosenEffort ? ['--effort', chosenEffort] : []), '--append-system-prompt', chatPrompt(acc.prompt)];
+    ...(chosenModel ? ['--model', chosenModel] : []), ...(chosenEffort ? ['--effort', chosenEffort] : []), '--append-system-prompt', chatPrompt(acc.prompt, PLAN_ASK)];
   line(dim(`[${clock()}] claude ${fork ? 'fork of ' + FORK + ' as' : hasConversation ? 'resume' : 'new session'} ${fork ? SID : current}  (${ACCOUNT}, ${CWD})`));
   if (acc.error) line(dim(`[${clock()}] ${acc.error}`));
   stderrTail = ''; heard = false; unheard = []; S.version = binVersion(CLAUDE); S.error = acc.error; childAt = Date.now(); sentWhileWorking = false;

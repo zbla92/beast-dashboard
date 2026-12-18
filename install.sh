@@ -110,7 +110,7 @@ tmux set-environment -g -u NODE_ENV 2>/dev/null || true
 log "Claude Code hooks (session state on the cards)"
 node bin/install-hooks.js
 
-log "agent rules for Claude Code (optional, see docs/guide/agent-rules.md)"
+log "agent rules for Claude Code and the same rules and skills for Codex logins (optional, see docs/guide/agent-rules.md)"
 node bin/agent-rules.js --ask || { rc=$?; [ "$rc" = 130 ] && exit 130; echo "agent rules skipped, see docs/guide/agent-rules.md"; }
 
 log "linger (the services keep running without an active login session)"

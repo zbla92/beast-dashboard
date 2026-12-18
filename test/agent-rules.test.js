@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
-const { rulesBlocks, prefsOf, prefsBlock, parseSets, stateOf, withRules, withoutRules, status, install, update, remove, ask, MARKS, SETS, PREFS } = require('../bin/agent-rules');
+const { rulesBlocks, prefsOf, prefsBlock, parseSets, stateOf, withRules, withoutRules, status, install, update, remove, ask, linkStatus, linkInstall, linkRemove, askLinks, MARKS, SETS, PREFS } = require('../bin/agent-rules');
 
 const SCRIPT = path.join(__dirname, '..', 'bin', 'agent-rules.js');
 const blocks = rulesBlocks();
@@ -432,4 +432,91 @@ test('a rewrite keeps the file mode and replaces the file in one step', t => {
   assert.equal(read(h), `# mine\n\n${prefsBlock({ subagentModel: 'haiku' })}\n`);
   assert.equal(fs.statSync(file(h)).mode & 0o777, 0o600);
   assert.deepEqual(fs.readdirSync(path.join(h, '.claude')), ['CLAUDE.md']);
+});
+
+function codexHome(t, folder = '.codex-cx') {
+  const h = home(t, { company: false });
+  fs.mkdirSync(path.join(h, folder));
+  const settings = { accounts: [{ id: 'cx', dir: `~/${folder}`, provider: 'codex' }] };
+  return { h, settings, dir: path.join(h, folder) };
+}
+
+test('a Codex login gets no agent rules in its folder', t => {
+  const { h, settings, dir } = codexHome(t);
+  assert.deepEqual(status({ home: h, settings }).map(r => r.login), ['personal']);
+  install({ home: h, settings });
+  assert.ok(!fs.existsSync(path.join(dir, 'CLAUDE.md')));
+});
+
+test('link status is empty without a Codex login and lists the two links of each one', t => {
+  const plain = home(t);
+  assert.deepEqual(linkStatus({ home: plain }), []);
+  const { h, settings, dir } = codexHome(t);
+  const logs = [];
+  assert.deepEqual(linkStatus({ home: h, settings, log: m => logs.push(m) }), [{ login: 'cx', dir, links: { agents: 'absent', skills: 'absent' } }]);
+  assert.deepEqual(logs, [`absent agents ${path.join(dir, 'AGENTS.md')}`, `absent skills ${path.join(dir, 'skills')}`]);
+});
+
+test('link install points AGENTS.md at ~/.claude/CLAUDE.md and skills at ~/.claude/skills, and a second run changes nothing', t => {
+  const { h, settings, dir } = codexHome(t);
+  const logs = [];
+  assert.deepEqual(linkInstall({ home: h, settings, log: m => logs.push(m) }).map(r => [r.link, r.state, r.written]), [['agents', 'absent', true], ['skills', 'absent', true]]);
+  assert.equal(fs.readlinkSync(path.join(dir, 'AGENTS.md')), path.join(h, '.claude', 'CLAUDE.md'));
+  assert.equal(fs.readlinkSync(path.join(dir, 'skills')), path.join(h, '.claude', 'skills'));
+  assert.deepEqual(logs, [`linked agents ${path.join(dir, 'AGENTS.md')}`, `linked skills ${path.join(dir, 'skills')}`]);
+  assert.deepEqual(linkStatus({ home: h, settings })[0].links, { agents: 'current', skills: 'current' });
+  assert.deepEqual(linkInstall({ home: h, settings }).map(r => [r.state, r.written]), [['current', false], ['current', false]]);
+});
+
+test('AGENTS.md follows the Claude login whose folder has the same name, skills always come from ~/.claude', t => {
+  const { h, settings, dir } = codexHome(t, '.codex-work');
+  fs.mkdirSync(path.join(h, '.claude-work'));
+  settings.accounts.push({ id: 'work', dir: '~/.claude-work' });
+  linkInstall({ home: h, settings });
+  assert.equal(fs.readlinkSync(path.join(dir, 'AGENTS.md')), path.join(h, '.claude-work', 'CLAUDE.md'));
+  assert.equal(fs.readlinkSync(path.join(dir, 'skills')), path.join(h, '.claude', 'skills'));
+});
+
+test('a real file or folder is never replaced or removed, a link pointing elsewhere is replaced on install and kept on remove', t => {
+  const { h, settings, dir } = codexHome(t);
+  fs.writeFileSync(path.join(dir, 'AGENTS.md'), 'mine\n');
+  fs.symlinkSync('/tmp/elsewhere', path.join(dir, 'skills'));
+  assert.deepEqual(linkStatus({ home: h, settings })[0].links, { agents: 'conflict', skills: 'outdated' });
+  const logs = [];
+  assert.deepEqual(linkRemove({ home: h, settings, log: m => logs.push(m) }).map(r => r.written), [false, false]);
+  assert.equal(fs.readlinkSync(path.join(dir, 'skills')), '/tmp/elsewhere');
+  assert.deepEqual(logs, [`left alone ${path.join(dir, 'AGENTS.md')}: it is not the link Beast Dash made`, `left alone ${path.join(dir, 'skills')}: it is not the link Beast Dash made`]);
+  logs.length = 0;
+  assert.deepEqual(linkInstall({ home: h, settings, log: m => logs.push(m) }).map(r => [r.state, r.written]), [['conflict', false], ['outdated', true]]);
+  assert.equal(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), 'mine\n');
+  assert.equal(fs.readlinkSync(path.join(dir, 'skills')), path.join(h, '.claude', 'skills'));
+  assert.deepEqual(logs, [`left alone ${path.join(dir, 'AGENTS.md')}: a real file or folder is there, move it away first`, `relinked skills ${path.join(dir, 'skills')}`]);
+  fs.rmSync(path.join(dir, 'skills'));
+  fs.mkdirSync(path.join(dir, 'skills'));
+  assert.equal(linkInstall({ home: h, settings })[1].state, 'conflict');
+  assert.ok(fs.statSync(path.join(dir, 'skills')).isDirectory() && !fs.lstatSync(path.join(dir, 'skills')).isSymbolicLink());
+});
+
+test('link remove deletes only the links it made', t => {
+  const { h, settings, dir } = codexHome(t);
+  linkInstall({ home: h, settings });
+  assert.deepEqual(linkRemove({ home: h, settings }).map(r => [r.state, r.written]), [['current', true], ['current', true]]);
+  assert.deepEqual(fs.readdirSync(dir), []);
+  assert.deepEqual(linkRemove({ home: h, settings }).map(r => [r.state, r.written]), [['absent', false], ['absent', false]]);
+});
+
+test('askLinks asks for each open link, leaves a no alone and says what it would do without a terminal', async t => {
+  const { h, settings, dir } = codexHome(t);
+  const logs = [];
+  await askLinks({ home: h, settings, log: m => logs.push(m) });
+  assert.deepEqual(logs, [`not linked ${path.join(dir, 'AGENTS.md')}: run node bin/agent-rules.js --link`, `not linked ${path.join(dir, 'skills')}: run node bin/agent-rules.js --link`]);
+  assert.ok(!fs.existsSync(path.join(dir, 'AGENTS.md')));
+  const answers = ['y', 'n'];
+  const questions = [];
+  logs.length = 0;
+  await askLinks({ home: h, settings, log: m => logs.push(m), prompt: async q => { questions.push(q); return answers.shift(); } });
+  assert.equal(questions.length, 2);
+  assert.match(questions[0], /^Link .*AGENTS\.md to .*CLAUDE\.md so Codex reads the same rules\? \[y\/N\] $/);
+  assert.deepEqual(linkStatus({ home: h, settings })[0].links, { agents: 'current', skills: 'absent' });
+  assert.deepEqual(logs, [`linked agents ${path.join(dir, 'AGENTS.md')}`, `left alone skills ${path.join(dir, 'skills')}`]);
 });

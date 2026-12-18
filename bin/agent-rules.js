@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
 const { accountDirs, writeFileAtomic } = require('./install-hooks');
-const { accountOf } = require('../lib/accounts');
+const { accountOf, list: loginsOf, providerOf } = require('../lib/accounts');
 
 const MARKS = {
   dashboard: { start: '<!-- beast-dash agent rules -->', end: '<!-- /beast-dash agent rules -->' },
@@ -22,7 +22,7 @@ const CLEAR_AFTER = {
 };
 const ROOT = path.join(__dirname, '..');
 const DOC = 'docs/guide/agent-rules.md';
-const USAGE = 'usage: node bin/agent-rules.js --status | --install [sets] | --remove [sets] | --print [set] | --ask\nsets: dashboard, context, code (comma-separated)';
+const USAGE = 'usage: node bin/agent-rules.js --status | --install [sets] | --remove [sets] | --print [set] | --ask | --link | --unlink\nsets: dashboard, context, code (comma-separated)';
 
 const occurrences = (text, mark) => text.split(mark).length - 1;
 
@@ -106,7 +106,8 @@ function parseSets(list) {
 
 function files(home, settings, log) {
   const dirs = accountDirs(home, settings).filter(d => fs.existsSync(d));
-  const found = dirs.map(d => ({ login: accountOf(d, settings, { HOME: home }), ...readTarget(path.join(d, 'CLAUDE.md')) }));
+  const found = dirs.map(d => ({ login: accountOf(d, settings, { HOME: home }), ...readTarget(path.join(d, 'CLAUDE.md')) }))
+    .filter(t => providerOf(t.login, settings) !== 'codex');
   for (const t of found) if (t.error) log(`skip ${t.file}: ${t.error}`);
   return found;
 }
@@ -182,6 +183,89 @@ function remove({ home, settings, blocks = rulesFor(settings), sets = SETS, log 
   });
 }
 
+function linkTargets(home, settings) {
+  const logins = loginsOf(settings, { HOME: home });
+  return logins.filter(a => providerOf(a.id, settings) === 'codex').flatMap(a => {
+    const twin = logins.find(l => path.basename(l.dir) === path.basename(a.dir).replace(/^\.codex-/, '.claude-'));
+    const claudeDir = twin ? twin.dir : path.join(home, '.claude');
+    return [
+      { login: a.id, link: 'agents', file: path.join(a.dir, 'AGENTS.md'), want: path.join(claudeDir, 'CLAUDE.md') },
+      { login: a.id, link: 'skills', file: path.join(a.dir, 'skills'), want: path.join(home, '.claude', 'skills') },
+    ];
+  });
+}
+
+function linkState({ file, want }) {
+  try {
+    if (!fs.lstatSync(file).isSymbolicLink()) return 'conflict';
+    return path.resolve(path.dirname(file), fs.readlinkSync(file)) === want ? 'current' : 'outdated';
+  } catch (e) {
+    return e.code === 'ENOENT' ? 'absent' : 'conflict';
+  }
+}
+
+function linkStatus({ home, settings, log = () => {} }) {
+  const found = linkTargets(home, settings).map(t => ({ ...t, state: linkState(t) }));
+  for (const t of found) log(`${t.state} ${t.link} ${t.file}`);
+  return [...new Set(found.map(t => t.login))].map(login => {
+    const own = found.filter(t => t.login === login);
+    return { login, dir: path.dirname(own[0].file), links: Object.fromEntries(own.map(t => [t.link, t.state])) };
+  });
+}
+
+function makeLink(t, state) {
+  if (state === 'outdated') fs.unlinkSync(t.file);
+  fs.symlinkSync(t.want, t.file);
+}
+
+function relink(t, change, log) {
+  try {
+    change();
+    return true;
+  } catch (e) {
+    log(`warning: could not write ${t.file}: ${e.message}`);
+    return false;
+  }
+}
+
+function linkInstall({ home, settings, log = () => {} }) {
+  return linkTargets(home, settings).map(t => {
+    const state = linkState(t);
+    if (state === 'conflict') log(`left alone ${t.file}: a real file or folder is there, move it away first`);
+    if (state === 'current') log(`current ${t.link} ${t.file}`);
+    const written = (state === 'absent' || state === 'outdated') && relink(t, () => makeLink(t, state), log);
+    if (written) log(`${state === 'absent' ? 'linked' : 'relinked'} ${t.link} ${t.file}`);
+    return { login: t.login, link: t.link, file: t.file, state, written };
+  });
+}
+
+function linkRemove({ home, settings, log = () => {} }) {
+  return linkTargets(home, settings).map(t => {
+    const state = linkState(t);
+    if (state === 'conflict' || state === 'outdated') log(`left alone ${t.file}: it is not the link Beast Dash made`);
+    const written = state === 'current' && relink(t, () => fs.unlinkSync(t.file), log);
+    if (written) log(`unlinked ${t.link} ${t.file}`);
+    return { login: t.login, link: t.link, file: t.file, state, written };
+  });
+}
+
+async function askLinks({ home, settings, log, prompt }) {
+  const pending = linkTargets(home, settings).map(t => ({ ...t, state: linkState(t) }));
+  for (const t of pending) if (t.state === 'conflict') log(`left alone ${t.file}: a real file or folder is there, move it away first`);
+  const open = pending.filter(t => t.state === 'absent' || t.state === 'outdated');
+  if (!open.length) return;
+  if (!prompt) {
+    for (const t of open) log(`not linked ${t.file}: run node bin/agent-rules.js --link`);
+    return;
+  }
+  for (const t of open) {
+    const answer = await prompt(`Link ${t.file} to ${t.want} so Codex reads the same ${t.link === 'agents' ? 'rules' : 'skills'}? [y/N] `);
+    if (!/^y(es)?$/i.test(answer.trim())) { log(`left alone ${t.link} ${t.file}`); continue; }
+    const now = linkState(t);
+    if ((now === 'absent' || now === 'outdated') && relink(t, () => makeLink(t, now), log)) log(`${now === 'absent' ? 'linked' : 'relinked'} ${t.link} ${t.file}`);
+  }
+}
+
 async function ask({ home, settings, blocks, sets = SETS, log, prompt }) {
   const all = targets(home, settings, blocks, sets, log);
   for (const t of all) if (t.state === 'broken') warnBroken(t, log);
@@ -207,7 +291,7 @@ function terminalPrompt() {
   return { prompt, close: () => rl.close() };
 }
 
-module.exports = { rulesBlocks, rulesFor, prefsOf, prefsBlock, parseSets, stateOf, withRules, withoutRules, status, install, update, remove, ask, MARKS, SETS, PREFS, PREF_CHOICES };
+module.exports = { rulesBlocks, rulesFor, prefsOf, prefsBlock, parseSets, stateOf, withRules, withoutRules, status, install, update, remove, ask, linkStatus, linkInstall, linkRemove, askLinks, MARKS, SETS, PREFS, PREF_CHOICES };
 
 async function main() {
   const [flag, list] = process.argv.slice(2);
@@ -216,10 +300,13 @@ async function main() {
   if (flag === '--status') return status(base);
   if (flag === '--install') return install({ ...base, sets: parseSets(list) });
   if (flag === '--remove') return remove({ ...base, sets: parseSets(list) });
+  if (flag === '--link') return linkInstall(base);
+  if (flag === '--unlink') return linkRemove(base);
   if (flag !== '--ask') throw Object.assign(new Error('unknown option'), { usage: true });
-  if (!process.stdin.isTTY || !process.stdout.isTTY) return ask(base);
+  const askAll = async o => { await ask(o); await askLinks(o); };
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return askAll(base);
   const terminal = terminalPrompt();
-  try { return await ask({ ...base, prompt: terminal.prompt }); } finally { terminal.close(); }
+  try { return await askAll({ ...base, prompt: terminal.prompt }); } finally { terminal.close(); }
 }
 
 if (require.main === module) {

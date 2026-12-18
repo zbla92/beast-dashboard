@@ -42,9 +42,14 @@ const setupData = (scan = doneScan()) => ({
     { login: 'personal', file: '/home/u/.claude/CLAUDE.md', error: null, sets: { dashboard: 'current', context: 'absent', code: 'outdated', prefs: 'broken' } },
     { login: 'work', file: '/home/u/.claude-work/CLAUDE.md', error: 'not valid UTF-8', sets: null },
   ],
+  codex: [],
   prefs: { clearAfter: 'step', maxSubagents: 0, subagentModel: 'sonnet', planAsk: 'on' },
   scan,
 });
+const codexLogins = () => [
+  { login: 'cx', dir: '/home/u/.codex-cx', links: { agents: 'absent', skills: 'current' } },
+  { login: 'cy', dir: '/home/u/.codex-cy', links: { agents: 'conflict', skills: 'outdated' } },
+];
 
 const boot = (data, calls, page = {}) => {
   const HELP_LIVE = {};
@@ -125,6 +130,32 @@ test('rules buttons follow the states and send install or remove', async () => {
   await rowOf('Context').button('Add').fire('click');
   await rowOf('Dashboard').button('Remove').fire('click');
   assert.deepStrictEqual(calls.filter(c => c[0] === 'setup/apply').map(c => c[1].action), ['rules:context:install', 'rules:dashboard:remove']);
+});
+
+test('with no Codex login the page has no Codex section', async () => {
+  const { body } = await render();
+  assert.equal(body.all().filter(e => e.tag === 'h4' && e.text() === 'Codex logins').length, 0);
+});
+
+test('Codex logins show their link states, with Add or Update and Remove sending the links actions', async () => {
+  const { body, calls } = await render({ ...setupData(), codex: codexLogins() });
+  const logins = body.find('su-login').slice(2);
+  assert.equal(logins.length, 2);
+  assert.match(logins[0].text(), /cx.*\/home\/u\/\.codex-cx/);
+  assert.deepEqual(logins[0].find('su-st').map(e => e.text()), ['AGENTS.md: not linked', 'Skills: linked']);
+  assert.deepEqual(logins[1].find('su-st').map(e => e.text()), ['AGENTS.md: a real file is there', 'Skills: points elsewhere']);
+  assert.ok(logins[1].find('su-st')[0].classes().includes('conflict'));
+  const row = body.find('sr').find(r => r.find('sr-k')[0].text() === 'Rules and skills');
+  assert.ok(row.button('Add') && row.button('Remove') && !row.button('Update'));
+  await row.button('Add').fire('click');
+  await row.button('Remove').fire('click');
+  assert.deepStrictEqual(calls.filter(c => c[0] === 'setup/apply').map(c => c[1].action), ['links:codex:install', 'links:codex:remove']);
+});
+
+test('a scan item for the Codex links gets its own button label', async () => {
+  const scan = { ...doneScan(), items: [item('add', 'Link Codex', 'links:codex:install')] };
+  const { body } = await render({ ...setupData(scan), codex: codexLogins() });
+  assert.ok(body.find('su-item')[0].button('Link Codex rules and skills'));
 });
 
 test('the four knobs show their values and send pref actions', async () => {

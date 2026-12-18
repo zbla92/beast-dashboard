@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createScan, offered, ownText, checked, SCHEMA } = require('../lib/setupscan');
+const { createScan, offered, promptOf, ownText, checked, SCHEMA } = require('../lib/setupscan');
 const { createSetup } = require('../lib/setup');
 const { rulesBlocks, MARKS } = require('../bin/agent-rules');
 
@@ -230,6 +230,23 @@ test('the offered actions follow today\'s status', t => {
   assert.ok(!ids.includes('pref:subagentModel:inherit') && ids.includes('pref:subagentModel:haiku'));
   const install = offered(setup.status()).find(a => a.id === 'rules:code:install');
   assert.match(install.meaning, /of company$/);
+});
+
+test('the Codex links are offered and described only with a Codex login, install while a link is open and remove while one is made', t => {
+  const h = home(t);
+  const plain = scanIn(t, h).setup.status();
+  assert.ok(!offered(plain).some(a => a.id.startsWith('links:')));
+  assert.doesNotMatch(promptOf({ news: { sections: [] }, status: plain, own: '', actions: offered(plain) }), /Codex logins/);
+  const codexDir = path.join(h, '.codex-cx');
+  fs.mkdirSync(codexDir);
+  const settings = { accounts: [{ id: 'cx', dir: codexDir, provider: 'codex' }] };
+  const open = scanIn(t, h, { settings }).setup.status();
+  assert.deepEqual(offered(open).filter(a => a.id.startsWith('links:')).map(a => a.id), ['links:codex:install']);
+  assert.match(promptOf({ news: { sections: [] }, status: open, own: '', actions: offered(open) }), /## Codex logins, AGENTS.md and skills links\n\n- cx: agents absent, skills absent/);
+  fs.symlinkSync(path.join(h, '.claude', 'skills'), path.join(codexDir, 'skills'));
+  fs.symlinkSync(path.join(h, '.claude', 'CLAUDE.md'), path.join(codexDir, 'AGENTS.md'));
+  const done = scanIn(t, h, { settings }).setup.status();
+  assert.deepEqual(offered(done).filter(a => a.id.startsWith('links:')).map(a => a.id), ['links:codex:remove']);
 });
 
 test('rules:code:install is not offered when every login has the current code rules', t => {

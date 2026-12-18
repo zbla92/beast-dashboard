@@ -69,6 +69,7 @@ test('the status lists the six features in order, every login with its four sets
       { login: 'personal', file: file(h), error: null, sets: { dashboard: 'absent', context: 'absent', code: 'current', prefs: 'absent' } },
       { login: 'company', file: file(h, '.claude-company'), error: null, sets: { dashboard: 'absent', context: 'absent', code: 'absent', prefs: 'absent' } },
     ],
+    codex: [],
     prefs: { clearAfter: 'step', maxSubagents: 2, subagentModel: 'sonnet', planAsk: 'on' },
     scan: IDLE,
   });
@@ -88,11 +89,13 @@ test('only the listed actions parse; anything else is null', () => {
   assert.deepEqual(parseAction('pref:maxSubagents:3'), { kind: 'pref', name: 'maxSubagents', value: 3 });
   assert.deepEqual(parseAction('pref:subagentModel:inherit'), { kind: 'pref', name: 'subagentModel', value: 'inherit' });
   assert.deepEqual(parseAction('pref:planAsk:off'), { kind: 'pref', name: 'planAsk', value: 'off' });
+  assert.deepEqual(parseAction('links:codex:install'), { kind: 'links', name: 'codex', value: 'install' });
+  assert.deepEqual(parseAction('links:codex:remove'), { kind: 'links', name: 'codex', value: 'remove' });
   for (const id of FEATURES.map(f => f.id)) for (const v of ['on', 'off']) assert.ok(parseAction(`feature:${id}:${v}`), id);
   for (const bad of [undefined, null, 3, ['feature:plans:on'], {}, '', 'feature', 'feature:plans', 'feature:plans:on:x', 'feature:plans:yes', 'feature:devRoot:on',
     'feature:__proto__:on', 'feature:plans:toString', 'rules:all:install', 'rules:code:update', 'rules:constructor:install', 'rules:code:__proto__',
     'pref:maxSubagents:9', 'pref:maxSubagents:-1', 'pref:maxSubagents:03', 'pref:maxSubagents: 3', 'pref:maxSubagents:', 'pref:maxSubagents:3.0',
-    'pref:clearAfter:never', 'pref:__proto__:step', 'pref:constructor:step', 'pref:subagentModel:opus', 'pref:planAsk:yes', 'shell:rm:-rf', 'FEATURE:plans:on', ' feature:plans:on']) {
+    'pref:clearAfter:never', 'pref:__proto__:step', 'pref:constructor:step', 'pref:subagentModel:opus', 'pref:planAsk:yes', 'links:claude:install', 'links:codex:update', 'links:codex:__proto__', 'links:codex', 'shell:rm:-rf', 'FEATURE:plans:on', ' feature:plans:on']) {
     assert.equal(parseAction(bad), null, String(bad));
   }
 });
@@ -124,6 +127,23 @@ test('a rules action installs and removes one set on every login and logs each f
   assert.deepEqual(out.body.log, [`removed from code ${file(h)}`, `removed from code ${file(h, '.claude-company')}`]);
   assert.equal(read(h), '# mine\n');
   assert.deepEqual(saved, []);
+});
+
+test('a Codex login shows its links and the links action links and unlinks them, leaving a real file alone', async t => {
+  const h = home(t, { company: false });
+  const codexDir = path.join(h, '.codex-cx');
+  fs.mkdirSync(codexDir);
+  fs.writeFileSync(path.join(codexDir, 'AGENTS.md'), 'mine\n');
+  const { s } = setupIn(h, { accounts: [{ id: 'cx', dir: codexDir, provider: 'codex' }] });
+  assert.deepEqual(s.status().rules.map(r => r.login), ['personal']);
+  assert.deepEqual(s.status().codex, [{ login: 'cx', dir: codexDir, links: { agents: 'conflict', skills: 'absent' } }]);
+  const r = await s.apply('links:codex:install');
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.log, [`left alone ${path.join(codexDir, 'AGENTS.md')}: a real file or folder is there, move it away first`, `linked skills ${path.join(codexDir, 'skills')}`]);
+  assert.deepEqual(r.body.codex[0].links, { agents: 'conflict', skills: 'current' });
+  assert.equal(fs.readFileSync(path.join(codexDir, 'AGENTS.md'), 'utf8'), 'mine\n');
+  const out = await s.apply('links:codex:remove');
+  assert.deepEqual(out.body.codex[0].links, { agents: 'conflict', skills: 'absent' });
 });
 
 test('installing prefs writes the block for the stored prefs', async t => {
@@ -188,7 +208,7 @@ test('the routes: GET /api/setup, POST /api/setup/apply with 400 on a bad body o
   const port = await serve(t, s);
   const got = await call(port, '/api/setup', 'GET');
   assert.equal(got.status, 200);
-  assert.deepEqual(Object.keys(got.body), ['features', 'rules', 'prefs', 'scan']);
+  assert.deepEqual(Object.keys(got.body), ['features', 'rules', 'codex', 'prefs', 'scan']);
   for (const [body, error] of [[undefined, 'unknown action'], ['{}', 'unknown action'], ['{"action":"feature:plans"}', 'unknown action'], ['{"action":["pref:maxSubagents:3"]}', 'unknown action'],
     ['not json', 'bad request body'], ['[]', 'bad request body'], ['null', 'bad request body'], ['"pref:maxSubagents:3"', 'bad request body'], [JSON.stringify({ action: 'x'.repeat(5000) }), 'bad request body']]) {
     assert.deepEqual(await call(port, '/api/setup/apply', 'POST', body), { status: 400, body: { error } }, String(body).slice(0, 40));
@@ -199,7 +219,7 @@ test('the routes: GET /api/setup, POST /api/setup/apply with 400 on a bad body o
   assert.equal((await call(port, '/api/setup/nope', 'GET')).status, 404);
   const r = await call(port, '/api/setup/apply', 'POST', JSON.stringify({ action: 'pref:maxSubagents:3', file: '/etc/passwd', login: 'root' }));
   assert.equal(r.status, 200);
-  assert.deepEqual(Object.keys(r.body), ['features', 'rules', 'prefs', 'scan', 'log']);
+  assert.deepEqual(Object.keys(r.body), ['features', 'rules', 'codex', 'prefs', 'scan', 'log']);
   assert.equal(r.body.prefs.maxSubagents, 3);
   assert.deepEqual(saved, [{ prefs: { clearAfter: 'step', maxSubagents: 3, subagentModel: 'sonnet', planAsk: 'on' } }]);
 });
