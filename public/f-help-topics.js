@@ -1,6 +1,21 @@
 'use strict';
 const HELP = [
   {
+    id: 'whats-new',
+    title: 'What\'s new',
+    icon: 'sparkle',
+    short: 'What changed in each version of beast-dash, newest first, and what is new since you last looked.',
+    docs: 'docs/guide/whats-new.md',
+    live: true,
+  },
+  {
+    id: 'setup',
+    title: 'Your setup',
+    icon: 'sliders',
+    short: 'Switch features on or off, add the agent rules to your logins and set how Claude works with you, with a scan that suggests what to turn on.',
+    live: true,
+  },
+  {
     id: 'plans',
     title: 'Plans',
     icon: 'checkSquare',
@@ -800,14 +815,6 @@ const HELP = [
         ].join('\n'),
       },
     ],
-  },
-  {
-    id: 'whats-new',
-    title: 'What\'s new',
-    icon: 'sparkle',
-    short: 'What changed in each version of beast-dash, newest first, and what is new since you last looked.',
-    docs: 'docs/guide/whats-new.md',
-    live: true,
   },
 ];
 const HELP_LIVE = {};

@@ -1,0 +1,165 @@
+'use strict';
+FEAT.setup = (() => {
+  const SETS = [
+    ['dashboard', 'Dashboard', 'How an agent works with Beast Dash: uploads, plans, other chats, bots, secrets.'],
+    ['context', 'Context', 'Who does what, and when to clear the context.'],
+    ['code', 'Code', 'How to write code: match the repo, comments, commits, checks.'],
+    ['prefs', 'Preferences', 'The choices below, written as rules. Kept up to date when you change them.'],
+  ];
+  const STATE_LABEL = { absent: 'not added', current: 'added', outdated: 'older text', broken: 'broken' };
+  const KNOBS = [
+    ['clearAfter', 'Clear the context', 'When a plan is running, how often Claude suggests clearing.', [['step', 'After each step'], ['phase', 'After each phase'], ['off', 'Never']]],
+    ['subagentModel', 'Subagent model', 'The model subagents start on when a task names none.', [['sonnet', 'Sonnet'], ['haiku', 'Haiku'], ['inherit', 'Same as chat']]],
+    ['planAsk', 'Ask before a large request whether to make a plan', 'Chats ask first when a request has several steps or areas. Needs Plans on.', [['on', 'On'], ['off', 'Off']]],
+  ];
+  const SUBAGENT_LIMITS = Array.from({ length: 9 }, (_, n) => [n, n ? String(n) : 'No limit']);
+  const GROUPS = [['add', 'Add'], ['could', 'Could add'], ['skip', 'Not needed']];
+
+  const D = { data: null, error: null, sig: null };
+  const MOUNTS = new Map();
+
+  const paint = () => {
+    for (const [el, view] of MOUNTS) {
+      if (el.isConnected === false) MOUNTS.delete(el);
+      else el.replaceChildren(...view(D.data));
+    }
+  };
+
+  async function load() {
+    try {
+      D.data = await api('setup');
+      D.error = null;
+    } catch (e) {
+      D.error = e.message;
+    }
+    paint();
+  }
+
+  async function press(ctl, call) {
+    ctl.disabled = true;
+    ctl.classList.add('busy');
+    try { await call(); } catch (e) { toast(e.message, 'err'); }
+    paint();
+  }
+
+  async function apply(action) {
+    const { log, ...data } = await api('setup/apply', { action });
+    D.data = data;
+    for (const line of log.filter(l => /^(left alone|skip|warning)\b/.test(l))) toast(line);
+  }
+
+  async function scan() {
+    D.data = await api('setup/scan', {});
+  }
+
+  const sw = (on, action) => h('label', { class: 'sw' }, h('input', { type: 'checkbox', checked: on, onchange: ev => press(ev.target, () => apply(action(ev.target.checked))) }), h('i'));
+  const row = (label, hint, ctl, cls = '') => h('div', { class: 'sr ' + cls }, h('div', { class: 'sr-l' }, h('div', { class: 'sr-k' }, label), hint ? h('div', { class: 'sr-h' }, hint) : null), h('div', { class: 'sr-c' }, ctl));
+  const section = (title, note, ...rows) => h('div', { class: 'su-sec' }, h('h4', { class: 'su-h' }, title), note ? h('p', { class: 'su-note' }, note) : null, h('div', { class: 'su-card' }, rows));
+  const actionBtn = (label, action, cls = '') => h('button', { class: 'btn sm ' + cls, onclick: ev => press(ev.currentTarget, () => apply(action)) }, label);
+
+  function actionLabel(action) {
+    const [kind, name, value] = action.split(':');
+    if (kind === 'feature') return `Turn ${value} ${(D.data.features.find(f => f.id === name) || { label: name }).label}`;
+    if (kind === 'rules') return `${value === 'install' ? 'Add' : 'Remove'} ${SETS.find(s => s[0] === name)[1]} rules`;
+    if (name === 'maxSubagents') return `Subagents at a time: ${SUBAGENT_LIMITS[value][1]}`;
+    const [, label, , choices] = KNOBS.find(k => k[0] === name);
+    return `${label}: ${choices.find(c => c[0] === value)[1]}`;
+  }
+
+  function scanItem(it) {
+    return h('div', { class: 'su-item' },
+      h('div', { class: 'su-item-t' }, h('b', null, it.title), h('p', { class: 'su-why' }, it.why)),
+      it.action ? actionBtn(actionLabel(it.action), it.action) : null);
+  }
+
+  function scanBody(sc) {
+    if (sc.state === 'running') return [h('p', { class: 'su-why' }, 'Claude is looking at your setup…')];
+    if (sc.state === 'failed') return [h('p', { class: 'hp-err' }, 'The scan failed: ' + sc.error)];
+    if (sc.state === 'idle') return [h('p', { class: 'su-why' }, 'No scan yet. Scan asks Claude what is worth turning on.')];
+    return [
+      h('p', { class: 'su-sum' }, sc.summary),
+      ...GROUPS.map(([g, label]) => ({ label, items: sc.items.filter(it => it.group === g) }))
+        .filter(g => g.items.length)
+        .map(g => h('div', { class: 'su-group' }, h('div', { class: 'su-gh' }, g.label), g.items.map(scanItem))),
+    ];
+  }
+
+  function scanView(d) {
+    if (!d) return [];
+    const sc = d.scan;
+    return [h('div', { class: 'su-sec su-scanbox' },
+      h('div', { class: 'su-bar' }, h('h4', { class: 'su-h' }, 'What to set up'), h('span', { class: 'sp' }),
+        h('button', { class: 'btn sm', disabled: sc.state === 'running', onclick: ev => press(ev.currentTarget, scan) }, sc.state === 'idle' ? 'Scan' : 'Scan again')),
+      h('div', { class: 'su-card su-scan' }, scanBody(sc)))];
+  }
+
+  function loginRow(r) {
+    return h('div', { class: 'su-login' },
+      h('div', { class: 'su-login-n' }, h('b', null, r.login), h('span', { class: 'su-file' }, r.file)),
+      r.error
+        ? h('p', { class: 'hp-err su-err' }, r.error)
+        : h('div', { class: 'su-states' }, SETS.map(([id, label]) => h('span', { class: 'badge su-st ' + r.sets[id] }, `${label}: ${STATE_LABEL[r.sets[id]]}`))));
+  }
+
+  function setRow([id, label, desc], logins) {
+    const states = logins.map(r => r.sets[id]);
+    const broken = logins.filter(r => r.sets[id] === 'broken').map(r => r.login);
+    const hint = broken.length ? `${desc} Broken in ${broken.join(', ')}: fix the markers by hand.` : desc;
+    return row(label, hint, h('span', { class: 'su-btns' },
+      states.some(s => s === 'absent' || s === 'outdated') ? actionBtn(states.includes('absent') ? 'Add' : 'Update', `rules:${id}:install`, 'primary') : null,
+      states.some(s => s === 'current' || s === 'outdated') ? actionBtn('Remove', `rules:${id}:remove`, 'ghost') : null), 'su-wrap');
+  }
+
+  function knobRow([key, label, hint, choices], prefs) {
+    return row(label, hint, h('span', { class: 'seg' }, choices.map(([v, l]) =>
+      h('button', { class: 'segb' + (prefs[key] === v ? ' on' : ''), onclick: ev => press(ev.currentTarget, () => apply(`pref:${key}:${v}`)) }, l))), 'su-wrap');
+  }
+
+  function limitRow(prefs) {
+    const pick = h('select', { class: 'txt sm', onchange: ev => press(ev.target, () => apply('pref:maxSubagents:' + ev.target.value)) },
+      SUBAGENT_LIMITS.map(([n, l]) => h('option', { value: n, selected: n === prefs.maxSubagents }, l)));
+    return row('Most subagents at a time', 'How many subagents one chat runs at once.', pick);
+  }
+
+  function pageView(d) {
+    if (!d) return [h('p', { class: D.error ? 'hp-err' : 'dim' }, D.error ? 'Could not load your setup: ' + D.error : 'Loading…')];
+    const logins = d.rules.filter(r => !r.error);
+    return [
+      section('Features', null, d.features.map(f => row(f.label, null, sw(f.on, on => `feature:${f.id}:${on ? 'on' : 'off'}`)))),
+      h('div', { class: 'su-sec' },
+        h('h4', { class: 'su-h' }, 'Agent rules'),
+        h('p', { class: 'su-note' }, 'Rules Claude reads in every chat. The buttons change them in every login at once; only the marked block is written.'),
+        h('div', { class: 'su-card' }, d.rules.map(loginRow)),
+        h('div', { class: 'su-card' }, SETS.map(s => setRow(s, logins)))),
+      section('Preferences', 'Written into the Preferences rules once that set is added.',
+        knobRow(KNOBS[0], d.prefs), limitRow(d.prefs), knobRow(KNOBS[1], d.prefs), knobRow(KNOBS[2], d.prefs)),
+    ];
+  }
+
+  const slot = (body, cls, view) => {
+    const el = $('.' + cls, body) || body.appendChild(h('div', { class: cls }));
+    MOUNTS.set(el, view);
+    el.replaceChildren(...view(D.data));
+  };
+
+  HELP_LIVE.setup = async body => {
+    slot(body, 'su-scan-slot', scanView);
+    slot(body, 'su-page', pageView);
+    await load();
+  };
+
+  const whatsNew = HELP_LIVE['whats-new'];
+  HELP_LIVE['whats-new'] = async body => {
+    slot(body, 'su-scan-slot', scanView);
+    await Promise.all([whatsNew(body), load()]);
+  };
+
+  function onState() {
+    const sig = JSON.stringify(S.setupScan);
+    if (sig === D.sig) return;
+    D.sig = sig;
+    if (MOUNTS.size) load();
+  }
+
+  return { onState };
+})();

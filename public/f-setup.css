@@ -1,0 +1,33 @@
+.hpmodal .su-sec { margin: 18px 0 0; }
+.hpmodal .su-h { margin: 0 2px 6px; font-size: var(--fs-md); font-weight: 600; color: var(--text); }
+.hpmodal .su-note { margin: 0 2px 8px; color: var(--dim); font-size: var(--fs-sm); line-height: 1.45; }
+.hpmodal .su-card { border: 1px solid var(--card-edge); border-radius: var(--r-lg); overflow: hidden; }
+.hpmodal .su-card + .su-card { margin-top: 10px; }
+.hpmodal .su-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.hpmodal .su-bar .su-h { margin: 0; }
+.hpmodal .su-scan { padding: 4px 14px 10px; }
+.hpmodal .su-sum { margin: 10px 0 4px; color: var(--text); font-size: var(--fs-md); line-height: 1.5; }
+.hpmodal .su-why { margin: 4px 0 0; color: var(--muted); font-size: var(--fs-md); line-height: 1.45; }
+.hpmodal .su-scan > .su-why { margin: 10px 0 0; }
+.hpmodal .su-scan > .hp-err { margin: 10px 0 0; }
+.hpmodal .su-gh { margin: 12px 0 2px; color: var(--dim); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.hpmodal .su-item { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line2); }
+.hpmodal .su-item-t { flex: 1; min-width: 0; font-size: var(--fs-md); }
+.hpmodal .su-item .btn { flex: none; }
+.hpmodal .su-login { padding: 10px 14px; }
+.hpmodal .su-login + .su-login { border-top: 1px solid var(--line2); }
+.hpmodal .su-login-n { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: var(--fs-md); }
+.hpmodal .su-file { color: var(--dim); font-family: var(--mono); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.hpmodal .su-states { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.hpmodal .su-st { color: var(--muted); background: var(--fill2); }
+.hpmodal .su-st.current { color: var(--green); background: color-mix(in srgb, var(--green) 14%, transparent); }
+.hpmodal .su-st.outdated { color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }
+.hpmodal .su-st.broken { color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); }
+.hpmodal .su-err { margin: 6px 0 0; }
+.hpmodal .su-btns { display: flex; gap: 6px; }
+.hpmodal .btn.busy { opacity: .55; }
+@media (max-width: 900px) {
+  .hpmodal .su-wrap { flex-wrap: wrap; }
+  .hpmodal .su-wrap .sr-l { flex-basis: 100%; }
+  .hpmodal .su-item { align-items: flex-start; flex-wrap: wrap; }
+}
