@@ -195,8 +195,8 @@ const isBotSession = name => { const rec = claude.get(name); return !!((rec && r
 const BOT_STAYS = specialists.BOT_STAYS;
 const botFolder = cwd => specialists.inBotRoot(cwd);
 async function newChat(b) {
-  const cwd = b.cwd !== undefined ? roots.chatFolder(b.cwd, settings.get().devRoot, projects.map(p => p.path)) : targetCwd(b.target);
-  if (!cwd) return { status: 400, body: { ok: false, error: b.cwd !== undefined ? 'cwd must be an existing folder inside the dev folder' : 'unknown target' } };
+  const cwd = b.cwd === undefined ? targetCwd(b.target) : typeof b.cwd === 'string' && path.isAbsolute(b.cwd) && path.resolve(b.cwd) === __dirname ? __dirname : roots.chatFolder(b.cwd, settings.get().devRoot, projects.map(p => p.path));
+  if (!cwd) return { status: 400, body: { ok: false, error: b.cwd !== undefined ? 'cwd must be an existing folder inside the dev folder or the Beast Dash folder' : 'unknown target' } };
   if (botFolder(cwd)) return { status: 409, body: { ok: false, error: BOT_STAYS } };
   const r = b.empty === true ? await headless.startEmptyChat(cwd, b.account) : await headless.startChat(cwd, b.account, b.text);
   setTimeout(tick, 300);

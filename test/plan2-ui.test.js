@@ -481,6 +481,7 @@ const lifeBoot = async ({ sums, archived = [], files = false, stored = null, pho
     window: { dispatchEvent() {} }, Event: class {}, setTimeout, clearTimeout,
     $: sel => sel === '.termmain' ? main : sel === '#toasts' ? { append: el => calls.undo.push(el) } : { after() {} },
     claudeOf: name => (S.runtime.sessions.find(x => x.name === name) || {}).claude || null,
+    restingState: cl => ['idle', 'needs-you'].includes(cl.state),
     sessTitle: x => x.name, ago: () => '3d', toast: (msg, kind) => calls.toast.push([msg, kind]),
     api: async (path, body) => {
       calls.api.push(body ? [path, JSON.parse(JSON.stringify(body))] : [path]);
@@ -1851,4 +1852,33 @@ test('a waiting loose end answers inline through plan-answer', async () => {
   find(row, n => n.tag === 'button' && t.dom.text(n) === 'Answer')[0].attrs.onclick();
   await tick();
   assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-answer'), ['plan-answer', { id: 'web/ask', q: 'q1', text: 'copy them' }]);
+});
+
+const says = text => ({ k: 'text', text });
+const runs = cmd => ({ k: 'tool', name: 'Bash', cmd, done: true });
+const conv = (...steps) => ({ turns: [{ role: 'user', text: 'go' }, { role: 'assistant', steps }] });
+const freshCard = (t, tr, lv = null) => t.p.convTail('claude-a', lv, tr).map(n => t.dom.text(n)).join('');
+
+test('the Clear and continue card shows when the chat moved its plan in the turn, without the word /clear', async () => {
+  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'idle', mode: 'chat' } });
+  const moved = ['plan done T10 --gate "green"', 'cd /x/web && plan fail T3 --gate "red"', 'git diff | wc -l; plan next "T11 to T13"', '~/bd/bin/plan ask "Keep it?" --blocks T5'];
+  for (const cmd of moved) assert.ok(freshCard(t, conv(runs(cmd), says('Say nastavi and I will run T11 to T13'))).startsWith('Fresh context, same plan'), cmd);
+  const later = { turns: [...conv(runs('plan done T10')).turns, { role: 'event', text: 'agent finished' }, { role: 'assistant', steps: [says('Noted')] }] };
+  assert.ok(freshCard(t, later).startsWith('Fresh context'));
+  assert.ok(freshCard(t, conv(says('Done. Run /clear and continue'))).startsWith('Fresh context'));
+});
+
+test('no Clear and continue card for a turn that did not move the plan, or while a turn or a /clear job is on', async () => {
+  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'idle', mode: 'chat' } });
+  for (const cmd of ['plan start T11', 'plan show', 'plan use one', 'npm test', 'echo explain done']) assert.strictEqual(freshCard(t, conv(runs(cmd), says('Here it is'))), '', cmd);
+  assert.strictEqual(freshCard(t, { turns: [...conv(runs('plan done T10')).turns, { role: 'user', text: 'and now?' }, { role: 'assistant', steps: [says('Like this')] }] }), '');
+  assert.strictEqual(freshCard(t, conv(runs('plan done T10')), { turn: true }), '');
+  t.S.claude = { schedule: [{ id: 'j1', session: 'claude-a', state: 'waiting', prompts: ['/clear', 'Continue'] }] };
+  assert.strictEqual(freshCard(t, conv(runs('plan done T10'))), '');
+  const busy = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'working', mode: 'chat' } });
+  assert.strictEqual(freshCard(busy, conv(runs('plan done T10'))), '');
+  const term = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'idle' } });
+  assert.strictEqual(freshCard(term, conv(runs('plan done T10'))), '');
+  const loose = await lifeBoot({ sums: [plan('web/one', 'web')], claude: { state: 'idle', mode: 'chat' } });
+  assert.strictEqual(freshCard(loose, conv(runs('plan done T10'))), '');
 });

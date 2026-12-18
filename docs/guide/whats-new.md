@@ -11,6 +11,9 @@
 - **The side chat takes attachments**: the clip button, pasting a file or dropping one on the panel.
 - **A damaged `~/.claude.json` no longer stops chats from starting**: chats run Claude Code with
   `CLAUDE_CODE_RESTORE_CONFIG_FROM_BACKUP=1`, so it restores the file from its newest good backup (Claude Code 2.1.348+).
+- **Clear and continue shows at every natural break in a plan**: when a chat stops after marking a step done or
+  failed, updating the Next note or asking a question since your last message, not only when Claude writes `/clear`.
+- **`bd-chat new --cwd` accepts the Beast Dash folder itself**, so a chat can work on the dashboard's own repo.
 - **Removed:** the Recap on Home (what you did today and yesterday, per project) and `GET /api/recap`. Cost and the
   spend chart stay.
 
