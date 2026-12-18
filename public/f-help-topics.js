@@ -102,7 +102,7 @@ const HELP = [
           '',
           'The pick is stored per tmux session, so it survives `/clear`: the next session reads the Next note and carries on.',
           '',
-          'When a chat on a plan stops after moving the plan since your last message (a step done or failed, the Next note updated, a question asked), or its last reply asks you to `/clear`, a **Clear and continue** card appears under it (**Your setup** can limit it to a finished phase or to `/clear` only): it queues `/clear` and, once that is done, "Continue the plan <topic>".',
+          'When a chat on a plan stops after moving the plan since your last message (a step done or failed, the Next note updated, a question asked), or its last reply asks you to `/clear`, a card with two buttons appears under it (**Your setup** can limit it to a finished phase or to `/clear` only). **Continue once** queues `/clear` and, once that is done, "Continue the plan <topic>". **Run plan to the end** keeps doing that by itself until the plan is finished, even with every device closed: Claude answers its own questions, tries again after a failed step, and ends with what it did, what is left for you and what it decided. The line under the chat turns it off.',
         ].join('\n'),
       },
       {

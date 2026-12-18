@@ -93,7 +93,7 @@ FEAT.worktrees = (() => {
     const diffBox = h('div', { class: 'cvd-box wtx-diff hidden', 'data-root': w.path });
     const panel = h('div', { class: 'wtx-panel hidden' });
     const run = async (label, fn) => {
-      try { const r = await fn(); toast(label + (r?.out ? '\n' + r.out.split('\n').slice(-3).join('\n') : ''), 'ok'); }
+      try { const r = await fn(); if (r?.out) toast(label + '\n' + r.out.split('\n').slice(-3).join('\n'), 'ok'); }
       catch (e) { toast(label + ' failed: ' + e.message + (e.conflicts?.length ? '\n' + e.conflicts.slice(0, 6).join('\n') : ''), 'err'); }
       uiState.delete(p.id + '|' + w.path);
       if (cache[p.id]) cache[p.id].at = 0;

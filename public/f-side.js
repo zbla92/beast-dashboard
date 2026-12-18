@@ -77,7 +77,6 @@ FEAT.side = (() => {
   function putInto(text, key) {
     FEAT.quotes.add(ST.parent, text);
     if (key) ST.put.add(key);
-    toast('Added to the message box', 'ok');
     if (isPhone()) hide(); else paint();
   }
 

@@ -71,7 +71,7 @@ async function api(path, body) {
   return j;
 }
 function toast(msg, kind = '') { const t = h('div', { class: 'toast ' + kind }, msg); $('#toasts').append(t); setTimeout(() => { t.style.opacity = '0'; t.style.transition = '.3s'; setTimeout(() => t.remove(), 300); }, kind === 'err' ? 7000 : 3500); }
-async function act(label, p) { try { const r = await p; toast(label + (r?.out ? '\n' + r.out.split('\n').slice(-3).join('\n') : ''), 'ok'); return r; } catch (e) { toast(label + ' failed: ' + e.message, 'err'); throw e; } }
+async function act(label, p, confirms) { try { const r = await p; if (r?.out || confirms) toast(label + (r?.out ? '\n' + r.out.split('\n').slice(-3).join('\n') : ''), 'ok'); return r; } catch (e) { toast(label + ' failed: ' + e.message, 'err'); throw e; } }
 
 // ---------- feature modules (public/f-*.js, ) ----------
 // Each f-<name>.js registers FEAT.<name> = { hooks }. app.js calls a hook on every feature that has it, in load order;
@@ -594,7 +594,7 @@ function takeRefocus(box, name) { if (box.id !== 'term-chat' || refocusAfterRelo
 function reloadIntoNewBuild() {
   if (reloadWaits(document.hidden, Date.now() - WATCH.input)) return;
   const go = () => (SHELL.wipe ? clearDevice() : Promise.resolve()).then(() => location.replace(contextUrl()));
-  if (safeToReload()) { try { sessionStorage.setItem('bd.updated', '1'); if (!TOUCH && TERM.active && document.activeElement?.closest('#term-chat .creply')) sessionStorage.setItem(REFOCUS_KEY, TERM.active); } catch {} go(); return; }
+  if (safeToReload()) { try { if (!TOUCH && TERM.active && document.activeElement?.closest('#term-chat .creply')) sessionStorage.setItem(REFOCUS_KEY, TERM.active); } catch {} go(); return; }
   if (!$('#newbuild')) document.body.append(h('button', { id: 'newbuild', class: 'btn primary', onclick: go }, ico('refresh', 14), 'Dashboard updated — reload'));
 }
 function closeTermPanel(pop = true) { if (!TERM.open) return; TERM.open = false; renderTermPanel(); renderRail(); if (UI.view === 'home') renderStats(); if (pop) leaveChats(); if (TOUCH) requestAnimationFrame(() => window.scrollTo(0, TERM.pageY || 0)); }
@@ -893,12 +893,11 @@ async function restoreClaude(tmux) {
     const ok = items.filter(x => x.ok);
     if (!items.length) toast('Nothing to restore', 'err');
     for (const x of items.filter(x => !x.ok)) toast(`Restore ${x.tmux} failed: ${x.error}`, 'err');
-    if (ok.length) toast('Restored ' + ok.map(x => x.name || x.tmux).join(', '), 'ok');
     if (tmux && ok.length) openTerm(ok[0].name || ok[0].tmux);
   } catch (e) { toast('Restore failed: ' + e.message, 'err'); }
 }
 async function startClaude(p, account, opts = {}, quiet) {
-  try { const r = await api('claude', { id: p.id, account, ...opts }); toast(r.existed ? `Attaching to ${r.name}` : `Started ${r.name} (${account}, chat)`, 'ok'); openTerm(r.name, { chat: true }); }
+  try { const r = await api('claude', { id: p.id, account, ...opts }); openTerm(r.name, { chat: true }); }
   catch (e) { toast('Chat failed: ' + e.message, 'err'); }
 }
 async function claudeMenu(ev, p) {
@@ -1361,7 +1360,7 @@ async function restartSession(it) {
 }
 async function restartChatNow(it) {
   toast('Restarting ' + (it.project || it.name) + '…');
-  try { const r = await api('claude-restart', { session: it.name }); toast(r.version ? 'Restarted on Claude Code ' + r.version : 'Restarted', 'ok'); }
+  try { await api('claude-restart', { session: it.name }); }
   catch (e) { toast('Restart failed: ' + e.message, 'err'); }
 }
 async function handoffTo(it, to) {
@@ -1429,7 +1428,7 @@ function renderTunnels() {
     el.append(
       h('h3', null, gl('⇄ Exposed ports (socat → '), h('span', { class: 'mono', id: 'tun-ip' }, S.host.tsIp || '?'), ')', h('span', { class: 'sp' }),
         h('label', { class: 'sw-row', style: 'margin:0;font-size:12px;color:var(--muted)' }, h('input', { type: 'checkbox', id: 'tun-auto', checked: S.settings.autoExpose, onchange: e => { if (e.target.checked && !confirm(AUTO_EXPOSE_WARN)) { e.target.checked = false; return; } api('settings', { autoExpose: e.target.checked }).then(() => toast('autoExpose ' + (e.target.checked ? 'on' : 'off'))); } }), 'auto-expose loopback ports'),
-        h('button', { class: 'btn sm', onclick: () => act('Rebuild tunnels', api('expose-rebuild', {})) }, gl('↻ Rebuild all')),
+        h('button', { class: 'btn sm', onclick: () => act('Rebuild tunnels', api('expose-rebuild', {}), true) }, gl('↻ Rebuild all')),
         h('button', { class: 'btn sm ghost', onclick: () => { UI.showTunnels = false; renderTunnels(); } }, gl('✕'))),
       h('div', { class: 'row', style: 'border-top:0;padding-top:0' }, h('span', null, 'Expose manually:'), inp, h('button', { class: 'btn sm', onclick: doExpose }, 'expose'), h('span', { class: 'note', style: 'margin:0' }, 'Manual ports are pinned: they stay forwarded until you remove them, even if nothing listens yet.')),
       h('div', { id: 'tun-rows' }),
@@ -1618,8 +1617,8 @@ function convTurn(turn, name) {
       turn.text ? userBody(turn.text) : null);
 }
 function syncChildren(parent, items) {
+  for (const el of [...parent.children]) if (!items.includes(el)) el.remove();
   items.forEach((el, i) => { if (parent.children[i] !== el) parent.insertBefore(el, parent.children[i] || null); });
-  while (parent.children.length > items.length) parent.lastElementChild.remove();
 }
 const elapsedTxt = since => durTxt(Math.max(0, Date.now() - since));
 setInterval(() => { if (!document.hidden) for (const el of document.querySelectorAll('.wtimer[data-since]')) el.textContent = elapsedTxt(+el.dataset.since); }, 1000);
@@ -1724,12 +1723,12 @@ function composer(box, name, cl, conv, scroller, o, busy, justSent, jobs, prevDr
   const drawOnAttached = async () => {
     const [path, file] = [...drawable].filter(([p]) => ta.value.includes(p)).pop();
     const blob = await FEAT.draw.edit(file); if (!blob) return;
-    try { const p = await uploadFile(new File([blob], 'drawn.png', { type: 'image/png' }), { session: name }); ta.value = ta.value.replace(path, p); drawable.delete(path); drawable.set(p, blob); grow(); syncDraw(); ta.focus(); toast('drawing attached', 'ok'); } catch (e) { toast('upload failed: ' + e.message, 'err'); }
+    try { const p = await uploadFile(new File([blob], 'drawn.png', { type: 'image/png' }), { session: name }); ta.value = ta.value.replace(path, p); drawable.delete(path); drawable.set(p, blob); grow(); syncDraw(); ta.focus(); } catch (e) { toast('upload failed: ' + e.message, 'err'); }
   };
   ta.addEventListener('input', syncDraw);
   const attachFiles = async files => { files = [...files].filter(Boolean); if (!files.length) return;
     for (const f of files) { if (files.length > 1 || f.size > 2e6) toast('uploading ' + (f.name || 'image') + '…'); try { const p = await uploadFile(f, { session: name }); ta.value = (ta.value ? ta.value.replace(/\s*$/, ' ') : '') + p + ' '; if (/^image\/(png|jpeg|gif|webp)$/.test(f.type)) drawable.set(p, f); grow(); syncDraw(); } catch (e) { toast('upload failed: ' + e.message, 'err'); } }
-    ta.focus(); toast(files.length > 1 ? `${files.length} files attached — describe what to do with them and send` : 'attached — describe what to do with it and send', 'ok'); };
+    ta.focus(); };
   fileIn.addEventListener('change', () => { const fs = [...fileIn.files]; fileIn.value = ''; attachFiles(fs); });
   ta.addEventListener('paste', ev => { const dt = ev.clipboardData; if (!dt) return; const txt = dt.getData('text/plain'); if (txt.length >= PASTE_AS_FILE) { ev.preventDefault(); attachFiles([new File([txt], `paste-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}.txt`, { type: 'text/plain' })]); return; } if (txt) return; const fs = [...(dt.files || [])]; if (fs.length) { ev.preventDefault(); attachFiles(fs); } });
   const attach = h('button', { class: 'btn sm ghost qk', title: 'attach files — photo, screenshot, CSV, PDF, anything up to 100 MB (or drop / paste them here)', onclick: () => fileIn.click() }, ico('clip', 15));
@@ -1847,7 +1846,6 @@ function toggleChatFocus() {
   CHAT.focus = !CHAT.focus; try { localStorage.setItem('bd.chat.focus', CHAT.focus ? '1' : '0'); } catch {}
   for (const { conv } of spots) conv.classList.toggle('focus', CHAT.focus);
   for (const { scroller, anchor, was, atEnd } of spots) { if (atEnd) scroller.scrollTop = scroller.scrollHeight; else if (anchor) scroller.scrollTop += anchor.getBoundingClientRect().top - was; }
-  toast(CHAT.focus ? 'Focus on: tool calls hidden' : 'Focus off: tool calls shown');
 }
 const UPLOAD_MAX_MB = 100;   // same as the server
 // images: downscaled to 1568px on the long edge (what Claude uses anyway); anything else raw, keeping its name. Returns the server path.
@@ -2049,7 +2047,7 @@ function voiceButton(ta, chatKey) {
     const add = v => (v.trim() ? v.replace(/\s*$/, ' ') : '') + final;
     if (!box) { saveDraft(chatKey, add(loadDraft(chatKey))); toast('saved in the chat\'s draft — open the chat to send it', 'ok'); return; }
     box.value = add(box.value); box.dispatchEvent(new Event('input'));   // that box's own grow(): height + saved draft
-    box.focus({ preventScroll: true }); box.setSelectionRange(box.value.length, box.value.length); box.scrollTop = box.scrollHeight; toast('check the text, then send', 'ok');
+    box.focus({ preventScroll: true }); box.setSelectionRange(box.value.length, box.value.length); box.scrollTop = box.scrollHeight;
   };
   const writingBar = () => {
     clearInterval(ovTimer); ovTimer = setInterval(placeBar, 500);
@@ -2459,7 +2457,7 @@ function settingsModal() {
         row('Tunnels', `${S.runtime.exposures.length} loopback ports forwarded onto ${S.host.tsIp || 'the tailscale IP'} (socat) so your laptop reaches them without ssh -L`, h('button', { class: 'btn sm', onclick: () => { m.classList.add('hidden'); UI.showTunnels = true; renderTunnels(); window.scrollTo(0, 0); } }, 'Open')),
         row('Auto-expose', 'forward every loopback-bound project port automatically', h('label', { class: 'sw' }, auto, h('i'))),
         row('Stop idle services', 'hours without traffic or CPU before a dev server, process or container outside tmux is stopped like its ■ button · 0 = off', txt('idleStopHours', { type: 'number', class: 'txt sm', min: 0, max: 72 })),
-        row('Projects', `rescan ${home(S.host.devRoot || '~')} for new folders`, h('button', { class: 'btn sm', onclick: () => act('Rescan', api('rescan', {})) }, 'Rescan')),
+        row('Projects', `rescan ${home(S.host.devRoot || '~')} for new folders`, h('button', { class: 'btn sm', onclick: () => act('Rescan', api('rescan', {}), true) }, 'Rescan')),
         row('State backup', 'nightly tar of sessions, labels, push subscriptions, settings, schedule — 7 kept', h('a', { href: '/api/backup', class: 'btn sm' }, 'Download')),
         row('Cached app on this device', 'app files kept here so it opens without waiting for the network · clear it if the app looks broken', h('button', { class: 'btn sm', onclick: () => clearDevice().then(() => location.reload()) }, 'Clear'))),
       sect('notifications', 'Notifications', 'bell', 'var(--pink)',
@@ -2769,7 +2767,7 @@ function paletteItems() {
     { kind: 'action', label: 'Bots', sub: 'specialists and their calls', icon: '▤', hay: 'bots specialists view', run: () => goView('bots'), rank: 29 },
     { kind: 'action', label: 'Downloads', sub: '~/Downloads on the server', icon: '⬇', hay: 'downloads files reports', run: downloadsModal, rank: 31 },
     { kind: 'action', label: 'Settings', sub: '', icon: '⚙', hay: 'settings config push notifications', run: settingsModal, rank: 33 },
-    { kind: 'action', label: 'Rescan projects', sub: '', icon: '↻', hay: 'rescan projects', run: () => act('Rescan', api('rescan', {})), rank: 34 },
+    { kind: 'action', label: 'Rescan projects', sub: '', icon: '↻', hay: 'rescan projects', run: () => act('Rescan', api('rescan', {}), true), rank: 34 },
     { kind: 'action', label: 'Search conversations', sub: 'type ? followed by words — every session, both accounts', icon: '🔍', hay: 'search conversations transcripts find', run: () => setTimeout(() => openPalette('search'), 0), rank: 27 },
     ...(FEAT.newproj ? [{ kind: 'action', label: 'New project', sub: 'make a folder, git init, then start a chat in it', icon: '＋', hay: 'new project create folder repo init', run: () => FEAT.newproj.open(), rank: 29 }] : []),
     { kind: 'action', label: 'Home', sub: 'stats · agents · running', icon: '⌂', hay: 'home dashboard', run: () => goView('home'), rank: 28 });
@@ -2972,4 +2970,3 @@ if (RESET_CACHE) {
   history.replaceState(history.state, '', u.pathname + u.search + u.hash);
   if (!navigator.serviceWorker?.controller) wipeDevice();
 }
-try { if (sessionStorage.getItem('bd.updated')) { sessionStorage.removeItem('bd.updated'); setTimeout(() => toast('updated to the latest version', 'ok'), 1200); } } catch {}

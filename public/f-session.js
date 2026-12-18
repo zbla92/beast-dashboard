@@ -149,9 +149,7 @@
         const r = await api('chat-new', message ? { text: message, account: ST.acct, target: targetOf(c) } : { empty: true, account: ST.acct, target: targetOf(c) });
         localStorage.setItem('bd.ns.tab', 'new');
         mic?.moveLang(r.name);
-        if (!message) toast(`Empty chat opened in ${c.name} (${ST.acct})`, 'ok');
-        else if (!r.sent) { saveDraft(r.name, message); toast('Chat started, but the first message did not arrive (' + (r.error || 'runner not ready') + '). It is in the chat box — press Send.', 'err'); }
-        else toast(`Chat started in ${c.name} (${ST.acct})`, 'ok');
+        if (message && !r.sent) { saveDraft(r.name, message); toast('Chat started, but the first message did not arrive (' + (r.error || 'runner not ready') + '). It is in the chat box — press Send.', 'err'); }
         finish(); openTerm(r.name, { chat: true });
       } catch (e) {
         status.classList.remove('hidden'); status.textContent = 'Could not start the chat: ' + e.message;
@@ -232,7 +230,7 @@
     const go = async c => {
       if (busy || c.cwd === here) return; busy = true; list.classList.add('busy');
       status.classList.remove('hidden'); status.classList.add('wait'); status.textContent = `Moving to ${c.name}…`;
-      try { await api('chat-move', { session: name, target: targetOf(c) }); toast(`Chat moved to ${c.name} — same conversation, new folder`, 'ok'); close(); }
+      try { await api('chat-move', { session: name, target: targetOf(c) }); close(); }
       catch (e) { status.classList.remove('wait'); status.textContent = 'Could not move: ' + e.message; busy = false; list.classList.remove('busy'); }
     };
     const row = c => h('div', { class: 'ntrow ns-prow' + (c.cwd === here ? ' on' : ''), title: c.cwd === here ? 'the chat is here now' : '', onclick: () => go(c) }, tileOf(c), h('div', { class: 'ntn' }, h('div', { class: 'ntt' }, c.name), h('div', { class: 'nts' }, subOf(c))), c.cwd === here ? h('span', { class: 'dim ns-why' }, 'here now') : null);

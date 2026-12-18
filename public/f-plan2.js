@@ -15,7 +15,7 @@
   const PV = { phone: false, ctx: null, rerender: null, seen: null };
   const VIEW = {};
   const PH = { name: null };
-  const ST = { sums: [], requests: [], busy: false, again: false, sig: '', skey: null, was: false, timer: 0 };
+  const ST = { sums: [], requests: [], busy: false, again: false, sig: '', skey: null, was: false, timer: 0, auto: '{}' };
   const DET = {};
   const STALE = new Set();
   const FETCHING = new Set();
@@ -195,7 +195,7 @@
     const cl = claudeOf(target);
     if (cl.state === 'permission') { toast('Claude is at a permission prompt — answer it first', 'err'); return false; }
     try { await api('send', { session: target, text }); } catch (e) { toast(e.message, 'err'); return false; }
-    toast('Sent to ' + sessLabel(target), 'ok');
+    if (target !== TERM.active) toast('Sent to ' + sessLabel(target), 'ok');
     return true;
   }
 
@@ -241,19 +241,43 @@
     try { await api('schedule', { session: name, at: Date.now(), prompts: ['/clear', continueMsg(p.topic)], whenFree: true }); toast('Clearing, then continuing ' + p.topic, 'ok'); } catch (e) { toast(e.message, 'err'); } finally { SENDING.delete(key); }
   }
 
-  function convTail(name, lv, t) {
-    const p = enabled() ? planFor(ST.sums, name) : null; const cl = claudeOf(name);
-    if (!p || !cl || cl.mode !== 'chat' || !restingState(cl) || (lv && lv.turn) || clearJob(name) || !clearDue(p, t)) return [];
+  async function runToEnd(name, p) {
+    const key = name + '|/clear';
+    if (SENDING.has(key)) return;
+    SENDING.add(key);
+    try { await api('plan-auto', { session: name, topic: p.topic, on: true }); toast('Running ' + p.topic + ' to the end', 'ok'); } catch (e) { toast(e.message, 'err'); } finally { SENDING.delete(key); }
+  }
+
+  async function stopAuto(name) {
+    try { await api('plan-auto', { session: name, on: false }); toast('The plan no longer runs by itself', 'ok'); } catch (e) { toast(e.message, 'err'); }
+  }
+
+  const AUTO_TRIES = 5;
+  const autoOf = name => ((S.claude && S.claude.planAuto) || {})[name] || null;
+  const autoStuck = (name, lv, auto) => auto.tries >= AUTO_TRIES && !(lv && lv.turn) && restingState(claudeOf(name) || {}) && !clearJob(name);
+
+  function clearCard(name, lv, t, auto) {
+    const p = planFor(ST.sums, name); const cl = claudeOf(name);
+    if (!p || !cl || cl.mode !== 'chat' || !restingState(cl) || (lv && lv.turn) || clearJob(name)) return [];
+    if (auto ? !autoStuck(name, lv, auto) : !clearDue(p, t)) return [];
     return [h('div', { class: 'fp2-fc' },
       h('div', { class: 'fp2-fc-h' }, ico('play', 14), h('b', null, 'Fresh context, same plan')),
       h('div', { class: 'fp2-fc-t' }, h('span', { class: 'fp2-cn' }, p.topic), p.title && p.title !== p.topic ? h('span', { class: 'fp2-fc-n' }, p.title) : null),
-      h('div', { class: 'fp2-fc-m' }, 'Clears this chat, then carries on with the plan from its Next note.'),
-      h('div', { class: 'fp2-lr-b' }, h('button', { class: 'btn primary', onclick: () => clearAndContinue(name, p) }, 'Clear and continue')))];
+      h('div', { class: 'fp2-fc-m' }, 'Once: clears this chat and does the next step. To the end: keeps clearing and continuing by itself, with no stops and no questions, and tells you at the end what it did and decided.'),
+      h('div', { class: 'fp2-lr-b fp2-fc-b' }, h('button', { class: 'btn primary', onclick: () => clearAndContinue(name, p) }, 'Continue once'),
+        h('button', { class: 'btn', onclick: () => runToEnd(name, p) }, 'Run plan to the end')))];
+  }
+
+  const autoLine = (name, lv, auto) => auto ? [h('div', { class: 'fp2-auto' }, ico('play', 12), h('span', { class: 'fp2-auto-t' }, autoStuck(name, lv, auto) ? `Stuck after ${AUTO_TRIES} tries · ` : 'Running to the end · ', h('b', null, auto.topic)), h('button', { class: 'btn sm', onclick: () => stopAuto(name) }, 'Turn off'))] : [];
+
+  function convTail(name, lv, t) {
+    if (!enabled()) return [];
+    const auto = autoOf(name);
+    return [...clearCard(name, lv, t, auto), ...autoLine(name, lv, auto)];
   }
 
   async function saveAnswer(id, q, text) {
     try { await api('plan-answer', { id, q, text }); } catch (e) { toast(e.message, 'err'); return false; }
-    toast(`${q} saved into the plan`, 'ok');
     load();
     return true;
   }
@@ -558,7 +582,6 @@
       if (isPhone()) PH.name = null;
       else { delete OPEN[name]; persistOpen(); }
     }
-    toast(p.topic + ' completed', 'ok');
     load();
   }
 
@@ -567,7 +590,6 @@
     if (!r) return;
     APV.restored = r.id;
     ARCH.list = null;
-    toast(p.topic + ' restored', 'ok');
     sync(true);
     load();
   }
@@ -1210,6 +1232,8 @@
     const key = ((S.runtime && S.runtime.sessions) || []).map(x => x.name + '@' + (x.cwd || '')).join('|');
     if (!ST.was || key !== ST.skey) { ST.was = true; ST.skey = key; load(); }
     sync();
+    const auto = JSON.stringify((S.claude && S.claude.planAuto) || {});
+    if (auto !== ST.auto) { ST.auto = auto; renderChatPane(true); }
   }
 
   function termShown() { sync(); }

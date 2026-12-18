@@ -264,10 +264,11 @@ test('sendToSession sends to the active session when it runs the plan, else to t
   const one = sendBoot(sessions, 'claude-b');
   assert.strictEqual(await one.p.sendToSession({ sessions: ['claude-a', 'claude-b'] }, 'hi'), true);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(one.calls.api)), [['send', { session: 'claude-b', text: 'hi' }]]);
-  assert.deepStrictEqual(one.calls.toast, [['Sent to L:claude-b', 'ok']]);
+  assert.deepStrictEqual(one.calls.toast, []);
   const two = sendBoot(sessions, 'claude-x');
   await two.p.sendToSession({ sessions: ['claude-a', 'claude-b'] }, 'hi');
   assert.strictEqual(two.calls.api[0][1].session, 'claude-a');
+  assert.deepStrictEqual(two.calls.toast, [['Sent to L:claude-a', 'ok']]);
 });
 
 test('sendToSession refuses with a toast when nothing live runs the plan, or at a permission prompt', async () => {
@@ -596,7 +597,7 @@ test('Complete on the viewed plan falls back to the session plan and does not co
   t.dialogButton('Complete').attrs.onclick();
   await tick();
   assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-complete'), ['plan-complete', { id: 'api/other' }]);
-  assert.deepStrictEqual(t.calls.toast, [['other completed', 'ok']]);
+  assert.deepStrictEqual(t.calls.toast, []);
   assert.strictEqual(t.topic(), 'own');
   t.store.sums = [own, finishedPlan('api/other', 'api')];
   t.p.live();
@@ -655,7 +656,7 @@ test('phone: Complete on the session plan closes the panel', async () => {
   t.footButton().attrs.onclick();
   t.dialogButton('Complete').attrs.onclick();
   await tick();
-  assert.deepStrictEqual(t.calls.toast, [['own completed', 'ok']]);
+  assert.deepStrictEqual(t.calls.toast, []);
   assert.strictEqual(t.panel(), null);
 });
 
@@ -889,7 +890,7 @@ test('Restore in the preview posts the archived id with no question and shows th
   await tick();
   assert.strictEqual(t.dialog(), null);
   assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-restore'), ['plan-restore', { id: 'web/_archive/2026-10-12-old-web' }]);
-  assert.deepStrictEqual(t.calls.toast, [['old-web restored', 'ok']]);
+  assert.deepStrictEqual(t.calls.toast, []);
   assert.strictEqual(t.topic(), 'old-web');
   assert.strictEqual(t.byClass('fp2-tag').length, 0);
   assert.strictEqual(t.byClass('fp2-edit').length, 1);
@@ -975,7 +976,7 @@ test('no-plan row: a row opens the preview and Restore opens the panel on the re
   t.footButton().attrs.onclick();
   await tick();
   assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-restore'), ['plan-restore', { id: 'web/_archive/2026-10-12-old-web' }]);
-  assert.deepStrictEqual(t.calls.toast, [['old-web restored', 'ok']]);
+  assert.deepStrictEqual(t.calls.toast, []);
   assert.ok(planBtn(t));
   assert.strictEqual(t.topic(), 'old-web');
   assert.ok(!t.panelText().includes('read only'));
@@ -1478,7 +1479,7 @@ test('phone Options: Archived plans opens the preview with no plan, Restore need
   await tick();
   t.footButton().attrs.onclick();
   await tick();
-  assert.deepStrictEqual(t.calls.toast, [['old-web restored', 'ok']]);
+  assert.deepStrictEqual(t.calls.toast, []);
   assert.strictEqual(t.dialog(), null);
   assert.strictEqual(t.topic(), 'old-web');
   assert.strictEqual(t.byClass('fp2-edit').length, 1);
@@ -1925,4 +1926,53 @@ test('with Clear never the card shows only when Claude writes /clear', async () 
   assert.ok(freshCard(t, conv(runs('plan done T10'), says('Run /clear, then nastavi'))).startsWith('Fresh context'));
   clearAfter(t, 'step');
   assert.ok(freshCard(t, conv(runs('plan done T10'))).startsWith('Fresh context'));
+});
+
+const buttonsOf = (t, node) => find(node, n => n.tag === 'button').map(n => t.dom.text(n));
+
+const press = (t, node, label) => find(node, n => n.tag === 'button' && t.dom.text(n) === label)[0].attrs.onclick();
+
+test('Continue once clears and continues a single time', async () => {
+  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'idle', mode: 'chat' }, post: async () => ({ ok: true }) });
+  press(t, t.p.convTail('claude-a', null, conv(runs('plan done T10')))[0], 'Continue once');
+  await tick();
+  const sent = t.calls.api.filter(c => c[0] === 'plan-auto' || c[0] === 'schedule');
+  assert.deepStrictEqual(sent.map(c => c[0]), ['schedule']);
+  assert.deepStrictEqual(sent[0][1].prompts, ['/clear', 'Continue the plan one: run plan use one, then plan show, and carry on with it.']);
+});
+
+test('Run plan to the end turns auto on in one call; the card goes and the line under the chat turns it off', async () => {
+  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'idle', mode: 'chat' }, post: async () => ({ ok: true }) });
+  const tail = (lv = null) => t.p.convTail('claude-a', lv, conv(runs('plan done T10')));
+  assert.deepStrictEqual(buttonsOf(t, tail()[0]), ['Continue once', 'Run plan to the end']);
+  press(t, tail()[0], 'Run plan to the end');
+  await tick();
+  assert.deepStrictEqual(t.calls.api.filter(c => c[0] === 'plan-auto' || c[0] === 'schedule').map(c => c.slice(0, 2)), [['plan-auto', { session: 'claude-a', topic: 'one', on: true }]]);
+  t.S.claude = { planAuto: { 'claude-a': { session: 'claude-a', id: 'web/one', topic: 'one', tries: 0 } } };
+  t.p.onState();
+  assert.deepStrictEqual(t.calls.chat, [true]);
+  for (const lv of [null, { turn: true }]) {
+    assert.strictEqual(tail(lv).length, 1);
+    assert.ok(t.dom.text(tail(lv)[0]).includes('Running to the end · one'));
+  }
+  press(t, tail()[0], 'Turn off');
+  await tick();
+  assert.deepStrictEqual(t.calls.api.filter(c => c[0] === 'plan-auto').pop()[1], { session: 'claude-a', on: false });
+});
+
+test('a plan stuck after five tries says so and offers both buttons again', async () => {
+  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'idle', mode: 'chat' } });
+  t.S.claude = { planAuto: { 'claude-a': { session: 'claude-a', id: 'web/one', topic: 'one', tries: 5 } } };
+  const [card, line] = t.p.convTail('claude-a', null, conv(says('Still red')));
+  assert.deepStrictEqual(buttonsOf(t, card), ['Continue once', 'Run plan to the end']);
+  assert.ok(t.dom.text(line).includes('Stuck after 5 tries · one'));
+  assert.ok(t.dom.text(t.p.convTail('claude-a', { turn: true }, conv(says('Trying')))[0]).includes('Running to the end · one'));
+});
+
+test('a refused Run plan to the end shows why and queues nothing', async () => {
+  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'idle', mode: 'chat' }, post: async () => { throw new Error('no live chat'); } });
+  press(t, t.p.convTail('claude-a', null, conv(runs('plan done T10')))[0], 'Run plan to the end');
+  await tick();
+  assert.ok(!t.calls.api.some(c => c[0] === 'schedule'));
+  assert.deepStrictEqual(t.calls.toast.pop(), ['no live chat', 'err']);
 });

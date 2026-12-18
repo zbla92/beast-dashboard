@@ -130,7 +130,6 @@
       const text = ta.value.trim(); if (!text) { ta.focus(); return; }
       RV.list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), root, session, file: at.file, line: at.line, side: at.side, code: code.slice(0, 300), text: text.slice(0, 4000), at: Date.now() });
       save(); lineEl.classList.add('rv-has'); closeEditor();
-      toast(`Added to review (${RV.list.length})`, 'ok');
     };
     ta.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); add(); } if (e.key === 'Escape') { e.preventDefault(); closeEditor(); } });
     RV.editor = h('div', { class: 'rv-ed', onclick: e => e.stopPropagation() },
@@ -208,14 +207,14 @@
       const cl = claudeOf(name);
       if (cl && BLOCK.has(cl.state)) return toast('That session is waiting on a permission prompt — answer it first', 'err');
       const text = message(RV.list);
-      try { await api('send', { session: name, text }); RV.list = []; save(); close(); toast('Review sent', 'ok'); openTerm(name); }
+      try { await api('send', { session: name, text }); RV.list = []; save(); close(); openTerm(name); }
       catch (e) { toast('Send failed: ' + e.message, 'err'); }
     };
     const toDraft = () => {
       const name = sel.value; if (!name) return;
       const text = message(RV.list);
       const prev = loadDraft(name); saveDraft(name, prev ? prev.replace(/\s*$/, '\n\n') + text : text);
-      RV.list = []; save(); close(); toast('Review is in the chat box — edit and send', 'ok'); openTerm(name);
+      RV.list = []; save(); close(); openTerm(name);
     };
     const box = h('div', { class: 'box settings rv-box' },
       h('div', { class: 'sh' }, h('h3', null, `Review · ${RV.list.length} comment${RV.list.length === 1 ? '' : 's'}`), typeof helpTip === 'function' ? helpTip('review') : null, h('span', { class: 'sp' }),
