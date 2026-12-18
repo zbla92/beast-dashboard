@@ -7,7 +7,7 @@ FEAT.cache = (() => {
     const c = cl && cl.cache; if (!c) return { text: '', cls: 'ccache', title: '', offer: false };
     if (!c.cold) return { text: c.min + 'm', cls: 'ccache' + (c.min <= SOON ? ' ccache-warn' : ''), title: `Cache warm for ${c.min} more min`, offer: false };
     const big = !!cl.ctx && cl.ctx.used >= BIG;
-    return { text: 'cold', cls: 'ccache' + (big ? ' ccache-warn' : ''), title: 'Cache cold: the next message re-reads the context uncached', offer: big && cl.mode === 'chat' };
+    return { text: 'cold', cls: 'ccache' + (big ? ' ccache-warn' : ''), title: 'Cache cold: the next message re-reads the context uncached', offer: big && cl.mode === 'chat' && !isCodexChat(cl) };
   }
 
   function paint(el, cl) {

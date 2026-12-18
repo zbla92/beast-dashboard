@@ -52,6 +52,13 @@ test('hand off in a locked folder goes only to the locked login', () => {
   assert.deepStrictEqual(headless.handoffTarget({ ...rec, cwd: other }, 'personal', ['personal']), { error: 'no other login to hand off to' });
 });
 
+test('hand off never offers a Codex login', () => {
+  const rec = { tmux: 'claude-app', cwd: other, account: 'personal' };
+  const withCodex = [...present, 'cx'];
+  assert.deepStrictEqual(headless.handoffTarget(rec, 'cx', withCodex), { to: 'work', lock: null });
+  assert.deepStrictEqual(headless.handoffTarget(rec, undefined, ['personal', 'cx']), { error: 'no other login to hand off to' });
+});
+
 test('the handed-off chat starts on the locked login', async () => {
   const r = await headless.startChat(work, 'work', 'Handoff from another Claude Code session in this same folder');
   assert.strictEqual(r.ok, true, r.error);

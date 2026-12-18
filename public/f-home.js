@@ -53,7 +53,7 @@ FEAT.home = (() => {
       x?.enabled ? h('div', { class: 'hm-met', title: `extra usage: ${usd(x.used || 0)} of ${usd(x.limit)}` }, h('span', { class: 'hm-mt' }, h('span', { class: 'hm-ml' }, 'Extra'), h('b', { class: 'hm-mp' }, `${usd(x.used || 0)}`), h('span', { class: 'hm-mr' }, `of ${usd(x.limit)}`)), h('i', { class: 'hm-bar' }, h('b', { style: `width:${Math.min(100, x.pct || 0)}%` }))) : null].filter(Boolean);
   }
   function login(a, L, cols) {
-    const badge = h('span', { class: 'badge tag acc ' + a, title: (L.plan || '') + (L.tier ? ' · ' + L.tier : '') + (L.fetchedAt ? ' · fetched ' + ago(L.fetchedAt) + ' ago' : '') + (L.error ? ' · last fetch failed: ' + L.error : '') }, acct(a), L.plan ? ' · ' + L.plan : '');
+    const badge = h('span', { class: 'badge tag acc ' + a, title: (L.plan || '') + (L.tier ? ' · ' + L.tier : '') + (L.fetchedAt ? ' · fetched ' + ago(L.fetchedAt) + ' ago' : '') + (L.error ? ' · last fetch failed: ' + L.error : '') }, acctName(a), L.plan ? ' · ' + L.plan : '');
     if (L.error && !L.session) return h('div', { class: 'hm-lg' }, badge, h('span', { class: 'hm-err' }, L.error));
     const all = [L.session, L.weekly, ...(L.scoped || [])].map(limCls); const cls = all.includes('hot') ? 'hot' : all.includes('warn') ? 'warn' : '';
     return h('div', { class: 'hm-lg ' + cls + (L.stale ? ' stale' : ''), title: L.stale && L.fetchedAt ? `as of ${whenStr(L.fetchedAt)}` + (L.error ? ' · ' + L.error : ' · not refreshed since') : null },

@@ -8,7 +8,7 @@ const vm = require('node:vm');
 const FEAT = {};
 const chips = [];
 const sessions = {};
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'f-cache.js'), 'utf8'), { FEAT, claudeOf: n => sessions[n] || null, document: { querySelectorAll: sel => sel.includes('.ccache') ? chips : [] } });
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'f-cache.js'), 'utf8'), { FEAT, claudeOf: n => sessions[n] || null, isCodexChat: cl => !!cl && cl.account === 'cx', document: { querySelectorAll: sel => sel.includes('.ccache') ? chips : [] } });
 const { view } = FEAT.cache;
 const plain = v => JSON.parse(JSON.stringify(v));
 
@@ -29,6 +29,7 @@ test('the offer appears only on a cold chat with at least 100k of context', () =
   assert.strictEqual(view(cold(99999, 'chat')).offer, false);
   assert.strictEqual(view(cold(150000, 'terminal')).offer, false);
   assert.strictEqual(view({ mode: 'chat', cache: { cold: true }, ctx: null }).offer, false);
+  assert.strictEqual(view({ ...cold(150000, 'chat'), account: 'cx' }).offer, false);
   assert.strictEqual(view(cold(150000, 'chat')).cls, 'ccache ccache-warn');
   assert.strictEqual(view(cold(150000, 'terminal')).cls, 'ccache ccache-warn');
   assert.strictEqual(view(cold(99999, 'chat')).cls, 'ccache');

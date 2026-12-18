@@ -73,7 +73,7 @@ FEAT.shell = (() => {
       try { await api('hl-shell', { session: name, cmd }); return true; } catch (e) { toast(e.message, 'err'); return false; }
     },
     bar(name, cl) {
-      if (cl.mode !== 'chat') return null;
+      if (cl.mode !== 'chat' || isCodexChat(cl)) return null;
       const el = h('div', { class: 'cshell hidden' }, h('span', { class: 'cshbadge' }, '! shell'), h('span', { class: 'cshint' }, 'runs in ' + ((cl.cwd || '').split('/').filter(Boolean).pop() || 'the session folder') + ' · Claude sees it with your next message'));
       return { el, sync: v => { const on = v.startsWith('!'); el.classList.toggle('hidden', !on); return on; } };
     },

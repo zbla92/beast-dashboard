@@ -52,7 +52,7 @@
     document.addEventListener('keydown', onEsc, true);
 
     const acctSeg = h('span', { class: 'seg' });
-    const renderAcct = () => acctSeg.replaceChildren(...acctBtns(ST.acct, v => { G.touched = true; localStorage.setItem('bd.nt.acct', v); setAcct(v, true); renderHint(); if (!IS_PHONE) (ST.tab === 'new' ? ta : hq).focus(); }, acctLock(target().cwd)));
+    const renderAcct = () => acctSeg.replaceChildren(...acctBtns(ST.acct, v => { G.touched = true; localStorage.setItem('bd.nt.acct', v); setAcct(v, true); renderHint(); if (!IS_PHONE) (ST.tab === 'new' ? ta : hq).focus(); }, acctLock(target().cwd), acctAllowed(target().cwd)));
     const setAcct = (v, save) => { if (ST.acct === v) return; ST.acct = v; if (save) localStorage.setItem('bd.nt.acct', v); renderAcct(); renderHint(); if (ST.tab === 'resume') loadHist(); };
     const tabSeg = h('span', { class: 'seg ns-tabs' });
     const renderTabs = () => tabSeg.replaceChildren(...[['new', 'New chat', 'chat'], ['resume', 'Resume', 'clock']].map(([v, l, i]) => h('button', { class: 'segb' + (ST.tab === v ? ' on' : ''), onclick: () => { ST.tab = v; localStorage.setItem('bd.ns.tab', v); renderTabs(); renderBody(); } }, ico(i, 14), l)));
@@ -78,7 +78,7 @@
       renderHint();
     };
     const renderHint = () => {
-      const c = target(); const lock = acctLock(c.cwd); const want = lock || (G.touched ? ST.acct : c.account || savedAcct());
+      const c = target(); const lock = acctLock(c.cwd); const allowed = acctAllowed(c.cwd); const usual = G.touched ? ST.acct : c.account || savedAcct(); const want = lock || (allowed.includes(usual) ? usual : allowed[0]);
       if (want !== ST.acct) { setAcct(want, false); return; }
       renderAcct();
       hint.textContent = lock ? `${acctL(lock)} account — always used in ${c.name}` : !G.touched && c.account && c.account !== savedAcct() ? `${c.account} account — usual for ${c.name}` : '';

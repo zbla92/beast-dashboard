@@ -169,6 +169,6 @@
 
   FEAT.checkpoints = {
     conversation,
-    sessMenu: (name, sess, cl) => cl ? { label: 'Changes by turn…', icon: ico('undo', 15), title: 'what each Claude turn changed, with diff and undo', onclick: () => openList(name) } : null,
+    sessMenu: (name, sess, cl) => cl && !isCodexChat(cl) ? { label: 'Changes by turn…', icon: ico('undo', 15), title: 'what each Claude turn changed, with diff and undo', onclick: () => openList(name) } : null,
   };
 })();

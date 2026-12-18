@@ -257,13 +257,13 @@ FEAT.side = (() => {
   }
 
   function sessMenu(name, sess, cl) {
-    if (!cl || !cl.sessionId || cl.mode !== 'chat') return null;
+    if (!cl || !cl.sessionId || cl.mode !== 'chat' || isCodexChat(cl)) return null;
     return [{ label: sideOf(name) ? 'Show side chat' : 'Side chat', sub: 'ask a quick question in a copy of this chat', icon: ico('fork', 15), onclick: () => open(name) }];
   }
 
   function termBar(name) {
     const cl = claudeOf(name);
-    if (!cl || cl.mode !== 'chat' || !cl.sessionId) return null;
+    if (!cl || cl.mode !== 'chat' || !cl.sessionId || isCodexChat(cl)) return null;
     const side = sideOf(name); const on = !!SHOWN[name];
     return h('button', { class: 'btn sm ghost side-btn' + (on ? ' on' : ''), title: 'Side chat — ask a quick question in a copy of this chat', 'aria-pressed': on ? 'true' : 'false', onclick: toggle },
       ico('fork', 15), side ? h('i', { class: 'side-dot' + (isBusy(claudeOf(side.name)) ? ' work' : '') }) : null);

@@ -819,7 +819,7 @@ function renderTermPanel(force) {
     const isActive = TERM.active === it.name; const cl = it.claude; const i = kind === 'claude' ? instOf(it) : null;
     const where = i && (i.wt ? h('span', { class: 'grp wt', title: i.wt.path ? 'git worktree · ' + home(i.wt.path) : 'git worktree' }, ico('branch', 12), ' ' + i.wt.name + (i.branch && i.branch !== i.wt.name ? ' · ' + i.branch : '')) : i.branch ? h('span', { class: 'grp', title: 'branch' }, ico('branch', 12), ' ' + i.branch) : null);
     const name = kind === 'claude' ? (sub ? h('span', { class: 'inst' }, gl(i.label, 12)) : isNewChat(it.name) ? chatTitle(cl) : (cl?.label || it.project)) : it.rename || (kind === 'dev' ? it.project : it.name);
-    const acctTag = kind === 'claude' && multiAcct() && it.account !== 'personal' ? h('span', { class: 'badge tag acc ' + it.account }, acct(it.account)) : null;
+    const acctTag = kind === 'claude' && multiAcct() && it.account !== 'personal' ? h('span', { class: 'badge tag acc ' + it.account }, acctName(it.account)) : null;
     const tag = kind === 'claude' ? null : kind === 'dev' ? h('span', { class: 'grp' }, it.label) : null;
     const line2 = cl ? [statePill(cl, it.name, true) || (displayState(cl) === 'idle' ? null : h('span', { class: 'cst mini ' + stCss(displayState(cl)) }, gico(STATE_ICON[displayState(cl)] || '·', 10), ' ', stateLabel(cl))), cl.model ? h('span', { class: 'mdl' }, modelName(cl.model)) : null, !sub && i && i.n ? h('span', { class: 'grp' }, '#' + i.n) : null, acctTag]
       : [h('span', { class: 'grp' }, [it.group, it.org].filter(Boolean).join(' · ') || home(it.cwd)), h('span', { class: 'grp' }, `${ago(it.started)} · ${(it.cpu || 0).toFixed(0)}% · ${fmtB(it.mem || 0)}`)];
@@ -860,7 +860,7 @@ function renderTermPanel(force) {
   const act = S.runtime.sessions.find(s => s.name === TERM.active); const cl = act && act.claude;
   const actAcc = act && (cl || isClaudeSession(act)) ? (cl?.account || acctOfName(act.name)) : null;
   const actLock = act && acctLock(act.cwd);
-  const accTag = () => actAcc ? h('span', { class: 'tacc ' + actAcc, title: 'Claude Code account: ' + acct(actAcc) }, acct(actAcc)) : null;
+  const accTag = () => actAcc ? h('span', { class: 'tacc ' + actAcc, title: (isCodexLogin(actAcc) ? 'Codex login: ' : 'Claude Code account: ') + acct(actAcc) }, acctName(actAcc)) : null;
   const mobName = act ? sessTitle(act) : (FEAT.specialists?.termTitle(TERM.active) || TERM.active || 'Sessions');
   const toList = () => { TERM.showList = true; renderTermPanel(true); retop(); };
   barAdd(h('button', { class: 'btn sm ghost mob icon', title: 'back to the sessions (they keep running)', onclick: toList }, ico('back', 17)),
@@ -868,7 +868,7 @@ function renderTermPanel(force) {
   const gone = !act && !!TERM.active && !FEAT.specialists?.phantom(TERM.active);
   const actName = act ? sessTitle(act) : (FEAT.specialists?.termTitle(TERM.active) || TERM.active);
   const isChatS = cl && cl.mode === 'chat'; const logOn = isChatS && TERM.view[TERM.active] === 'term';
-  const updatePending = !!cl && (!!S.claude?.update || needsRestart(cl));
+  const updatePending = !!cl && !isCodexChat(cl) && (!!S.claude?.update || needsRestart(cl));
   if (TERM.active) barAdd(h('button', { class: 'btn sm ghost icon desk', title: 'back to the dashboard — every session keeps running  (Esc)', onclick: closeTermPanel }, ico('back', 15)),
     h('button', { class: 'btn sm ghost icon desk' + (TERM.focus ? ' on' : ''), title: TERM.focus ? 'show the rail again' : 'focus mode — hide the rail with every session (screen sharing)', onclick: () => setFocus(!TERM.focus) }, ico('sidebar', 15)),
     h('span', { class: 'tid desk' }, act ? avatar(act.project, 'sm') : FEAT.specialists?.termTile(TERM.active),
@@ -879,8 +879,8 @@ function renderTermPanel(force) {
     cl && !IS_PHONE ? stateBadge(cl, false, TERM.active) : null,
     h('span', { class: 'sp' }),
     logOn ? h('button', { class: 'btn sm', title: 'you are looking at the runner log — back to the conversation', onclick: () => setMode('chat') }, ico('chat', 13), 'Back to chat') : null,
-    cl && actLock && actAcc !== actLock ? h('button', { class: 'btn sm primary', title: `this folder always uses the ${acctL(actLock)} login — start it here with a summary of where this chat stopped`, onclick: () => handoffTo({ name: TERM.active, project: act.project }, actLock) }, gl('⇄ Hand off to ' + acct(actLock))) : null,
-    cl && cl.state === 'limit' && act && !actLock ? h('button', { class: 'btn sm primary', title: 'start another account in this folder with a summary of where this one stopped', onclick: ev => handoff(ev, { name: TERM.active, account: cl.account, project: act.project }) }, gl('⇄ Hand off')) : null,
+    cl && actLock && !isCodexChat(cl) && !isCodexLogin(actLock) && actAcc !== actLock ? h('button', { class: 'btn sm primary', title: `this folder always uses the ${acctL(actLock)} login — start it here with a summary of where this chat stopped`, onclick: () => handoffTo({ name: TERM.active, project: act.project }, actLock) }, gl('⇄ Hand off to ' + acct(actLock))) : null,
+    cl && !isCodexChat(cl) && cl.state === 'limit' && act && !actLock ? h('button', { class: 'btn sm primary', title: 'start another account in this folder with a summary of where this one stopped', onclick: ev => handoff(ev, { name: TERM.active, account: cl.account, project: act.project }) }, gl('⇄ Hand off')) : null,
     ...feat('termBar', TERM.active),
     cl && !chatMode(TERM.active) ? ctxMeter(TERM.active, cl) : null,
     h('button', { class: 'btn sm tmore', title: 'session options — model, folder, project, update, new chat, compact, rename, kill…', onclick: ev => sessMenu(ev, TERM.active) }, ico('sliders', 15), h('span', { class: 'desk' }, 'Options'), ico('chevronDown', 13), updatePending ? h('i', { class: 'tdot' }) : null));
@@ -902,20 +902,20 @@ async function startClaude(p, account, opts = {}, quiet) {
   catch (e) { toast('Chat failed: ' + e.message, 'err'); }
 }
 async function claudeMenu(ev, p) {
-  const anchor = ev.currentTarget; const two = multiAcct(); const lock = acctLock(p.path); const accts = lock ? [lock] : acctIds();
+  const anchor = ev.currentTarget; const two = multiAcct(); const accts = acctAllowed(p.path);
   const mine = runtimeFor(p.id).sessions.filter(s => isClaudeSession(s) && s.claude?.mode === 'chat');
   const last = await api('history-last?id=' + encodeURIComponent(p.id)).catch(() => null);
   if (!anchor.isConnected) return;
   const wt = account => { const name = prompt('Name for the new git worktree + branch (e.g. feat-login):'); if (name && name.trim()) startClaude(p, account, { worktree: name.trim() }); };
   openMenu({ currentTarget: anchor }, [
     { header: 'New chat' },
-    ...accts.map(a => ({ label: two ? acct(a) : 'New chat', sub: 'type the first message', icon: '◇', onclick: () => newSessionModal('new', '', { project: p.id, account: a }) })),
+    ...accts.map(a => ({ label: two ? acctName(a) : 'New chat', sub: 'type the first message', icon: '◇', onclick: () => newSessionModal('new', '', { project: p.id, account: a }) })),
     mine.length ? 'sep' : null,
     ...mine.map(s => ({ label: nice(s.name), sub: (s.claude && (stateLabel(s.claude) + (s.claude.title ? ' · ' + s.claude.title : ''))) || 'running → open', icon: '●', cur: true, onclick: () => openTerm(s.name) })),
     'sep',
-    ...accts.map(a => { const l = last && last[a]; return { label: two ? 'Resume last chat · ' + acct(a) : 'Resume last chat in this folder', sub: l ? (l.title || 'previous conversation').slice(0, 50) + ' · ' + ago(l.lastAt) + ' ago' : last ? 'no earlier conversation in this folder' : '', icon: '↺', disabled: !!last && !l, onclick: () => startClaude(p, a, { resume: true }) }; }),
+    ...accts.map(a => { const l = last && last[a]; return { label: two ? 'Resume last chat · ' + acctName(a) : 'Resume last chat in this folder', sub: l ? (l.title || 'previous conversation').slice(0, 50) + ' · ' + ago(l.lastAt) + ' ago' : last ? 'no earlier conversation in this folder' : '', icon: '↺', disabled: !!last && !l, onclick: () => startClaude(p, a, { resume: true }) }; }),
     p.isGit ? 'sep' : null,
-    ...(p.isGit ? accts.map(a => ({ label: (two ? acct(a) + ' chat' : 'Chat') + ' in a git worktree…', sub: 'new branch + folder under .claude/worktrees', icon: '⎇', onclick: () => wt(a) })) : []),
+    ...(p.isGit ? accts.map(a => ({ label: (two ? acctName(a) + ' chat' : 'Chat') + ' in a git worktree…', sub: 'new branch + folder under .claude/worktrees', icon: '⎇', onclick: () => wt(a) })) : []),
   ].filter(Boolean));
 }
 function exposedPort(port) { return S.runtime.exposures.find(e => e.port === port); }
@@ -1195,7 +1195,7 @@ function ctxMenu(ev, name) {
   openMenu(ev, [
     { header: c ? `Context · ${fmtTok(c.used)} of ${fmtTok(c.window)} · ${ctxPct(c)}%` : 'Context' },
     FEAT.cache && FEAT.cache.view(cl).title ? { header: FEAT.cache.view(cl).title } : null,
-    { label: 'Compact', sub: 'summarise, keep going here', icon: ico('compact', 15), disabled: !ok, title: why || 'Claude replaces the conversation so far with a summary and keeps going in this session; the full history stays in the transcript', onclick: () => compactSession(name) },
+    isCodexChat(cl) ? null : { label: 'Compact', sub: 'summarise, keep going here', icon: ico('compact', 15), disabled: !ok, title: why || 'Claude replaces the conversation so far with a summary and keeps going in this session; the full history stays in the transcript', onclick: () => compactSession(name) },
     cl.mode !== 'chat' ? { label: 'Clear', sub: 'empty context, same terminal', icon: ico('x', 15), disabled: !ok, title: why || 'starts over with an empty context in this terminal; the old conversation stays in its transcript', onclick: () => clearSession(name) } : null,
     { label: 'New chat here', sub: 'fresh context, this one keeps running', icon: ico('plus', 15), onclick: () => newChatHere(name) },
   ].filter(Boolean));
@@ -1218,6 +1218,7 @@ const canSwitchModel = cl => !!cl && cl.mode === 'chat';
 const MODEL_SUB = { opus: 'deep work', sonnet: 'balanced, faster', haiku: 'quick and cheap', fable: 'frontier', default: 'account default' };
 const effortBar = (lvl, levels = EFFORT_OPTS.map(([v]) => v)) => { const i = levels.indexOf(lvl); return h('span', { class: 'ebar' }, levels.map((_, k) => h('i', { class: k <= i ? 'on' : '' }))); };
 const isCodexLogin = account => (S.settings?.accounts || []).some(a => a.id === account && a.provider === 'codex');
+const isCodexChat = cl => !!cl && isCodexLogin(cl.account);
 const CODEX_MODELS = new Map();
 function codexModels(account) {
   if (!CODEX_MODELS.has(account)) {
@@ -1251,7 +1252,7 @@ function modelPicker(name, cl) {
     h('button', { class: 'mpill epill', title: 'effort: ' + (cl.effort || 'unknown') + tip, onclick: effortMenu }, ico('brain', 14), h('span', { class: 'ml' }, cl.effort || 'effort'), cl.effort ? effortBar(cl.effort, effortOpts()) : null, ico('chevronDown', 11)));
 }
 const wantVersion = cl => cl.mode === 'chat' ? cl.wantVersion || S.claude?.installed : S.claude?.installed;
-const needsRestart = cl => !!(cl.version && wantVersion(cl) && cl.version !== wantVersion(cl));
+const needsRestart = cl => !isCodexChat(cl) && !!(cl.version && wantVersion(cl) && cl.version !== wantVersion(cl));
 function sessInfoRow(label, sub, title) {
   return { info: true, label, sub, title };
 }
@@ -1262,7 +1263,7 @@ function sessMenu(ev, name) {
   const mac = copyAttach(name);
   const proj = sess && byId()[sess.project]; const git = proj && gitOf(proj);
   const dirty = git && !git.error ? git.dirty + git.untracked : 0;
-  const upd = cl && S.claude?.update; const upgrading = CLAUDE_UPGRADING || !!upd?.installing; const updHow = upd?.via === 'native' ? 'claude update' : 'mise upgrade claude';
+  const upd = cl && !isCodexChat(cl) && S.claude?.update; const upgrading = CLAUDE_UPGRADING || !!upd?.installing; const updHow = upd?.via === 'native' ? 'claude update' : 'mise upgrade claude';
   const wt = cl && cl.worktree; const where = !cl ? '' : wt ? wt.name + (cl.branch && cl.branch !== wt.name ? ' · ' + cl.branch : '') : cl.branch ? cl.branch : '';
   const title = sessTitle(sess || { name });
   openMenu(ev, menuItems([
@@ -1271,9 +1272,9 @@ function sessMenu(ev, name) {
     cl && cl.title && cl.title !== title ? sessInfoRow('Title', cl.title, cl.title) : null,
     !cl && sess ? sessInfoRow('Folder', home(sess.cwd), sess.cwd) : null,
     'sep',
-    cl ? { label: 'New chat here', sub: [sess.project && byId()[sess.project]?.name, acct(cl.account)].filter(Boolean).join(' · '), icon: ico('plus', 15), onclick: () => newChatHere(name) } : null,
+    cl ? { label: 'New chat here', sub: [sess.project && byId()[sess.project]?.name, acctName(cl.account)].filter(Boolean).join(' · '), icon: ico('plus', 15), onclick: () => newChatHere(name) } : null,
     chat && !logOn ? { label: 'Focus', sub: CHAT.focus ? 'on: tool calls hidden' : 'off: tool calls shown', icon: ico('focus', 15), title: 'only your messages and Claude\'s replies', onclick: toggleChatFocus } : null,
-    cl ? { label: 'Compact context', sub: c ? fmtTok(c.used) + ' · ' + ctxPct(c) + '%' : '', icon: ico('compact', 15), disabled: !canCompact(cl), title: idle ? 'summarise the conversation and continue with a smaller context' : 'only when Claude is idle', onclick: () => compactSession(name) } : null,
+    cl && !isCodexChat(cl) ? { label: 'Compact context', sub: c ? fmtTok(c.used) + ' · ' + ctxPct(c) + '%' : '', icon: ico('compact', 15), disabled: !canCompact(cl), title: idle ? 'summarise the conversation and continue with a smaller context' : 'only when Claude is idle', onclick: () => compactSession(name) } : null,
     cl ? { label: 'Rename…', icon: ico('pencil', 15), onclick: () => renameDialog(name) } : null,
     unreadItem(name, cl),
     moveItem(name, cl),
@@ -1322,8 +1323,11 @@ const acctL = a => acct(a).toLowerCase();
 const multiAcct = () => acctIds().length > 1;
 const acctOfName = n => acctIds().find(a => a !== 'personal' && n.endsWith('-' + a)) || 'personal';
 const acctSuffix = () => '(?:' + (acctIds().filter(a => a !== 'personal').map(a => '-' + a).join('|') || '(?!)') + ')';
-const acctLock = cwd => { const ids = acctIds(); return (S.settings?.folderAccounts || []).filter(f => ids.includes(f.account)).map(f => ({ d: f.path.replace(/^~(?=\/|$)/, S.host?.home || '~').replace(/(.)\/+$/, '$1'), a: f.account })).filter(f => cwd === f.d || cwd?.startsWith(f.d + '/')).sort((x, y) => y.d.length - x.d.length)[0]?.a || null; };
-const acctBtns = (cur, set, lock) => (lock ? [lock] : acctIds()).map(v => h('button', { class: 'segb' + (lock || cur === v ? ' on' : ''), title: lock ? 'this folder always uses this login (Settings → Accounts)' : null, onclick: lock ? null : () => set(v) }, acct(v)));
+const acctName = a => acct(a) + (isCodexLogin(a) ? ' · Codex' : '');
+const folderLogins = cwd => { const ids = acctIds(); return (S.settings?.folderAccounts || []).filter(f => ids.includes(f.account)).map(f => ({ d: f.path.replace(/^~(?=\/|$)/, S.host?.home || '~').replace(/(.)\/+$/, '$1'), a: f.account, all: [...new Set([f.account, ...(f.accounts || [])])].filter(x => ids.includes(x)) })).filter(f => cwd === f.d || cwd?.startsWith(f.d + '/')).sort((x, y) => y.d.length - x.d.length)[0] || null; };
+const acctLock = cwd => { const f = folderLogins(cwd); return f && f.all.length === 1 ? f.a : null; };
+const acctAllowed = cwd => folderLogins(cwd)?.all || acctIds();
+const acctBtns = (cur, set, lock, allowed = acctIds()) => (lock ? [lock] : allowed).map(v => h('button', { class: 'segb' + (lock || cur === v ? ' on' : ''), title: lock ? 'this folder always uses this login (Settings → Accounts)' : null, onclick: lock ? null : () => set(v) }, acctName(v)));
 const attachCmd = name => `ssh ${S.settings?.sshHost || S.host?.hostname || 'server'} -t tmux attach -t ${name}`;
 const copyAttach = name => { const t = S.settings?.claudeAttach; const host = S.settings?.sshHost || S.host?.hostname || 'server'; if (t && name.startsWith('claude-')) return t.replace('{c}', acctOfName(name) === 'company' ? '-c ' : '').replace('{name}', name.replace(/^claude-/, '').replace(new RegExp(acctSuffix() + '$'), '')); return S.settings?.attachVia === 'mosh' ? `mosh ${host} -- tmux attach -t ${name}` : attachCmd(name); };
 // health from the server probe: ok (2xx-4xx) · warn (5xx / no answer) · down (nothing accepts the connection) · tcp (up, not HTTP)
@@ -1365,7 +1369,7 @@ async function handoffTo(it, to) {
   act('Hand off ' + it.project, api('handoff', { session: it.name, account: to })).then(r => { if (r && r.name) setTimeout(() => openTerm(r.name, { chat: true }), 1500); });
 }
 function handoff(ev, it) {
-  const others = acctIds().filter(a => a !== it.account);
+  const others = acctIds().filter(a => a !== it.account && !isCodexLogin(a));
   if (others.length === 1) return handoffTo(it, others[0]);
   openMenu(ev, [{ header: 'Hand off to' }, ...others.map(a => ({ label: acct(a), icon: '⇄', onclick: () => handoffTo(it, a) }))]);
 }
@@ -1691,7 +1695,7 @@ function composer(box, name, cl, conv, scroller, o, busy, justSent, jobs, prevDr
   ta.value = prevDraft;
   let syncAct = () => {};
   const grow = () => { ta.style.height = '0px'; ta.style.height = Math.min(Math.max(IS_PHONE ? 48 : 56, ta.scrollHeight), 10 * 24 + 12) + 'px'; saveDraft(name, ta.value); syncAct(); };   // every change goes through grow() -> the draft is saved
-  const shellMode = () => cl.mode === 'chat' && !!FEAT.shell && FEAT.shell.is(ta.value);
+  const shellMode = () => cl.mode === 'chat' && !isCodexChat(cl) && !!FEAT.shell && FEAT.shell.is(ta.value);
   let shelling = false;
   const runShell = async () => { if (shelling) return; const v = ta.value; shelling = true; ta.value = ''; grow(); try { if (!(await FEAT.shell.run(name, v))) { if (!ta.value) { ta.value = v; grow(); } ta.focus(); } } finally { shelling = false; } };
   const send = async () => { if (shellMode()) return runShell(); const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) return; const chips = FEAT.quotes?.take(name, typed); FEAT.plan2?.answersSent(chips); ta.value = ''; grow();
@@ -1734,7 +1738,7 @@ function composer(box, name, cl, conv, scroller, o, busy, justSent, jobs, prevDr
   conv.classList.toggle('focus', CHAT.focus && !box.closest('#drawer'));
   const keys = h('div', { class: 'ckeys' }, attach, drawBtn, fileIn);
   const sjobs = sj.length ? h('span', { class: 'sjobs' }, sj.map(j => j.resume ? j.state !== 'waiting' ? null : h('span', { class: 'sjob resume', title: 'sends "continue" when the usage limit resets, if nothing was sent before that' }, ico('clock', 12), ' Resumes at ' + (j.at - Date.now() < 86400e3 ? new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date(j.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })), h('button', { class: 'x', title: 'cancel the auto-resume', onclick: () => api('schedule-remove', { id: j.id }).catch(e => toast(e.message, 'err')) }, 'Cancel')) : h('span', { class: 'sjob', title: j.prompts.join('\n\n') }, ico('clock', 12), ' ', j.whenFree ? 'when free' : new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), j.prompts.length > 1 ? ` ×${j.prompts.length}` : '', j.state === 'running' || j.state === 'sent' ? ' · ' + j.state : '', h('button', { class: 'x', title: 'remove', onclick: () => api('schedule-remove', { id: j.id }) }, ico('x', 11))))) : null;
-  const acctTag = cl.account && multiAcct() ? h('span', { class: 'tacc ' + cl.account, title: 'Claude Code account: ' + acct(cl.account) }, acct(cl.account)) : null;
+  const acctTag = cl.account && multiAcct() ? h('span', { class: 'tacc ' + cl.account, title: (isCodexLogin(cl.account) ? 'Codex login: ' : 'Claude Code account: ') + acct(cl.account) }, acctName(cl.account)) : null;
   const el = h('div', { class: 'cbox2', 'data-k': compKey }, h('div', { class: 'cfield', onclick: ev => { if (ev.target === ev.currentTarget || ev.target.classList.contains('cline') || ev.target.classList.contains('cfoot')) ta.focus(); } }, shBar && shBar.el,
     h('div', { class: 'cline' }, keys, ta, h('div', { class: 'cacts' }, mic, stopBtn, sendBtn)),
     h('div', { class: 'cfoot' }, cl.state ? modelPicker(name, cl) : null, sjobs, acctTag, h('span', { class: 'cctx' }))));
@@ -2439,10 +2443,14 @@ function settingsModal() {
   const n = s.notify || {};
   const ncb = (k, l, hint) => row(l, hint, sw(n[k] !== false && (k !== 'digest' || n.digest), { 'data-n': k }));
   const wsLast = r => !r ? '' : ' · last ' + new Date(r.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) + ' ' + (r.ok == null ? 'sending…' : r.ok ? 'ok' : 'failed' + (r.error ? ': ' + r.error : ''));
-  const wsRow = a => { if (!(S.host.accounts || ['personal']).includes(a)) return null; const c = s.windowStart?.[a] || {}; return row('Start the 5-hour window', 'one tiny message at the start time if no window is running, then at every reset until the end time' + wsLast(S.claude?.windowStart?.[a]), h('span', { class: 'qh' }, sw(!!c.on, { 'data-ws': a }), h('input', { class: 'txt sm', type: 'time', value: c.start || '07:00', 'data-ws-start': a }), h('span', { class: 'dim' }, '–'), h('input', { class: 'txt sm', type: 'time', value: c.end || '22:00', 'data-ws-end': a }))); };
+  const wsRow = a => { if (isCodexLogin(a) || !(S.host.accounts || ['personal']).includes(a)) return null; const c = s.windowStart?.[a] || {}; return row('Start the 5-hour window', 'one tiny message at the start time if no window is running, then at every reset until the end time' + wsLast(S.claude?.windowStart?.[a]), h('span', { class: 'qh' }, sw(!!c.on, { 'data-ws': a }), h('input', { class: 'txt sm', type: 'time', value: c.start || '07:00', 'data-ws-start': a }), h('span', { class: 'dim' }, '–'), h('input', { class: 'txt sm', type: 'time', value: c.end || '22:00', 'data-ws-end': a }))); };
   const removeBtn = () => h('button', { class: 'btn sm ghost icon', title: 'remove', onclick: ev => ev.currentTarget.closest('.accx').remove() }, ico('x', 13));
-  const accRow = (a = {}) => h('div', { class: 'sr accx', 'data-xacc': true }, h('input', { class: 'txt sm', placeholder: 'work', value: a.id || '', 'data-xid': true, autocapitalize: 'off', spellcheck: 'false' }), h('input', { class: 'txt', placeholder: '~/.claude-work', value: a.dir || '', 'data-xdir': true, autocapitalize: 'off', spellcheck: 'false' }), removeBtn());
-  const lockRow = (f = {}) => h('div', { class: 'sr accx', 'data-xlock': true }, h('input', { class: 'txt', placeholder: '~/dev/work', value: f.path || '', 'data-lpath': true, autocapitalize: 'off', spellcheck: 'false' }), h('select', { class: 'txt sm', 'data-lacct': true }, [...new Set([...acctIds(), f.account].filter(Boolean))].map(a => h('option', { value: a, selected: a === f.account }, acct(a)))), removeBtn());
+  const accRow = (a = {}) => {
+    const dir = h('input', { class: 'txt', placeholder: a.provider === 'codex' ? '~/.codex-work' : '~/.claude-work', value: a.dir || '', 'data-xdir': true, autocapitalize: 'off', spellcheck: 'false' });
+    const provider = h('select', { class: 'txt sm', 'data-xprov': true, onchange: ev => { dir.placeholder = ev.target.value === 'codex' ? '~/.codex-work' : '~/.claude-work'; } }, h('option', { value: 'claude', selected: a.provider !== 'codex' }, 'Claude'), h('option', { value: 'codex', selected: a.provider === 'codex' }, 'Codex'));
+    return h('div', { class: 'sr accx', 'data-xacc': true }, h('input', { class: 'txt sm', placeholder: 'work', value: a.id || '', 'data-xid': true, autocapitalize: 'off', spellcheck: 'false' }), provider, dir, removeBtn());
+  };
+  const lockRow = (f = {}) => h('div', { class: 'sr accx', 'data-xlock': true }, h('input', { class: 'txt', placeholder: '~/dev/work', value: f.path || '', 'data-lpath': true, autocapitalize: 'off', spellcheck: 'false' }), h('select', { class: 'txt sm', 'data-lacct': true }, [...new Set([...acctIds(), f.account].filter(Boolean))].map(a => h('option', { value: a, selected: a === f.account }, acctName(a)))), h('span', { class: 'lalso' }, h('span', { class: 'dim' }, 'also'), ...[...new Set([...acctIds(), ...(f.accounts || [])])].map(a => h('label', { class: 'lalsoi' }, h('input', { type: 'checkbox', 'data-lalso': a, checked: (f.accounts || []).includes(a) }), acctName(a)))), removeBtn());
   const accList = h('div', null, (s.accounts || []).map(accRow));
   const lockList = h('div', null, (s.folderAccounts || []).map(lockRow));
   const qf = h('input', { class: 'txt sm', type: 'time', value: n.quietFrom || '', 'data-q': 'quietFrom' }); const qt = h('input', { class: 'txt sm', type: 'time', value: n.quietTo || '', 'data-q': 'quietTo' });
@@ -2476,10 +2484,10 @@ function settingsModal() {
       sect('plans', 'Plans', 'checkSquare', 'var(--purple)',
         row('Plans', 'Agents keep plans outside repos; show them on sessions', sw(!!s.plans, { id: 'set-plans' }))),
       sect('accounts', 'Claude accounts', 'sparkle', 'var(--indigo)',
-        ...[...new Set(['personal', 'company', ...acctIds()])].flatMap(a => [row(acct(a) + (a === 'personal' ? ' (~/.claude)' : a === 'company' ? ' (~/.claude-company)' : ''), a === 'personal' ? 'name shown on cards and badges' : a === 'company' ? 'second login via CLAUDE_CONFIG_DIR — leave as is if you only use one' : 'name shown on cards and badges', h('input', { class: 'txt', value: s.accountLabels?.[a] ?? acct(a), 'data-acct': a })), wsRow(a)]),
-        row('More logins', 'another Claude login: a short id (letters and digits) and its config folder, e.g. work and ~/.claude-work', h('button', { class: 'btn sm', onclick: () => accList.append(accRow()) }, 'Add')),
+        ...[...new Set(['personal', 'company', ...acctIds()])].flatMap(a => [row(acctName(a) + (a === 'personal' ? ' (~/.claude)' : a === 'company' ? ' (~/.claude-company)' : ''), a === 'personal' ? 'name shown on cards and badges' : a === 'company' ? 'second login via CLAUDE_CONFIG_DIR — leave as is if you only use one' : 'name shown on cards and badges', h('input', { class: 'txt', value: s.accountLabels?.[a] ?? acct(a), 'data-acct': a })), wsRow(a)]),
+        row('More logins', 'another Claude or Codex login: a short id (letters and digits), the kind and its config folder, e.g. work and ~/.claude-work (Codex: ~/.codex-work)', h('button', { class: 'btn sm', onclick: () => accList.append(accRow()) }, 'Add')),
         accList,
-        row('Folder logins', 'every session in this folder and below always uses that login; the longest matching folder wins', h('button', { class: 'btn sm', onclick: () => lockList.append(lockRow()) }, 'Add')),
+        row('Folder logins', 'every session in this folder and below uses that login, or one you tick under also; the longest matching folder wins', h('button', { class: 'btn sm', onclick: () => lockList.append(lockRow()) }, 'Add')),
         lockList),
       sect('connection', 'Connection', 'link', 'var(--cyan)',
         row('SSH host alias', 'as in ~/.ssh/config on your laptop · used for VS Code links and copied ssh commands', txt('sshHost', { placeholder: 'myserver' })),
@@ -2503,7 +2511,7 @@ function settingsModal() {
   const box = h('div', { class: 'box settings setmodal' },
     h('div', { class: 'sh' }, back, title, h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost icon', title: 'close (Esc)', onclick: () => m.classList.add('hidden') }, ico('x', 15))),
     h('div', { class: 'sbody sm-wrap' }, h('nav', { class: 'sm-nav', 'aria-label': 'Settings sections' }, items), h('div', { class: 'sm-main' }, panes)),
-    h('div', { class: 'foot' }, h('button', { class: 'btn ghost', onclick: () => m.classList.add('hidden') }, 'Cancel'), h('button', { class: 'btn primary', onclick: async () => { const patch = { autoExpose: auto.checked, autoRestore: !!box.querySelector('#set-autorestore')?.checked, autoResume: !!box.querySelector('#set-autoresume')?.checked, chatAutoUpgrade: !!box.querySelector('#set-chatupgrade')?.checked, claudeAutoUpdate: !!box.querySelector('#set-claudeupdate')?.checked, plans: !!box.querySelector('#set-plans')?.checked, notify: { ...(s.notify || {}) } }; for (const i of box.querySelectorAll('input[data-n]')) patch.notify[i.dataset.n] = i.checked; for (const i of box.querySelectorAll('input[data-q]')) patch.notify[i.dataset.q] = i.value; for (const i of box.querySelectorAll('input[data-k]')) patch[i.dataset.k] = i.type === 'number' ? +i.value : i.value.trim(); patch.hiddenNav = [...box.querySelectorAll('input[data-nav]')].filter(i => !i.checked).map(i => i.dataset.nav); patch.accountLabels = { ...(s.accountLabels || {}) }; for (const i of box.querySelectorAll('input[data-acct]')) patch.accountLabels[i.dataset.acct] = i.value.trim() || i.dataset.acct; const ws = box.querySelectorAll('input[data-ws]'); if (ws.length) { patch.windowStart = { ...(s.windowStart || {}) }; for (const i of ws) { const a = i.dataset.ws; patch.windowStart[a] = { on: i.checked, start: box.querySelector(`input[data-ws-start="${a}"]`).value || '07:00', end: box.querySelector(`input[data-ws-end="${a}"]`).value || '22:00' }; } } patch.accounts = [...box.querySelectorAll('[data-xacc]')].map(r => ({ id: r.querySelector('[data-xid]').value.trim().toLowerCase(), dir: r.querySelector('[data-xdir]').value.trim() })).filter(a => a.id && a.dir); patch.folderAccounts = [...box.querySelectorAll('[data-xlock]')].map(r => ({ path: r.querySelector('[data-lpath]').value.trim(), account: r.querySelector('[data-lacct]').value })).filter(f => f.path); await act('Settings saved', api('settings', patch)); m.classList.add('hidden'); } }, 'Save')));
+    h('div', { class: 'foot' }, h('button', { class: 'btn ghost', onclick: () => m.classList.add('hidden') }, 'Cancel'), h('button', { class: 'btn primary', onclick: async () => { const patch = { autoExpose: auto.checked, autoRestore: !!box.querySelector('#set-autorestore')?.checked, autoResume: !!box.querySelector('#set-autoresume')?.checked, chatAutoUpgrade: !!box.querySelector('#set-chatupgrade')?.checked, claudeAutoUpdate: !!box.querySelector('#set-claudeupdate')?.checked, plans: !!box.querySelector('#set-plans')?.checked, notify: { ...(s.notify || {}) } }; for (const i of box.querySelectorAll('input[data-n]')) patch.notify[i.dataset.n] = i.checked; for (const i of box.querySelectorAll('input[data-q]')) patch.notify[i.dataset.q] = i.value; for (const i of box.querySelectorAll('input[data-k]')) patch[i.dataset.k] = i.type === 'number' ? +i.value : i.value.trim(); patch.hiddenNav = [...box.querySelectorAll('input[data-nav]')].filter(i => !i.checked).map(i => i.dataset.nav); patch.accountLabels = { ...(s.accountLabels || {}) }; for (const i of box.querySelectorAll('input[data-acct]')) patch.accountLabels[i.dataset.acct] = i.value.trim() || i.dataset.acct; const ws = box.querySelectorAll('input[data-ws]'); if (ws.length) { patch.windowStart = { ...(s.windowStart || {}) }; for (const i of ws) { const a = i.dataset.ws; patch.windowStart[a] = { on: i.checked, start: box.querySelector(`input[data-ws-start="${a}"]`).value || '07:00', end: box.querySelector(`input[data-ws-end="${a}"]`).value || '22:00' }; } } patch.accounts = [...box.querySelectorAll('[data-xacc]')].map(r => ({ id: r.querySelector('[data-xid]').value.trim().toLowerCase(), dir: r.querySelector('[data-xdir]').value.trim(), ...(r.querySelector('[data-xprov]').value === 'codex' ? { provider: 'codex' } : {}) })).filter(a => a.id && a.dir); patch.folderAccounts = [...box.querySelectorAll('[data-xlock]')].map(r => { const account = r.querySelector('[data-lacct]').value; const more = [...r.querySelectorAll('[data-lalso]')].filter(i => i.checked && i.dataset.lalso !== account).map(i => i.dataset.lalso); return { path: r.querySelector('[data-lpath]').value.trim(), account, ...(more.length ? { accounts: [account, ...more] } : {}) }; }).filter(f => f.path); await act('Settings saved', api('settings', patch)); m.classList.add('hidden'); } }, 'Save')));
   m.replaceChildren(box);
   show((() => { try { return localStorage.getItem(KEY); } catch { return null; } })());
   m.onclick = e => { if (e.target === m) m.classList.add('hidden'); };

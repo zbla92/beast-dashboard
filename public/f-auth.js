@@ -27,11 +27,11 @@ FEAT.auth = (() => {
 
   function paintHeader() {
     const list = accounts().filter(needs);
-    const key = JSON.stringify(list.map(a => [a, acct(a)]));
+    const key = JSON.stringify(list.map(a => [a, acctName(a)]));
     mountHeader();
     if (key === hdr.key) return;
     hdr.key = key;
-    wrap.replaceChildren(...list.map(a => h('button', { type: 'button', class: 'btn au-hb', 'data-account': a, onclick: () => open(a) }, 'Authenticate (' + acct(a) + ')')));
+    wrap.replaceChildren(...list.map(a => h('button', { type: 'button', class: 'btn au-hb', 'data-account': a, onclick: () => open(a) }, 'Authenticate (' + acctName(a) + ')')));
     wrap.hidden = !list.length;
   }
 
@@ -47,8 +47,8 @@ FEAT.auth = (() => {
     if (!cl || cl.mode !== 'chat' || cl.apiProvider) return null;
     const a = cl.account || 'personal', r = rec(a);
     if (!r) return null;
-    if (r.needsLogin) return { key: 'login:' + a + ':' + acct(a), el: () => h('div', { class: 'au-ban', role: 'status' },
-      h('span', { class: 'au-ban-t' }, acct(a) + ' login expired'),
+    if (r.needsLogin) return { key: 'login:' + a + ':' + acctName(a), el: () => h('div', { class: 'au-ban', role: 'status' },
+      h('span', { class: 'au-ban-t' }, acctName(a) + ' login expired'),
       h('button', { type: 'button', class: 'btn primary au-ban-go', onclick: () => open(a) }, 'Authenticate')) };
     if ((r.retry || []).includes(name)) return { key: 'retry:' + a, el: () => h('div', { class: 'au-ban ok', role: 'status' },
       h('span', { class: 'au-ban-t' }, 'Signed in again'),
@@ -196,8 +196,8 @@ FEAT.auth = (() => {
     input.addEventListener('input', () => paint());
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
     input.addEventListener('focus', () => { if (input.scrollIntoView) setTimeout(() => input.scrollIntoView({ block: 'center' }), 250); });
-    const box = h('div', { class: 'box ausheet', role: 'dialog', 'aria-label': 'Sign in to ' + acct(account) },
-      h('div', { class: 'sh' }, h('h3', null, 'Authenticate (' + acct(account) + ')'), h('span', { class: 'sp' }), h('button', { type: 'button', class: 'btn sm ghost icon au-x', title: 'Close, the login keeps running', 'aria-label': 'Close', onclick: close }, ico('x', 15))),
+    const box = h('div', { class: 'box ausheet', role: 'dialog', 'aria-label': 'Sign in to ' + acctName(account) },
+      h('div', { class: 'sh' }, h('h3', null, 'Authenticate (' + acctName(account) + ')'), h('span', { class: 'sp' }), h('button', { type: 'button', class: 'btn sm ghost icon au-x', title: 'Close, the login keeps running', 'aria-label': 'Close', onclick: close }, ico('x', 15))),
       h('div', { class: 'au-body' },
         h('div', { class: 'au-stline' }, stateEl, count),
         h('ol', { class: 'au-steps' }, ...(codex ? [h('li', null, 'Open the sign-in page and sign in.'), h('li', null, 'Enter this code there.')] : [h('li', null, 'Open the sign-in page and approve the login.'), h('li', null, 'Copy the code it shows and paste it below.')])),

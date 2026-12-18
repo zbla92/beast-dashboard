@@ -34,3 +34,10 @@
   .sm-pane .sg-t { display: none; }
   .sm-pane .sg-b { margin-top: 12px; }
 }
+.sr.accx { flex-wrap: wrap; }
+.sr.accx .lalso { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: var(--fs-xs); }
+.sr.accx .lalsoi { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+@media (max-width: 900px) {
+  .sr.accx { justify-content: flex-start; }
+  .sr.accx .txt { max-width: 100%; }
+}

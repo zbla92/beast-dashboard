@@ -84,6 +84,8 @@ edits.init({ file: path.join(STATE, 'edits-index.json'), entries: history.entrie
 wip.init({ projects: () => projects, sessions: () => Object.values(claude.all()), onChange: () => { gitStatus = { ...gitStatus, ...wip.gitStatus() }; pushState(false); } });
 claude.setLive(headless.live);
 const isChat = name => typeof name === 'string' && claude.get(name)?.mode === 'chat';
+const codexChat = name => isChat(name) && logins.providerOf(headless.recordAccount(claude.get(name)) || 'personal', settings.get()) === 'codex';
+const NOT_IN_CODEX = what => `${what} is not available in Codex chats`;
 const sessionSend = (name, text) => {
   const held = credentialRefusal(name, [text]);
   if (held) return { ok: false, refused: true, status: held.status, error: held.error };
@@ -1246,6 +1248,7 @@ async function api(req, res, url) {
       if (SWITCHING.has(String(b.session || ''))) return json(res, 409, { error: 'busy' });
       const name = String(b.session || '');
       if (!isChat(name)) return json(res, 400, { error: 'only chat sessions can be restarted — start a new chat instead' });
+      if (codexChat(name)) return json(res, 400, { error: NOT_IN_CODEX('Restart on a new version') });
       if (b.ifIdle) {
         const inf = claude.info(name);
         if (!['idle', 'needs-you'].includes(inf.state)) return json(res, 409, { error: 'busy' });
@@ -1298,6 +1301,7 @@ async function api(req, res, url) {
     case 'handoff': { // usage limit on one account: start the other account in the same folder with a summary of where this one stopped
       const from = claude.get(String(b.session || '')); if (!from || !from.cwd) return json(res, 404, { error: 'unknown session' });
       if (isBotSession(String(b.session))) return json(res, 409, { error: BOT_STAYS });
+      if (codexChat(String(b.session))) return json(res, 400, { error: NOT_IN_CODEX('Hand off') });
       const { to, lock, error } = headless.handoffTarget(from, b.account, accounts()); if (error) return json(res, 409, { error });
       const t = from.transcriptPath ? transcript.tail(from.transcriptPath, 12) : { turns: [] };
       const users = t.turns.filter(x => x.role === 'user').slice(-4).map(x => '- ' + x.text.replace(/\s+/g, ' ').slice(0, 300));
@@ -1331,6 +1335,7 @@ async function api(req, res, url) {
       const name = String(b.session || ''); const src = claude.get(name);
       if (!src) return json(res, 404, { ok: false, error: 'unknown session' });
       if (isBotSession(name)) return json(res, 409, { ok: false, error: BOT_STAYS });
+      if (codexChat(name)) return json(res, 400, { ok: false, error: NOT_IN_CODEX('Fork chat') });
       if (checkpoints.IN_TURN.has(src.state)) return json(res, 409, { ok: false, error: 'Claude is working in this session — fork it when it is done' });
       const r = await headless.forkChat(src);
       if (r.ok) {
@@ -1345,6 +1350,7 @@ async function api(req, res, url) {
       const name = String(b.session || ''); const src = claude.get(name);
       if (!src || src.side) return json(res, 404, { ok: false, error: 'unknown session' });
       if (isBotSession(name)) return json(res, 409, { ok: false, error: BOT_STAYS });
+      if (codexChat(name)) return json(res, 400, { ok: false, error: NOT_IN_CODEX('Side chat') });
       const open = Object.values(claude.all()).find(r => r.side === name && !r.gone);
       if (open) return json(res, 200, { ok: true, name: open.tmux, existed: true });
       const r = await headless.forkChat(src, { side: name, runner: { permissionMode: src.runner?.permissionMode || 'bypassPermissions' } });
@@ -1354,6 +1360,7 @@ async function api(req, res, url) {
     }
     case 'checkpoint-restore': {
       const name = String(b.session || ''); const id = String(b.id || '');
+      if (codexChat(name)) return json(res, 400, { ok: false, error: NOT_IN_CODEX('Changes by turn') });
       if (!b.dry && checkpoints.IN_TURN.has(claude.get(name)?.state)) return json(res, 409, { ok: false, error: 'Claude is working in this session — wait until it is done' });
       const r = await checkpoints.restore(name, id, { dry: !!b.dry, top: typeof b.top === 'string' ? b.top : null });
       if (!r) return json(res, 500, { ok: false, error: 'undo failed' });
@@ -1385,7 +1392,7 @@ async function api(req, res, url) {
       if (typeof b.session !== 'string' || typeof b.text !== 'string') return json(res, 400, { error: 'session + text' });
       if (SWITCHING.has(b.session)) return json(res, 409, { error: 'busy' });
       const held = credentialRefusal(b.session, [b.text]); if (held) return json(res, held.status, { ok: false, error: held.error });
-      if (isChat(b.session)) { if (b.enter === false) return json(res, 400, { error: 'chat sessions take whole messages' }); const r = await chatSend(b.session, b.text); setTimeout(tick, 300); return json(res, r.ok ? 200 : 400, r); }
+      if (isChat(b.session)) { if (b.enter === false) return json(res, 400, { error: 'chat sessions take whole messages' }); if (codexChat(b.session) && /^\/compact\s*$/.test(b.text)) return json(res, 400, { error: NOT_IN_CODEX('Compact') }); const r = await chatSend(b.session, b.text); setTimeout(tick, 300); return json(res, r.ok ? 200 : 400, r); }
       return json(res, 400, { error: 'not a chat session' });
     }
     case 'plan-answer': { const r = await planOps.answer(b); return json(res, r.status, r.body); }
@@ -1397,7 +1404,7 @@ async function api(req, res, url) {
     case 'plan-step': { const r = await planOps.step(b); return json(res, r.status, r.body); }
     case 'plan-complete': { const r = await planOps.complete(b); return json(res, r.status, r.body); }
     case 'claude-model': {
-      const codex = isChat(b.session) && logins.providerOf(headless.recordAccount(claude.get(b.session)) || 'personal', settings.get()) === 'codex';
+      const codex = codexChat(b.session);
       const MODELS = ['default', 'opus', 'sonnet', 'haiku', 'fable'], EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
       if (typeof b.session !== 'string' || (b.model == null && b.effort == null)) return json(res, 400, { error: 'session + model and/or effort' });
       if (b.model != null && !(codex ? /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(b.model) : MODELS.includes(b.model))) return json(res, 400, { error: codex ? 'model must be a Codex model id' : 'model must be one of ' + MODELS.join(', ') });
@@ -1427,6 +1434,7 @@ async function api(req, res, url) {
       const isCmd = parts[0] === 'hl-shell', cmd = typeof b.cmd === 'string' ? b.cmd.trim() : '';
       if (isCmd ? !cmd || cmd.length > 10000 : typeof b.id !== 'string' || !/^s-\d+$/.test(b.id)) return json(res, 400, { error: isCmd ? 'cmd must be 1..10000 chars' : 'bad command id' });
       if (!isChat(b.session)) return json(res, 400, { error: 'shell commands run in the terminal for terminal sessions' });
+      if (codexChat(b.session)) return json(res, 400, { error: '! commands are not available in Codex chats' });
       const shellHeld = isCmd ? credentialRefusal(b.session, [cmd]) : null;
       if (shellHeld) return json(res, shellHeld.status, { ok: false, error: shellHeld.error });
       const r = isCmd ? await headless.shell(b.session, cmd) : parts[0] === 'hl-shell-stop' ? await headless.shellStop(b.session, b.id) : await headless.shellDrop(b.session, b.id);
@@ -1445,6 +1453,7 @@ async function api(req, res, url) {
       const eof = b.eof === true, text = b.text || '';
       if (!eof && (text.length > 4096 || /[\x00-\x1f\x7f]/.test(text))) return json(res, 400, { error: 'text must be at most 4096 chars without control characters' });
       if (!isChat(b.session)) return json(res, 400, { error: 'shell commands run in the terminal for terminal sessions' });
+      if (codexChat(b.session)) return json(res, 400, { error: '! commands are not available in Codex chats' });
       const inputHeld = text ? credentialRefusal(b.session, [text]) : null;
       if (inputHeld) return json(res, inputHeld.status, { ok: false, error: inputHeld.error });
       const r = await headless.shellInput(b.session, b.id, text, eof);

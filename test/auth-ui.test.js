@@ -40,6 +40,7 @@ const build = (auth, extra = {}) => {
     $: () => modal,
     S: { claude: { auth } }, IS_PHONE: false,
     acct: a => ({ personal: 'Personal', company: 'Work' })[a] || a,
+    acctName: a => ({ personal: 'Personal', company: 'Work' })[a] || a,
     claudeOf: n => sandbox.sessions[n] || null, sessions: {},
     api: async (p, body) => { calls.push([p, body]); return sandbox.reply ? sandbox.reply(p, body) : { ok: true }; },
     toast: (m, k) => sandbox.toasts.push([m, k]),

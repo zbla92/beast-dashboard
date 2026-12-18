@@ -26,7 +26,7 @@
     if (!cl) return null;
     const busy = isBusy(cl);
     const out = [];
-    if (cl.sessionId) out.push({ label: 'Fork chat', sub: 'a new chat that starts from this conversation', icon: ico('fork', 15), disabled: busy, title: busy ? 'only when Claude is not in a turn' : 'the new chat has everything said so far; this one stays as it is', onclick: () => fork(name) });
+    if (cl.sessionId && !isCodexChat(cl)) out.push({ label: 'Fork chat', sub: 'a new chat that starts from this conversation', icon: ico('fork', 15), disabled: busy, title: busy ? 'only when Claude is not in a turn' : 'the new chat has everything said so far; this one stays as it is', onclick: () => fork(name) });
     if (cl.settled) out.push({ label: cl.settled.until ? 'Unsnooze' : 'Unsettle', sub: cl.settled.until ? 'snoozed until ' + hm(cl.settled.until) : 'settled ' + hm(cl.settled.at), icon: ico('sun', 15), onclick: () => settle(name, false) });
     else out.push(
       { label: 'Settle', sub: 'dim it until it needs you again', icon: ico('moon', 15), onclick: () => settle(name, null) },
