@@ -117,6 +117,14 @@ test('runner: the result event carries the final text, and --exit-after-result e
   assert.ok(!fs.existsSync(sock));
 });
 
+test('runner: a result line that fails still hands over the answer and ends an --exit-after-result run', async t => {
+  const { c, evs, exited } = await exitRunner(t, '11111111-2222-4333-8444-555555555556', { BD_HL_EXIT_MS: '100' });
+  c.write(JSON.stringify({ op: 'send', text: 'poisonresult', cid: 'a' }) + '\n');
+  const res = await until(() => evs.find(e => e.ev === 'result'));
+  assert.deepStrictEqual([res.subtype, res.text, res.isError], ['success', 'Echo: poisonresult', false]);
+  assert.strictEqual(await exited, 0);
+});
+
 test('runner: --exit-after-result waits for a follow-up still in its inbox, and an upgrade waits for the next start', async t => {
   const { p, c, evs, exited } = await exitRunner(t, '11111111-2222-4333-8444-555555555556', { BD_HL_SWEEP_MS: '900' });
   c.write(JSON.stringify({ op: 'send', text: 'a longer message so the turn takes a moment', cid: 'a' }) + '\n');

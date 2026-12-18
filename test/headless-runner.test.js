@@ -218,6 +218,32 @@ test('bad input is rejected without killing the runner; SIGTERM removes the sock
   assert.ok(!fs.existsSync(r.sock));
 });
 
+test('a stream line whose handler throws is skipped, and the turn and the next turn still finish', async t => {
+  const r = runner(t); const k = await client(t, r.sock);
+  await k.op({ op: 'send', text: 'poison' });
+  await k.until(e => e.ev === 'result');
+  assert.match(r.log(), /skipped a stream line/);
+  k.clear();
+  await k.op({ op: 'send', text: 'poisonresult' });
+  const res = await k.until(e => e.ev === 'result' && e.reason === 'result line failed');
+  assert.deepStrictEqual([res.subtype, res.text, res.isError], ['success', 'Echo: poisonresult', false]);
+  await k.until(e => e.ev === 'state' && e.state === 'idle');
+  k.clear();
+  await k.op({ op: 'send', text: 'again' });
+  await k.until(e => e.ev === 'result' && e.subtype === 'success');
+  assert.strictEqual(k.text(), 'Echo: again');
+  assert.strictEqual(r.p.exitCode, null);
+});
+
+test('a runner whose socket cannot be bound still exits', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-hl-'));
+  fs.writeFileSync(path.join(dir, 'file'), '');
+  const p = spawn(process.execPath, [RUNNER, '--sock', path.join(dir, 'file', 's.sock'), '--cwd', dir, '--session-id', SID, '--start', 'new', '--claude', FAKE, '--name', 'claude-test'], { stdio: 'ignore' });
+  t.after(() => { try { p.kill('SIGKILL'); } catch {} });
+  const code = await new Promise(res => p.on('exit', res));
+  assert.notStrictEqual(code, 0);
+});
+
 test('a runner replaced on the same socket path does not remove the new runner\'s socket when it exits', async t => {
   const a = runner(t); await client(t, a.sock);
   const b = spawn(process.execPath, [RUNNER, '--sock', a.sock, '--cwd', a.dir, '--session-id', SID, '--start', 'resume', '--claude', FAKE, '--name', 'claude-test'],

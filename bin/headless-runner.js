@@ -138,7 +138,7 @@ function startChild() {
     lastOut = Date.now();
     buf += d;
     let i;
-    while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l.trim()) onChildLine(l, old); }
+    while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l.trim()) guardLine(l, old); }
     if (buf.length > MAX_LINE * 4) buf = '';
   });
   p.stderr.setEncoding('utf8');
@@ -186,8 +186,8 @@ function ended(p, reason) {
   else if (EXIT_AFTER_RESULT) exitWhenQuiet();
 }
 
-function endTurn(subtype, reason) {
-  if (S.turn) emitResult({ ev: 'result', subtype, reason, ms: Date.now() - S.turn.startedAt, end: 'turn', interrupted: bg.interrupted, wake: null });
+function endTurn(subtype, reason, extra) {
+  if (S.turn) emitResult({ ev: 'result', subtype, reason, ms: Date.now() - S.turn.startedAt, end: 'turn', interrupted: bg.interrupted, wake: null, ...extra });
   S.turn = null; bg.interrupted = false; bg.wakeSince = null; clockOff();
   for (const rid of pending.keys()) emit({ ev: 'resolved', rid });
   pending.clear();
@@ -218,6 +218,22 @@ function appendText(t) {
 }
 
 const isEcho = o => o.type === 'user' && o.isReplay === true && !o.parent_tool_use_id && !(Array.isArray(o.message && o.message.content) && o.message.content.some(b => b && b.type === 'tool_result'));
+function guardLine(l, old) {
+  try { onChildLine(l, old); } catch (e) {
+    line(dim(`[${clock()}] skipped a stream line: ${e && e.message}`));
+    let o; try { o = JSON.parse(l); } catch {}
+    if (old || !o || o.type !== 'result') return;
+    const text = typeof o.result === 'string' ? o.result : null;
+    try { endTurn(typeof o.subtype === 'string' ? o.subtype : 'error', 'result line failed', { text: text && text.slice(0, MAX_TEXT), truncated: !!text && text.length > MAX_TEXT, isError: !!o.is_error }); } catch {}
+    resultDone();
+  }
+}
+function resultDone() {
+  setState('idle');
+  endAt = Date.now(); clearTimeout(sweepTimer); sweepTimer = setTimeout(sweep, SWEEP_MS);
+  sentWhileWorking = false;
+  if (EXIT_AFTER_RESULT) exitWhenQuiet();
+}
 function onChildLine(l, old) {
   let o; try { o = JSON.parse(l); } catch { return; }
   if (isEcho(o)) return takeIn(o);
@@ -275,10 +291,7 @@ function onChildLine(l, old) {
     const w = wakeEnd ? bg.wakeSince : null;
     bg.interrupted = false; bg.wakeSince = null;
     emitResult({ ev: 'result', subtype: o.subtype, reason: o.terminal_reason || null, ms, tools, text: text === null ? null : text.slice(0, MAX_TEXT), truncated: !!text && text.length > MAX_TEXT, isError: !!o.is_error, end: wakeEnd ? 'wake' : 'turn', interrupted, wake: w });
-    setState('idle');
-    endAt = Date.now(); clearTimeout(sweepTimer); sweepTimer = setTimeout(sweep, SWEEP_MS);
-    sentWhileWorking = false;
-    if (EXIT_AFTER_RESULT) exitWhenQuiet();
+    resultDone();
     return;
   }
   if (o.type === 'rate_limit_event' && o.rate_limit_info) {
@@ -838,3 +851,10 @@ readOnlyPane();
 clockOff();
 serve();
 startChild();
+const STREAM_ERRORS = ['EPIPE', 'EIO', 'ERR_STREAM_DESTROYED', 'ERR_STREAM_WRITE_AFTER_END'];
+process.on('uncaughtException', e => {
+  if (e && STREAM_ERRORS.includes(e.code)) return;
+  line(`[${clock()}] uncaught: ${e && e.stack || e}`);
+  if (child || restarting || S.state === 'exited') return;
+  S.error = `cannot start ${CLAUDE}: ${e && e.message}`; ended(null, 'error');
+});

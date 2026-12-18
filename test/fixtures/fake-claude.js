@@ -71,6 +71,17 @@ async function turn(text, uuid, content = text) {
     toolResult('t1', 'ok');
     return aborted ? undefined : done();
   }
+  if (text === 'poison') {
+    emit({ type: 'assistant', message: { content: [null] }, parent_tool_use_id: null });
+    await say('Echo: poison');
+    return done();
+  }
+  if (text === 'poisonresult') {
+    await say('Echo: poisonresult');
+    emit({ type: 'result', subtype: 'success', terminal_reason: 'completed', duration_ms: 1, result: said, modelUsage: { a: null, b: null } });
+    said = '';
+    return;
+  }
   if (text === 'die') { await say('Dying'); await sleep(300); process.stderr.write('boom: fake death\n'); process.exit(3); }
   if (text === 'hang' || text === 'noecho-hang') { await say('Thinking'); while (!aborted) await sleep(10); return; }
   if (text === 'stubborn') { await say('Thinking'); for (const end = Date.now() + 8000; Date.now() < end;) await sleep(10); return; }
