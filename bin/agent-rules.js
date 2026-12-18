@@ -4,13 +4,22 @@ const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
 const { accountDirs, writeFileAtomic } = require('./install-hooks');
+const { accountOf } = require('../lib/accounts');
 
 const MARKS = {
   dashboard: { start: '<!-- beast-dash agent rules -->', end: '<!-- /beast-dash agent rules -->' },
   context: { start: '<!-- beast-dash context rules -->', end: '<!-- /beast-dash context rules -->' },
   code: { start: '<!-- beast-dash code rules -->', end: '<!-- /beast-dash code rules -->' },
+  prefs: { start: '<!-- beast-dash prefs -->', end: '<!-- /beast-dash prefs -->' },
 };
-const SETS = Object.keys(MARKS);
+const SETS = ['dashboard', 'context', 'code'];
+const PREFS = { clearAfter: 'step', maxSubagents: 0, subagentModel: 'sonnet' };
+const PREF_CHOICES = { clearAfter: ['step', 'phase', 'off'], maxSubagents: [0, 1, 2, 3, 4, 5, 6, 7, 8], subagentModel: ['sonnet', 'haiku', 'inherit'] };
+const CLEAR_AFTER = {
+  step: 'On a plan, stop after each finished task: mark it in the plan, report in a few lines and tell the user to clear and continue from the plan.',
+  phase: 'On a plan, carry on through the tasks of a phase; when the phase is done, update the plan, report and tell the user to clear and continue from the plan.',
+  off: "Don't suggest clearing the context yourself; the user decides when to clear.",
+};
 const ROOT = path.join(__dirname, '..');
 const DOC = 'docs/guide/agent-rules.md';
 const USAGE = 'usage: node bin/agent-rules.js --status | --install [sets] | --remove [sets] | --print [set] | --ask\nsets: dashboard, context, code (comma-separated)';
@@ -27,6 +36,32 @@ function rulesBlocks(root = ROOT) {
     return [set, block];
   }));
 }
+
+function prefsOf(prefs) {
+  const given = prefs || {};
+  return Object.fromEntries(Object.keys(PREFS).map(k => [k, PREF_CHOICES[k].includes(given[k]) ? given[k] : PREFS[k]]));
+}
+
+const subagentLimit = n => (n === 1
+  ? 'Run at most one subagent at a time in a chat; wait for it to finish before starting another.'
+  : `Run at most ${n} subagents at a time in a chat; wait for one to finish before starting another.`);
+const subagentModel = m => (m === 'inherit'
+  ? "When a task doesn't name a model, start subagents on the main session's model."
+  : `When a task doesn't name a model, start subagents with \`model: "${m}"\`.`);
+
+function prefsBlock(prefs) {
+  const p = prefsOf(prefs);
+  const lines = [CLEAR_AFTER[p.clearAfter], p.maxSubagents && subagentLimit(p.maxSubagents), subagentModel(p.subagentModel)].filter(Boolean);
+  return [
+    MARKS.prefs.start,
+    '## Preferences',
+    'Set in Beast Dash → Help → Your setup. Change them there; this block is rewritten when they change.',
+    ...lines.map(l => `- ${l}`),
+    MARKS.prefs.end,
+  ].join('\n');
+}
+
+const rulesFor = settings => ({ ...rulesBlocks(), prefs: prefsBlock(settings && settings.prefs) });
 
 function stateOf(text, rules, { start, end }) {
   const starts = occurrences(text, start);
@@ -69,11 +104,15 @@ function parseSets(list) {
   return SETS.filter(s => names.includes(s));
 }
 
-function targets(home, blocks, sets, log) {
-  const dirs = accountDirs(home).filter(d => fs.existsSync(d));
-  const found = dirs.map(d => readTarget(path.join(d, 'CLAUDE.md')));
+function files(home, settings, log) {
+  const dirs = accountDirs(home, settings).filter(d => fs.existsSync(d));
+  const found = dirs.map(d => ({ login: accountOf(d, settings, { HOME: home }), ...readTarget(path.join(d, 'CLAUDE.md')) }));
   for (const t of found) if (t.error) log(`skip ${t.file}: ${t.error}`);
-  return found.filter(t => !t.error).flatMap(t => sets.map(set => ({ ...t, set, state: stateOf(t.text, blocks[set], MARKS[set]) })));
+  return found;
+}
+
+function targets(home, settings, blocks, sets, log) {
+  return files(home, settings, log).filter(t => !t.error).flatMap(t => sets.map(set => ({ ...t, set, state: stateOf(t.text, blocks[set], MARKS[set]) })));
 }
 
 function warnBroken(t, log) {
@@ -84,8 +123,10 @@ function save(t, text, done, log) {
   try {
     writeFileAtomic(t.file, text);
     log(`${done} ${t.set} ${t.file}`);
+    return true;
   } catch (e) {
     log(`warning: could not write ${t.file}: ${e.message}`);
+    return false;
   }
 }
 
@@ -97,37 +138,52 @@ function fresh(t, blocks, log) {
     log(`skip ${t.file}: ${now.error}`);
     return null;
   }
-  return { ...now, set: t.set, state: stateOf(now.text, blocks[t.set], MARKS[t.set]) };
+  return { ...now, login: t.login, set: t.set, state: stateOf(now.text, blocks[t.set], MARKS[t.set]) };
 }
 
 function apply(t, blocks, log) {
   if (t.state === 'broken') warnBroken(t, log);
   else if (t.state === 'current') log(`current ${t.set} ${t.file}`);
-  else save(t, withRules(t.text, blocks[t.set], MARKS[t.set]), verb(t), log);
+  else return save(t, withRules(t.text, blocks[t.set], MARKS[t.set]), verb(t), log);
+  return false;
 }
 
-function status({ home, blocks, sets = SETS, log }) {
-  for (const t of targets(home, blocks, sets, log)) log(`${t.state} ${t.set} ${t.file}`);
+function each(items, blocks, log, change) {
+  return items.map(item => {
+    const t = fresh(item, blocks, log) || item;
+    return { login: t.login, file: t.file, set: t.set, state: t.state, written: t !== item && change(t) };
+  });
 }
 
-function install({ home, blocks, sets = SETS, log }) {
-  for (const item of targets(home, blocks, sets, log)) {
-    const t = fresh(item, blocks, log);
-    if (t) apply(t, blocks, log);
-  }
+function status({ home, settings, blocks = rulesFor(settings), sets = SETS, log = () => {} }) {
+  const found = files(home, settings, log).map(t => ({
+    login: t.login,
+    file: t.file,
+    error: t.error || null,
+    sets: t.error ? null : Object.fromEntries(sets.map(set => [set, stateOf(t.text, blocks[set], MARKS[set])])),
+  }));
+  for (const t of found) if (t.sets) for (const set of sets) log(`${t.sets[set]} ${set} ${t.file}`);
+  return found;
 }
 
-function remove({ home, blocks, sets = SETS, log }) {
-  for (const item of targets(home, blocks, sets, log)) {
-    const t = fresh(item, blocks, log);
-    if (!t) continue;
+function install({ home, settings, blocks = rulesFor(settings), sets = SETS, log = () => {} }) {
+  return each(targets(home, settings, blocks, sets, log), blocks, log, t => apply(t, blocks, log));
+}
+
+function update({ home, settings, blocks = rulesFor(settings), sets = SETS, log = () => {} }) {
+  return each(targets(home, settings, blocks, sets, log), blocks, log, t => t.state !== 'absent' && apply(t, blocks, log));
+}
+
+function remove({ home, settings, blocks = rulesFor(settings), sets = SETS, log = () => {} }) {
+  return each(targets(home, settings, blocks, sets, log), blocks, log, t => {
     if (t.state === 'broken') warnBroken(t, log);
-    else if (t.state !== 'absent') save(t, withoutRules(t.text, MARKS[t.set]), 'removed from', log);
-  }
+    else if (t.state !== 'absent') return save(t, withoutRules(t.text, MARKS[t.set]), 'removed from', log);
+    return false;
+  });
 }
 
-async function ask({ home, blocks, sets = SETS, log, prompt }) {
-  const all = targets(home, blocks, sets, log);
+async function ask({ home, settings, blocks, sets = SETS, log, prompt }) {
+  const all = targets(home, settings, blocks, sets, log);
   for (const t of all) if (t.state === 'broken') warnBroken(t, log);
   const pending = all.filter(t => t.state === 'absent' || t.state === 'outdated');
   if (!pending.length) return;
@@ -151,11 +207,11 @@ function terminalPrompt() {
   return { prompt, close: () => rl.close() };
 }
 
-module.exports = { rulesBlocks, parseSets, stateOf, withRules, withoutRules, status, install, remove, ask, MARKS, SETS };
+module.exports = { rulesBlocks, rulesFor, prefsOf, prefsBlock, parseSets, stateOf, withRules, withoutRules, status, install, update, remove, ask, MARKS, SETS, PREFS, PREF_CHOICES };
 
 async function main() {
   const [flag, list] = process.argv.slice(2);
-  const base = { home: process.env.HOME, blocks: rulesBlocks(), log: m => console.log(m) };
+  const base = { home: process.env.HOME, settings: require('../lib/settings').get(), blocks: rulesBlocks(), log: m => console.log(m) };
   if (flag === '--print') return console.log(parseSets(list).map(s => base.blocks[s]).join('\n\n'));
   if (flag === '--status') return status(base);
   if (flag === '--install') return install({ ...base, sets: parseSets(list) });

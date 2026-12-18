@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
-const { rulesBlocks, parseSets, stateOf, withRules, withoutRules, status, install, remove, ask, MARKS, SETS } = require('../bin/agent-rules');
+const { rulesBlocks, prefsOf, prefsBlock, parseSets, stateOf, withRules, withoutRules, status, install, update, remove, ask, MARKS, SETS, PREFS } = require('../bin/agent-rules');
 
 const SCRIPT = path.join(__dirname, '..', 'bin', 'agent-rules.js');
 const blocks = rulesBlocks();
@@ -308,4 +308,128 @@ test('a wrong flag or an unknown set exits 2', t => {
     assert.match(result.stderr, /usage:/);
   }
   assert.ok(!fs.existsSync(file(h)));
+});
+
+const ALL = Object.keys(MARKS);
+const prefsLines = prefs => prefsBlock(prefs).split('\n').slice(3, -1);
+
+test('the prefs set with the defaults is the example in the guide, which is not read as a set', () => {
+  const doc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'guide', 'agent-rules.md'), 'utf8');
+  const examples = [...doc.matchAll(/^```markdown\n([\s\S]*?)\n```$/gm)].map(m => m[1]);
+  assert.deepEqual(examples.filter(b => b.startsWith(MARKS.prefs.start)), [prefsBlock(PREFS)]);
+  assert.deepEqual(Object.keys(blocks), SETS);
+  assert.equal(prefsBlock(), prefsBlock(PREFS));
+  assert.equal(prefsBlock(), [
+    MARKS.prefs.start,
+    '## Preferences',
+    'Set in Beast Dash → Help → Your setup. Change them there; this block is rewritten when they change.',
+    '- On a plan, stop after each finished task: mark it in the plan, report in a few lines and tell the user to clear and continue from the plan.',
+    '- When a task doesn\'t name a model, start subagents with `model: "sonnet"`.',
+    MARKS.prefs.end,
+  ].join('\n'));
+});
+
+test('the prefs set has one line per knob in order and leaves out the subagent limit at 0', () => {
+  assert.deepEqual(prefsLines({ clearAfter: 'phase', maxSubagents: 1, subagentModel: 'haiku' }), [
+    '- On a plan, carry on through the tasks of a phase; when the phase is done, update the plan, report and tell the user to clear and continue from the plan.',
+    '- Run at most one subagent at a time in a chat; wait for it to finish before starting another.',
+    '- When a task doesn\'t name a model, start subagents with `model: "haiku"`.',
+  ]);
+  assert.deepEqual(prefsLines({ clearAfter: 'off', maxSubagents: 3, subagentModel: 'inherit' }), [
+    '- Don\'t suggest clearing the context yourself; the user decides when to clear.',
+    '- Run at most 3 subagents at a time in a chat; wait for one to finish before starting another.',
+    '- When a task doesn\'t name a model, start subagents on the main session\'s model.',
+  ]);
+  assert.equal(prefsLines({ maxSubagents: 8 })[1], '- Run at most 8 subagents at a time in a chat; wait for one to finish before starting another.');
+  assert.equal(prefsLines({ clearAfter: 'step', maxSubagents: 0 }).length, 2);
+});
+
+test('prefsOf fills in the defaults and drops values outside the choices', () => {
+  assert.deepEqual(prefsOf(undefined), PREFS);
+  assert.deepEqual(prefsOf({ clearAfter: 'phase' }), { ...PREFS, clearAfter: 'phase' });
+  assert.deepEqual(prefsOf({ clearAfter: 'never', maxSubagents: '3', subagentModel: 'opus' }), PREFS);
+  assert.deepEqual(prefsOf({ maxSubagents: 9 }), PREFS);
+  assert.deepEqual(prefsOf({ maxSubagents: 8, subagentModel: 'inherit' }), { ...PREFS, maxSubagents: 8, subagentModel: 'inherit' });
+});
+
+test('status returns each login with its file and set states, logins from settings.accounts included', t => {
+  const h = home(t);
+  fs.mkdirSync(path.join(h, '.claude-work'));
+  const settings = { accounts: [{ id: 'work', dir: '~/.claude-work' }, { id: 'lab', dir: '~/.claude-lab' }], prefs: { maxSubagents: 2 } };
+  fs.writeFileSync(file(h), `# mine\n\n${dashboard}\n\n${prefsBlock(settings.prefs)}\n`);
+  fs.writeFileSync(file(h, '.claude-work'), Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]));
+  const logs = [];
+  assert.deepEqual(status({ home: h, settings, sets: ALL, log: m => logs.push(m) }), [
+    { login: 'personal', file: file(h), error: null, sets: { dashboard: 'current', context: 'absent', code: 'absent', prefs: 'current' } },
+    { login: 'company', file: file(h, '.claude-company'), error: null, sets: { dashboard: 'absent', context: 'absent', code: 'absent', prefs: 'absent' } },
+    { login: 'work', file: file(h, '.claude-work'), error: 'not UTF-8 text', sets: null },
+  ]);
+  assert.equal(logs[0], `skip ${file(h, '.claude-work')}: not UTF-8 text`);
+  assert.equal(logs.length, 9);
+  assert.equal(status({ home: h, settings: { ...settings, prefs: {} }, sets: ['prefs'] })[0].sets.prefs, 'outdated');
+  assert.ok(!fs.existsSync(file(h, '.claude-company')));
+  assert.ok(!fs.existsSync(path.join(h, '.claude-lab')));
+});
+
+test('install and remove cover the logins in settings.accounts and skip a file that is not UTF-8', t => {
+  const h = home(t, { company: false });
+  fs.mkdirSync(path.join(h, '.claude-work'));
+  fs.mkdirSync(path.join(h, '.claude-lab'));
+  const settings = { accounts: [{ id: 'work', dir: '~/.claude-work' }, { id: 'lab', dir: '~/.claude-lab' }] };
+  const latin = Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]);
+  fs.writeFileSync(file(h, '.claude-lab'), latin);
+  const logs = [];
+  const results = install({ home: h, settings, sets: ['code', 'prefs'], log: m => logs.push(m) });
+  assert.deepEqual(results.map(r => [r.login, r.set, r.state, r.written]), [
+    ['personal', 'code', 'absent', true], ['personal', 'prefs', 'absent', true],
+    ['work', 'code', 'absent', true], ['work', 'prefs', 'absent', true],
+  ]);
+  assert.equal(read(h, '.claude-work'), `${code}\n\n${prefsBlock()}\n`);
+  assert.deepEqual(fs.readFileSync(file(h, '.claude-lab')), latin);
+  assert.ok(logs.includes(`skip ${file(h, '.claude-lab')}: not UTF-8 text`));
+  assert.deepEqual(remove({ home: h, settings, sets: ['prefs'] }).map(r => [r.login, r.written]), [['personal', true], ['work', true]]);
+  assert.equal(read(h, '.claude-work'), `${code}\n`);
+});
+
+test('a knob change makes prefs outdated and update rewrites it where it is in, never adding it', t => {
+  const h = home(t);
+  fs.writeFileSync(file(h), '# mine\n');
+  install({ home: h, sets: ['prefs'] });
+  fs.writeFileSync(file(h, '.claude-company'), '# work\n');
+  const settings = { prefs: { clearAfter: 'off', maxSubagents: 4 } };
+  assert.deepEqual(status({ home: h, settings, sets: ['prefs'] }).map(r => r.sets.prefs), ['outdated', 'absent']);
+  const logs = [];
+  const results = update({ home: h, settings, sets: ['prefs'], log: m => logs.push(m) });
+  assert.deepEqual(results.map(r => [r.login, r.state, r.written]), [['personal', 'outdated', true], ['company', 'absent', false]]);
+  assert.deepEqual(logs, [`updated in prefs ${file(h)}`]);
+  assert.equal(read(h), `# mine\n\n${prefsBlock(settings.prefs)}\n`);
+  assert.equal(read(h, '.claude-company'), '# work\n');
+  const again = [];
+  update({ home: h, settings, sets: ['prefs'], log: m => again.push(m) });
+  assert.deepEqual(again, [`current prefs ${file(h)}`]);
+});
+
+test('a broken prefs set is never rewritten', t => {
+  const h = home(t, { company: false });
+  const broken = `# mine\n${MARKS.prefs.start}\nno end\n`;
+  fs.writeFileSync(file(h), broken);
+  const logs = [];
+  for (const run of [install, update, remove]) assert.equal(run({ home: h, sets: ['prefs'], log: m => logs.push(m) })[0].written, false);
+  assert.equal(read(h), broken);
+  assert.equal(logs.length, 3);
+  assert.ok(logs.every(m => m === `left alone ${file(h)}: the prefs rules markers are missing or doubled, fix them by hand`));
+  assert.equal(status({ home: h, sets: ['prefs'] })[0].sets.prefs, 'broken');
+});
+
+test('a rewrite keeps the file mode and replaces the file in one step', t => {
+  const h = home(t, { company: false });
+  fs.writeFileSync(file(h), '# mine\n', { mode: 0o600 });
+  fs.chmodSync(file(h), 0o600);
+  const before = fs.statSync(file(h)).ino;
+  install({ home: h, sets: ['prefs'] });
+  assert.notEqual(fs.statSync(file(h)).ino, before);
+  update({ home: h, settings: { prefs: { subagentModel: 'haiku' } }, sets: ['prefs'] });
+  assert.equal(read(h), `# mine\n\n${prefsBlock({ subagentModel: 'haiku' })}\n`);
+  assert.equal(fs.statSync(file(h)).mode & 0o777, 0o600);
+  assert.deepEqual(fs.readdirSync(path.join(h, '.claude')), ['CLAUDE.md']);
 });
