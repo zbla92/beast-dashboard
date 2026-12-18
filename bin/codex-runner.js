@@ -132,7 +132,7 @@ function sandboxPolicy() {
   if (MODE.sandbox === 'workspace-write') return { type: 'workspaceWrite', writableRoots: [CWD, ...ADD_DIRS], networkAccess: true };
   return { type: 'readOnly' };
 }
-const threadParams = () => ({ cwd: CWD, model: S.model || undefined, config: { model_reasoning_effort: S.effort || undefined, 'features.unified_exec_tty': false }, approvalPolicy: 'untrusted', sandbox: MODE.sandbox, developerInstructions: chatPrompt(run.acc.prompt, PLAN_ASK) });
+const threadParams = () => ({ cwd: CWD, model: S.model || undefined, config: { model_reasoning_effort: S.effort || undefined, 'features.unified_exec_tty': false, 'features.default_mode_request_user_input': true }, approvalPolicy: 'untrusted', sandbox: MODE.sandbox, developerInstructions: chatPrompt(run.acc.prompt, PLAN_ASK) });
 
 function adopt(r) {
   run.threadId = r.thread.id;
@@ -512,6 +512,11 @@ function send(text) {
   return m.id;
 }
 
+async function endCommands(threadId, open) {
+  const { data } = await request('thread/backgroundTerminals/list', { threadId });
+  await Promise.all(data.filter(c => open.includes(c.itemId)).map(c => request('thread/backgroundTerminals/terminate', { threadId, processId: c.processId })));
+}
+
 async function interrupt() {
   if (!S.turn) return;
   if (!run.turnId) { run.stopAsked = true; return; }
@@ -519,7 +524,11 @@ async function interrupt() {
   for (const id of run.checking) decide(id, 'decline');
   run.checking.clear();
   line(dim(`[${clock()}] interrupt`));
-  try { await request('turn/interrupt', { threadId: run.threadId, turnId: run.turnId }); } catch (e) { line(dim(`[${clock()}] ${brief(e.message)}`)); }
+  const { threadId, turnId } = run, open = S.turn.tools.filter(t => !t.done).map(t => t.id);
+  try {
+    await request('turn/interrupt', { threadId, turnId });
+    if (open.length) await endCommands(threadId, open);
+  } catch (e) { line(dim(`[${clock()}] ${brief(e.message)}`)); }
 }
 
 async function restart() {

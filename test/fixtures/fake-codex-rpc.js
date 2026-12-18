@@ -11,6 +11,7 @@ const MODELS = [
 ];
 const failStartAfter = process.env.FAKE_CODEX_FAIL_START_AFTER === undefined ? Infinity : +process.env.FAKE_CODEX_FAIL_START_AFTER;
 const restarted = fs.existsSync(MARK);
+const terminals = [];
 let threadId = THREAD, turn = 0, starts = 0, buf = '';
 
 const send = o => process.stdout.write(JSON.stringify(o) + '\n');
@@ -29,6 +30,11 @@ function onTurn(m) {
   send({ id: m.id, result: { turn: { id: 't' + turn } } });
   started();
   if (text === 'hang') return;
+  if (text === 'run' || text === 'run in background') {
+    terminals.push({ itemId: 'i' + turn, processId: 'p' + turn, command: 'sleep 60', cwd: '/' });
+    notify('item/started', { item: { type: 'commandExecution', id: 'i' + turn, command: 'sleep 60', status: 'inProgress' } });
+    return text === 'run' ? undefined : finish('completed', 'started');
+  }
   if (text === 'bad-usage') notify('thread/tokenUsage/updated', { turnId: 't' + turn, tokenUsage: null });
   const [, who, command] = /^(approve|subagent):([\s\S]*)$/.exec(text) || [];
   if (who === 'approve') notify('item/started', { item: { type: 'commandExecution', id: 'i' + turn, command, status: 'inProgress' } });
@@ -53,6 +59,8 @@ function onMessage(m) {
       return send({ id: m.id, result: { thread: { id: threadId }, model: m.params.model || 'm-a', reasoningEffort: (m.params.config || {}).model_reasoning_effort || 'high' } });
     case 'model/list': return send({ id: m.id, result: { data: MODELS } });
     case 'turn/start': return onTurn(m);
+    case 'thread/backgroundTerminals/list': return send({ id: m.id, result: { data: terminals, nextCursor: null } });
+    case 'thread/backgroundTerminals/terminate': return send({ id: m.id, result: { terminated: true } });
     case 'turn/interrupt': send({ id: m.id, result: {} }); return finish('interrupted');
   }
 }

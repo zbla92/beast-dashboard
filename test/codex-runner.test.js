@@ -406,10 +406,28 @@ test('stop while a guard is still checking declines the command at once, and its
   assert.deepStrictEqual(decisions(r), ['decline']);
 });
 
-test('typing into a running command is switched off when a thread starts and when it resumes', async t => {
+test('stop ends the command the turn was running and leaves one started in an earlier turn', async t => {
+  const r = runner(t, null); const k = await client(t, r.sock);
+  await idle(k);
+  await k.op({ op: 'send', text: 'run in background' });
+  await k.until(e => e.ev === 'result');
+  k.clear();
+  await k.op({ op: 'send', text: 'run' });
+  await k.until(e => e.ev === 'tool');
+  await k.op({ op: 'interrupt' });
+  await k.until(e => e.ev === 'result' && e.interrupted);
+  const ended = () => r.sent().filter(m => m.method === 'thread/backgroundTerminals/terminate').map(m => m.params);
+  for (let i = 0; i < 100 && !ended().length; i++) await new Promise(done => setTimeout(done, 20));
+  assert.deepStrictEqual(ended(), [{ threadId: THREAD, processId: 'p2' }]);
+});
+
+test('typing into a running command is off and the question tool is on when a thread starts and when it resumes', async t => {
   const dir = workdir();
   const first = runner(t, null, 'new', [], dir); await idle(await client(t, first.sock));
   first.p.kill('SIGKILL'); fs.rmSync(first.sock, { force: true });
   const second = runner(t, null, 'resume', [], dir); await idle(await client(t, second.sock));
-  for (const method of ['thread/start', 'thread/resume']) assert.strictEqual(second.sent().find(m => m.method === method).params.config['features.unified_exec_tty'], false, method);
+  for (const method of ['thread/start', 'thread/resume']) {
+    const { config } = second.sent().find(m => m.method === method).params;
+    assert.deepStrictEqual([config['features.unified_exec_tty'], config['features.default_mode_request_user_input']], [false, true], method);
+  }
 });

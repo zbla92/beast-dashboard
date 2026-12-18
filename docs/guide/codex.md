@@ -30,7 +30,9 @@ A folder can allow several logins, Claude and Codex mixed, and each chat picks o
    login with **Codex**.
 5. **Link your rules and skills** (optional). In **Help → Your setup**, the **Codex logins** card has **Add**, **Update**
    and **Remove** for the links from the login's `AGENTS.md` and `skills` folder to your Claude rules and skills. A
-   real file or folder already there is left alone. From a terminal: `node bin/agent-rules.js --link`.
+   real file or folder already there is left alone: Codex makes its own `skills` folder on the first start, so move that
+   one away first. Through the link Codex keeps its built-in skills in `.system` in your Claude skills folder, where
+   Claude Code does not read them. From a terminal: `node bin/agent-rules.js --link`.
 6. **Start a chat.** **＋ Session** → *New chat* in that folder, and pick the Codex login if the folder allows more
    than one.
 
@@ -110,8 +112,10 @@ Start-up (`handshake.jsonl`):
 1. `initialize {clientInfo: {name: 'beast-dash', title: 'beast-dash', version}, capabilities: {experimentalApi: true}}`,
    then the notification `initialized`. The Codex version is the part of `result.userAgent` after the first `/`
    (`beast-dash/0.164.0 (…`).
-2. `--start new`: `thread/start {cwd, model, config: {model_reasoning_effort, 'features.unified_exec_tty': false},
-   approvalPolicy, sandbox, developerInstructions}` (the second setting: see Guards). The Codex thread id is `result.thread.id` (a UUIDv7); the runner writes it to the
+2. `--start new`: `thread/start {cwd, model, config: {model_reasoning_effort, 'features.unified_exec_tty': false,
+   'features.default_mode_request_user_input': true}, approvalPolicy, sandbox, developerInstructions}` (the second
+   setting: see Guards; the third gives Codex its question tool, which it otherwise has only in plan mode, and the plan
+   question then came as plain text). The Codex thread id is `result.thread.id` (a UUIDv7); the runner writes it to the
    transcript (below). The dashboard's session id stays the id of the chat.
 3. `--start resume`: the last `codex_thread` entry of the transcript gives the thread id;
    `thread/resume {threadId, cwd, model, config, approvalPolicy, sandbox, developerInstructions, excludeTurns: true}`
@@ -125,6 +129,9 @@ about 1000 tokens with no marker (the start and the end survive, the middle is g
 
 Each message is `turn/start {threadId, input: [{type: 'text', text}], model, effort, approvalPolicy,
 approvalsReviewer: 'user', sandboxPolicy}`. Stop is `turn/interrupt {threadId, turnId}` (`turn-interrupt.jsonl`).
+Codex ends the turn but keeps a command that has run for more than a moment, so the runner then reads
+`thread/backgroundTerminals/list {threadId}` and sends `thread/backgroundTerminals/terminate {threadId, processId}` for
+every command the stopped turn still had open. A command left running by an earlier turn stays.
 
 ### Ops on the socket
 
@@ -132,7 +139,7 @@ approvalsReviewer: 'user', sandboxPolicy}`. Stop is `turn/interrupt {threadId, t
 |---|---|
 | `hello` | the snapshot |
 | `send` | `turn/start`; while a turn runs, queued in the inbox and sent when it ends |
-| `interrupt` | `turn/interrupt` |
+| `interrupt` | `turn/interrupt`, then the turn's open commands are ended |
 | `answer` | the reply to the pending server request (below) |
 | `restart` | restarts `codex app-server` and resumes the thread |
 | `model` | any id of `model/list` that is not `hidden`; applies from the next turn |
@@ -168,7 +175,7 @@ hide the Claude-only actions.
 | `item/completed` of those | `tool-done {id, error}`; `error` when `status` is not `completed` or `exitCode` is not 0 (`declined` counts) |
 | `item/commandExecution/requestApproval` (id `n`) | guards, then by permission mode (below): reply, or `pending {req: {rid: 'codex-<n>', kind: 'permission', tool: 'Bash', what, input: {command}, reason, at}}`, `reason` only when a guard asks |
 | `item/fileChange/requestApproval` | by permission mode, or `pending` with `tool: 'Edit'`, `input: {file_path}` |
-| `item/tool/requestUserInput` | `pending` with `kind: 'question'` and `questions` in the AskUserQuestion shape (schema only, not seen in the spike) |
+| `item/tool/requestUserInput` | `pending` with `kind: 'question'` and `questions` in the AskUserQuestion shape |
 | `serverRequest/resolved {requestId}` | `resolved {rid}` |
 | `thread/tokenUsage/updated` | `ctx {used: last.inputTokens + last.outputTokens, window: modelContextWindow}` |
 | `account/rateLimits/updated` | `rate {status, fiveHour, sevenDay, resetsAt}` (below) |
