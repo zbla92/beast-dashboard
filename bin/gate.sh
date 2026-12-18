@@ -150,6 +150,10 @@ r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: appli
 r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{"session":"claude-gate-nope","target":{"kind":"root"}}' "$B/api/chat-move")"
 [ "$r" = 404 ] && ok "POST chat-move unknown session -> 404" || fail "POST chat-move unknown session -> $r"
 json /api/problems
+json /api/whats-new
+[ "$(jq_ 'typeof d.version==="string"&&d.fresh===false&&d.seen==="4.2.1"&&Array.isArray(d.sections)&&d.sections.length>0')" = true ] && ok "GET /api/whats-new -> version, seen, sections" || fail "GET /api/whats-new shape -> $(head -c 200 /tmp/gate-$$.body)"
+r="$(curl -s -m 5 -o /tmp/gate-$$.body -w '%{http_code}' -X POST "$B/api/whats-new/seen") $(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'Sec-Fetch-Site: cross-site' "$B/api/whats-new/seen")"
+[ "$r" = "200 403" ] && [ "$(jq_ 'd.pending===false&&d.seen===d.version')" = true ] && ok "POST whats-new/seen -> 200 and seen, cross-site -> 403" || fail "POST whats-new/seen -> $r $(head -c 200 /tmp/gate-$$.body)"
 r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{"text":"x","kind":"gate-nope"}' "$B/api/problem") $(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' "$B/api/problem/gate-nope/seen")"
 { [ "$r" = "400 404" ] || [ "$r" = "400 403" ]; } && ok "POST problem bad kind -> 400, seen unknown report -> 404, or 403 from inside a chat" || fail "POST problem / seen -> $r"
 out="$(BEAST_DASH_PORT="$PORT" "$TMP/bin/bd-report" --list 2>&1)"; rc=$?
