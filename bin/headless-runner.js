@@ -74,6 +74,7 @@ function childEnv() {
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (INHERITED.includes(k) || (k.startsWith('CLAUDE_CODE_') && !KEEP.includes(k))) delete env[k];
   if (ACCOUNT !== 'personal') env.CLAUDE_CONFIG_DIR = configDir(); else delete env.CLAUDE_CONFIG_DIR;
+  env.CLAUDE_CODE_RESTORE_CONFIG_FROM_BACKUP = '1';
   return env;
 }
 
