@@ -35,7 +35,7 @@ const build = (p, extra = {}) => {
     FEAT: {}, calls, modal, toasts: [], shown: null, TERM: {}, closeTermPanel() {},
     h: (tag, attrs, ...kids) => node(tag, attrs, kids),
     ico: n => ({ nodeType: 1, tag: 'svg', attrs: { n }, kids: [] }),
-    acctIds: () => ['personal', 'company'], acctSuffix: () => '(?:-company)', acctOfName: n => n.endsWith('-company') ? 'company' : 'personal', $: () => modal, acct: a => a, window: {},
+    acctIds: () => ['personal', 'company', 'cx'], isCodexLogin: a => a === 'cx', acctSuffix: () => '(?:-company)', acctOfName: n => n.endsWith('-company') ? 'company' : 'personal', $: () => modal, acct: a => a, window: {},
     toast(m, k) { sandbox.toasts.push([m, k]); },
     document: { addEventListener() {}, removeEventListener() {} },
     api: async (path, body) => {
@@ -174,6 +174,7 @@ test('Model sends effort and account changes for a Claude bot', async () => {
   const sb = await opened(profile(), 'model');
   const pane = section(sb.shown, 'model');
   const [, model, effort, account] = find(pane, n => n.tag === 'select');
+  assert.deepStrictEqual(find(account, n => n.tag === 'option').map(o => o.attrs.value), ['personal', 'company']);
   model.value = 'opus'; effort.value = 'high'; account.value = 'company';
   press(buttonByText(pane, 'Save'));
   await settle();

@@ -135,7 +135,7 @@ FEAT.bots = (() => {
     const name = h('input', { class: 'txt', placeholder: 'name, e.g. writer', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', maxlength: 32 });
     const desc = h('input', { class: 'txt', placeholder: 'What it does, in one line', maxlength: 300 });
     const model = select(MODELS, '');
-    const account = select(acctIds().map(a => [a, acct(a)]), DEFAULTS.account);
+    const account = select(acctIds().filter(a => !isCodexLogin(a)).map(a => [a, acct(a)]), DEFAULTS.account);
     const perm = select(PERMS, DEFAULTS.permissionMode);
     const go = h('button', { class: 'btn primary ns-send' }, 'Create');
     const sync = () => { go.disabled = !nameFits(normalName(name.value)); };

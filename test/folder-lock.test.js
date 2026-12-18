@@ -157,6 +157,15 @@ test('a chat on a Codex login starts the Codex runner on that login directory, a
   assert.match(started(lab.name), /headless-runner\.js/);
 });
 
+test('a bot, whose deny rules are Claude settings, is never started on a Codex login', async () => {
+  const runner = { settings: '/bot/.bd/settings.json' };
+  const refused = { ok: false, status: 409, error: 'a bot runs on a Claude login, not on a Codex login' };
+  assert.deepStrictEqual(await headless.launch('claude-bot-on-codex', other, 'cx', { start: 'new', runner }), refused);
+  assert.deepStrictEqual(await headless.respawn('claude-bot-on-codex', other, 'cx', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', null, runner), refused);
+  assert.strictEqual(started('claude-bot-on-codex'), undefined);
+  assert.strictEqual((await headless.launch('claude-bot-on-lab', other, 'lab', { start: 'new', runner })).ok, true);
+});
+
 test('the Codex runner gets the plan question flag like the Claude runner, only with Plans on', async t => {
   const was = settings.get;
   t.after(() => { settings.get = was; });

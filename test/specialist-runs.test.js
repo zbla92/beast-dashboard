@@ -349,6 +349,25 @@ test('fake runner: a call runs on the login of the chat that made it; an unknown
   assert.strictEqual(store.get(p.name).account, 'personal');
 });
 
+test('fake runner: a call from a Codex chat runs on a Claude login its folder allows, never on the Codex login or one outside the folder', async t => {
+  const settings = require('../lib/settings');
+  const get = settings.get;
+  const dirs = ['work', 'cx'].map(d => path.join(tmp, `login-${d}`));
+  for (const d of dirs) fs.mkdirSync(d);
+  const folders = ['free', 'set', 'only'].map(d => path.join(tmp, 'dev', d));
+  settings.get = () => ({ ...get(), accounts: [{ id: 'work', dir: dirs[0] }, { id: 'cx', dir: dirs[1], provider: 'codex' }], folderAccounts: [{ path: folders[1], account: 'cx', accounts: ['cx', 'work'] }, { path: folders[2], account: 'cx' }] });
+  t.after(() => { settings.get = get; });
+  const h = fakeHeadless();
+  const session = 'claude-chat-261111-0914-cx';
+  const runs = createRuns({ store, headless: h, tmuxHas: async name => h.up.has(name), claudeGet: name => name === session ? { account: 'cx' } : null, goneMs: 10 });
+  const p = fresh();
+  await runs.ask(p.name, { text: 'go' }, { session, folder: folders[0] });
+  await runs.ask(p.name, { text: 'go' }, { session, folder: folders[1] });
+  await assert.rejects(runs.ask(p.name, { text: 'go' }, { session, folder: folders[2] }), e => e.status === 409 && /allows only Codex logins/.test(e.message));
+  assert.deepStrictEqual(h.launched.map(l => l.account), ['personal', 'work']);
+  assert.throws(() => store.update(p.name, { account: 'cx' }), status(400));
+});
+
 test('fake runner: permission prompts move the run to waiting and back; a runner gone without result is stopped with the transcript text', async () => {
   const h = fakeHeadless();
   const runs = createRuns({ store, headless: h, tmuxHas: async name => h.up.has(name), goneMs: 10 });

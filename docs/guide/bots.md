@@ -554,7 +554,9 @@ treat them as dashboard chats. The name rules of section 3 make every id parse b
 ### 8.2 Launch and lifecycle
 
 - A call is a headless chat in the bot folder on the login of the chat that made it (the verified
-  caller's session record); without a known caller or login it runs on the bot's `account`. There
+  caller's session record); without a known caller or login it runs on the bot's `account`. Bots
+  never run on a Codex login: a call from a Codex chat runs on the first Claude login the chat's
+  folder allows (409 when it allows none), or on the bot's `account` in a folder without set logins. There
   is no fallback to another login when that one is at a limit, and a bot run at a limit gets no
   automatic "continue". Always with `--model` /
   `--effort` from the profile (section 3: pinned, `sonnet` / `high` when unset). `permissionMode` `bypassPermissions` keeps `--dangerously-skip-permissions`; any other value
