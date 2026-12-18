@@ -16,6 +16,11 @@ let threadId = THREAD, turn = 0, starts = 0, buf = '';
 
 const send = o => process.stdout.write(JSON.stringify(o) + '\n');
 const notify = (method, params) => send({ method, params: { threadId, ...params } });
+const runSubagent = (id, rootTurnId) => {
+  terminals.push({ threadId: id, itemId: id + '-i', processId: id + '-p', command: 'sleep 60', cwd: '/' });
+  notify('turn/started', { threadId: id, turn: { id: id + '-t', rootTurnId, status: 'inProgress' } });
+  notify('item/started', { threadId: id, item: { type: 'commandExecution', id: id + '-i', command: 'sleep 60', status: 'inProgress' } });
+};
 const finish = (status, text) => {
   if (text) notify('item/agentMessage/delta', { turnId: 't' + turn, itemId: 'a' + turn, delta: text });
   notify('turn/completed', { turn: { id: 't' + turn, status, durationMs: 1, error: null } });
@@ -30,8 +35,9 @@ function onTurn(m) {
   send({ id: m.id, result: { turn: { id: 't' + turn } } });
   started();
   if (text === 'hang') return;
+  if (text === 'spawn') { runSubagent('sub-done', 't' + turn); notify('turn/completed', { threadId: 'sub-done', turn: { id: 'sub-done-t', status: 'completed' } }); runSubagent('sub-a', 't' + turn); return notify('item/agentMessage/delta', { turnId: 't' + turn, itemId: 'a' + turn, delta: 'spawned' }); }
   if (text === 'run' || text === 'run in background') {
-    terminals.push({ itemId: 'i' + turn, processId: 'p' + turn, command: 'sleep 60', cwd: '/' });
+    terminals.push({ threadId, itemId: 'i' + turn, processId: 'p' + turn, command: 'sleep 60', cwd: '/' });
     notify('item/started', { item: { type: 'commandExecution', id: 'i' + turn, command: 'sleep 60', status: 'inProgress' } });
     return text === 'run' ? undefined : finish('completed', 'started');
   }
@@ -57,11 +63,16 @@ function onMessage(m) {
     case 'thread/resume':
       threadId = m.params.threadId;
       return send({ id: m.id, result: { thread: { id: threadId }, model: m.params.model || 'm-a', reasoningEffort: (m.params.config || {}).model_reasoning_effort || 'high' } });
+    case 'config/read': return send({ id: m.id, result: { config: { projects: m.params.cwd ? {} : JSON.parse(process.env.FAKE_CODEX_PROJECTS || '{}') } } });
     case 'model/list': return send({ id: m.id, result: { data: MODELS } });
     case 'turn/start': return onTurn(m);
-    case 'thread/backgroundTerminals/list': return send({ id: m.id, result: { data: terminals, nextCursor: null } });
+    case 'thread/backgroundTerminals/list': return send({ id: m.id, result: { data: terminals.filter(c => c.threadId === m.params.threadId), nextCursor: null } });
     case 'thread/backgroundTerminals/terminate': return send({ id: m.id, result: { terminated: true } });
-    case 'turn/interrupt': send({ id: m.id, result: {} }); return finish('interrupted');
+    case 'turn/interrupt':
+      send({ id: m.id, result: {} });
+      if (m.params.threadId !== threadId) return notify('turn/completed', { threadId: m.params.threadId, turn: { id: m.params.turnId, status: 'interrupted' } });
+      finish('interrupted');
+      if (terminals.some(c => c.threadId === 'sub-a')) runSubagent('sub-late', m.params.turnId);
   }
 }
 

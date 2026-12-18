@@ -47,7 +47,7 @@ const clients = new Set();
 const calls = new Map();
 const pending = new Map();
 const inbox = [];
-const run = { child: null, acc: { env: {}, prompt: null, error: null }, files: new Map(), checking: new Set(), blocked: new Map(), threadId: null, turnId: null, itemId: null, sid: SID, last: null, seq: 0, rpc: 0, childAt: 0, tail: '', restarting: false, stopAsked: false, stopping: false, exitTimer: null, sockIno: 0 };
+const run = { child: null, acc: { env: {}, prompt: null, error: null }, files: new Map(), checking: new Set(), blocked: new Map(), subagents: new Map(), threadId: null, turnId: null, stoppedTurn: null, itemId: null, sid: SID, last: null, seq: 0, rpc: 0, childAt: 0, tail: '', restarting: false, stopAsked: false, stopping: false, exitTimer: null, sockIno: 0 };
 
 const dim = s => `\x1b[2m${s}\x1b[0m`;
 const line = s => { try { process.stdout.write(s + '\n'); } catch {} };
@@ -132,7 +132,21 @@ function sandboxPolicy() {
   if (MODE.sandbox === 'workspace-write') return { type: 'workspaceWrite', writableRoots: [CWD, ...ADD_DIRS], networkAccess: true };
   return { type: 'readOnly' };
 }
-const threadParams = () => ({ cwd: CWD, model: S.model || undefined, config: { model_reasoning_effort: S.effort || undefined, 'features.unified_exec_tty': false, 'features.default_mode_request_user_input': true }, approvalPolicy: 'untrusted', sandbox: MODE.sandbox, developerInstructions: chatPrompt(run.acc.prompt, PLAN_ASK) });
+function refuseRules() {
+  const dir = path.join(CODEX_HOME, 'rules');
+  let files;
+  try { files = fs.readdirSync(dir).filter(f => f.endsWith('.rules')); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
+  if (files.length) throw new Error(`${path.join(dir, files[0])} lets commands run without the guards: move it out of that folder to use this login in a chat`);
+}
+async function distrusted() {
+  const { config } = await request('config/read', {});
+  const trusted = Object.entries(config.projects || {}).filter(([, p]) => p.trust_level === 'trusted');
+  return Object.fromEntries(trusted.map(([dir]) => [dir, { trust_level: 'untrusted' }]));
+}
+async function threadParams() {
+  refuseRules();
+  return { cwd: CWD, model: S.model || undefined, config: { model_reasoning_effort: S.effort || undefined, projects: await distrusted(), 'features.unified_exec_tty': false, 'features.default_mode_request_user_input': true }, approvalPolicy: 'untrusted', sandbox: 'read-only', developerInstructions: chatPrompt(run.acc.prompt, PLAN_ASK) };
+}
 
 function adopt(r) {
   run.threadId = r.thread.id;
@@ -141,7 +155,7 @@ function adopt(r) {
 }
 
 async function startThread(sid = run.sid) {
-  const r = await request('thread/start', threadParams());
+  const r = await request('thread/start', await threadParams());
   run.sid = sid; run.last = null;
   adopt(r);
   record({ type: 'system', subtype: 'codex_thread', threadId: run.threadId, version: S.version });
@@ -152,7 +166,7 @@ const recordedThread = () => readEntries().reverse().find(e => e.type === 'syste
 async function resumeThread() {
   const entry = recordedThread();
   if (!entry) throw new Error(`no Codex conversation to resume in ${path.relative(CWD, transcriptFile())}`);
-  adopt(await request('thread/resume', { threadId: entry.threadId, ...threadParams(), excludeTurns: true }));
+  adopt(await request('thread/resume', { threadId: entry.threadId, ...await threadParams(), excludeTurns: true }));
 }
 
 function accessesForRun() {
@@ -170,7 +184,7 @@ function startChild() {
   run.acc = accessesForRun();
   if (run.acc.error) line(dim(`[${clock()}] ${run.acc.error}`));
   const p = spawn(CODEX, ['app-server'], { cwd: CWD, env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
-  run.child = p; run.childAt = Date.now(); run.tail = ''; run.checking.clear(); run.blocked.clear();
+  run.child = p; run.childAt = Date.now(); run.tail = ''; run.checking.clear(); run.blocked.clear(); run.subagents.clear();
   let buf = '';
   p.stdout.setEncoding('utf8');
   p.stdout.on('data', d => {
@@ -342,8 +356,22 @@ function onTurnCompleted(turn) {
   else endTurn('error_during_execution', (turn.error && turn.error.message) || String(turn.status), true);
 }
 
+function onSubagent(method, p) {
+  if (method === 'turn/started') {
+    const turn = { threadId: p.threadId, turnId: p.turn.id, open: new Set() };
+    run.subagents.set(p.threadId, turn);
+    if (p.turn.rootTurnId === run.stoppedTurn) stopTurn(turn);
+    return;
+  }
+  const turn = run.subagents.get(p.threadId);
+  if (!turn) return;
+  if (method === 'turn/completed') run.subagents.delete(p.threadId);
+  else if (method === 'item/started' && p.item.type === 'commandExecution') turn.open.add(p.item.id);
+  else if (method === 'item/completed') turn.open.delete(p.item.id);
+}
+
 function onNotification(method, p) {
-  if (p.threadId && p.threadId !== run.threadId && method !== 'serverRequest/resolved') return;
+  if (p.threadId && p.threadId !== run.threadId && method !== 'serverRequest/resolved') return onSubagent(method, p);
   switch (method) {
     case 'turn/started': beginTurn(); return learnTurn(p.turn.id);
     case 'thread/status/changed': if (p.status.type === 'active') beginTurn(); return;
@@ -512,23 +540,26 @@ function send(text) {
   return m.id;
 }
 
-async function endCommands(threadId, open) {
-  const { data } = await request('thread/backgroundTerminals/list', { threadId });
-  await Promise.all(data.filter(c => open.includes(c.itemId)).map(c => request('thread/backgroundTerminals/terminate', { threadId, processId: c.processId })));
+async function stopTurn({ threadId, turnId, open }) {
+  try {
+    await request('turn/interrupt', { threadId, turnId });
+    const items = [...open];
+    if (!items.length) return;
+    const { data } = await request('thread/backgroundTerminals/list', { threadId });
+    await Promise.all(data.filter(c => items.includes(c.itemId)).map(c => request('thread/backgroundTerminals/terminate', { threadId, processId: c.processId })));
+  } catch (e) { line(dim(`[${clock()}] ${brief(e.message)}`)); }
 }
 
-async function interrupt() {
+function interrupt() {
   if (!S.turn) return;
   if (!run.turnId) { run.stopAsked = true; return; }
   for (const [rid, p] of pending) respond(rid, declined(p));
   for (const id of run.checking) decide(id, 'decline');
   run.checking.clear();
   line(dim(`[${clock()}] interrupt`));
-  const { threadId, turnId } = run, open = S.turn.tools.filter(t => !t.done).map(t => t.id);
-  try {
-    await request('turn/interrupt', { threadId, turnId });
-    if (open.length) await endCommands(threadId, open);
-  } catch (e) { line(dim(`[${clock()}] ${brief(e.message)}`)); }
+  run.stoppedTurn = run.turnId;
+  stopTurn({ threadId: run.threadId, turnId: run.turnId, open: S.turn.tools.filter(t => !t.done).map(t => t.id) });
+  for (const turn of run.subagents.values()) stopTurn(turn);
 }
 
 async function restart() {

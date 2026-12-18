@@ -23,6 +23,7 @@ function matches(expected, got) {
 function onLine(line) {
   log(line);
   const got = JSON.parse(line);
+  if (got.method === 'config/read') return process.stdout.write(JSON.stringify({ id: got.id, result: { config: {} } }) + '\n');
   const next = frames[at];
   if (!next || next.dir !== 'send' || !matches(next.msg, got)) return;
   if (got.id !== undefined && next.msg.method) ids.set(next.msg.id, got.id);

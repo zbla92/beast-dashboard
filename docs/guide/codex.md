@@ -132,6 +132,9 @@ approvalsReviewer: 'user', sandboxPolicy}`. Stop is `turn/interrupt {threadId, t
 Codex ends the turn but keeps a command that has run for more than a moment, so the runner then reads
 `thread/backgroundTerminals/list {threadId}` and sends `thread/backgroundTerminals/terminate {threadId, processId}` for
 every command the stopped turn still had open. A command left running by an earlier turn stays.
+A subagent is a thread of its own that Codex keeps running, so Stop does the same for every subagent whose turn is
+open (its `turn/started` and `turn/completed` carry its `threadId`), and for one that starts later with the stopped
+turn as its `turn.rootTurnId`. A subagent that outlives a finished turn runs on until the next Stop or **Restart**.
 
 ### Ops on the socket
 
@@ -139,7 +142,7 @@ every command the stopped turn still had open. A command left running by an earl
 |---|---|
 | `hello` | the snapshot |
 | `send` | `turn/start`; while a turn runs, queued in the inbox and sent when it ends |
-| `interrupt` | `turn/interrupt`, then the turn's open commands are ended |
+| `interrupt` | `turn/interrupt`, then the turn's open commands are ended; the same for its subagents |
 | `answer` | the reply to the pending server request (below) |
 | `restart` | restarts `codex app-server` and resumes the thread |
 | `model` | any id of `model/list` that is not `hidden`; applies from the next turn |
@@ -234,15 +237,16 @@ Never `approvalPolicy: 'never'`, and never `granular` with everything off: under
 `ls` and `echo` without a single approval request (`turn-exec.jsonl`, `hooks-block.jsonl`), so the runner could
 not see a command.
 The runner always sets `untrusted`, so every command reaches it as `item/commandExecution/requestApproval`, even
-`ls` under full access (`turn-full-access-approval.jsonl`), and decides there:
+`ls` under full access (`turn-full-access-approval.jsonl`), and decides there. The exception is a command that a
+Codex `.rules` file allows, see [Rule files](#rule-files).
 
-| `--permission-mode` | `sandboxPolicy` (`sandbox` on thread start/resume) | Command approval | File change approval |
+| `--permission-mode` | `sandboxPolicy` on `turn/start` | Command approval | File change approval |
 |---|---|---|---|
-| `bypassPermissions` (default) | `{type: 'dangerFullAccess'}` (`danger-full-access`) | guards, then accept | accept |
-| `auto` | `{type: 'workspaceWrite', writableRoots: [cwd, ...addDirs], networkAccess: true}` (`workspace-write`) | guards, then accept | accept |
+| `bypassPermissions` (default) | `{type: 'dangerFullAccess'}` | guards, then accept | accept |
+| `auto` | `{type: 'workspaceWrite', writableRoots: [cwd, ...addDirs], networkAccess: true}` | guards, then accept | accept |
 | `acceptEdits` | as `auto` | guards, then ask the user | accept |
 | `manual` | as `auto` | guards, then ask the user | ask the user |
-| `dontAsk` | `{type: 'readOnly'}` (`read-only`) | guards, then accept when every `commandActions[].type` is `read`, `listFiles` or `search`, else decline | decline |
+| `dontAsk` | `{type: 'readOnly'}` | guards, then accept when every `commandActions[].type` is `read`, `listFiles` or `search`, else decline | decline |
 | `plan` | as `dontAsk`, and `collaborationMode: {mode: 'plan', settings: {model, reasoning_effort}}` on `turn/start` | as `dontAsk` | decline |
 
 Accepting under `dangerFullAccess` runs the command with full access (it wrote outside the folder in the spike).
@@ -276,11 +280,12 @@ So the runner, on `item/commandExecution/requestApproval`:
    (a missing matcher matches), except the dashboard's own `bin/claude-hook.sh` and `async` ones, each with its
    `timeout` (`lib/guards.js`; the settings are read again for every command);
 3. exit 2, or `hookSpecificOutput.permissionDecision: 'deny'`: reply `decline`; `ask`: a `pending` card with the
-   guard's `reason` for the user, whatever the mode; anything else (exit 0, `allow`, another exit code): the mode
-   decides as in the table. A `deny` wins over an `ask`.
+   guard's `reason` for the user, whatever the mode; exit 126 or higher (missing, not
+   executable, killed): a card too;
+   anything else (exit 0, `allow`, another exit code): the mode decides as in the table. A `deny` wins over an `ask`.
 
 - A command the mode declines anyway is declined without running the guards.
-- The guards fail towards the user: one that times out or cannot start, a settings file that cannot be read, and a
+- The guards fail towards the user: one that times out, is missing, not executable or killed, a settings file that cannot be read, and a
   command whose shell wrapper cannot be read exactly (`/bin/fish -c …`, an unquoted `$`) all show the card.
 - Codex tells the model only "rejected by user". So before the `decline` the runner sends the reason with
   `turn/steer {threadId, expectedTurnId, input}`, puts it in the log, and files it as the command's tool result.
@@ -291,6 +296,24 @@ So the runner, on `item/commandExecution/requestApproval`:
   closes the input of every command at once; `features.unified_exec: false` had no effect. A `writeStdin` approval
   request, if one still comes, shows the card.
 - Not read: hooks in a project's own settings, hooks that are not commands, and `updatedInput`.
+
+### Rule files
+
+A `prefix_rule(…, decision="allow")` in a Codex `.rules` file runs the command with no approval request even under
+`untrusted`, so no guard sees it. Codex reads them from two places, and the runner closes both:
+
+- **The project's `.codex/` folder**, read once the folder is trusted. Its `config.toml` can also start MCP servers.
+  Codex trusts a folder by itself when a thread starts or resumes with write access, so `sandbox` is always `read-only`
+  there and each turn brings its own `sandboxPolicy`. A folder the login trusts already (`projects` in its
+  `config.toml`, read with `config/read {}` before every start and resume; with a `cwd` the answer would include the
+  project's own `config.toml`, which could hide the entry) is sent back as `{trust_level:
+  'untrusted'}` in `config.projects`. A Codex chat therefore uses nothing from a project's `.codex/`. The project's
+  `AGENTS.md` is read as usual, except in a folder marked `trusted` or `untrusted` in that `config.toml`: Codex skips
+  it in an untrusted one. Remove the entry to have it read again.
+- **`<CODEX_HOME>/rules/`**, where the Codex CLI in a terminal saves "don't ask again". The app-server has no switch
+  for it, so a login with a `.rules` file there does not start: state `exited`, and `error` names the file to move.
+
+Rules set by an administrator in `/etc/codex` are not checked.
 
 ## Version
 

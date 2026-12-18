@@ -24,7 +24,9 @@ Nothing changes for an install without a Codex login. Chats, settings and limits
   skills. A real file or folder already there is never replaced. `./install.sh` asks about the same links.
 - **Command guards apply.** Every command a Codex chat runs, a subagent's too, passes the same guards as a Claude chat
   (the PreToolUse hooks of your Personal login) before it starts. A block reaches the model with its reason, and a guard
-  that asks shows the card. Typing into a running shell is switched off, because it would go around the guards.
+  that asks shows the card. Typing into a running shell is switched off, because it would go around the guards. For the
+  same reason a project's `.codex/` folder is not used, and a login with its own Codex `rules/*.rules` files does not
+  start a chat until they are moved ([Rule files](codex.md#rule-files)).
 - **Where the conversation lives.** A Codex chat is written to `.bd/conversations/` in the project folder. The folder
   gets its own `.gitignore`, so git never sees it. A chat shows in History and Continue last like any other.
 - **What a Codex chat doesn't have**: Compact, Update Claude Code, Hand off, Fork chat, Side chat, Changes by turn,

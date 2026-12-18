@@ -54,7 +54,7 @@ test('hello answers a v4 snapshot of a Codex chat once the thread is started', a
   assert.strictEqual(snap.state, 'idle'); assert.strictEqual(snap.model, 'gpt-6-luna');
   const start = r.sent().find(m => m.method === 'thread/start');
   assert.strictEqual(start.params.cwd, r.dir); assert.strictEqual(start.params.approvalPolicy, 'untrusted');
-  assert.deepStrictEqual(start.params.sandbox, 'danger-full-access');
+  assert.deepStrictEqual(start.params.sandbox, 'read-only');
   const thread = r.transcript().find(e => e.subtype === 'codex_thread');
   assert.strictEqual(thread.threadId, THREAD); assert.strictEqual(thread.sessionId, SID);
 });
@@ -419,6 +419,49 @@ test('stop ends the command the turn was running and leaves one started in an ea
   const ended = () => r.sent().filter(m => m.method === 'thread/backgroundTerminals/terminate').map(m => m.params);
   for (let i = 0; i < 100 && !ended().length; i++) await new Promise(done => setTimeout(done, 20));
   assert.deepStrictEqual(ended(), [{ threadId: THREAD, processId: 'p2' }]);
+});
+
+test('stop also stops the subagents still running, with their commands, and one that starts a moment later', async t => {
+  const r = runner(t, null); const k = await client(t, r.sock);
+  await idle(k);
+  await k.op({ op: 'send', text: 'spawn' });
+  await k.until(e => e.ev === 'delta');
+  await k.op({ op: 'interrupt' });
+  await k.until(e => e.ev === 'result' && e.interrupted);
+  const sent = method => r.sent().filter(m => m.method === method).map(m => m.params);
+  for (let i = 0; i < 100 && sent('thread/backgroundTerminals/terminate').length < 2; i++) await new Promise(done => setTimeout(done, 20));
+  assert.deepStrictEqual(sent('turn/interrupt'), [{ threadId: THREAD, turnId: 't1' }, { threadId: 'sub-a', turnId: 'sub-a-t' }, { threadId: 'sub-late', turnId: 'sub-late-t' }]);
+  assert.deepStrictEqual(sent('thread/backgroundTerminals/terminate'), [{ threadId: 'sub-a', processId: 'sub-a-p' }, { threadId: 'sub-late', processId: 'sub-late-p' }]);
+});
+
+test('a thread opens read-only, so Codex does not trust the folder, and a trust the login already has is taken back', async t => {
+  const dir = workdir(), env = { FAKE_CODEX_PROJECTS: JSON.stringify({ '/p/trusted': { trust_level: 'trusted' }, '/p/not': { trust_level: 'untrusted' } }) };
+  const first = runner(t, null, 'new', [], dir, env); await idle(await client(t, first.sock));
+  first.p.kill('SIGKILL'); fs.rmSync(first.sock, { force: true });
+  const second = runner(t, null, 'resume', [], dir, env); const k = await client(t, second.sock); await idle(k);
+  for (const method of ['thread/start', 'thread/resume']) {
+    const { sandbox, config } = second.sent().find(m => m.method === method).params;
+    assert.deepStrictEqual([sandbox, config.projects], ['read-only', { '/p/trusted': { trust_level: 'untrusted' } }], method);
+  }
+  await k.op({ op: 'send', text: 'hi' });
+  await k.until(e => e.ev === 'result');
+  assert.deepStrictEqual(second.sent().find(m => m.method === 'turn/start').params.sandboxPolicy, { type: 'dangerFullAccess' });
+});
+
+test('a login with a rules file of its own does not start or resume a chat, and the error names the file', async t => {
+  const dir = workdir(), rules = path.join(dir, 'codex-home', 'rules');
+  const first = runner(t, null, 'new', [], dir); await idle(await client(t, first.sock));
+  first.p.kill('SIGKILL'); fs.rmSync(first.sock, { force: true });
+  fs.rmSync(path.join(dir, 'sent.jsonl'));
+  fs.mkdirSync(rules, { recursive: true }); fs.writeFileSync(path.join(rules, 'default.rules'), '');
+  for (const start of ['new', 'resume']) {
+    const r = runner(t, null, start, [], dir); const k = await client(t, r.sock);
+    k.c.write('{"op":"hello"}\n');
+    const snap = await k.until(e => e.ev === 'snapshot' && e.state === 'exited');
+    assert.ok(snap.error.startsWith(path.join(rules, 'default.rules') + ' lets commands run without the guards'), snap.error);
+    assert.ok(!r.sent().some(m => m.method.startsWith('thread/')), start);
+    r.p.kill('SIGKILL'); fs.rmSync(r.sock, { force: true });
+  }
 });
 
 test('typing into a running command is off and the question tool is on when a thread starts and when it resumes', async t => {

@@ -44,6 +44,15 @@ test('a guard that hangs or cannot start asks the user', async () => {
   assert.strictEqual(gone.decision, 'ask'); assert.match(gone.reason, /did not start/);
 });
 
+test('a guard run by the shell that is missing, not executable or killed, itself or in its last step, asks the user', async () => {
+  const plain = path.join(dir, 'plain.sh');
+  fs.writeFileSync(plain, 'exit 0', { mode: 0o644 });
+  for (const [line, why] of [['/no/such/guard', /\(127\)/], [plain, /\(126\)/], ['kill -9 $$', /\(killed\)/], [`sh -c 'kill -9 $$'; exit $?`, /\(137\)/]]) {
+    const r = await run([command(line)]);
+    assert.strictEqual(r.decision, 'ask', line); assert.match(r.reason, why);
+  }
+});
+
 test('only blocking command hooks whose matcher covers Bash run', async () => {
   const no = command('exit 2');
   for (const matcher of ['Bash', 'Edit|Bash', 'Bash, Edit', '*', '', undefined, 'B.*h']) assert.strictEqual((await run([no], matcher)).decision, 'deny', String(matcher));
