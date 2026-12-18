@@ -11,6 +11,7 @@ const whatsnew = require('./lib/whatsnew');
 const SETTINGS_FILE = path.join(STATE, 'settings.json');
 if (settings.get().seenVersion === undefined) settings.update({ seenVersion: fs.existsSync(SETTINGS_FILE) || corrupted().some(c => c.file === SETTINGS_FILE) ? '4.2.1' : '' });
 const logins = require('./lib/accounts');
+const codexcall = require('./lib/codexcall');
 const discovery = require('./lib/discovery');
 const newproject = require('./lib/newproject');
 const git = require('./lib/gitinfo');
@@ -224,6 +225,7 @@ const providers = require('./lib/providers');
 const authLogin = require('./lib/authlogin').createAuthLogin({
   accounts: () => accounts(),
   claudeBin: () => TEST ? process.env.BD_FAKE_CLAUDE_AUTH || path.join(__dirname, 'test', 'fixtures', 'fake-claude-auth') : claudever.bin(),
+  codexBin: () => TEST ? process.env.BD_FAKE_CODEX_AUTH || path.join(__dirname, 'test', 'fixtures', 'fake-codex-login.js') : process.env.BD_CODEX || 'codex',
   sessionAccount: name => { const rec = claude.get(name); return rec?.mode === 'chat' && !providers.isApi(rec.runner?.provider) ? headless.recordAccount(rec) || 'personal' : null; },
   restart: name => restartChat(name),
   send: (name, text) => chatSend(name, text),
@@ -1395,10 +1397,11 @@ async function api(req, res, url) {
     case 'plan-step': { const r = await planOps.step(b); return json(res, r.status, r.body); }
     case 'plan-complete': { const r = await planOps.complete(b); return json(res, r.status, r.body); }
     case 'claude-model': {
+      const codex = isChat(b.session) && logins.providerOf(headless.recordAccount(claude.get(b.session)) || 'personal', settings.get()) === 'codex';
       const MODELS = ['default', 'opus', 'sonnet', 'haiku', 'fable'], EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
       if (typeof b.session !== 'string' || (b.model == null && b.effort == null)) return json(res, 400, { error: 'session + model and/or effort' });
-      if (b.model != null && !MODELS.includes(b.model)) return json(res, 400, { error: 'model must be one of ' + MODELS.join(', ') });
-      if (b.effort != null && !EFFORTS.includes(b.effort)) return json(res, 400, { error: 'effort must be one of ' + EFFORTS.join(', ') });
+      if (b.model != null && !(codex ? /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(b.model) : MODELS.includes(b.model))) return json(res, 400, { error: codex ? 'model must be a Codex model id' : 'model must be one of ' + MODELS.join(', ') });
+      if (b.effort != null && !(codex ? /^[a-z]{3,10}$/.test(b.effort) : EFFORTS.includes(b.effort))) return json(res, 400, { error: codex ? 'effort must be a Codex effort level' : 'effort must be one of ' + EFFORTS.join(', ') });
       if (SWITCHING.has(b.session)) return json(res, 409, { error: 'busy' });
       if (isChat(b.session)) {
         for (const [k, fn] of [['model', headless.setModel], ['effort', headless.setEffort]]) {
@@ -1409,6 +1412,10 @@ async function api(req, res, url) {
         setTimeout(tick, 300); return json(res, 200, { ok: true });
       }
       return json(res, 400, { error: 'only chat sessions can switch model' });
+    }
+    case 'codex-models': {
+      if (typeof b.account !== 'string' || logins.providerOf(b.account, settings.get()) !== 'codex' || !accounts().includes(b.account)) return json(res, 400, { error: 'not a Codex login' });
+      try { return json(res, 200, { models: await codexcall.models(b.account, logins.configDir(b.account, process.env, settings.get())) }); } catch (e) { return json(res, 502, { error: e.message }); }
     }
     case 'hl-answer': {
       if (!isChat(b.session)) return json(res, 404, { error: 'not a chat session' });

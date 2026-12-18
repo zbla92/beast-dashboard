@@ -7,7 +7,10 @@ FEAT.auth = (() => {
   const liveLogin = r => !!(r && r.login && ACTIVE.includes(r.login.state));
   const needs = a => { const r = rec(a); return !!r && (r.needsLogin || liveLogin(r)); };
   const HOST = /(?:^|\.)(?:claude\.com|claude\.ai|anthropic\.com)$/;
-  const safeUrl = u => {
+  const isCodex = a => ((rec(a) || {}).provider) === 'codex';
+  const DEVICE_URL = 'https://auth.openai.com/codex/device';
+  const safeUrl = (u, codex) => {
+    if (codex) return u === DEVICE_URL ? u : '';
     if (typeof u !== 'string' || !u.includes('/oauth/authorize?')) return '';
     try { const x = new URL(u); return x.protocol === 'https:' && !x.username && !x.password && !x.port && HOST.test(x.hostname) && x.pathname.endsWith('/oauth/authorize') ? u : ''; } catch { return ''; }
   };
@@ -118,7 +121,7 @@ FEAT.auth = (() => {
   }
 
   async function copy() {
-    const lg = ui.cur && loginOf(), url = lg && safeUrl(lg.url);
+    const lg = ui.cur && loginOf(), url = lg && safeUrl(lg.url, ui.cur.codex);
     if (!url) return;
     try { await navigator.clipboard.writeText(url); toast('Link copied', 'ok'); return; } catch {}
     const ta = h('textarea', { class: 'au-clip', readonly: true }); ta.value = url;
@@ -138,8 +141,8 @@ FEAT.auth = (() => {
     if (!lg) return { t: 'No login running', k: '' };
     if (lg.state === 'waiting' && c.sending === lg.id) return { t: 'Checking the code…', k: '' };
     if (lg.state === 'starting') return { t: 'Starting the login…', k: '' };
-    if (lg.state === 'waiting') return { t: 'Waiting for the code', k: '' };
-    if (lg.state === 'checking') return { t: 'Checking the code…', k: '' };
+    if (lg.state === 'waiting') return { t: c.codex ? 'Waiting for you to sign in' : 'Waiting for the code', k: '' };
+    if (lg.state === 'checking') return { t: c.codex ? 'Checking the login…' : 'Checking the code…', k: '' };
     if (lg.state === 'ok') return { t: 'Signed in', k: 'ok' };
     if (lg.state === 'expired') return { t: 'Login expired, start again', k: 'err' };
     return { t: lg.message || 'Login failed', k: 'err' };
@@ -153,10 +156,12 @@ FEAT.auth = (() => {
     const st = stateText(lg, c);
     const live = !!lg && ACTIVE.includes(lg.state);
     const waiting = !!lg && lg.state === 'waiting' && !c.sending;
-    const url = lg ? safeUrl(lg.url) : '';
+    const url = lg ? safeUrl(lg.url, c.codex) : '';
     c.stateEl.textContent = st.t; c.stateEl.className = 'au-state' + (st.k ? ' ' + st.k : '');
     c.count.textContent = live && lg.endsAt ? 'expires in ' + clock(lg.endsAt - Date.now()) : '';
     c.link.hidden = !url; if (url) c.link.href = url;
+    const deviceCode = c.codex && lg && lg.deviceCode || '';
+    c.devEl.hidden = !deviceCode; c.devEl.textContent = deviceCode;
     c.copyBtn.hidden = !url;
     c.input.disabled = !waiting;
     c.submit.disabled = !waiting || !c.input.value.trim();
@@ -177,6 +182,8 @@ FEAT.auth = (() => {
     if (!account) return;
     if (ui.cur) cleanup();
     const m = $('#modal');
+    const codex = isCodex(account);
+    const devEl = h('div', { class: 'au-dev mono', hidden: true, 'aria-label': 'One-time code' });
     const input = h('input', { class: 'txt mono au-code', type: 'text', name: 'au-code', placeholder: 'code#state', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go', 'aria-label': 'Sign-in code' });
     const stateEl = h('div', { class: 'au-state', role: 'status', 'aria-live': 'polite' });
     const count = h('span', { class: 'au-count dim' });
@@ -193,15 +200,16 @@ FEAT.auth = (() => {
       h('div', { class: 'sh' }, h('h3', null, 'Authenticate (' + acct(account) + ')'), h('span', { class: 'sp' }), h('button', { type: 'button', class: 'btn sm ghost icon au-x', title: 'Close, the login keeps running', 'aria-label': 'Close', onclick: close }, ico('x', 15))),
       h('div', { class: 'au-body' },
         h('div', { class: 'au-stline' }, stateEl, count),
-        h('ol', { class: 'au-steps' }, h('li', null, 'Open the sign-in page and approve the login.'), h('li', null, 'Copy the code it shows and paste it below.')),
+        h('ol', { class: 'au-steps' }, ...(codex ? [h('li', null, 'Open the sign-in page and sign in.'), h('li', null, 'Enter this code there.')] : [h('li', null, 'Open the sign-in page and approve the login.'), h('li', null, 'Copy the code it shows and paste it below.')])),
         link,
         h('div', { class: 'au-row' }, copyBtn),
-        h('div', { class: 'au-field' }, input, pasteBtn),
-        submitBtn,
+        devEl,
+        h('div', { class: 'au-field', hidden: codex }, input, pasteBtn),
+        h('div', { hidden: codex }, submitBtn),
         h('div', { class: 'au-row au-foot' }, startBtn, h('span', { class: 'sp' }), cancelBtn)));
     const observer = new MutationObserver(() => { if (m.classList.contains('hidden')) cleanup(); });
     observer.observe(m, { attributes: true, attributeFilter: ['class'] });
-    const c = { account, box, input, stateEl, count, link, copyBtn, submit: submitBtn, startBtn, cancelBtn, observer, local: null, localAt: 0, starting: false, sending: null, err: '', okTimer: 0, timer: 0 };
+    const c = { account, codex, devEl, box, input, stateEl, count, link, copyBtn, submit: submitBtn, startBtn, cancelBtn, observer, local: null, localAt: 0, starting: false, sending: null, err: '', okTimer: 0, timer: 0 };
     ui.cur = c;
     m.replaceChildren(box);
     m.onclick = e => { if (e.target === m) close(); };

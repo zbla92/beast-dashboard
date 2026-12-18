@@ -94,6 +94,22 @@ test('the paste button is left out where the clipboard cannot be read', () => {
   assert.strictEqual(byClass(sb.modal.firstChild, 'au-paste'), undefined);
 });
 
+test('the sheet for a Codex login shows the device code and the OpenAI page, with no code field to paste into', () => {
+  const sb = build({ cx: rec({ provider: 'codex', login: login({ url: 'https://auth.openai.com/codex/device', deviceCode: 'ABCD-12345' }) }) });
+  sb.FEAT.auth.open('cx');
+  const box = sb.modal.firstChild;
+  assert.strictEqual(byClass(box, 'au-open').href, 'https://auth.openai.com/codex/device');
+  assert.deepStrictEqual([byClass(box, 'au-dev').hidden, byClass(box, 'au-dev').textContent], [false, 'ABCD-12345']);
+  assert.strictEqual(byClass(box, 'au-field').attrs.hidden, true);
+  assert.strictEqual(byClass(box, 'au-state').textContent, 'Waiting for you to sign in');
+});
+
+test('a Codex login never links to a page other than the OpenAI device page', () => {
+  const sb = build({ cx: rec({ provider: 'codex', login: login({ url: 'https://claude.ai/oauth/authorize?x=1', deviceCode: 'ABCD-12345' }) }) });
+  sb.FEAT.auth.open('cx');
+  assert.strictEqual(byClass(sb.modal.firstChild, 'au-open').hidden, true);
+});
+
 test('submit posts account, id and the trimmed code once, and clears the field', async () => {
   const sb = build({ company: rec({ login: login() }) });
   sb.FEAT.auth.open('company');

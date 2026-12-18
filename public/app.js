@@ -952,7 +952,7 @@ function sparkline(canvas, data, color, max = 100, fill = true, span = 180) {
 const usd = v => v == null ? '–' : v < 10 ? '$' + v.toFixed(2) : '$' + v.toFixed(0);
 // "claude-opus-5[1m]" -> "Opus 5 · 1M", "claude-fable-5-1" -> "Fable 5.1", "claude-haiku-4-5-20251001" -> "Haiku 4.5"
 function modelName(id) {
-  if (!id) return null; const m = String(id).match(/^(?:claude-)?([a-z]+)(?:-(\d+)(?:-(\d+))?)?(?:-\d{8})?(?:\[(\w+)\])?/i); if (!m) return id;
+  if (!id) return null; if (/^(gpt|o\d|codex)/i.test(id)) return id; const m = String(id).match(/^(?:claude-)?([a-z]+)(?:-(\d+)(?:-(\d+))?)?(?:-\d{8})?(?:\[(\w+)\])?/i); if (!m) return id;
   const name = m[1][0].toUpperCase() + m[1].slice(1); const ver = m[2] ? ' ' + m[2] + (m[3] ? '.' + m[3] : '') : '';
   return name + ver + (m[4] ? ' · ' + m[4].toUpperCase() : '');
 }
@@ -1216,25 +1216,39 @@ const EFFORT_OPTS = ['low', 'medium', 'high', 'xhigh', 'max'].map(e => [e, e]);
 const modelAlias = id => { const m = String(id || '').match(/opus|sonnet|haiku|fable/i); return m ? m[0].toLowerCase() : null; };
 const canSwitchModel = cl => !!cl && cl.mode === 'chat';
 const MODEL_SUB = { opus: 'deep work', sonnet: 'balanced, faster', haiku: 'quick and cheap', fable: 'frontier', default: 'account default' };
-const effortBar = lvl => { const i = EFFORT_OPTS.findIndex(([v]) => v === lvl); return h('span', { class: 'ebar' }, EFFORT_OPTS.map((_, k) => h('i', { class: k <= i ? 'on' : '' }))); };
+const effortBar = (lvl, levels = EFFORT_OPTS.map(([v]) => v)) => { const i = levels.indexOf(lvl); return h('span', { class: 'ebar' }, levels.map((_, k) => h('i', { class: k <= i ? 'on' : '' }))); };
+const isCodexLogin = account => (S.settings?.accounts || []).some(a => a.id === account && a.provider === 'codex');
+const CODEX_MODELS = new Map();
+function codexModels(account) {
+  if (!CODEX_MODELS.has(account)) {
+    CODEX_MODELS.set(account, null);
+    api('codex-models', { account }).then(r => CODEX_MODELS.set(account, r.models), () => CODEX_MODELS.delete(account));
+  }
+  return CODEX_MODELS.get(account);
+}
 function modelPicker(name, cl) {
   const chat = cl.mode === 'chat'; const ok = canSwitchModel(cl);
+  const codex = isCodexLogin(cl.account);
+  const modelList = () => codex ? codexModels(cl.account) || [] : [];
+  const modelOpts = () => codex ? modelList().map(m => [m.id, m.name, m.isDefault ? 'default' : m.id]) : MODEL_OPTS.map(([v, l]) => [v, l, MODEL_SUB[v]]);
+  const effortOpts = () => codex ? (modelList().find(m => m.id === cl.model)?.efforts || []) : EFFORT_OPTS.map(([v]) => v);
+  if (codex) codexModels(cl.account);
   const why = 'Wait until Claude is idle, then change it';
   const set = async (body, what) => {
     try { await api('claude-model', { session: name, ...body }); toast(what, 'ok'); } catch (e) { toast('Change failed: ' + e.message, 'err'); }
   };
   const note = chat ? 'from the next message, the conversation stays' : 'typed into the terminal';
   const open = (ev, items) => { if (!ok) return toast(why, 'err'); openMenu(ev, items); };
-  const curM = modelAlias(cl.model) || (cl.model ? null : 'default');
+  const curM = codex ? cl.model : modelAlias(cl.model) || (cl.model ? null : 'default');
   const modelMenu = ev => open(ev, [{ header: 'Model · ' + note },
-    ...MODEL_OPTS.map(([v, l]) => ({ label: l, sub: MODEL_SUB[v], icon: v === curM ? ico('check', 14) : '', cur: v === curM, onclick: () => v !== curM && set({ model: v }, 'model ' + l) }))]);
+    ...modelOpts().map(([v, l, sub]) => ({ label: l, sub, icon: v === curM ? ico('check', 14) : '', cur: v === curM, onclick: () => v !== curM && set({ model: v }, 'model ' + l) }))]);
   const effortMenu = ev => open(ev, [{ header: 'Effort · ' + note },
-    ...EFFORT_OPTS.map(([v]) => ({ el: h('div', { class: 'mi' + (v === cl.effort ? ' cur' : ''), onclick: () => { closeMenu(); if (v !== cl.effort) set({ effort: v }, 'effort ' + v); } },
-      h('span', { class: 'ico' }, v === cl.effort ? ico('check', 14) : ''), h('span', { class: 'k' }, v), effortBar(v)) }))]);
+    ...effortOpts().map(v => ({ el: h('div', { class: 'mi' + (v === cl.effort ? ' cur' : ''), onclick: () => { closeMenu(); if (v !== cl.effort) set({ effort: v }, 'effort ' + v); } },
+      h('span', { class: 'ico' }, v === cl.effort ? ico('check', 14) : ''), h('span', { class: 'k' }, v), effortBar(v, effortOpts())) }))]);
   const tip = ok ? '' : ' — ' + why.toLowerCase();
   return h('span', { class: 'mpick' + (ok ? '' : ' off') },
     h('button', { class: 'mpill', title: 'model: ' + (cl.model || 'default') + tip, onclick: modelMenu }, ico('chip', 14), h('span', { class: 'ml' }, modelName(cl.model) || 'Default'), ico('chevronDown', 11)),
-    h('button', { class: 'mpill epill', title: 'effort: ' + (cl.effort || 'unknown') + tip, onclick: effortMenu }, ico('brain', 14), h('span', { class: 'ml' }, cl.effort || 'effort'), cl.effort ? effortBar(cl.effort) : null, ico('chevronDown', 11)));
+    h('button', { class: 'mpill epill', title: 'effort: ' + (cl.effort || 'unknown') + tip, onclick: effortMenu }, ico('brain', 14), h('span', { class: 'ml' }, cl.effort || 'effort'), cl.effort ? effortBar(cl.effort, effortOpts()) : null, ico('chevronDown', 11)));
 }
 const wantVersion = cl => cl.mode === 'chat' ? cl.wantVersion || S.claude?.installed : S.claude?.installed;
 const needsRestart = cl => !!(cl.version && wantVersion(cl) && cl.version !== wantVersion(cl));
