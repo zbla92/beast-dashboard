@@ -184,6 +184,22 @@ test('latestFor: a conversation written after the index was built is found at on
   assert.strictEqual(after.id, ID(2));
 });
 
+test('a Codex conversation in a project folder is indexed under its Codex login, an API chat file next to it is not', async t => {
+  const e = setup(t);
+  const shop = path.join(e.dev, 'acme', 'shop');
+  const dir = path.join(shop, '.bd', 'conversations'); fs.mkdirSync(dir, { recursive: true });
+  const thread = JSON.stringify({ type: 'system', subtype: 'codex_thread', threadId: 't1', cwd: shop, timestamp: new Date(900).toISOString() });
+  fs.writeFileSync(path.join(dir, ID(7) + '.jsonl'), [thread, user('port the parser', 1000, { cwd: shop })].join('\n') + '\n');
+  fs.writeFileSync(path.join(dir, ID(8) + '.jsonl'), user('an api chat', 2000, { cwd: shop }) + '\n');
+  h.init({ roots: () => e.roots, file: path.join(e.root, 'history.json'), labelsFile: path.join(e.root, 'labels.json'), hiddenFile: path.join(e.root, 'hidden.json'), projects: () => e.projects, live: () => null, codexAccount: () => 'cx', every: 60e3 });
+  const r = await h.query({});
+  assert.deepStrictEqual(r.items.map(i => [i.id, i.account, i.project]), [[ID(7), 'cx', 'acme--shop']]);
+  const last = await h.latestFor(shop, 'cx');
+  assert.strictEqual(last.id, ID(7));
+  assert.strictEqual(last.firstPrompt, 'port the parser');
+  assert.strictEqual(await h.latestFor(shop, 'personal'), null);
+});
+
 test('the unattended note is left out of the first and last prompt', async t => {
   const e = setup(t);
   const note = '[unattended run] started 2026-04-09 14:05, budget 60 min, finish by 2026-04-09 15:05 (local time)\nNobody is watching this run.\n\n';

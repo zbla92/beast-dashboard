@@ -112,7 +112,8 @@ function run(opts = {}) {
   const guard = !remove && opts.pastedGuard !== false;
   const guardBin = path.join(root, 'bin', 'pasted-guard.sh');
   const guardCmd = /\s/.test(guardBin) ? `"${guardBin}"` : guardBin;
-  const files = accountDirs(home, opts.settings).map(d => path.join(d, 'settings.json'));
+  const { accountOf, providerOf } = require('../lib/accounts');
+  const files = accountDirs(home, opts.settings).filter(d => providerOf(accountOf(d, opts.settings, { HOME: home }), opts.settings) !== 'codex').map(d => path.join(d, 'settings.json'));
   for (const f of files) {
     const loaded = readSettings(f);
     if (loaded.error) { log(`skip ${f}: ${loaded.error}`); continue; }

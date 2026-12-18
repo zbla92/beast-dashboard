@@ -1,0 +1,78 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-cxstate-')));
+process.env.BD_TEST = '1';
+process.env.BD_MIRROR = tmp;
+process.env.XDG_RUNTIME_DIR = tmp;
+fs.writeFileSync(path.join(tmp, 'claude-sessions.json'), '{}');
+const settings = require('../lib/settings');
+const get = settings.get;
+settings.get = () => ({ ...get(), accounts: [{ id: 'cx', dir: '~/.codex-cx', provider: 'codex' }] });
+const claude = require('../lib/claude');
+test.after(() => { settings.get = get; fs.rmSync(tmp, { recursive: true, force: true }); });
+
+const SID = '11111111-2222-4333-8444-555555555555';
+const file = path.join(tmp, SID + '.jsonl');
+const entry = content => JSON.stringify({ type: 'user', message: { role: 'user', content }, uuid: SID }) + '\n';
+const seen = [];
+claude.onChange((ev, r, prev) => seen.push([ev, r.state, prev.state]));
+
+function chat(name, account) {
+  claude.all()[name] = { tmux: name, mode: 'chat', account, cwd: tmp, sessionId: SID, transcriptPath: file, state: 'idle', since: 1 };
+  return claude.get(name);
+}
+const result = (o = {}) => ({ ev: 'result', end: 'turn', subtype: 'success', reason: 'completed', text: 'all done', isError: false, interrupted: false, ...o });
+
+test('a Codex chat turn goes working, then needs-you with the last message, and fires the state listeners', () => {
+  seen.length = 0;
+  const r = chat('cx-a', 'cx');
+  fs.writeFileSync(file, entry('first question') + entry([{ type: 'tool_result' }]) + entry('fix the bug in the parser'));
+  claude.onRunner('cx-a', { ev: 'state', state: 'working' });
+  assert.strictEqual(r.state, 'working');
+  assert.strictEqual(r.lastPrompt, 'fix the bug in the parser');
+  assert.strictEqual(r.firstPrompt, 'fix the bug in the parser');
+  assert.ok(r.askedAt);
+  claude.onRunner('cx-a', result());
+  assert.strictEqual(r.state, 'needs-you');
+  assert.strictEqual(r.lastMessage, 'all done');
+  assert.ok(r.stopAt);
+  assert.deepStrictEqual(seen, [['UserPromptSubmit', 'working', 'idle'], ['Stop', 'needs-you', 'working']]);
+});
+
+test('a failed Codex turn is error, a usage-limit one is limit, and a stop returns to idle', () => {
+  const r = chat('cx-b', 'cx');
+  fs.writeFileSync(file, entry('go'));
+  claude.onRunner('cx-b', { ev: 'state', state: 'working' });
+  claude.onRunner('cx-b', result({ isError: true, subtype: 'error_during_execution', reason: 'stream disconnected' }));
+  assert.strictEqual(r.state, 'error');
+  assert.strictEqual(r.lastMessage, 'stream disconnected');
+  claude.onRunner('cx-b', { ev: 'state', state: 'working' });
+  claude.onRunner('cx-b', result({ isError: true, subtype: 'error_during_execution', reason: "You've hit your usage limit. Try again later." }));
+  assert.strictEqual(r.state, 'limit');
+  claude.onRunner('cx-b', { ev: 'state', state: 'working' });
+  claude.onRunner('cx-b', result({ isError: true, subtype: 'error_during_execution', reason: 'interrupted', interrupted: true }));
+  assert.strictEqual(r.state, 'idle');
+});
+
+test('a restart in the middle of a Codex turn returns to idle, it is not a finished turn', () => {
+  const r = chat('cx-c', 'cx');
+  fs.writeFileSync(file, entry('go'));
+  claude.onRunner('cx-c', { ev: 'state', state: 'working' });
+  claude.onRunner('cx-c', result({ subtype: 'restarted', reason: 'restart', text: 'half an ans' }));
+  assert.strictEqual(r.state, 'idle');
+  assert.ok(!r.stopAt);
+  assert.ok(!r.lastMessage);
+});
+
+test('a Claude chat is left to its hooks', () => {
+  seen.length = 0;
+  const r = chat('cl-a', 'personal');
+  claude.onRunner('cl-a', { ev: 'state', state: 'working' });
+  claude.onRunner('cl-a', result());
+  assert.strictEqual(r.state, 'idle');
+  assert.deepStrictEqual(seen, []);
+});

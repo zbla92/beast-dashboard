@@ -322,6 +322,15 @@ test('the bd-secret, bd-sudo and bd-report commands are linked next to bd-chat a
   for (const name of ['bd-secret', 'bd-sudo', 'bd-report']) assert.throws(() => fs.lstatSync(path.join(h, '.local', 'bin', name)));
 });
 
+test('a Codex login gets no Claude hooks and its settings.json is not created', t => {
+  const h = home(t);
+  fs.mkdirSync(path.join(h, '.codex-cx'));
+  const settings = { accounts: [{ id: 'cx', dir: '~/.codex-cx', provider: 'codex' }] };
+  go(h, { plans: true, settings });
+  assert.throws(() => fs.lstatSync(path.join(h, '.codex-cx', 'settings.json')));
+  assert.equal(planHooks(read(h)).length, 1);
+});
+
 test('the bd-ask command is linked next to bd-chat and taken out by --remove', t => {
   const h = home(t);
   const link = path.join(h, '.local', 'bin', 'bd-ask');

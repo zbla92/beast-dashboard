@@ -79,14 +79,22 @@ const specialistApi = require('./lib/specialist-api').createSpecialistApi({ stor
 claude.setProjects(p => history.projectFor(p, projects));
 roots.init({ projects: () => projects });
 const liveOf = id => { const r = Object.values(claude.all()).find(x => !x.gone && x.sessionId === id); return r ? r.tmux : null; };
-history.init({ projects: () => projects, live: liveOf });
+const codexAccountOf = (cwd, sessionId) => {
+  const codexLogins = accounts().filter(a => logins.providerOf(a, settings.get()) === 'codex');
+  const chat = Object.values(claude.all()).find(r => r.mode === 'chat' && r.sessionId === sessionId && codexLogins.includes(r.account));
+  const folder = logins.folderLogins(cwd, settings.get());
+  return chat ? chat.account : codexLogins.find(a => !folder || folder.accounts.includes(a)) || null;
+};
+history.init({ projects: () => projects, live: liveOf, codexAccount: codexAccountOf });
 edits.init({ file: path.join(STATE, 'edits-index.json'), entries: history.entries, live: liveOf, label: history.labelOf });
 wip.init({ projects: () => projects, sessions: () => Object.values(claude.all()), onChange: () => { gitStatus = { ...gitStatus, ...wip.gitStatus() }; pushState(false); } });
 claude.setLive(headless.live);
 const isChat = name => typeof name === 'string' && claude.get(name)?.mode === 'chat';
 const codexChat = name => isChat(name) && logins.providerOf(headless.recordAccount(claude.get(name)) || 'personal', settings.get()) === 'codex';
 const NOT_IN_CODEX = what => `${what} is not available in Codex chats`;
+const codexCompact = (name, text) => codexChat(name) && /^\s*\/compact\s*$/.test(text);
 const sessionSend = (name, text) => {
+  if (codexCompact(name, text)) return { ok: false, refused: true, status: 400, error: NOT_IN_CODEX('Compact') };
   const held = credentialRefusal(name, [text]);
   if (held) return { ok: false, refused: true, status: held.status, error: held.error };
   return isChat(name) ? chatSend(name, text) : { ok: false, error: 'not a chat session' };
@@ -640,7 +648,8 @@ function problemReported(p) {
   if (!pushGate.blocked(p.session, 'problem', Date.now()) && pushAllowed('problem', p.session)) pushOrHold('problem-' + p.id, { who, session: p.session, kind: 'problem', gate: 'problem', push: { title: `${who} · reported a problem`, body: oneLine(p.text.split('\n')[0], 80), url: `/?term=${encodeURIComponent(p.session)}`, tag: 'problem-' + p.id, session: p.session, kind: 'problem' }, check: { type: 'seen', session: p.session, at: p.at } });
 }
 headless.onEvent((name, o) => { if (o.ev === 'pending') chatAskPush(name, o.req); });
-claude.onChange(checkpoints.onChange);
+headless.onEvent((name, o) => claude.onRunner(name, o));
+claude.onChange((ev, r, prev) => { if (!codexChat(r.tmux)) checkpoints.onChange(ev, r, prev); });
 claude.onChange(statelog.onSessionChange);
 claude.onChange((ev, r) => { if (settle.onChange(ev, r)) pushState(true); });
 const rosterWatch = createRosterWatch();
@@ -1266,17 +1275,24 @@ async function api(req, res, url) {
       const sid = rec.sessionId; const account = headless.recordAccount(rec) || 'personal';
       const folder = logins.folderLogins(cwd, settings.get());
       if (folder && !folder.accounts.includes(account)) return json(res, 409, { error: folder.accounts.length === 1 ? `that folder always uses the ${folder.account} login` : `that folder only allows the ${folder.accounts.join(', ')} logins` });
-      const tr = headless.findTranscript(rec.cwd, account, sid, rec.transcriptPath); if (!tr) return json(res, 409, { error: rec.firstPrompt ? 'conversation file not found' : 'send the first message before moving this chat' });
+      const codex = codexChat(name);
+      const from = codex ? providers.transcriptFile(rec.cwd, sid) : null, to = codex ? providers.transcriptFile(cwd, sid) : null;
+      const tr = codex ? (fs.existsSync(from) ? { file: to } : null) : headless.findTranscript(rec.cwd, account, sid, rec.transcriptPath); if (!tr) return json(res, 409, { error: rec.firstPrompt ? 'conversation file not found' : 'send the first message before moving this chat' });
+      if (codex && fs.existsSync(to)) return json(res, 409, { error: 'that folder already has a conversation file with this id' });
       SWITCHING.add(name);
+      let copied = false;
       try {
         const L = await headless.status(name);
         if (L ? (L.state !== 'idle' || L.turn || (L.pending || []).length || hookBusy(name)) : !['idle', 'needs-you', 'error', 'ended'].includes(claude.info(name).state)) return json(res, 409, { error: 'busy' });
+        if (codex) { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL); copied = true; }
         const r = await headless.respawn(name, cwd, account, sid);
         if (!r.ok) return json(res, 500, r);
+        if (codex) fs.rmSync(from, { force: true });
+        copied = false;
         claude.markChat(name, { cwd, account, sessionId: sid, transcriptPath: tr.file });
         setTimeout(tick, 1000); setTimeout(tick, 3000);
         return json(res, 200, { ok: true, name, cwd });
-      } finally { SWITCHING.delete(name); }
+      } finally { if (copied) fs.rmSync(to, { force: true }); SWITCHING.delete(name); }
     }
     case 'claude-mute': { const name = String(b.session || ''); const set = new Set(settings.get().muted || []); if (b.muted) set.add(name); else set.delete(name); settings.update({ muted: [...set] }); pushState(true); return json(res, 200, { ok: true, muted: [...set] }); }
     case 'unit': { const u = String(b.unit || ''); if (!/^[A-Za-z0-9@._-]+\.service$/.test(u) || !['restart', 'stop', 'start'].includes(b.action)) return json(res, 400, { error: 'bad unit/action' }); const r = await run('systemctl', ['--user', b.action, u], { timeout: 20000 }); setTimeout(tick, 1500); return json(res, r.ok ? 200 : 500, r.ok ? { ok: true } : { error: r.stderr.trim() || 'failed' }); }
@@ -1289,7 +1305,7 @@ async function api(req, res, url) {
         : await worktrees.remove(p.path, String(b.path || ''), { force: !!b.force, deleteBranch: !!b.deleteBranch }, snapshot.sessions);
       lastGit = 0; setTimeout(tick, 300); return json(res, r.error ? 400 : 200, r);
     }
-    case 'schedule': { const held = credentialRefusal(String(b.session || ''), [].concat(b.prompts || b.prompt)); if (held) return json(res, held.status, { ok: false, error: held.error }); const r = schedule.add(b.session, Date.now(), b.prompts || b.prompt, { whenFree: true }); pushState(true); setTimeout(() => runSchedule().catch(() => {}), 300); return json(res, r.ok ? 200 : 400, r); }
+    case 'schedule': { if ([].concat(b.prompts || b.prompt).some(p => codexCompact(String(b.session || ''), String(p)))) return json(res, 400, { ok: false, error: NOT_IN_CODEX('Compact') }); const held = credentialRefusal(String(b.session || ''), [].concat(b.prompts || b.prompt)); if (held) return json(res, held.status, { ok: false, error: held.error }); const r = schedule.add(b.session, Date.now(), b.prompts || b.prompt, { whenFree: true }); pushState(true); setTimeout(() => runSchedule().catch(() => {}), 300); return json(res, r.ok ? 200 : 400, r); }
     case 'schedule-now': { // "send now" on a queued message: drop it from the queue and type it in
       const t = schedule.take(String(b.id || '')); if (!t.ok) return json(res, t.status, { error: t.error });
       const j = t.job; const rest = j.prompts.slice(j.idx), text = rest.join('\n\n');
@@ -1392,7 +1408,7 @@ async function api(req, res, url) {
       if (typeof b.session !== 'string' || typeof b.text !== 'string') return json(res, 400, { error: 'session + text' });
       if (SWITCHING.has(b.session)) return json(res, 409, { error: 'busy' });
       const held = credentialRefusal(b.session, [b.text]); if (held) return json(res, held.status, { ok: false, error: held.error });
-      if (isChat(b.session)) { if (b.enter === false) return json(res, 400, { error: 'chat sessions take whole messages' }); if (codexChat(b.session) && /^\/compact\s*$/.test(b.text)) return json(res, 400, { error: NOT_IN_CODEX('Compact') }); const r = await chatSend(b.session, b.text); setTimeout(tick, 300); return json(res, r.ok ? 200 : 400, r); }
+      if (isChat(b.session)) { if (b.enter === false) return json(res, 400, { error: 'chat sessions take whole messages' }); if (codexCompact(b.session, b.text)) return json(res, 400, { error: NOT_IN_CODEX('Compact') }); const r = await chatSend(b.session, b.text); setTimeout(tick, 300); return json(res, r.ok ? 200 : 400, r); }
       return json(res, 400, { error: 'not a chat session' });
     }
     case 'plan-answer': { const r = await planOps.answer(b); return json(res, r.status, r.body); }
