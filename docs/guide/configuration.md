@@ -21,6 +21,8 @@ features that are gone (from before 4.0) stay in the file and are ignored:
 | `chatAutoUpgrade` | `true` | move chats to a new Claude Code build once it passes the test start |
 | `hiddenNav` | `[]` | sidebar items to hide: `code`, `bots`, `downloads` |
 | `accountLabels` | `{personal: 'Personal', company: 'Company'}` | display names of the two Claude logins (`~/.claude`, `~/.claude-company`) |
+| `accounts` | `[]` | more logins, e.g. `[{"id": "work", "dir": "~/.claude-work"}]`; `provider: "codex"` makes one a Codex login whose `dir` (named `.codex-<id>`) is its `CODEX_HOME` — see [Codex logins](codex.md) |
+| `folderAccounts` | `[]` | the logins a folder and everything under it may use: `{"path": "~/dev/work", "account": "work"}` uses only `work`; add `"accounts": ["work", "cx"]` to allow a set, with `account` the default for a new chat — see [Codex logins](codex.md#folder-logins) |
 | `pushContact` | `mailto:admin@example.com` | VAPID contact sent to push services — set it to yours |
 | `orgColors` | `{}` | colour per org folder, e.g. `{"work": "#82a8f5"}` (hex or `var(--…)`); unset orgs get one from the palette |
 | `orgAccounts` | `{}` | Claude account an org uses in Code filters, e.g. `{"work": "company"}` |

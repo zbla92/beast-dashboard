@@ -21,11 +21,11 @@ case "$1" in
 esac
 exit 0
 `, { mode: 0o755 });
-for (const d of ['.claude', '.claude-work', '.claude-lab', 'dev/work/app', 'dev/other']) fs.mkdirSync(path.join(home, d), { recursive: true });
+for (const d of ['.claude', '.claude-work', '.claude-lab', 'dev/work/app', 'dev/other', 'dev/both/app']) fs.mkdirSync(path.join(home, d), { recursive: true });
 const PATH0 = process.env.PATH, HOME0 = process.env.HOME; process.env.PATH = bin + ':' + PATH0; process.env.HOME = home;
 const settings = require('../lib/settings');
 const get = settings.get;
-settings.get = () => ({ ...get(), accounts: [{ id: 'work', dir: '~/.claude-work' }, { id: 'lab', dir: '~/.claude-lab' }], folderAccounts: [{ path: '~/dev/work', account: 'work' }] });
+settings.get = () => ({ ...get(), accounts: [{ id: 'work', dir: '~/.claude-work' }, { id: 'lab', dir: '~/.claude-lab' }], folderAccounts: [{ path: '~/dev/work', account: 'work' }, { path: '~/dev/both', account: 'work', accounts: ['work', 'lab'] }] });
 const claude = require('../lib/claude');
 const headless = require('../lib/headless');
 const actions = require('../lib/actions');
@@ -59,6 +59,19 @@ test('the handed-off chat starts on the locked login', async () => {
   assert.match(r.name, /-work$/);
   assert.strictEqual(claude.get(r.name).account, 'work');
   assert.match(started(r.name), /--account'?\W+'?work\b/);
+});
+
+test('a new chat in a folder with a set of logins keeps an allowed login and falls back to the default', async () => {
+  const both = path.join(home, 'dev', 'both', 'app');
+  const lab = await headless.startChat(both, 'lab', 'first');
+  assert.strictEqual(lab.ok, true, lab.error);
+  assert.strictEqual(lab.account, 'lab');
+  assert.match(started(lab.name), /--account'?\W+'?lab\b/);
+  for (const asked of ['personal', undefined]) {
+    const r = await headless.startChat(both, asked, 'second');
+    assert.strictEqual(r.ok, true, r.error);
+    assert.strictEqual(r.account, 'work', String(asked));
+  }
 });
 
 test('resume of a conversation kept under another login is refused in a locked folder, nothing is launched', async () => {

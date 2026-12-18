@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { companyDir, companyDirIn, configDir, accountOf, list, ids, lockedAccount, pick } = require('../lib/accounts');
+const { companyDir, companyDirIn, configDir, accountOf, list, ids, providerOf, folderLogins, lockedAccount, pick } = require('../lib/accounts');
 
 function home(t, dirs = []) {
   const h = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-accts-')));
@@ -122,4 +122,32 @@ test('pick: the lock wins, otherwise a present login, otherwise personal', t => 
   fs.mkdirSync(path.join(h, '.claude-company'));
   assert.strictEqual(pick('company', other, settings, env), 'company');
   assert.strictEqual(pick('company', work, settings, env), 'work');
+});
+
+test('providerOf: codex only when an extra login says so, claude otherwise', () => {
+  const settings = { accounts: [{ id: 'cx', dir: '~/.codex-cx', provider: 'codex' }, { id: 'work', dir: '~/.claude-work' }, { id: 'odd', dir: '~/.claude-odd', provider: 'gem' }, { id: 'company', dir: '/x', provider: 'codex' }] };
+  assert.strictEqual(providerOf('cx', settings), 'codex');
+  for (const id of ['work', 'odd', 'company', 'personal', 'nope', undefined]) assert.strictEqual(providerOf(id, settings), 'claude', id);
+  assert.strictEqual(providerOf('cx', undefined), 'claude');
+  assert.strictEqual(providerOf('cx', { accounts: [{ id: 'cx', provider: 'codex' }] }), 'claude');
+});
+
+test('folderLogins: a single lock is a set of one, a set keeps its default first in line', () => {
+  const env = { HOME: '/h' };
+  const settings = { folderAccounts: [{ path: '~/dev/work', account: 'work' }, { path: '~/dev/both', account: 'cx', accounts: ['work', 'cx', 'work', 'Bad', 7] }, { path: '~/dev/odd', account: 'cx', accounts: ['work'] }, { path: '~/dev/str', account: 'work', accounts: 'cx' }] };
+  assert.deepStrictEqual(folderLogins('/h/dev/work/app', settings, env), { account: 'work', accounts: ['work'] });
+  assert.deepStrictEqual(folderLogins('/h/dev/both', settings, env), { account: 'cx', accounts: ['work', 'cx'] });
+  assert.deepStrictEqual(folderLogins('/h/dev/odd', settings, env), { account: 'cx', accounts: ['cx', 'work'] });
+  assert.deepStrictEqual(folderLogins('/h/dev/str', settings, env), { account: 'work', accounts: ['work'] });
+  assert.strictEqual(folderLogins('/h/dev/other', settings, env), null);
+  assert.strictEqual(lockedAccount('/h/dev/both/x', settings, env), 'cx');
+});
+
+test('pick: inside a set a present member is kept, anything else falls back to the default', t => {
+  const { h, env } = home(t, ['.claude-work', '.codex-cx', 'dev/both']);
+  const settings = { accounts: [{ id: 'work', dir: '~/.claude-work' }, { id: 'cx', dir: '~/.codex-cx', provider: 'codex' }, { id: 'lab', dir: '~/.claude-lab' }], folderAccounts: [{ path: '~/dev/both', account: 'cx', accounts: ['cx', 'work', 'lab'] }] };
+  const both = path.join(h, 'dev', 'both');
+  assert.strictEqual(pick('work', both, settings, env), 'work');
+  assert.strictEqual(pick('cx', both, settings, env), 'cx');
+  for (const asked of ['personal', 'company', 'lab', undefined, 'nope']) assert.strictEqual(pick(asked, both, settings, env), 'cx', asked);
 });

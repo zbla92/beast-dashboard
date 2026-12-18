@@ -61,6 +61,19 @@ test('accounts and folderAccounts are kept as saved and a bad shape is refused',
   t.done();
 });
 
+test('a codex login keeps its provider and a folder keeps its set of logins', () => {
+  const t = copy();
+  const accounts = [{ id: 'work', dir: '~/.claude-work', provider: 'claude' }, { id: 'cx', dir: '~/.codex-cx', provider: 'codex' }];
+  const folderAccounts = [{ path: '~/dev/work', account: 'cx', accounts: ['work', 'cx', 'personal'] }, { path: '~/dev/solo', account: 'work' }];
+  assert.deepStrictEqual(t.settings.checkLogins({ accounts, folderAccounts }).patch, { accounts: [{ id: 'work', dir: '~/.claude-work' }, { id: 'cx', dir: '~/.codex-cx', provider: 'codex' }], folderAccounts });
+  const error = patch => t.settings.checkLogins({ accounts, ...patch }).error;
+  assert.match(error({ accounts: [{ id: 'cx', dir: '~/.claude-cx', provider: 'codex' }] }), /must be named \.codex-cx/);
+  assert.match(error({ accounts: [{ id: 'cx', dir: '~/.codex-cx' }] }), /must be named \.claude-cx/);
+  assert.match(error({ accounts: [{ id: 'cx', dir: '~/.gem-cx', provider: 'gem' }] }), /must be claude or codex/);
+  for (const list of [['work'], ['cx', 'cx'], ['cx', 'nope'], 'cx']) assert.match(error({ folderAccounts: [{ path: '~/dev/work', account: 'cx', accounts: list }] }), /includes the default login/, JSON.stringify(list));
+  t.done();
+});
+
 test('a login folder is named .claude-<id> and is no other login\'s folder', t => {
   const st = copy(), home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-home-')));
   const was = { HOME: process.env.HOME, BD_COMPANY_DIR: process.env.BD_COMPANY_DIR };

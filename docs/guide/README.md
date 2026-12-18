@@ -7,6 +7,7 @@
 - [Everyday use](everyday-use.md) — Home, rail, Peek, typing in a session, tunnels, menubar
 - [Analytics](analytics.md) — the AI health panel on Home: the eight KPIs, their formulas and thresholds, the alarm rules and the routes
 - [Configuration](configuration.md) — settings, process probe, project icons, Sleep button, voice input
+- [Codex logins](codex.md) — a login on Codex instead of Claude Code, folders that allow several logins, and the contract of the Codex runner
 - [Plans](plans.md) — plans outside repos: the `plan` command, the file format, the hook and the API
 - [Session waste report](cost-report.md) — `bin/cost-report`: where transcripts spent tokens that a cheaper model, a fresh start or a smaller read would have saved
 - [Bots](bots.md) — standing agents with their own chat, memory, credentials and calls: the model, the icon rule, teaching and the API (formerly Specialists)
