@@ -28,7 +28,7 @@ const HELP = [
           'A plan is a piece of work too big for one chat: phases, tasks with a task card each, a **Next** note and the questions **waiting on you**. Claude writes it, works through it across sessions and `/clear`s, and Beast Dash shows its progress live.',
           '',
           '- Plans are off until you turn on **Settings → Plans**. That links the `plan` command into `~/.local/bin` and adds a SessionStart hook to Claude Code\'s settings. Turning it off removes both and hides plans in the UI.',
-          '- When an agent should make a plan (more than about 3 tasks, parallel agents) is up to your agent rules in `CLAUDE.md`, not to Beast Dash.',
+          '- When an agent should make a plan (more than about 3 tasks, parallel agents) is up to your agent rules in `CLAUDE.md`. **Help → Your setup** adds them and sets when a chat on a plan stops to clear.',
         ].join('\n'),
       },
       {
@@ -102,7 +102,7 @@ const HELP = [
           '',
           'The pick is stored per tmux session, so it survives `/clear`: the next session reads the Next note and carries on.',
           '',
-          'When a chat on a plan stops after moving the plan since your last message (a step done or failed, the Next note updated, a question asked), or its last reply asks you to `/clear`, a **Clear and continue** card appears under it: it queues `/clear` and, once that is done, "Continue the plan <topic>".',
+          'When a chat on a plan stops after moving the plan since your last message (a step done or failed, the Next note updated, a question asked), or its last reply asks you to `/clear`, a **Clear and continue** card appears under it (**Your setup** can limit it to a finished phase or to `/clear` only): it queues `/clear` and, once that is done, "Continue the plan <topic>".',
         ].join('\n'),
       },
       {

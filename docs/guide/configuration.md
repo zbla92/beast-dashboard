@@ -32,6 +32,8 @@ features that are gone (from before 4.0) stay in the file and are ignored:
 | `serverName` | hostname | name in system push titles (*"myserver CPU 92 °C"*) |
 | `deviceCache` | `true` | over HTTPS, phones and laptops keep the app files and open without waiting for the network; `false` clears that cache on every device (read on each request, no restart) |
 | `plans` | `false` | agents keep plans outside your repos and sessions show them; turning it on links the `plan` command and adds its hook — see [Plans](plans.md) |
+| `prefs` | `{clearAfter: 'step', maxSubagents: 0, subagentModel: 'sonnet', planAsk: 'on'}` | set in Help → Your setup: when to clear (`step`, `phase`, `off`), the most subagents a chat runs at a time (`0` = no limit), the default subagent model (`sonnet`, `haiku`, `inherit`) and whether a chat asks before a large request if it should make a plan — see [Agent rules](agent-rules.md#the-prefs-set) |
+| `seenVersion` | set by the dashboard | the version whose What's new you have seen; Help opens on What's new when the running version is newer, and an install from before 4.3 starts at `4.2.1` |
 | `windowStart` | off | per login: send one message at a set time so the 5-hour window starts early (Settings → Claude accounts) |
 | `pastedGuard` | `true` | the hook that stops a search of the whole upload folder or another project's folder; change it with `node bin/install-hooks.js --no-pasted-guard` or `--pasted-guard` — see [Uploaded files](claude-code.md#uploaded-files) |
 

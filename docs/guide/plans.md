@@ -487,6 +487,11 @@ claim (`.claims/<name>.json`) if that names a live plan of the same repo, else n
 plan is not mapped to a session that did not pick it; it is only offered (`offered` above). `/clear`
 keeps the tmux session and so the claim.
 
+The **Clear and continue** card under a chat follows Help → Your setup → *Clear the context*: after each task it shows at
+any move of the plan since your last message, after each phase only when the turn's `plan done` finished the task's
+phase, and with *Never* only when Claude writes `/clear`. The same page has *Ask before a large request whether to make
+a plan*, which switches the question a chat asks before it starts large work (only while Plans is on).
+
 In the dashboard a session with no plan shows `No plan · Make a plan…`, then
 `{topic} {done}/{total} · Continue?` when it is offered one, which asks Claude to run `plan use`. The
 ⋯ menu of the session's own plan has `Leave this plan`, which asks Claude to run `plan use --clear`;

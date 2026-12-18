@@ -11,8 +11,21 @@
 - **The side chat takes attachments**: the clip button, pasting a file or dropping one on the panel.
 - **A damaged `~/.claude.json` no longer stops chats from starting**: chats run Claude Code with
   `CLAUDE_CODE_RESTORE_CONFIG_FROM_BACKUP=1`, so it restores the file from its newest good backup (Claude Code 2.1.348+).
-- **Clear and continue shows at every natural break in a plan**: when a chat stops after marking a step done or
-  failed, updating the Next note or asking a question since your last message, not only when Claude writes `/clear`.
+- **Help opens by itself on What's new** after an update or a fresh install, once per version for the whole install.
+  Which version was seen is kept on the server, so the laptop and the phone don't both ask. Closing Help marks it seen.
+- **Your setup** is a new page in Help: switches for plans, the upload guard, resume after a limit, bringing chats back
+  after a reboot and the two Claude Code updates; the agent rules of every Claude login (Personal, Company and the
+  logins from Settings → Claude accounts) with **Add**, **Update** and **Remove** per set; and four preferences: when to
+  clear, the most subagents at a time, the default subagent model, and whether Claude asks before a large request if it
+  should make a plan.
+- **The setup scan** reads what's new and what you have today, and lists what to do under **Add**, **Could add** and
+  **Not needed**. It is one Claude Sonnet call without tools. Nothing is applied until you press an item's button.
+- **A fourth set of agent rules, `prefs`**, is written from your preferences instead of copied from the docs. Changing a
+  preference rewrites it in each `CLAUDE.md` that has it. See [Agent rules](agent-rules.md#the-prefs-set).
+- **Clear and continue follows your clear preference.** After each task it shows at every natural break in a plan:
+  when a chat stops after marking a step done or failed, updating the Next note or asking a question since your last
+  message, not only when Claude writes `/clear`. After each phase it shows only when the turn finished a phase, and
+  with *Never* only when Claude writes `/clear`.
 - **`bd-chat new --cwd` accepts the Beast Dash folder itself**, so a chat can work on the dashboard's own repo.
 - **Removed:** the Recap on Home (what you did today and yesterday, per project) and `GET /api/recap`. Cost and the
   spend chart stay.

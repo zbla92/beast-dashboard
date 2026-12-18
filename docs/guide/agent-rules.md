@@ -4,7 +4,9 @@ The dashboard shows what your agents do. It does not tell them how to work. Thos
 personal memory file, `~/.claude/CLAUDE.md`, which every session on every project reads. The `CLAUDE.md` in this repo
 does not do that job: it applies only when an agent works on Beast Dash itself.
 
-This page has three ready sets. Each one is optional, and nothing is added unless you say yes.
+This page has three ready sets, and a fourth that is written from your preferences ([below](#the-prefs-set)). Each one
+is optional, and nothing is added unless you say yes. In the dashboard, **Help → Your setup** shows the state of every
+set in every login, with **Add**, **Update** and **Remove**.
 
 | Set | What it covers |
 |---|---|
@@ -164,7 +166,8 @@ Always keep: the active task card, the plan topic, the files changed so far, the
 A fourth set is not copied from this page: it is written from your preferences in Help → Your setup, where you also add
 or remove it. Three knobs set its lines: when a chat on a plan stops and tells you to clear and continue (after each
 task, after each phase, or never), how many subagents one chat runs at a time (no limit leaves that line out), and the
-model subagents start on when a task doesn't name one. Changing a knob rewrites the set in each `CLAUDE.md` that has
+model subagents start on when a task doesn't name one. The fourth preference, whether a chat asks before a large request
+if it should make a plan, has no line here. Changing a knob rewrites the set in each `CLAUDE.md` that has
 it; a file without it is left alone. With the defaults it reads:
 
 ```markdown

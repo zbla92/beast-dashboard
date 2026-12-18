@@ -149,3 +149,4 @@ case "$DEV_CHECK" in
   empty\ *) printf '\033[1;31mWARNING: the projects folder %s has no projects, so the dashboard will show none.\033[0m\n         Nothing was lost: set Settings > Connection > Dev root to your projects folder.\n\n' "${DEV_CHECK#* }" ;;
 esac
 [ -z "${BD_UPDATED:-}" ] || echo "Updated. Features listed under Removed in docs/guide/whats-new.md were removed on purpose: do not restore them."
+[ -z "${BD_UPDATED:-}" ] || echo "Open the dashboard: Help shows what's new."

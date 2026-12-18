@@ -14,6 +14,9 @@
 - **Typing in a session** — on an open session nothing needs a click first: start typing (or paste) and
   it goes into the message box. There are no single-key shortcuts.
 - **Sessions** — the session panel with a list; a tmux session that is not a chat opens as a read-only view of its pane.
+- **Help** — opens by itself on **What's new** after an update or a fresh install, once per version for the whole
+  install. **Your setup** switches features, adds the agent rules to each Claude login and sets how Claude works with
+  you; a scan suggests what to turn on and applies nothing until you press its button. See [Agent rules](agent-rules.md).
 - **⌘K / Ctrl+K** — jump to any session or project, start a chat, run actions, search conversations.
 - **Full screen** (desktop Chrome / Edge over HTTPS) — when the window is full screen, the first
   click hands Esc to the page: a short Esc closes dialogs, Downloads and previews and says *Press Esc

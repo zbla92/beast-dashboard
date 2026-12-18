@@ -33,8 +33,9 @@ configuration is done in the ⚙ Settings UI, which writes `state/settings.json`
    to call them and set `accountLabels` in Settings.
 4. **Do they want plans?** Agents keep multi-step plans outside the repos and the dashboard shows them
    live. It is off by default. See *Plans* below.
-5. **Do they want the agent rules in their `CLAUDE.md`?** There are three opt-in sets (`dashboard`,
-   `context`, `code`) and you ask about each one. See *Agent rules* below. Never add any without a yes.
+5. **Do they want the agent rules in their `CLAUDE.md`?** They choose in the dashboard: Help → Your
+   setup. Don't walk them through every option in the terminal; ask only if they would rather do it
+   there. See *Agent rules* below. Never add any without a yes.
 
 ## Requirements
 
@@ -186,7 +187,12 @@ three opt-in sets for the user's personal `~/.claude/CLAUDE.md`:
 - `code` — coding rules: write like the repo's best existing code, no new abstractions or comments, edit
   files with the edit tool, "done" only with evidence, small meaningful commits.
 
-Ask the user, one question per set, never install without a yes:
+After an install or an update, tell the user to open the dashboard: Help opens by itself on **What's new**, and
+**Help → Your setup** has the feature switches, these sets for each Claude login with Add, Update and Remove, and
+the preferences (a fourth, generated `prefs` set). Its scan suggests what to turn on and applies nothing until
+the user presses a button. Leave the choices there.
+
+Only if the user wants to do it from the terminal, ask one question per set and never install without a yes:
 
 1. Show the set: `node bin/agent-rules.js --print <set>`.
 2. Summarise it in two lines.
@@ -209,8 +215,8 @@ node bin/agent-rules.js --status    # one line per set and file: current|outdate
 
 On a Mac: `./install-mac.sh --update`. Run it from the folder the dashboard runs from; it checks the tree, backs up
 `state/`, runs `git pull --ff-only` and installs again (restarts the service, registers new hooks). Tell the
-user to reload the dashboard page afterwards, and go through the *Agent rules* questions again if `--status`
-says `absent` or `outdated` for a set they want. Read [What's new](docs/guide/whats-new.md) first: an old
+user to reload the dashboard page afterwards: Help opens on What's new, and Your setup shows any agent rules
+set that is `absent` or `outdated`. Read [What's new](docs/guide/whats-new.md) first: an old
 install may still have the `beast-term` unit, which the installer removes.
 
 An install older than 4.2.1 has no `--update` (its installer ignores the flag and pulls nothing). If
