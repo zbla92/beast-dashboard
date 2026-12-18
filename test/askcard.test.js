@@ -128,6 +128,25 @@ test('a request kind registered by a feature joins the list in time order and is
   assert.strictEqual(built, 1);
 });
 
+test('a new working row above a card leaves the card in place, so a field in it keeps the focus', () => {
+  const syncSrc = appSrc.slice(appSrc.indexOf('function syncChildren('), appSrc.indexOf('const elapsedTxt = '));
+  const ctx = {};
+  vm.runInNewContext(syncSrc + '; this.syncChildren = syncChildren;', ctx);
+  const moved = [];
+  const parent = { children: [], insertBefore(el, ref) { moved.push(el.id); this.children = this.children.filter(x => x !== el); this.children.splice(ref ? this.children.indexOf(ref) : this.children.length, 0, el); } };
+  const node = id => ({ id, remove() { parent.children = parent.children.filter(x => x !== this); } });
+  const turn = node('turn'), card = node('card');
+  ctx.syncChildren(parent, [turn, node('working'), card]);
+  moved.length = 0;
+  ctx.syncChildren(parent, [turn, node('working again'), card]);
+  assert.deepStrictEqual(parent.children.map(x => x.id), ['turn', 'working again', 'card']);
+  assert.deepStrictEqual(moved, ['working again']);
+  ctx.syncChildren(parent, [turn, node('answer'), card]);
+  ctx.syncChildren(parent, [turn, card]);
+  assert.deepStrictEqual(parent.children.map(x => x.id), ['turn', 'card']);
+  assert.deepStrictEqual(moved, ['working again', 'answer']);
+});
+
 test('bug A: a request that arrives through global state is painted into the chat without a transcript render', () => {
   const o = { lv: { pending: [] } };
   const { requestTail, paintRequests, boxes } = boot(o);

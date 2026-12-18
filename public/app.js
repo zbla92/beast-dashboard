@@ -1600,8 +1600,8 @@ function convTurn(turn, name) {
       turn.text ? userBody(turn.text) : null);
 }
 function syncChildren(parent, items) {
+  for (const el of [...parent.children]) if (!items.includes(el)) el.remove();
   items.forEach((el, i) => { if (parent.children[i] !== el) parent.insertBefore(el, parent.children[i] || null); });
-  while (parent.children.length > items.length) parent.lastElementChild.remove();
 }
 const elapsedTxt = since => durTxt(Math.max(0, Date.now() - since));
 setInterval(() => { if (!document.hidden) for (const el of document.querySelectorAll('.wtimer[data-since]')) el.textContent = elapsedTxt(+el.dataset.since); }, 1000);
