@@ -154,6 +154,21 @@ json /api/whats-new
 [ "$(jq_ 'typeof d.version==="string"&&d.fresh===false&&d.seen==="4.2.1"&&Array.isArray(d.sections)&&d.sections.length>0')" = true ] && ok "GET /api/whats-new -> version, seen, sections" || fail "GET /api/whats-new shape -> $(head -c 200 /tmp/gate-$$.body)"
 r="$(curl -s -m 5 -o /tmp/gate-$$.body -w '%{http_code}' -X POST "$B/api/whats-new/seen") $(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'Sec-Fetch-Site: cross-site' "$B/api/whats-new/seen")"
 [ "$r" = "200 403" ] && [ "$(jq_ 'd.pending===false&&d.seen===d.version')" = true ] && ok "POST whats-new/seen -> 200 and seen, cross-site -> 403" || fail "POST whats-new/seen -> $r $(head -c 200 /tmp/gate-$$.body)"
+json /api/setup
+[ "$(SKH="$SKH" jq_ 'd.features.map(f=>f.id).join()==="plans,pastedGuard,autoResume,autoRestore,claudeAutoUpdate,chatAutoUpgrade"&&d.features.every(f=>f.label&&typeof f.on==="boolean")&&d.rules.length===1&&d.rules[0].file===process.env.SKH+"/.claude/CLAUDE.md"&&Object.values(d.rules[0].sets).join()==="absent,absent,absent,absent"&&d.prefs.clearAfter==="step"&&d.prefs.maxSubagents===0&&d.scan.state==="idle"')" = true ] && ok "GET /api/setup -> features, rules of the test home only, prefs, idle scan" || fail "GET /api/setup shape -> $(head -c 300 /tmp/gate-$$.body)"
+sa() { local d="$1"; shift; curl -s -m 15 -o /tmp/gate-$$.body -w '%{http_code}' -X POST -H 'content-type: application/json' "$@" -d "$d" "$B/api/setup/apply"; }
+for d in '{"action":"feature:nope:on"}' '{"action":"rules:code:update"}' '{"action":"pref:maxSubagents:9"}' '{"action":"feature:plans:on:x"}' '{}' '[]'; do
+  r="$(sa "$d")"; [ "$r" = 400 ] && ok "POST setup/apply $d -> 400" || fail "POST setup/apply $d -> $r $(head -c 200 /tmp/gate-$$.body)"
+done
+for h in "Origin: https://evil.example" "Sec-Fetch-Site: cross-site"; do
+  r="$(sa '{"action":"rules:prefs:install"}' -H "$h")"; [ "$r" = 403 ] && ok "POST setup/apply with $h -> 403" || fail "POST setup/apply with $h -> $r"
+done
+[ ! -e "$SKH/.claude/CLAUDE.md" ] && ok "a blocked setup/apply writes nothing" || fail "a blocked setup/apply wrote $SKH/.claude/CLAUDE.md"
+r="$(sa '{"action":"pref:maxSubagents:3"}')"; [ "$r" = 200 ] && [ "$(jq_ 'd.prefs.maxSubagents===3&&Array.isArray(d.log)&&d.rules[0].sets.prefs==="absent"')" = true ] && ok "POST setup/apply pref:maxSubagents:3 -> 200, prefs not added" || fail "POST setup/apply pref -> $r $(head -c 200 /tmp/gate-$$.body)"
+r="$(sa '{"action":"rules:prefs:install"}')"; [ "$r" = 200 ] && [ "$(jq_ 'd.rules[0].sets.prefs==="current"&&d.log.length===1')" = true ] && grep -q 'Run at most 3 subagents' "$SKH/.claude/CLAUDE.md" && ok "POST setup/apply rules:prefs:install -> written in the test home" || fail "POST setup/apply rules -> $r $(head -c 200 /tmp/gate-$$.body)"
+r="$(sa '{"action":"feature:autoRestore:on"}')"; [ "$r" = 200 ] && [ "$(jq_ 'd.features.find(f=>f.id==="autoRestore").on===true')" = true ] && ok "POST setup/apply feature:autoRestore:on -> 200 and on" || fail "POST setup/apply feature -> $r $(head -c 200 /tmp/gate-$$.body)"
+json /api/state
+[ "$(jq_ 'd.settings.prefs.maxSubagents===3&&d.settings.prefs.clearAfter==="step"&&d.settings.autoRestore===true')" = true ] && ok "state settings carry the prefs" || fail "state settings.prefs -> $(jq_ 'JSON.stringify(d.settings.prefs)')"
 r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{"text":"x","kind":"gate-nope"}' "$B/api/problem") $(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' "$B/api/problem/gate-nope/seen")"
 { [ "$r" = "400 404" ] || [ "$r" = "400 403" ]; } && ok "POST problem bad kind -> 400, seen unknown report -> 404, or 403 from inside a chat" || fail "POST problem / seen -> $r"
 out="$(BEAST_DASH_PORT="$PORT" "$TMP/bin/bd-report" --list 2>&1)"; rc=$?

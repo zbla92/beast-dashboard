@@ -4,7 +4,7 @@ const zlib = require('zlib');
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { run, readBody, corrupted, readJson, writeJson, dayWindow, STATE, ROOT } = require('./lib/util');
+const { run, readBody, corrupted, readJson, writeJson, dayWindow, STATE, ROOT, HOME } = require('./lib/util');
 const { createWhisper } = require('./lib/whisper');
 const settings = require('./lib/settings');
 const whatsnew = require('./lib/whatsnew');
@@ -242,6 +242,11 @@ const problems = require('./lib/problems').createProblems({
   fromChat: req => secrets.fromChat(req),
   onChange: () => pushState(true),
   onReport: p => problemReported(p),
+});
+const setup = require('./lib/setup').createSetup({
+  home: process.env.BD_SKILLS_HOME ? path.resolve(process.env.BD_SKILLS_HOME) : TEST ? path.join(STATE, 'test-home') : HOME,
+  settings: () => (TEST ? { ...settings.get(), accounts: [] } : settings.get()),
+  save: saveSettings,
 });
 const analytics = require('./lib/analytics').createScanner({ limits: () => ({ accounts: limits.all() }), problems: problems.all });
 headless.onEvent(() => { if (!chatPushTimer) chatPushTimer = setTimeout(() => { chatPushTimer = null; tick(); }, 150); });
@@ -889,12 +894,27 @@ function planSweep() {
   releaseGoneClaims();
   planStore.sweep(planFinishedPush, { projects });
 }
+async function saveSettings(b) {
+  if (b.idleStopHours !== undefined && !idlestop.validHours(b.idleStopHours)) return { error: 'idleStopHours: 0 (off) or 1 to 72 hours' };
+  const plansBefore = !!settings.get().plans;
+  const checked = settings.checkLogins(b, b.accounts ? specialists.list().filter(x => x.name.includes('-')).map(x => x.name.split('-').pop()) : []); if (checked.error) return { error: checked.error };
+  const navError = settings.checkNav(b); if (navError) return { error: navError };
+  const ids = ['personal', 'company', ...(checked.patch.accounts || settings.get().accounts || []).map(a => a.id)];
+  const s = settings.update(b.windowStart ? { ...checked.patch, windowStart: windowstart.clean({ ...settings.get().windowStart, ...b.windowStart }, settings.get().windowStart, ids) } : checked.patch);
+  if (b.autoResume === false) schedule.cancelResume();
+  if (b.accounts) { ACCTS = null; const fresh = (checked.patch.accounts || []).map(a => a.id).filter(id => !limits.all()[id]); if (fresh.length) limits.refresh(true, fresh).then(() => pushState(false)); }
+  if (!TEST) { try { const hooks = require('./bin/install-hooks'); if (b.accounts || b.pastedGuard !== undefined) hooks.run({ root: __dirname, plans: !!s.plans, pastedGuard: s.pastedGuard, settings: s, log: msg => console.log('hooks:', msg) }); else hooks.syncPlans(plansBefore, s.plans, { root: __dirname, settings: s, log: msg => console.log('plans hook:', msg) }); } catch (e) { console.error('plans hook:', e.message); } }
+  if (b.devRoot || b.scanDepth) await rescan();
+  pushState(true);
+  return { settings: s };
+}
 async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean).slice(1); // after 'api'
   const m = req.method;
   if (await specialistApi.handle(req, res, parts, url, json)) return;
   if (await secrets.handle(req, res, parts, json)) return;
   if (await problems.handle(req, res, parts, json)) return;
+  if (await setup.handle(req, res, parts, json)) return;
   if (m === 'GET' && parts[0] === 'state') return json(res, 200, stateObj());
   if (m === 'GET' && parts[0] === 'whats-new' && !parts[1]) return json(res, 200, whatsNewBody());
   if (m === 'POST' && parts[0] === 'whats-new' && parts[1] === 'seen') { settings.update({ seenVersion: VERSION }); return json(res, 200, whatsNewBody()); }
@@ -1464,7 +1484,7 @@ async function api(req, res, url) {
       await new Promise(r => setTimeout(r, 700)); await tick(); LAST_RESUME = null; pushState(true);
       return json(res, 200, { ok: true, tailscale: ts.ok ? 'ok' : (ts.stderr || 'unreachable').trim(), exposures: snapshot.exposures.length });
     }
-    case 'settings': { if (b.idleStopHours !== undefined && !idlestop.validHours(b.idleStopHours)) return json(res, 400, { error: 'idleStopHours: 0 (off) or 1 to 72 hours' }); const plansBefore = !!settings.get().plans; const checked = settings.checkLogins(b, b.accounts ? specialists.list().filter(x => x.name.includes('-')).map(x => x.name.split('-').pop()) : []); if (checked.error) return json(res, 400, { error: checked.error }); const navError = settings.checkNav(b); if (navError) return json(res, 400, { error: navError }); const ids = ['personal', 'company', ...(checked.patch.accounts || settings.get().accounts || []).map(a => a.id)]; const s = settings.update(b.windowStart ? { ...checked.patch, windowStart: windowstart.clean({ ...settings.get().windowStart, ...b.windowStart }, settings.get().windowStart, ids) } : checked.patch); if (b.autoResume === false) schedule.cancelResume(); if (b.accounts) { ACCTS = null; const fresh = (checked.patch.accounts || []).map(a => a.id).filter(id => !limits.all()[id]); if (fresh.length) limits.refresh(true, fresh).then(() => pushState(false)); } if (!TEST) { try { const hooks = require('./bin/install-hooks'); if (b.accounts) hooks.run({ root: __dirname, plans: !!s.plans, pastedGuard: s.pastedGuard, settings: s, log: msg => console.log('hooks:', msg) }); else hooks.syncPlans(plansBefore, s.plans, { root: __dirname, settings: s, log: msg => console.log('plans hook:', msg) }); } catch (e) { console.error('plans hook:', e.message); } } if (b.devRoot || b.scanDepth) await rescan(); pushState(true); return json(res, 200, s); }
+    case 'settings': { const r = await saveSettings(b); return r.error ? json(res, 400, { error: r.error }) : json(res, 200, r.settings); }
     case 'project-new': {
       const s = settings.get(); const c = newproject.check(b, s);
       if (!c.ok) return json(res, c.status, { ok: false, error: c.error });
