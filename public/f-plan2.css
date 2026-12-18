@@ -290,10 +290,16 @@ body:not(.term-open) .fp2-scrim, body:not(.term-open) .fp2-panel.sheet { display
 .fp2-lr-ta { min-height: 52px; }
 .fp2-lr-b { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .fp2-lr-b .btn { height: 32px; }
+.fp2-auto { display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 12px; border: 1px solid var(--card-edge); border-radius: var(--r); color: var(--muted); font-size: var(--fs-sm); }
+.fp2-auto > .ico { flex: none; color: var(--accent); }
+.fp2-auto-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp2-auto-t b { color: var(--text); font: 500 13px var(--mono); }
 .fp2-drop .fp2-fc, .fp2-drop .fp2-lr { margin: 4px 2px; }
 @media (max-width: 900px) {
   .fp2-lr-b { display: grid; grid-template-columns: repeat(3, 1fr); }
   .fp2-lr-b .btn { height: 44px; }
+  .fp2-lr-b.fp2-fc-b { grid-template-columns: 1fr 1fr; }
+  .fp2-auto .btn { height: 36px; }
 }
 .toast .fp2-undo { margin-left: 4px; padding: 2px 6px; border: 0; background: none; color: var(--accent2); font: inherit; font-weight: 600; cursor: pointer; }
 .toast .fp2-undo:hover { text-decoration: underline; }

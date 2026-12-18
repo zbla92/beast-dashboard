@@ -474,6 +474,26 @@ back the plan stays unasked. The asked mark is kept in the dashboard's state (`p
 for as long as the plan stays finished: reopening it with an open task, archiving it or restoring it
 resets it, so the next finish asks again and one finish never asks twice.
 
+**Run plan to the end**: `POST /api/plan-auto` `{ session, topic, on }` turns it on (`on: true`) for a live
+chat and the plan it claims (`404` for no live chat or no such plan of that chat) and queues `/clear` and
+the continue message, or turns it off. It is kept per chat in the dashboard's state (`plan-auto.json`) and
+pushed with the rest as `claude.planAuto`. The continue message tells Claude not to stop and not to ask: it
+answers every question itself, logs it with `plan note` or `plan answer`, and ends the last task with what
+it did, what is left and every question it decided. Production, secrets, deleting data and messages to
+other people are prepared, not run. Every 5 seconds the server looks at each such chat:
+
+- Claude works, waits for background work or has something queued, or you pressed Stop: it waits. After a
+  Stop it goes on once a message from you has been answered.
+- The chat rests and its plan events since your last message and the last round have a `done` or a `fail`
+  (with the clear preference *after each phase*: a `phase`; with *never*: nothing): `/clear` and the
+  continue message.
+- The chat rests without that: after 30 seconds the continue message alone, in the same context.
+- A question card is sent back for Claude to decide. A permission card waits 10 minutes for you, then it is
+  declined and the step is left for you.
+- Five rounds in a row without a `done`, with a longer pause before each: it stops and the line under the
+  chat says it is stuck. The card's button starts it again.
+- A finished or archived plan or a closed chat turns it off; so does **Turn off** under the chat.
+
 **Claims**: archiving removes every claim on the plan (`plan archive`). A claim whose session no
 longer exists in the dashboard (deleted chat, `Stop`, forgotten session) is released with a
 `session gone` event, right when the session is deleted and every minute.
@@ -487,10 +507,11 @@ claim (`.claims/<name>.json`) if that names a live plan of the same repo, else n
 plan is not mapped to a session that did not pick it; it is only offered (`offered` above). `/clear`
 keeps the tmux session and so the claim.
 
-The **Clear and continue** card under a chat follows Help → Your setup → *Clear the context*: after each task it shows at
-any move of the plan since your last message, after each phase only when the turn's `plan done` finished the task's
-phase, and with *Never* only when Claude writes `/clear`. The same page has *Ask before a large request whether to make
-a plan*, which switches the question a chat asks before it starts large work (only while Plans is on).
+The **Continue once** and **Run plan to the end** card under a chat follows Help → Your setup → *Clear the context*:
+after each task it shows at any move of the plan since your last message, after each phase only when the turn's
+`plan done` finished the task's phase, and with *Never* only when Claude writes `/clear`. The same page has *Ask before
+a large request whether to make a plan*, which switches the question a chat asks before it starts large work (only
+while Plans is on).
 
 In the dashboard a session with no plan shows `No plan · Make a plan…`, then
 `{topic} {done}/{total} · Continue?` when it is offered one, which asks Claude to run `plan use`. The

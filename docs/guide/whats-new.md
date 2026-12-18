@@ -1,5 +1,14 @@
 # What's new
 
+## 4.3.1
+
+- **Run plan to the end.** The card under a chat on a plan has two buttons. **Continue once** clears the chat and does
+  the next step, as before. **Run plan to the end** keeps clearing and continuing by itself until the plan is finished,
+  also with every device closed. Claude doesn't stop and doesn't ask: it answers its own questions, tries again after a
+  failed step, and at the end lists what it did, what is left for you and every question it decided. Production,
+  secrets, deleting data and messages to other people stay with you. A line under the chat shows it is on and turns it
+  off; after five tries without a finished step it stops and says so.
+
 ## 4.3
 
 - **AI health on Home** replaces the Recap: a row of eight status dots that opens into the alarms and a tile each for

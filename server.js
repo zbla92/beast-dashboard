@@ -37,6 +37,7 @@ const guess = require('./lib/guess');
 const icons = require('./lib/icons');
 const schedule = require('./lib/schedule');
 const autoresume = require('./lib/autoresume');
+const planAuto = require('./lib/planauto');
 const windowstart = require('./lib/windowstart');
 const usage = require('./lib/usage');
 const limits = require('./lib/limits');
@@ -275,7 +276,7 @@ let lastStateJson = '';
 function stateObj() {
   icons.poll(projects);
   const s = settings.get();
-  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { version: VERSION, test: TEST, nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, devRootIssue, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), problems: problems.unseen(), setupScan: setupScan.brief(), stats: sys.latest(), statsHistory: sys.history() };
+  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { version: VERSION, test: TEST, nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, devRootIssue, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), planAuto: planAuto.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), problems: problems.unseen(), setupScan: setupScan.brief(), stats: sys.latest(), statsHistory: sys.history() };
 }
 let ACCTS = null, acctsAt = 0;
 const nameSuffix = () => new RegExp('-(' + [...new Set([...accounts(), 'company'])].filter(a => a !== 'personal').join('|') + ')$');
@@ -456,12 +457,28 @@ async function runSchedule() {
   const busy = name => { const st = claude.info(name).state; return st === 'working' || st === 'background' || st === 'permission'; };
   const exists = name => actions.sessionExists(name);
   const allow = j => !j.resume || autoresume.shouldFire({ enabled: !!settings.get().autoResume, job: j, rec: resumeRec(j.session), jobs: schedule.all() });
+  autoClear();
   const done = await schedule.run(busy, sessionSend, exists, allow);
   for (const j of done) {
     if ((j.whenFree || j.resume) && j.state === 'done') continue;   // the session's own "done" push already covers it
     const ok = j.state === 'done'; const who = j.session.replace(/^claude-/, '').replace(nameSuffix(), ''); const at = Date.now(); const opened = j.session;
     if (pushAllowed('done', j.session)) pushOrHold('sched-' + j.id, { who, session: j.session, kind: 'done', push: { title: `${who} · scheduled ${ok ? 'done' : 'failed'}`, body: oneLine(ok ? j.prompts[0] : (j.error || ''), 80), url: `/?term=${encodeURIComponent(opened)}`, tag: 'sched-' + j.id }, check: { type: 'seen', session: opened, at } }); }
   if (done.length) setTimeout(tick, 200);
+}
+function autoClear() {
+  if (!settings.get().plans) return;
+  const mode = (settings.get().prefs || {}).clearAfter || 'step';
+  const acted = Object.values(planAuto.all()).map(a => {
+    const d = planStore.detail(a.id);
+    const rec = claude.get(a.session), live = headless.live(a.session);
+    const busy = !live || live.stale || !!(live.lastResult && live.lastResult.interrupted) || holds(waitingOn(rec, live));
+    const v = planAuto.check({ auto: a, rec, info: claude.info(a.session), busy, plan: d.error ? null : d, mode, jobs: schedule.all() });
+    if (v.act === 'off') planAuto.remove(a.session);
+    if (v.act === 'answer') headless.answer(a.session, v.rid, 'deny', null, v.message).catch(e => console.error('plan auto', e));
+    if (v.act === 'clear' || v.act === 'go') { planAuto.fired(a.session, v.progressed); schedule.add(a.session, Date.now(), [...(v.act === 'clear' ? ['/clear'] : []), planAuto.continueMsg(a.topic)], { whenFree: true }); }
+    return v.act;
+  });
+  if (acted.some(act => act !== 'wait')) pushState(true);
 }
 const windowStarter = windowstart.create({ file: path.join(STATE, 'windowstart.json'), send: account => windowstart.ping(account, { bin: claudever.chatBin(), cwd: path.join(STATE, 'windowstart') }) });
 const lastActivityOf = account => Object.values(usage.files()).reduce((m, r) => r.account === account && (r.last || 0) > m ? r.last : m, 0);
@@ -1292,6 +1309,16 @@ async function api(req, res, url) {
       pushState(true); return json(res, r.ok ? 200 : r.status || 500, r);
     }
     case 'schedule-remove': { const r = schedule.remove(String(b.id || '')); pushState(true); return json(res, r.ok ? 200 : 409, r); }
+    case 'plan-auto': {
+      const name = String(b.session || '');
+      if (!b.on) { planAuto.remove(name); pushState(true); return json(res, 200, { ok: true, auto: null }); }
+      const r = claude.get(name); if (!r || r.gone || r.mode !== 'chat') return json(res, 404, { error: 'no live chat' });
+      const p = planStore.summaries({ projects, sessions: planSessions() }).find(x => !x.archived && x.topic === b.topic && x.sessions.includes(name));
+      if (!p) return json(res, 404, { error: 'this chat has no such plan' });
+      const prompts = ['/clear', planAuto.continueMsg(p.topic)];
+      const held = credentialRefusal(name, prompts); if (held) return json(res, held.status, { ok: false, error: held.error });
+      const out = planAuto.set(name, p); schedule.add(name, Date.now(), prompts, { whenFree: true }); pushState(true); setTimeout(() => runSchedule().catch(() => {}), 300); return json(res, 200, out);
+    }
     case 'handoff': { // usage limit on one account: start the other account in the same folder with a summary of where this one stopped
       const from = claude.get(String(b.session || '')); if (!from || !from.cwd) return json(res, 404, { error: 'unknown session' });
       if (isBotSession(String(b.session))) return json(res, 409, { error: BOT_STAYS });
