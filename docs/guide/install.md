@@ -23,6 +23,7 @@ Optional, each one unlocks a feature and is skipped cleanly when missing:
 |---|---|
 | `git` | the Code view (changes, commits, push), worktrees and checkpoints |
 | `socat` | automatic port forwarding onto the tailnet |
+| `rg` (ripgrep) | conversation search in under a second (falls back to `grep`, a few seconds on a large history) |
 | `docker` | container list, compose up/down, container logs |
 | `codex` 0.164 (`>= 0.164, < 0.165`) | chats on a Codex login, see [Codex logins](codex.md#setting-one-up). `./install.sh` does not install it; it only offers to link a Codex login's `AGENTS.md` and `skills` to your Claude rules and skills |
 | `jq` | smaller Claude hook payloads (falls back to a size cap) |
