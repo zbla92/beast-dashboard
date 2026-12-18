@@ -481,10 +481,18 @@ function paintRequests(name) {
 // Poll while a conversation is on screen (panel chat or session drawer): the transcript grows while Claude writes
 // text, and no hook fires for that — 2 s is fast enough to feel live and cheap (a tail read of one file).
 document.addEventListener('selectionchange', () => { if (HL.held) paintLive(); if (TERM.chatEv.held && !chatSelected($('#term-chat'))) { TERM.chatEv.held = false; renderChatPane(false); } });
+const CHAT_SETTLE = 8000, CHAT_IDLE = 15000;
+function chatDue(at, name, box) {
+  const now = Date.now(), lv = liveOf(name);
+  if (!lv || lv.stale || lv.state === 'working' || isBusy(claudeOf(name)) || box.querySelector('.coff') || document.body.classList.contains('recording')) at.hot = now;
+  const hot = Math.max(at.hot || 0, lv && lv.lastResult ? lv.lastResult.at : 0);
+  if (now - hot > CHAT_SETTLE && now - (at.polled || 0) < CHAT_IDLE) return false;
+  at.polled = now; return true;
+}
 setInterval(() => {
   if (document.hidden) return;
-  if (TERM.open && TERM.active && chatMode(TERM.active)) renderChatPane(false);
-  if (UI.drawer && String(UI.drawer).startsWith('session:') && SESS.tab === 'transcript') renderSessionDrawer(false);
+  if (TERM.open && TERM.active && chatMode(TERM.active) && chatDue(TERM.chatEv, TERM.active, $('#term-chat'))) renderChatPane(false);
+  if (UI.drawer && String(UI.drawer).startsWith('session:') && SESS.tab === 'transcript' && chatDue(SESS, SESS.name, $('#drawer'))) renderSessionDrawer(false);
 }, 2000);
 // Tell the server which chat you are reading (lib/watching.js): one that finishes under your eyes gets no done buzz
 // and is marked seen. Only while this tab is visible, focused and was used in the last 10 min, so a laptop left open

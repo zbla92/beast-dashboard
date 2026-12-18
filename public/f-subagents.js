@@ -3,6 +3,7 @@
 (() => {
   const FAMS = ['opus', 'sonnet', 'haiku', 'fable', 'other'];
   const AGENT_ROWS = 4;
+  const AGENTS_IDLE = 30000;
   const FAM_LABEL = { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku', fable: 'Fable', other: 'Other' };
   const famOf = id => { const m = String(id || '').toLowerCase(); return m.includes('opus') ? 'opus' : m.includes('sonnet') ? 'sonnet' : m.includes('haiku') ? 'haiku' : (m.includes('fable') || m.includes('mythos')) ? 'fable' : 'other'; };
   const money = v => v == null ? '–' : v > 0 && v < 0.01 ? '<$0.01' : v < 10 ? '$' + v.toFixed(2) : '$' + v.toFixed(0);
@@ -38,7 +39,11 @@
     for (const c of [...CHIPS]) if (!c.el.isConnected && Date.now() - c.born > 3000) CHIPS.delete(c);
     if (!CHIPS.size) { clearInterval(ticker); ticker = null; return; }
     if (document.hidden) return;
-    for (const n of new Set([...CHIPS].map(c => c.name))) fetchAgents(n);
+    for (const n of new Set([...CHIPS].map(c => c.name))) if (due(n)) fetchAgents(n);
+  }
+  function due(name) {
+    const e = DATA.get(name);
+    return !e || !e.at || isBusy(claudeOf(name)) || (e.j?.agents || []).some(a => a.running) || Date.now() - e.at >= AGENTS_IDLE;
   }
 
   function chatBar(name) {
