@@ -16,7 +16,8 @@ Nothing changes for an install without a Codex login. Chats, settings and limits
   workspace has device codes switched off, sign in on the machine itself, see
   [Setting one up](codex.md#setting-one-up).
 - **Limits and models.** Home shows the plan windows of a Codex login, read every 15 minutes; a plan with only a weekly
-  window shows no 5-hour bar. The model and effort pickers list what that login offers. **Start the 5-hour window** is
+  window shows no 5-hour bar. A Codex login allowed in the same folder as a Claude login shares its place in the sidebar
+  and on Home: the Claude and GPT icons switch between the two, and Claude shows first. The model and effort pickers list what that login offers. **Start the 5-hour window** is
   not offered for a Codex login.
 - **Rules and skills reach Codex too.** Codex reads `AGENTS.md` and a `skills` folder in its own folder. **Help → Your
   setup** has a **Codex logins** card whose **Add**, **Update** and **Remove** link them to your Claude rules and

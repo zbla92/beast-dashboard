@@ -44,6 +44,8 @@ button.hm-nw:hover { background: var(--panel2); }
 .hm-lg + .hm-lg { border-top: 1px solid var(--hair); }
 .hm-lg.stale .hm-mets { opacity: .55; }
 .hm-lg .badge { justify-self: start; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-who { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.hm-who .badge { min-width: 0; }
 .hm-mets { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 8px 18px; min-width: 0; }
 .hm-met { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .hm-mt { display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
@@ -141,6 +143,7 @@ button.hm-nw:hover { background: var(--panel2); }
   .hm-spend { padding: 11px 12px 10px; }
   .hm-chart { min-height: 120px; }
   .hm-rng > .segb { min-height: 30px; height: 30px; padding: 0 10px; }
+  .hm-who .tsw-b { width: 40px; height: 30px; }
   .sa-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 900px), (min-width: 1101px) and (max-width: 1600px) {

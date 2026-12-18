@@ -52,8 +52,10 @@ FEAT.home = (() => {
     return [meter('5h', L.session, 'session', L, '5-hour session'), meter('Week', L.weekly, 'week', L, '7-day window, all models'), ...(L.scoped || []).map(w => meter(w.name, w, 'week', L, `7-day window, ${w.name} only`)),
       x?.enabled ? h('div', { class: 'hm-met', title: `extra usage: ${usd(x.used || 0)} of ${usd(x.limit)}` }, h('span', { class: 'hm-mt' }, h('span', { class: 'hm-ml' }, 'Extra'), h('b', { class: 'hm-mp' }, `${usd(x.used || 0)}`), h('span', { class: 'hm-mr' }, `of ${usd(x.limit)}`)), h('i', { class: 'hm-bar' }, h('b', { style: `width:${Math.min(100, x.pct || 0)}%` }))) : null].filter(Boolean);
   }
-  function login(a, L, cols) {
-    const badge = h('span', { class: 'badge tag acc ' + a, title: (L.plan || '') + (L.tier ? ' · ' + L.tier : '') + (L.fetchedAt ? ' · fetched ' + ago(L.fetchedAt) + ' ago' : '') + (L.error ? ' · last fetch failed: ' + L.error : '') }, acctName(a), L.plan ? ' · ' + L.plan : '');
+  function login(g, LM, cols) {
+    const a = shownLogin(g), L = LM[a];
+    const tag = h('span', { class: 'badge tag acc ' + a, title: (L.plan || '') + (L.tier ? ' · ' + L.tier : '') + (L.fetchedAt ? ' · fetched ' + ago(L.fetchedAt) + ' ago' : '') + (L.error ? ' · last fetch failed: ' + L.error : '') }, g[1] ? acct(g[0]) : acctName(a), L.plan ? ' · ' + L.plan : '');
+    const badge = g[1] ? h('div', { class: 'hm-who' }, tag, toolSwitch(g)) : tag;
     if (L.error && !L.session) return h('div', { class: 'hm-lg' }, badge, h('span', { class: 'hm-err' }, L.error));
     const all = [L.session, L.weekly, ...(L.scoped || [])].map(limCls); const cls = all.includes('hot') ? 'hot' : all.includes('warn') ? 'warn' : '';
     return h('div', { class: 'hm-lg ' + cls + (L.stale ? ' stale' : ''), title: L.stale && L.fetchedAt ? `as of ${whenStr(L.fetchedAt)}` + (L.error ? ' · ' + L.error : ' · not refreshed since') : null },
@@ -165,9 +167,9 @@ FEAT.home = (() => {
   }
   function homeClaude() {
     const LM = S.claude?.limits || {}; const u = S.claude?.usage; const accts = acctIds().filter(a => LM[a]); if (!accts.length && !u) return null;
-    const cols = Math.max(2, ...accts.map(a => meterCount(LM[a])));
+    const groups = loginGroups(accts); const cols = Math.max(2, ...accts.map(a => meterCount(LM[a])));
     return h('div', { class: 'hm-cl' },
-      accts.length ? h('div', { class: 'hm-lims' + (accts.length === 1 ? ' one' : '') }, accts.map(a => login(a, LM[a], cols))) : null,
+      accts.length ? h('div', { class: 'hm-lims' + (groups.length === 1 ? ' one' : '') }, groups.map(g => login(g, LM, cols))) : null,
       u ? spend(u) : null);
   }
   return { homeNow, homeClaude };
