@@ -115,7 +115,7 @@ FEAT.botSettings = (() => {
     const provider = select(PROVIDERS, p.provider || 'claude');
     const model = modelInput(provider.value, p.model);
     const effort = select(EFFORTS, p.effort || '');
-    const account = select(acctIds().map(a => [a, acct(a)]), p.account);
+    const account = select(acctIds().filter(a => !isCodexLogin(a)).map(a => [a, acct(a)]), p.account);
     const claudeOnly = [field('Effort', effort), field('Account', account)];
     const err = h('div', { class: 'ns-status hidden' });
     const keyNote = h('div', { class: 'ns-status hidden' });

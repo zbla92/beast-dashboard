@@ -25,7 +25,7 @@ const build = (list, extra = {}) => {
     h: (tag, attrs, ...kids) => node(tag, attrs, kids),
     ico: n => ({ tag: 'svg', attrs: { n }, kids: [] }),
     $: s => els[s],
-    acctIds: () => ['personal', 'company'], acctSuffix: () => '(?:-company)', acctOfName: n => n.endsWith('-company') ? 'company' : 'personal', acct: a => a, UI: { view: 'bots' }, S: { runtime: { sessions: [] } }, IS_PHONE: true, window: {},
+    acctIds: () => ['personal', 'company', 'cx'], isCodexLogin: a => a === 'cx', acctSuffix: () => '(?:-company)', acctOfName: n => n.endsWith('-company') ? 'company' : 'personal', acct: a => a, UI: { view: 'bots' }, S: { runtime: { sessions: [] } }, IS_PHONE: true, window: {},
     plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`,
     api: async (p, body) => {
       sandbox.calls.push([p, body]);
@@ -126,6 +126,7 @@ test('create sends only what the user set and then opens the bot on the Teach ta
   const inputs = find(box, n => n.tag === 'input');
   const go = find(box, n => cls(n, 'ns-send'))[0];
   assert.strictEqual(go.disabled, true);
+  assert.deepStrictEqual(find(box, n => n.tag === 'option').map(o => o.attrs.value).filter(v => ['personal', 'company', 'cx'].includes(v)), ['personal', 'company']);
   inputs[0].value = 'writer'; inputs[0].oninput(); inputs[1].value = 'drafts';
   assert.strictEqual(go.disabled, false);
   await go.onclick(); await settle();

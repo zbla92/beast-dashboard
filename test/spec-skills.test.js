@@ -194,6 +194,17 @@ test('no config dir is ever created; BD_TEST without BD_SKILLS_HOME writes nothi
   assert.deepStrictEqual(fs.readdirSync(path.join(home, '.claude')), []);
 });
 
+test('bot skills go to every Claude login and leave a Codex login alone', t => {
+  const home = newHome(['.claude', '.claude-work', '.codex-cx']);
+  const settings = require('../lib/settings');
+  const get = settings.get;
+  settings.get = () => ({ ...get(), accounts: [{ id: 'work', dir: path.join(home, '.claude-work') }, { id: 'cx', dir: path.join(home, '.codex-cx'), provider: 'codex' }] });
+  t.after(() => { settings.get = get; });
+  const p = store.get(fresh().name);
+  assert.deepStrictEqual(skillsFor(home).sync(p).accounts.map(a => [a.account, a.state]), [['personal', 'ok'], ['work', 'ok']]);
+  assert.deepStrictEqual(fs.readdirSync(path.join(home, '.codex-cx')), []);
+});
+
 test('force backs up a hand edit and rewrites it; backups get -2 when the name is taken', () => {
   const home = newHome();
   const at = new Date(Date.UTC(2026, 10, 11, 8, 30, 5));
