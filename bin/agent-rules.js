@@ -13,8 +13,8 @@ const MARKS = {
   prefs: { start: '<!-- beast-dash prefs -->', end: '<!-- /beast-dash prefs -->' },
 };
 const SETS = ['dashboard', 'context', 'code'];
-const PREFS = { clearAfter: 'step', maxSubagents: 0, subagentModel: 'sonnet' };
-const PREF_CHOICES = { clearAfter: ['step', 'phase', 'off'], maxSubagents: [0, 1, 2, 3, 4, 5, 6, 7, 8], subagentModel: ['sonnet', 'haiku', 'inherit'] };
+const PREFS = { clearAfter: 'step', maxSubagents: 0, subagentModel: 'sonnet', planAsk: 'on' };
+const PREF_CHOICES = { clearAfter: ['step', 'phase', 'off'], maxSubagents: [0, 1, 2, 3, 4, 5, 6, 7, 8], subagentModel: ['sonnet', 'haiku', 'inherit'], planAsk: ['on', 'off'] };
 const CLEAR_AFTER = {
   step: 'On a plan, stop after each finished task: mark it in the plan, report in a few lines and tell the user to clear and continue from the plan.',
   phase: 'On a plan, carry on through the tasks of a phase; when the phase is done, update the plan, report and tell the user to clear and continue from the plan.',

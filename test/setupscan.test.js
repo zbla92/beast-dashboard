@@ -70,7 +70,7 @@ test('a scan runs the fake claude with the contract flags on stdin from an empty
   assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), s);
   assert.deepEqual(changes.map(c => c.state), ['running', 'done']);
   const [call] = calls();
-  assert.deepEqual(call.argv, ['-p', '--model', 'sonnet', '--tools', '', '--output-format', 'json', '--json-schema', JSON.stringify(SCHEMA)]);
+  assert.deepEqual(call.argv, ['-p', '--model', 'sonnet', '--tools', '', '--no-session-persistence', '--setting-sources', '', '--strict-mcp-config', '--output-format', 'json', '--json-schema', JSON.stringify(SCHEMA)]);
   assert.equal(call.config, path.join(h, '.claude'));
   assert.match(path.basename(call.cwd), /^bd-setup-scan-/);
   assert.equal(fs.existsSync(call.cwd), false);

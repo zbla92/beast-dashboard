@@ -69,7 +69,7 @@ test('the status lists the six features in order, every login with its four sets
       { login: 'personal', file: file(h), error: null, sets: { dashboard: 'absent', context: 'absent', code: 'current', prefs: 'absent' } },
       { login: 'company', file: file(h, '.claude-company'), error: null, sets: { dashboard: 'absent', context: 'absent', code: 'absent', prefs: 'absent' } },
     ],
-    prefs: { clearAfter: 'step', maxSubagents: 2, subagentModel: 'sonnet' },
+    prefs: { clearAfter: 'step', maxSubagents: 2, subagentModel: 'sonnet', planAsk: 'on' },
     scan: IDLE,
   });
   assert.ok(!fs.existsSync(file(h, '.claude-company')));
@@ -87,11 +87,12 @@ test('only the listed actions parse; anything else is null', () => {
   assert.deepEqual(parseAction('rules:prefs:remove'), { kind: 'rules', name: 'prefs', value: 'remove' });
   assert.deepEqual(parseAction('pref:maxSubagents:3'), { kind: 'pref', name: 'maxSubagents', value: 3 });
   assert.deepEqual(parseAction('pref:subagentModel:inherit'), { kind: 'pref', name: 'subagentModel', value: 'inherit' });
+  assert.deepEqual(parseAction('pref:planAsk:off'), { kind: 'pref', name: 'planAsk', value: 'off' });
   for (const id of FEATURES.map(f => f.id)) for (const v of ['on', 'off']) assert.ok(parseAction(`feature:${id}:${v}`), id);
   for (const bad of [undefined, null, 3, ['feature:plans:on'], {}, '', 'feature', 'feature:plans', 'feature:plans:on:x', 'feature:plans:yes', 'feature:devRoot:on',
     'feature:__proto__:on', 'feature:plans:toString', 'rules:all:install', 'rules:code:update', 'rules:constructor:install', 'rules:code:__proto__',
     'pref:maxSubagents:9', 'pref:maxSubagents:-1', 'pref:maxSubagents:03', 'pref:maxSubagents: 3', 'pref:maxSubagents:', 'pref:maxSubagents:3.0',
-    'pref:clearAfter:never', 'pref:__proto__:step', 'pref:constructor:step', 'pref:subagentModel:opus', 'shell:rm:-rf', 'FEATURE:plans:on', ' feature:plans:on']) {
+    'pref:clearAfter:never', 'pref:__proto__:step', 'pref:constructor:step', 'pref:subagentModel:opus', 'pref:planAsk:yes', 'shell:rm:-rf', 'FEATURE:plans:on', ' feature:plans:on']) {
     assert.equal(parseAction(bad), null, String(bad));
   }
 });
@@ -139,8 +140,8 @@ test('a pref action stores the whole prefs and rewrites the block only where it 
   const { s, saved, store } = setupIn(h);
   const r = await s.apply('pref:maxSubagents:3');
   assert.equal(r.status, 200);
-  assert.deepEqual(saved, [{ prefs: { clearAfter: 'step', maxSubagents: 3, subagentModel: 'sonnet' } }]);
-  assert.deepEqual(store.settings.prefs, { clearAfter: 'step', maxSubagents: 3, subagentModel: 'sonnet' });
+  assert.deepEqual(saved, [{ prefs: { clearAfter: 'step', maxSubagents: 3, subagentModel: 'sonnet', planAsk: 'on' } }]);
+  assert.deepEqual(store.settings.prefs, { clearAfter: 'step', maxSubagents: 3, subagentModel: 'sonnet', planAsk: 'on' });
   assert.deepEqual(r.body.prefs, store.settings.prefs);
   assert.deepEqual(r.body.log, [`updated in prefs ${file(h)}`]);
   assert.deepEqual(r.body.rules.map(x => x.sets.prefs), ['current', 'absent']);
@@ -148,7 +149,11 @@ test('a pref action stores the whole prefs and rewrites the block only where it 
   assert.ok(read(h).includes('Run at most 3 subagents at a time'));
   assert.equal(read(h, '.claude-company'), '# work\n');
   await s.apply('pref:clearAfter:off');
-  assert.deepEqual(store.settings.prefs, { clearAfter: 'off', maxSubagents: 3, subagentModel: 'sonnet' });
+  assert.deepEqual(store.settings.prefs, { clearAfter: 'off', maxSubagents: 3, subagentModel: 'sonnet', planAsk: 'on' });
+  const off = await s.apply('pref:planAsk:off');
+  assert.deepEqual(store.settings.prefs, { clearAfter: 'off', maxSubagents: 3, subagentModel: 'sonnet', planAsk: 'off' });
+  assert.equal(read(h), `# mine\n\n${prefsBlock(store.settings.prefs)}\n`);
+  assert.deepEqual(off.body.rules.map(x => x.sets.prefs), ['current', 'absent']);
 });
 
 test('a broken block is never written, a file that is not UTF-8 is skipped', async t => {
@@ -196,5 +201,5 @@ test('the routes: GET /api/setup, POST /api/setup/apply with 400 on a bad body o
   assert.equal(r.status, 200);
   assert.deepEqual(Object.keys(r.body), ['features', 'rules', 'prefs', 'scan', 'log']);
   assert.equal(r.body.prefs.maxSubagents, 3);
-  assert.deepEqual(saved, [{ prefs: { clearAfter: 'step', maxSubagents: 3, subagentModel: 'sonnet' } }]);
+  assert.deepEqual(saved, [{ prefs: { clearAfter: 'step', maxSubagents: 3, subagentModel: 'sonnet', planAsk: 'on' } }]);
 });
