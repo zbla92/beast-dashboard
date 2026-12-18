@@ -243,10 +243,20 @@ const problems = require('./lib/problems').createProblems({
   onChange: () => pushState(true),
   onReport: p => problemReported(p),
 });
+const SETUP_HOME = process.env.BD_SKILLS_HOME ? path.resolve(process.env.BD_SKILLS_HOME) : TEST ? path.join(STATE, 'test-home') : HOME;
+const setupScan = require('./lib/setupscan').createScan({
+  file: path.join(STATE, 'setup-scan.json'),
+  home: SETUP_HOME,
+  bin: () => TEST ? path.join(__dirname, 'test', 'fixtures', 'fake-claude-scan') : claudever.bin(),
+  whatsNew: () => whatsNewBody(),
+  status: () => setup.status(),
+  onChange: () => setTimeout(() => pushState(false), 0),
+});
 const setup = require('./lib/setup').createSetup({
-  home: process.env.BD_SKILLS_HOME ? path.resolve(process.env.BD_SKILLS_HOME) : TEST ? path.join(STATE, 'test-home') : HOME,
+  home: SETUP_HOME,
   settings: () => (TEST ? { ...settings.get(), accounts: [] } : settings.get()),
   save: saveSettings,
+  scan: () => setupScan.status(),
 });
 const analytics = require('./lib/analytics').createScanner({ limits: () => ({ accounts: limits.all() }), problems: problems.all });
 headless.onEvent(() => { if (!chatPushTimer) chatPushTimer = setTimeout(() => { chatPushTimer = null; tick(); }, 150); });
@@ -265,7 +275,7 @@ let lastStateJson = '';
 function stateObj() {
   icons.poll(projects);
   const s = settings.get();
-  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { version: VERSION, nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, devRootIssue, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), problems: problems.unseen(), stats: sys.latest(), statsHistory: sys.history() };
+  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { version: VERSION, nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, devRootIssue, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), problems: problems.unseen(), setupScan: setupScan.brief(), stats: sys.latest(), statsHistory: sys.history() };
 }
 let ACCTS = null, acctsAt = 0;
 const nameSuffix = () => new RegExp('-(' + [...new Set([...accounts(), 'company'])].filter(a => a !== 'personal').join('|') + ')$');
@@ -915,6 +925,7 @@ async function api(req, res, url) {
   if (await secrets.handle(req, res, parts, json)) return;
   if (await problems.handle(req, res, parts, json)) return;
   if (await setup.handle(req, res, parts, json)) return;
+  if (m === 'POST' && parts[0] === 'setup' && parts[1] === 'scan' && !parts[2]) { req.resume(); const r = setupScan.start(); return r.ok ? json(res, 200, setup.status()) : json(res, 409, { error: r.error }); }
   if (m === 'GET' && parts[0] === 'state') return json(res, 200, stateObj());
   if (m === 'GET' && parts[0] === 'whats-new' && !parts[1]) return json(res, 200, whatsNewBody());
   if (m === 'POST' && parts[0] === 'whats-new' && parts[1] === 'seen') { settings.update({ seenVersion: VERSION }); return json(res, 200, whatsNewBody()); }

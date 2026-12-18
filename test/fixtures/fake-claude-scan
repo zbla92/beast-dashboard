@@ -1,0 +1,25 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('fs');
+
+const mode = process.env.FAKE_SCAN || 'ok';
+const envelope = (o = {}) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: '', ...o }) + '\n';
+const firstAction = prompt => ((/^## Actions\n\n- ([\w:]+):/m.exec(prompt) || [])[1] || null);
+
+const chunks = [];
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', d => chunks.push(d));
+process.stdin.on('end', () => {
+  const prompt = chunks.join('');
+  if (process.env.FAKE_SCAN_LOG) fs.appendFileSync(process.env.FAKE_SCAN_LOG, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), config: process.env.CLAUDE_CONFIG_DIR || null, prompt }) + '\n');
+  if (mode === 'hang') { setInterval(() => {}, 1000); return; }
+  setTimeout(() => {
+    if (mode === 'bad') process.stdout.write('not json at all\n');
+    else if (mode === 'error') { process.stdout.write(envelope({ subtype: 'error_during_execution', is_error: true, result: 'fake: model error' })); process.exitCode = 1; }
+    else {
+      const answer = process.env.FAKE_SCAN_ANSWER ? JSON.parse(process.env.FAKE_SCAN_ANSWER)
+        : { summary: 'Fake scan.', items: [{ group: 'add', title: 'The first offered action', why: 'Fake reason.', action: firstAction(prompt) }, { group: 'skip', title: 'Not offered', why: 'Dropped.', action: 'feature:nope:on' }] };
+      process.stdout.write(envelope({ result: JSON.stringify(answer), structured_output: answer }));
+    }
+  }, +process.env.FAKE_SCAN_MS || 0);
+});

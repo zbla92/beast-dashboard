@@ -28,7 +28,7 @@ cp "$REPO/state/claude-sessions.json" "$TMP/state/" 2>/dev/null   # read-only co
 node -e 'const fs=require("fs"),f=process.argv[1],s=(()=>{try{return JSON.parse(fs.readFileSync(f,"utf8"))}catch{return {}}})();const r=(tmux,n,specialist)=>({tmux,account:"personal",sessionId:"00000000-0000-4000-8000-00000000000"+n,cwd:process.argv[2],transcriptPath:null,state:"idle",since:Date.now(),firstSeen:Date.now(),mode:"chat",specialist});s["claude-spec-gate-bot"]=r("claude-spec-gate-bot",1,"gate-bot");s["claude-chat-gate-plain"]=r("claude-chat-gate-plain",2,null);s["claude-spec-gate-writer"]=r("claude-spec-gate-writer",3,"gate-writer");s["claude-spec-gate-lost"]=r("claude-spec-gate-lost",4,null);fs.writeFileSync(f,JSON.stringify(s))' "$TMP/state/claude-sessions.json" "$TMP"
 PLANS="$TMP/plans-store"; cp -r "$TMP/test/fixtures/plans/store" "$PLANS"
 SKH="$TMP/skills-home"; mkdir -p "$SKH/.claude"
-(cd "$TMP" && BD_TEST=1 BEAST_PLANS_DIR="$PLANS" BD_SPECIALISTS_DIR="$TMP/specialists" BD_SKILLS_HOME="$SKH" BD_PROVIDERS_FILE="$TMP/providers.json" FAKE_AUTH_DIR="$TMP/fake-auth" exec node server.js > "$TMP/server.log" 2>&1) & PID=$!
+(cd "$TMP" && BD_TEST=1 BEAST_PLANS_DIR="$PLANS" BD_SPECIALISTS_DIR="$TMP/specialists" BD_SKILLS_HOME="$SKH" BD_PROVIDERS_FILE="$TMP/providers.json" FAKE_AUTH_DIR="$TMP/fake-auth" FAKE_SCAN_MS=1500 exec node server.js > "$TMP/server.log" 2>&1) & PID=$!
 cleanup() { kill "$PID" 2>/dev/null; sleep 0.3; kill -9 "$PID" 2>/dev/null; rm -rf "$TMP"; rm -f /tmp/gate-$$.*; }
 trap cleanup EXIT
 B="http://127.0.0.1:$PORT"
@@ -169,6 +169,18 @@ r="$(sa '{"action":"rules:prefs:install"}')"; [ "$r" = 200 ] && [ "$(jq_ 'd.rule
 r="$(sa '{"action":"feature:autoRestore:on"}')"; [ "$r" = 200 ] && [ "$(jq_ 'd.features.find(f=>f.id==="autoRestore").on===true')" = true ] && ok "POST setup/apply feature:autoRestore:on -> 200 and on" || fail "POST setup/apply feature -> $r $(head -c 200 /tmp/gate-$$.body)"
 json /api/state
 [ "$(jq_ 'd.settings.prefs.maxSubagents===3&&d.settings.prefs.clearAfter==="step"&&d.settings.autoRestore===true')" = true ] && ok "state settings carry the prefs" || fail "state settings.prefs -> $(jq_ 'JSON.stringify(d.settings.prefs)')"
+[ "$(jq_ 'JSON.stringify(d.setupScan)===JSON.stringify({state:"idle",at:null,version:null})')" = true ] && ok "state carries an idle setupScan" || fail "state setupScan -> $(jq_ 'JSON.stringify(d.setupScan)')"
+ss() { curl -s -m 15 -o /tmp/gate-$$.body -w '%{http_code}' -X POST "$@" "$B/api/setup/scan"; }
+for h in "Origin: https://evil.example" "Sec-Fetch-Site: cross-site"; do
+  r="$(ss -H "$h")"; [ "$r" = 403 ] && ok "POST setup/scan with $h -> 403" || fail "POST setup/scan with $h -> $r"
+done
+r="$(ss) $(jq_ 'd.scan.state')"; r2="$(ss) $(jq_ 'd.error')"
+[ "$r" = "200 running" ] && ok "POST setup/scan -> 200 running (fake claude)" || fail "POST setup/scan -> $r"
+[ "$r2" = "409 a scan is already running" ] && ok "POST setup/scan while one runs -> 409" || fail "POST setup/scan twice -> $r2"
+for _ in $(seq 1 40); do curl -s -m 5 -o /tmp/gate-$$.body "$B/api/setup"; [ "$(jq_ 'd.scan.state')" = running ] || break; sleep 0.25; done
+[ "$(jq_ 'd.scan.state==="done"&&d.scan.summary==="Fake scan."&&d.scan.items.length===1&&d.scan.items[0].action==="feature:plans:on"&&typeof d.scan.version==="string"&&typeof d.scan.at==="number"')" = true ] && ok "GET /api/setup shows the finished scan, the action that was not offered dropped" || fail "GET /api/setup scan -> $(jq_ 'JSON.stringify(d.scan)')"
+json /api/state
+[ "$(jq_ 'd.setupScan.state==="done"&&Object.keys(d.setupScan).join()==="state,at,version"')" = true ] && ok "state carries setupScan done" || fail "state setupScan -> $(jq_ 'JSON.stringify(d.setupScan)')"
 r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{"text":"x","kind":"gate-nope"}' "$B/api/problem") $(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' "$B/api/problem/gate-nope/seen")"
 { [ "$r" = "400 404" ] || [ "$r" = "400 403" ]; } && ok "POST problem bad kind -> 400, seen unknown report -> 404, or 403 from inside a chat" || fail "POST problem / seen -> $r"
 out="$(BEAST_DASH_PORT="$PORT" "$TMP/bin/bd-report" --list 2>&1)"; rc=$?
