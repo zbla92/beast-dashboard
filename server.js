@@ -1259,7 +1259,8 @@ async function api(req, res, url) {
       if (path.resolve(cwd) === path.resolve(rec.cwd || '')) return json(res, 409, { error: 'already there' });
       if (SWITCHING.has(name)) return json(res, 409, { error: 'busy' });
       const sid = rec.sessionId; const account = headless.recordAccount(rec) || 'personal';
-      const lock = logins.lockedAccount(cwd, settings.get()); if (lock && lock !== account) return json(res, 409, { error: `that folder always uses the ${lock} login` });
+      const folder = logins.folderLogins(cwd, settings.get());
+      if (folder && !folder.accounts.includes(account)) return json(res, 409, { error: folder.accounts.length === 1 ? `that folder always uses the ${folder.account} login` : `that folder only allows the ${folder.accounts.join(', ')} logins` });
       const tr = headless.findTranscript(rec.cwd, account, sid, rec.transcriptPath); if (!tr) return json(res, 409, { error: rec.firstPrompt ? 'conversation file not found' : 'send the first message before moving this chat' });
       SWITCHING.add(name);
       try {

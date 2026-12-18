@@ -21,11 +21,11 @@ case "$1" in
 esac
 exit 0
 `, { mode: 0o755 });
-for (const d of ['.claude', '.claude-work', '.claude-lab', 'dev/work/app', 'dev/other', 'dev/both/app']) fs.mkdirSync(path.join(home, d), { recursive: true });
+for (const d of ['.claude', '.claude-work', '.claude-lab', '.codex-cx', 'dev/work/app', 'dev/other', 'dev/both/app']) fs.mkdirSync(path.join(home, d), { recursive: true });
 const PATH0 = process.env.PATH, HOME0 = process.env.HOME; process.env.PATH = bin + ':' + PATH0; process.env.HOME = home;
 const settings = require('../lib/settings');
 const get = settings.get;
-settings.get = () => ({ ...get(), accounts: [{ id: 'work', dir: '~/.claude-work' }, { id: 'lab', dir: '~/.claude-lab' }], folderAccounts: [{ path: '~/dev/work', account: 'work' }, { path: '~/dev/both', account: 'work', accounts: ['work', 'lab'] }] });
+settings.get = () => ({ ...get(), accounts: [{ id: 'work', dir: '~/.claude-work' }, { id: 'lab', dir: '~/.claude-lab' }, { id: 'cx', dir: '~/.codex-cx', provider: 'codex' }], folderAccounts: [{ path: '~/dev/work', account: 'work' }, { path: '~/dev/both', account: 'work', accounts: ['work', 'lab'] }] });
 const claude = require('../lib/claude');
 const headless = require('../lib/headless');
 const actions = require('../lib/actions');
@@ -109,6 +109,45 @@ test('a conversation already under the locked login resumes there and the record
   const r = await headless.launch('claude-app-work', work, 'personal', { start: 'resume', sessionId: sid });
   assert.strictEqual(r.ok, true, r.error);
   assert.deepStrictEqual([r.account, claude.get('claude-app-work').account, claude.get('claude-app-work').transcriptPath], ['work', 'work', file]);
+});
+
+test('hand off in a folder with a set of logins stays inside the set', () => {
+  const both = path.join(home, 'dev', 'both', 'app'), rec = { tmux: 'claude-app', cwd: both, account: 'work' };
+  assert.deepStrictEqual(headless.handoffTarget(rec, 'lab', present), { to: 'lab', lock: null });
+  assert.deepStrictEqual(headless.handoffTarget(rec, undefined, present), { to: 'lab', lock: null });
+  assert.deepStrictEqual(headless.handoffTarget(rec, 'personal', present), { error: 'this folder only allows the work, lab logins' });
+  assert.deepStrictEqual(headless.handoffTarget({ ...rec, account: 'lab', tmux: 'claude-app-lab' }, undefined, present), { to: 'work', lock: null });
+});
+
+test('a conversation under a non-default login of the set resumes there', async () => {
+  const both = path.join(home, 'dev', 'both', 'app'), sid = '77777777-7777-4777-8777-777777777777', file = transcript('lab', both, sid);
+  const r = await headless.launch('claude-app-lab-resume', both, 'lab', { start: 'resume', sessionId: sid });
+  assert.strictEqual(r.ok, true, r.error);
+  assert.deepStrictEqual([r.account, claude.get('claude-app-lab-resume').account, claude.get('claude-app-lab-resume').transcriptPath], ['lab', 'lab', file]);
+});
+
+test('a conversation under a login outside the set is refused and nothing is launched', async () => {
+  const both = path.join(home, 'dev', 'both', 'app'), sid = '88888888-8888-4888-8888-888888888888';
+  transcript('personal', both, sid);
+  const r = await headless.launch('claude-app-outside', both, 'personal', { start: 'resume', sessionId: sid });
+  assert.deepStrictEqual(r, { ok: false, status: 409, error: 'this conversation is on the personal login: hand it off to work first' });
+  assert.strictEqual(started('claude-app-outside'), undefined);
+});
+
+test('restart of a chat under a login outside the set is refused', async () => {
+  const both = path.join(home, 'dev', 'both', 'app'), sid = '99999999-9999-4999-8999-999999999999', file = transcript('personal', both, sid);
+  claude.markChat('claude-app-outside-restart', { cwd: both, account: 'personal', sessionId: sid, transcriptPath: file });
+  const r = await headless.restartChat('claude-app-outside-restart', claude.get('claude-app-outside-restart'));
+  assert.deepStrictEqual([r.ok, r.error], [false, 'this conversation is on the personal login: hand it off to work first']);
+});
+
+test('a chat on a Codex login starts the Codex runner on that login directory, a Claude login keeps the Claude runner', async () => {
+  const codex = await headless.startChat(other, 'cx', 'first');
+  assert.strictEqual(codex.ok, true, codex.error);
+  assert.match(started(codex.name), /codex-runner\.js/);
+  assert.match(started(codex.name), new RegExp(`--codex-home\\W+${path.join(home, '.codex-cx').replace(/\./g, '\\.')}`));
+  const lab = await headless.startChat(other, 'lab', 'first');
+  assert.match(started(lab.name), /headless-runner\.js/);
 });
 
 test('the hook names an extra login by its folder and the server keeps it', async t => {

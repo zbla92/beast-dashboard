@@ -1,0 +1,584 @@
+#!/usr/bin/env node
+'use strict';
+const net = require('net');
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+const { randomUUID } = require('crypto');
+const { describeTool } = require('../lib/tooldesc');
+const providers = require('../lib/providers');
+const pkg = require('../package.json');
+
+const arg = name => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : undefined; };
+const SOCK = arg('sock'), CWD = path.resolve(arg('cwd') || process.cwd()), SID = arg('session-id'), START = arg('start');
+const ACCOUNT = arg('account') || '', CODEX_HOME = arg('codex-home'), CODEX = arg('codex') || 'codex', NAME = arg('name') || '';
+const PERMISSION = arg('permission-mode') || 'bypassPermissions';
+const ADD_DIRS = process.argv.flatMap((a, i) => a === '--add-dir' && process.argv[i + 1] ? [process.argv[i + 1]] : []);
+const START_MODEL = arg('model') || null, START_EFFORT = arg('effort') || null;
+const EXIT_AFTER_RESULT = process.argv.includes('--exit-after-result');
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+const MODES = {
+  bypassPermissions: { sandbox: 'danger-full-access', command: 'accept', file: 'accept' },
+  auto: { sandbox: 'workspace-write', command: 'accept', file: 'accept' },
+  acceptEdits: { sandbox: 'workspace-write', command: 'ask', file: 'accept' },
+  manual: { sandbox: 'workspace-write', command: 'ask', file: 'ask' },
+  dontAsk: { sandbox: 'read-only', command: 'reads', file: 'decline' },
+  plan: { sandbox: 'read-only', command: 'reads', file: 'decline' },
+};
+if (!SOCK || !UUID.test(SID || '') || !['new', 'resume'].includes(START) || !path.isAbsolute(CODEX_HOME || '') || !Object.hasOwn(MODES, PERMISSION) || ADD_DIRS.some(d => !path.isAbsolute(d)) || (START_MODEL && !MODEL_ID.test(START_MODEL)) || (START_EFFORT && !EFFORTS.includes(START_EFFORT))) {
+  process.stderr.write('usage: codex-runner.js --sock <path> --cwd <dir> --session-id <uuid> --start new|resume --account <id> --codex-home <dir> [--codex <bin>] [--name <tmux name>] [--permission-mode <mode>] [--add-dir <dir>]... [--model <id>] [--effort <level>] [--exit-after-result]\n');
+  process.exit(2);
+}
+
+const MAX_LINE = 4 * 1024 * 1024, MAX_TEXT = 200 * 1024, MAX_SEND = 100000, MAX_OUTPUT = 30000;
+const EXIT_MS = +process.env.BD_HL_EXIT_MS || 2000;
+const MIN_VERSION = [0, 164, 0], NEXT_VERSION = [0, 165, 0];
+const INTERRUPTED = '[Request interrupted by user]';
+const READ_ONLY_ACTIONS = ['read', 'listFiles', 'search'];
+const MODE = MODES[PERMISSION];
+
+const S = { state: 'starting', since: Date.now(), turn: null, rate: null, ctx: null, model: START_MODEL, effort: START_EFFORT, version: null, error: null, lastResult: null };
+const clients = new Set();
+const calls = new Map();
+const pending = new Map();
+const inbox = [];
+const run = { child: null, files: new Map(), threadId: null, turnId: null, itemId: null, sid: SID, last: null, seq: 0, rpc: 0, childAt: 0, tail: '', restarting: false, stopping: false, exitTimer: null, sockIno: 0 };
+
+const dim = s => `\x1b[2m${s}\x1b[0m`;
+const line = s => { try { process.stdout.write(s + '\n'); } catch {} };
+const clock = () => new Date().toTimeString().slice(0, 8);
+const brief = s => String(s).replace(/[\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 200);
+const lstat = p => { try { return fs.lstatSync(p); } catch { return null; } };
+const transcriptFile = () => providers.transcriptFile(CWD, run.sid);
+const unquote = s => s.replace(/'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)|([^'"\\]+)/gs, (_, single, double, escaped, plain) => single ?? (double !== undefined ? double.replace(/\\(["\\$`])/g, '$1') : escaped ?? plain));
+const unwrap = command => { const m = /^\S*bash -lc ([\s\S]+)$/.exec(command); return m ? unquote(m[1]) : command; };
+const versionOf = userAgent => (/\/(\d+)\.(\d+)\.(\d+)/.exec(userAgent || '') || []).slice(1).map(Number);
+const older = (a, b) => { const i = b.findIndex((n, k) => a[k] !== n); return i >= 0 && a[i] < b[i]; };
+
+function snapshot() {
+  return { ev: 'snapshot', v: 4, sessionId: run.sid, state: S.state, since: S.since, turn: S.turn, pending: [...pending.values()].map(p => p.req), inbox: inboxList(),
+    rate: S.rate, ctx: S.ctx, model: S.model, effort: S.effort, version: S.version, claude: null, provider: 'codex', childAt: run.childAt, caps: [], error: S.error, shells: [], addDirs: [...ADD_DIRS],
+    tasks: [], wake: null, lastResult: S.lastResult, stopTask: false };
+}
+const inboxList = () => inbox.map(m => ({ id: m.id, text: m.text, at: m.at }));
+function emit(o) { const l = JSON.stringify(o) + '\n'; for (const c of clients) c.write(l); }
+function setState(state) { if (S.state === state) return; S.state = state; S.since = Date.now(); emit({ ev: 'state', state, since: S.since }); }
+function setCtx(ctx) {
+  if (S.ctx && S.ctx.used === ctx.used && S.ctx.window === ctx.window) return;
+  S.ctx = ctx;
+  emit({ ev: 'ctx', ctx });
+}
+
+function readEntries() {
+  const st = lstat(transcriptFile());
+  if (!st || !st.isFile()) return [];
+  try {
+    const fd = fs.openSync(transcriptFile(), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    try { return fs.readFileSync(fd, 'utf8').split('\n').map(l => { try { return l.trim() ? JSON.parse(l) : null; } catch { return null; } }).filter(e => e && typeof e === 'object'); } finally { fs.closeSync(fd); }
+  } catch { return []; }
+}
+
+function conversationDir() {
+  for (const d of [path.join(CWD, '.bd'), path.dirname(transcriptFile())]) {
+    const st = lstat(d);
+    if (!st) fs.mkdirSync(d, { mode: 0o700 });
+    else if (st.isSymbolicLink() || !st.isDirectory()) throw new Error(`${path.relative(CWD, d)} in the project folder is not a plain folder`);
+  }
+}
+
+function append(entry) {
+  conversationDir();
+  const full = { ...entry, uuid: randomUUID(), parentUuid: run.last, sessionId: run.sid, cwd: CWD, timestamp: new Date().toISOString() };
+  const fd = fs.openSync(transcriptFile(), fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | fs.constants.O_NOFOLLOW, 0o600);
+  try { fs.writeSync(fd, JSON.stringify(full) + '\n'); } finally { fs.closeSync(fd); }
+  run.last = full.uuid;
+}
+function record(entry) { try { append(entry); } catch (e) { S.error = e.message; } }
+const recordAssistant = content => record({ type: 'assistant', message: { id: `msg_${randomUUID()}`, type: 'message', role: 'assistant', model: S.model, content } });
+
+function write(o) { if (run.child) run.child.stdin.write(JSON.stringify(o) + '\n'); }
+function request(method, params) {
+  if (!run.child) return Promise.reject(new Error('codex is not running'));
+  const id = ++run.rpc;
+  return new Promise((resolve, reject) => { calls.set(id, { resolve, reject }); write({ id, method, params }); });
+}
+
+function sandboxPolicy() {
+  if (MODE.sandbox === 'danger-full-access') return { type: 'dangerFullAccess' };
+  if (MODE.sandbox === 'workspace-write') return { type: 'workspaceWrite', writableRoots: [CWD, ...ADD_DIRS], networkAccess: true };
+  return { type: 'readOnly' };
+}
+const threadParams = () => ({ cwd: CWD, model: S.model || undefined, config: S.effort ? { model_reasoning_effort: S.effort } : undefined, approvalPolicy: 'untrusted', sandbox: MODE.sandbox });
+
+function adopt(r) {
+  run.threadId = r.thread.id;
+  if (r.model) S.model = r.model;
+  if (r.reasoningEffort) S.effort = r.reasoningEffort;
+}
+
+async function startThread() {
+  adopt(await request('thread/start', threadParams()));
+  record({ type: 'system', subtype: 'codex_thread', threadId: run.threadId, version: S.version });
+}
+
+async function resumeThread() {
+  const entry = readEntries().reverse().find(e => e.type === 'system' && e.subtype === 'codex_thread' && typeof e.threadId === 'string');
+  if (!entry) throw new Error(`no Codex conversation to resume in ${path.relative(CWD, transcriptFile())}`);
+  adopt(await request('thread/resume', { threadId: entry.threadId, ...threadParams(), excludeTurns: true }));
+}
+
+function childEnv() {
+  const env = { ...process.env, CODEX_HOME };
+  for (const k of Object.keys(env)) if (k.startsWith('CLAUDE')) delete env[k];
+  return env;
+}
+
+function startChild() {
+  const p = spawn(CODEX, ['app-server'], { cwd: CWD, env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
+  run.child = p; run.childAt = Date.now(); run.tail = '';
+  let buf = '';
+  p.stdout.setEncoding('utf8');
+  p.stdout.on('data', d => {
+    buf += d;
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l.trim()) onChildLine(l); }
+    if (buf.length > MAX_LINE) buf = '';
+  });
+  p.stderr.setEncoding('utf8');
+  p.stderr.on('data', d => { run.tail = (run.tail + d).slice(-2000); });
+  p.stdin.on('error', () => {});
+  p.on('error', e => { if (run.child === p) { S.error = `cannot start ${CODEX}: ${e.message}`; ended('error'); } });
+  p.on('exit', (code, sig) => {
+    if (run.child !== p) return;
+    if (code && run.tail.trim()) S.error = brief(run.tail.trim().split('\n').slice(-3).join(' '));
+    ended(sig || String(code));
+  });
+}
+
+function stopChild(p) {
+  try { p.stdin.end(); } catch {}
+  p.kill('SIGTERM');
+  setTimeout(() => { try { p.kill('SIGKILL'); } catch {} }, 3000).unref();
+}
+
+function ended(reason) {
+  run.child = null; run.threadId = null; run.turnId = null;
+  for (const [id, c] of calls) { calls.delete(id); c.reject(new Error('codex exited')); }
+  line(dim(`[${clock()}] codex exited (${reason})`) + (S.error ? '  ' + S.error : ''));
+  endTurn('exited', reason, true);
+  setState('exited');
+  emit(snapshot());
+  if (run.stopping) finish();
+  else if (EXIT_AFTER_RESULT) exitWhenQuiet();
+}
+
+function giveUp(message) {
+  S.error = message;
+  line(dim(`[${clock()}] ${message}`));
+  if (run.child) { const p = run.child; run.child = null; stopChild(p); }
+  ended('error');
+}
+
+async function connect(resume) {
+  startChild();
+  try {
+    const init = await request('initialize', { clientInfo: { name: 'beast-dash', title: 'beast-dash', version: pkg.version }, capabilities: { experimentalApi: true } });
+    write({ method: 'initialized' });
+    const version = versionOf(init.userAgent);
+    S.version = version.join('.');
+    if (older(version, MIN_VERSION)) return giveUp(`Codex ${S.version} is too old: beast-dash needs 0.164 or newer`);
+    if (!older(version, NEXT_VERSION)) line(dim(`[${clock()}] Codex ${S.version} is newer than the tested 0.164`));
+    line(dim(`[${clock()}] codex ${resume ? 'resume' : 'new thread'} ${run.sid}  (${ACCOUNT}, ${CWD})`));
+    await (resume ? resumeThread() : startThread());
+  } catch (e) {
+    if (run.child) giveUp(e.message);
+    return;
+  }
+  S.error = null;
+  setState(S.turn ? 'working' : 'idle');
+  emit(snapshot());
+  drain();
+}
+
+function beginTurn() {
+  if (S.turn) return;
+  S.turn = { startedAt: Date.now(), text: '', tools: [] };
+  setState('working');
+}
+
+function appendText(text) {
+  beginTurn();
+  if (S.turn.text.length < MAX_TEXT) S.turn.text += text.slice(0, MAX_TEXT - S.turn.text.length);
+  emit({ ev: 'delta', text });
+}
+
+function startTool(call) {
+  if (!S.turn || S.turn.tools.some(t => t.id === call.id)) return;
+  const tool = { id: call.id, name: call.name, what: describeTool(call.name, call.input), done: false, at: Date.now() };
+  S.turn.tools.push(tool);
+  emit({ ev: 'tool', id: tool.id, name: tool.name, what: tool.what, at: tool.at });
+  line(dim(`  · ${brief(tool.what)}`));
+  recordAssistant([{ type: 'tool_use', id: call.id, name: call.name, input: call.input }]);
+}
+
+function finishTool(id, error, content, extra = {}) {
+  const tool = S.turn && S.turn.tools.find(t => t.id === id);
+  if (!tool || tool.done) return;
+  tool.done = true;
+  emit({ ev: 'tool-done', id, error });
+  record({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content, is_error: error }] }, ...extra });
+}
+
+function callsOf(item) {
+  switch (item.type) {
+    case 'commandExecution': return [{ id: item.id, name: 'Bash', input: { command: unwrap(item.command) } }];
+    case 'fileChange': return item.changes.map((c, n) => ({ id: `${item.id}:${n}`, name: 'Edit', input: { file_path: c.path } }));
+    case 'mcpToolCall': return [{ id: item.id, name: `mcp__${item.server}__${item.tool}`, input: item.arguments ?? {} }];
+    case 'webSearch': return [{ id: item.id, name: 'WebSearch', input: { query: item.query } }];
+    default: return [];
+  }
+}
+
+function outputOf(item) {
+  if (item.aggregatedOutput !== undefined) return String(item.aggregatedOutput || '').slice(0, MAX_OUTPUT);
+  const body = item.result || item.error || item.results;
+  return body ? JSON.stringify(body).slice(0, MAX_OUTPUT) : '';
+}
+
+function patchOf(change) {
+  const lines = String(change.diff || '').split('\n');
+  const count = mark => lines.filter(l => l.startsWith(mark) && !l.startsWith(mark.repeat(3))).length;
+  return { patched: true, add: count('+'), del: count('-'), ...(change.kind && change.kind.type === 'add' ? { type: 'create' } : {}) };
+}
+
+function onItemCompleted(item) {
+  if (item.type === 'agentMessage') return recordAssistant([{ type: 'text', text: item.text }]);
+  if (item.type === 'contextCompaction') return record({ type: 'system', subtype: 'compact_boundary', compactMetadata: { trigger: 'auto' } });
+  run.files.delete(item.id);
+  const error = (item.status ?? 'completed') !== 'completed' || (item.exitCode ?? 0) !== 0;
+  callsOf(item).forEach((call, n) => finishTool(call.id, error, outputOf(item), item.changes ? { toolUseResult: patchOf(item.changes[n]) } : {}));
+}
+
+function onItemStarted(item) {
+  if (item.type === 'fileChange') run.files.set(item.id, item);
+  for (const call of callsOf(item)) startTool(call);
+}
+
+function rateOf(limits) {
+  const windows = [limits.primary, limits.secondary].filter(Boolean);
+  const used = minutes => { const w = windows.find(x => x.windowDurationMins === minutes); return w ? w.usedPercent / 100 : null; };
+  const resets = windows.map(w => w.resetsAt).filter(Number.isFinite);
+  return { status: limits.rateLimitReachedType ? 'rejected' : 'allowed', fiveHour: used(300), sevenDay: used(10080), resetsAt: resets.length ? Math.min(...resets) : null };
+}
+
+function onError(e) {
+  if (e.willRetry) return line(dim(`[${clock()}] ${brief(e.error.message)} (retrying)`));
+  S.error = e.error.message;
+  line(dim(`[${clock()}] ${brief(S.error)}`));
+  if (/usageLimitExceeded/.test(JSON.stringify(e.error.codexErrorInfo))) { S.rate = { ...S.rate, status: 'rejected' }; emit({ ev: 'rate', rate: S.rate }); }
+}
+
+function endTurn(subtype, reason, isError, interrupted = false) {
+  const turn = S.turn;
+  if (!turn) return;
+  for (const t of turn.tools) finishTool(t.id, true, '');
+  for (const rid of pending.keys()) emit({ ev: 'resolved', rid });
+  pending.clear();
+  S.turn = null; run.turnId = null; run.itemId = null;
+  const ms = Date.now() - turn.startedAt;
+  const result = { ev: 'result', subtype, reason, ms, tools: turn.tools.length, text: turn.text, truncated: turn.text.length >= MAX_TEXT, isError, end: 'turn', interrupted, wake: null };
+  emit(result);
+  S.lastResult = { at: Date.now(), end: 'turn', interrupted, isError, subtype, reason, wakeOutcome: null };
+  line(dim(`[${clock()}] done (${isError ? brief(reason) : reason}, ${Math.round(ms / 100) / 10}s)`));
+  if (subtype !== 'exited') setState('idle');
+  if (EXIT_AFTER_RESULT) exitWhenQuiet();
+  drain();
+}
+
+function onTurnCompleted(turn) {
+  if (turn.status === 'interrupted') record({ type: 'user', message: { role: 'user', content: INTERRUPTED } });
+  record({ type: 'system', subtype: 'turn_duration', durationMs: Number.isFinite(turn.durationMs) ? turn.durationMs : S.turn ? Date.now() - S.turn.startedAt : 0 });
+  if (turn.status === 'completed') endTurn('success', 'completed', false);
+  else if (turn.status === 'interrupted') endTurn('error_during_execution', 'interrupted', true, true);
+  else endTurn('error_during_execution', (turn.error && turn.error.message) || String(turn.status), true);
+}
+
+function onNotification(method, p) {
+  if (p.threadId && p.threadId !== run.threadId) return;
+  switch (method) {
+    case 'turn/started': run.turnId = p.turn.id; beginTurn(); return;
+    case 'thread/status/changed': if (p.status.type === 'active') beginTurn(); return;
+    case 'item/agentMessage/delta':
+      beginTurn();
+      if (run.itemId && run.itemId !== p.itemId && S.turn.text) { S.turn.text += '\n\n'; emit({ ev: 'block' }); }
+      run.itemId = p.itemId;
+      appendText(p.delta);
+      return;
+    case 'item/started': return onItemStarted(p.item);
+    case 'item/completed': return onItemCompleted(p.item);
+    case 'serverRequest/resolved': if (pending.delete(`codex-${p.requestId}`)) emit({ ev: 'resolved', rid: `codex-${p.requestId}` }); return;
+    case 'thread/tokenUsage/updated': return setCtx({ used: p.tokenUsage.last.inputTokens + p.tokenUsage.last.outputTokens, window: p.tokenUsage.modelContextWindow });
+    case 'account/rateLimits/updated': S.rate = rateOf(p.rateLimits); emit({ ev: 'rate', rate: S.rate }); return;
+    case 'error': return onError(p);
+    case 'turn/completed': return onTurnCompleted(p.turn);
+  }
+}
+
+function ask(m, req, extra = {}) {
+  beginTurn();
+  const rid = `codex-${m.id}`;
+  pending.set(rid, { id: m.id, req: { rid, ...req, at: Date.now() }, ...extra });
+  emit({ ev: 'pending', req: pending.get(rid).req });
+  line(`? ${brief(req.kind === 'question' ? req.questions.map(q => q.question).join(' ') : `allow ${req.what}`)}`);
+}
+
+function commandRule(actions) {
+  if (MODE.command !== 'reads') return MODE.command;
+  return actions.length && actions.every(a => READ_ONLY_ACTIONS.includes(a.type)) ? 'accept' : 'decline';
+}
+
+function onCommandApproval(m) {
+  const command = unwrap(m.params.command);
+  const rule = commandRule(m.params.commandActions || []);
+  if (rule !== 'ask') return write({ id: m.id, result: { decision: rule === 'accept' ? 'accept' : 'decline' } });
+  ask(m, { kind: 'permission', tool: 'Bash', what: describeTool('Bash', { command }), input: { command } });
+}
+
+function onFileApproval(m) {
+  if (MODE.file !== 'ask') return write({ id: m.id, result: { decision: MODE.file === 'accept' ? 'accept' : 'decline' } });
+  const item = run.files.get(m.params.itemId);
+  const input = { file_path: item && item.changes[0] ? item.changes[0].path : '' };
+  ask(m, { kind: 'permission', tool: 'Edit', what: describeTool('Edit', input), input });
+}
+
+function onQuestion(m) {
+  const questions = m.params.questions.map(q => ({ question: q.question, header: q.header, options: q.options || [], multiSelect: false }));
+  ask(m, { kind: 'question', tool: 'AskUserQuestion', what: 'Question', input: { questions }, questions }, { ids: Object.fromEntries(m.params.questions.map(q => [q.question, q.id])) });
+}
+
+function onChildLine(l) {
+  let m; try { m = JSON.parse(l); } catch { return; }
+  if (!m || typeof m !== 'object') return;
+  if (m.method && m.id !== undefined) {
+    switch (m.method) {
+      case 'item/commandExecution/requestApproval': return onCommandApproval(m);
+      case 'item/fileChange/requestApproval': return onFileApproval(m);
+      case 'item/tool/requestUserInput': return onQuestion(m);
+      default: return write({ id: m.id, error: { code: -32601, message: `beast-dash does not handle ${m.method}` } });
+    }
+  }
+  if (m.method) return onNotification(m.method, m.params || {});
+  const call = calls.get(m.id);
+  if (!call) return;
+  calls.delete(m.id);
+  if (m.error) call.reject(new Error(m.error.message || 'codex failed'));
+  else call.resolve(m.result || {});
+}
+
+function respond(rid, result) {
+  const p = pending.get(rid);
+  write({ id: p.id, result });
+  pending.delete(rid);
+  emit({ ev: 'resolved', rid });
+}
+const declined = p => p.req.kind === 'question' ? { answers: {} } : { decision: 'decline' };
+
+function answer(m) {
+  const p = pending.get(m.rid);
+  if (!p) return 'no such request';
+  if (m.decision === 'deny') respond(m.rid, declined(p));
+  else if (m.decision !== 'allow') return 'decision must be allow or deny';
+  else if (p.req.kind === 'question') {
+    const given = m.answers && typeof m.answers === 'object' ? m.answers : {};
+    respond(m.rid, { answers: Object.fromEntries(Object.entries(p.ids).map(([question, id]) => [id, { answers: [String(given[question] ?? '').slice(0, 2000)] }])) });
+    line(dim(`  → ${Object.values(given).join(', ')}`));
+  } else respond(m.rid, { decision: 'accept' });
+  return null;
+}
+
+async function startTurn(text) {
+  beginTurn();
+  S.error = null; run.itemId = null; run.turnId = null;
+  line(`> ${brief(text)}`);
+  record({ type: 'user', message: { role: 'user', content: text } });
+  try {
+    const r = await request('turn/start', { threadId: run.threadId, input: [{ type: 'text', text }], model: S.model || undefined, effort: S.effort || undefined,
+      approvalPolicy: 'untrusted', approvalsReviewer: 'user', sandboxPolicy: sandboxPolicy(),
+      ...(PERMISSION === 'plan' ? { collaborationMode: { mode: 'plan', settings: { model: S.model, reasoning_effort: S.effort } } } : {}) });
+    if (!run.turnId) run.turnId = r.turn.id;
+  } catch (e) {
+    S.error = e.message;
+    endTurn('error_during_execution', e.message, true);
+  }
+}
+
+async function clearThread() {
+  run.threadId = null;
+  run.sid = randomUUID();
+  run.last = null;
+  try {
+    await startThread();
+  } catch (e) {
+    return giveUp(e.message);
+  }
+  line(dim(`[${clock()}] new conversation ${run.sid}`));
+  emit(snapshot());
+  drain();
+}
+
+const ready = () => run.threadId && !S.turn && !run.restarting && !run.stopping;
+function begin(text) { if (text.trim() === '/clear') clearThread(); else startTurn(text); }
+function drain() {
+  if (!ready() || !inbox.length) return;
+  const m = inbox.shift();
+  emit({ ev: 'inbox', inbox: inboxList() });
+  begin(m.text);
+}
+function send(text) {
+  const m = { id: `m-${++run.seq}`, text, at: Date.now() };
+  if (ready()) begin(text);
+  else { inbox.push(m); emit({ ev: 'inbox', inbox: inboxList() }); }
+  return m.id;
+}
+
+async function interrupt() {
+  if (!S.turn || !run.turnId) return;
+  for (const [rid, p] of pending) respond(rid, declined(p));
+  line(dim(`[${clock()}] interrupt`));
+  try { await request('turn/interrupt', { threadId: run.threadId, turnId: run.turnId }); } catch (e) { line(dim(`[${clock()}] ${brief(e.message)}`)); }
+}
+
+async function restart() {
+  run.restarting = true;
+  const old = run.child;
+  run.child = null; run.threadId = null;
+  for (const [id, c] of calls) { calls.delete(id); c.reject(new Error('codex restarted')); }
+  endTurn('restarted', 'restart', false);
+  if (old) stopChild(old);
+  await connect(true);
+  run.restarting = false;
+  drain();
+}
+
+async function setModel(id) {
+  try {
+    const hit = (await request('model/list', {})).data.find(x => x.id === id && !x.hidden);
+    if (!hit) return `${id} is not a model of this login`;
+    S.model = id;
+  } catch (e) { return e.message; }
+  line(dim(`[${clock()}] model ${id}`));
+  emit(snapshot());
+  return null;
+}
+
+async function setEffort(level) {
+  try {
+    const hit = (await request('model/list', {})).data.find(x => x.id === S.model);
+    const levels = hit ? hit.supportedReasoningEfforts.map(e => e.reasoningEffort) : [];
+    if (!levels.includes(level)) return `effort must be one of ${levels.join(', ')}`;
+    S.effort = level;
+  } catch (e) { return e.message; }
+  line(dim(`[${clock()}] effort ${level}`));
+  emit(snapshot());
+  return null;
+}
+
+function exitWhenQuiet() {
+  clearTimeout(run.exitTimer);
+  run.exitTimer = setTimeout(() => {
+    run.exitTimer = null;
+    if (run.stopping) return;
+    if (S.turn || pending.size || inbox.length || run.restarting) return exitWhenQuiet();
+    line(dim(`[${clock()}] the run is done, ending this session`));
+    shutdown();
+  }, EXIT_MS);
+}
+
+function onClientOp(c, m) {
+  const reply = o => c.write(JSON.stringify({ cid: m.cid, ...o }) + '\n');
+  const ack = extra => reply({ ev: 'ack', ...extra });
+  const fail = error => reply({ ev: 'error', error });
+  const done = error => error ? fail(error) : ack();
+  switch (m.op) {
+    case 'hello': c.write(JSON.stringify(snapshot()) + '\n'); return;
+    case 'send': {
+      if (run.stopping) return fail('runner is stopping');
+      const text = typeof m.text === 'string' ? m.text : '';
+      if (!text.trim() || text.length > MAX_SEND) return fail(`text must be 1..${MAX_SEND} chars`);
+      if (S.state === 'exited') return fail(S.error || 'codex is not running');
+      clearTimeout(run.exitTimer);
+      return ack({ id: send(text) });
+    }
+    case 'interrupt': interrupt(); return ack();
+    case 'answer': return done(answer(m));
+    case 'restart': restart(); if (EXIT_AFTER_RESULT) exitWhenQuiet(); return ack();
+    case 'model': if (typeof m.model !== 'string') return fail('model must be a model id'); setModel(m.model).then(done); return;
+    case 'effort': if (typeof m.effort !== 'string') return fail('effort must be a level'); setEffort(m.effort).then(done); return;
+    case 'upgrade': return ack({ when: 'next-start' });
+    case 'shell': case 'shell-stop': case 'shell-input': case 'shell-drop': return fail('! commands are not available in Codex chats');
+    case 'stop-task': return fail('no such task');
+    default: return fail('unknown op');
+  }
+}
+
+function serve() {
+  fs.mkdirSync(path.dirname(SOCK), { recursive: true, mode: 0o700 });
+  try { fs.unlinkSync(SOCK); } catch {}
+  const server = net.createServer(c => {
+    clients.add(c);
+    c.setEncoding('utf8');
+    const buf = { text: '' };
+    c.on('data', d => {
+      buf.text += d;
+      if (buf.text.length > MAX_LINE) { c.destroy(); return; }
+      for (;;) {
+        const i = buf.text.indexOf('\n');
+        if (i < 0) break;
+        const l = buf.text.slice(0, i); buf.text = buf.text.slice(i + 1);
+        if (!l.trim()) continue;
+        const m = (() => { try { return JSON.parse(l); } catch { return undefined; } })();
+        if (m === undefined) c.write(JSON.stringify({ ev: 'error', error: 'bad json' }) + '\n');
+        else if (m && typeof m === 'object') onClientOp(c, m);
+      }
+    });
+    c.on('error', () => {});
+    c.on('close', () => clients.delete(c));
+  });
+  const mask = process.umask(0o077);
+  try { server.listen(SOCK, () => { try { fs.chmodSync(SOCK, 0o600); run.sockIno = fs.statSync(SOCK).ino; } catch {} }); } finally { process.umask(mask); }
+  server.on('error', e => { line(`socket ${SOCK}: ${e.message}`); process.exit(1); });
+}
+function keepSocket() {
+  if (run.stopping || !run.sockIno || fs.existsSync(SOCK)) return;
+  line(dim(`[${clock()}] socket was removed — listening again`));
+  run.sockIno = 0; try { serve(); } catch (e) { line(`socket ${SOCK}: ${e.message}`); }
+}
+
+function finish() { try { if (fs.statSync(SOCK).ino === run.sockIno) fs.unlinkSync(SOCK); } catch {} process.exit(0); }
+function shutdown() {
+  if (run.stopping) return;
+  run.stopping = true;
+  if (!run.child) return run.restarting ? undefined : finish();
+  const p = run.child;
+  stopChild(p);
+  setTimeout(finish, 4000).unref();
+}
+for (const sig of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(sig, shutdown);
+
+function readOnlyPane() {
+  if (!process.stdin.isTTY) return;
+  const hinted = { at: 0 };
+  try { process.stdin.setRawMode(true); } catch { return; }
+  process.stdin.on('data', () => { const now = Date.now(); if (now - hinted.at > 10000) { hinted.at = now; line(dim('(this pane is only a log — type in the dashboard chat)')); } });
+  process.stdin.on('error', () => {});
+  process.stdin.resume();
+}
+
+if (START === 'resume') { const entries = readEntries(); const last = entries[entries.length - 1]; run.last = last && typeof last.uuid === 'string' ? last.uuid : null; }
+line(dim(`beast-dash Codex session ${NAME} (${ACCOUNT}) — type in the dashboard chat, this pane only shows a log`));
+readOnlyPane();
+serve();
+setInterval(keepSocket, 1000);
+connect(START === 'resume');
