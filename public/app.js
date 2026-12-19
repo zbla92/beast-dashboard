@@ -2181,10 +2181,16 @@ function mdLite(t) {
       return keep(`<a href="#" class="mpath" data-path="${abs}"${parts[2] ? ` data-line="${parts[2]}"` : ''} title="preview">${fileIcon(abs.split('/').pop()).outerHTML}${label}</a>`);
     };
     const trimUrlEnd = u => { while (/[.,;:!?'*\]]$/.test(u) || (u.endsWith(')') && (u.match(/\(/g) || []).length < (u.match(/\)/g) || []).length)) u = u.slice(0, -1); return u; };
-    x = x.replace(/(`[^`\n]+`)|\[([^\]\n]+)\]\((https?:\/\/[^\s()<`]+)\)|\[([^\]\n]+)\]\((~?\/[^\s()<`]+)\)|https?:\/\/(?:(?!&quot;|&gt;|&lt;)[^\s<`])+|(?<![\w/.~:#-])~?\/(?:(?!&quot;|&gt;|&lt;)[^\s<`|*,])+/g, (m, code, txt, url, fileTxt, filePath) => {
+    x = x.replace(/(`[^`\n]+`)|\[([^\]\n]+)\]\((https?:\/\/[^\s()<`]+)\)|!?\[([^\]\n]*)\]\((~?\/[^\s()<`]+)\)|https?:\/\/(?:(?!&quot;|&gt;|&lt;)[^\s<`])+|(?<![\w/.~:#-])~?\/(?:(?!&quot;|&gt;|&lt;)[^\s<`|*,])+/g, (m, code, txt, url, fileTxt, filePath) => {
       if (code) return fileLink(code.slice(1, -1), `<code>${code.slice(1, -1)}</code>`) || m;
       if (txt) return keep(`<a href="${url}" target="_blank" rel="noopener noreferrer">${inlineLabel(txt)}</a>`);
-      if (fileTxt) return fileLink(filePath, inlineLabel(fileTxt)) || m;
+      if (filePath && m.startsWith('!')) {
+        const abs = chatFilePath(filePath);
+        if (!abs || !/\.(png|jpe?g|gif|webp)$/i.test(abs)) return m;
+        const src = '/api/locate-file?image=1&amp;p=' + encodeURIComponent(abs.replace(/&amp;/g, '&'));
+        return keep(`<a href="#" class="mpath" data-path="${abs}" title="preview"><img class="chat-image" loading="lazy" src="${src}" alt="${fileTxt || 'image'}"></a>`);
+      }
+      if (filePath) return fileLink(filePath, inlineLabel(fileTxt)) || m;
       const u = trimUrlEnd(m);
       if (/^https?:/.test(m)) return keep(`<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`) + m.slice(u.length);
       const link = fileLink(u, u);

@@ -34,3 +34,4 @@
   .fpv-close { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 2; display: grid; place-items: center; width: 52px; height: 52px; padding: 0; translate: -50% 0; border: 1px solid var(--line2); border-radius: 50%; background: var(--glass-solid); box-shadow: 0 4px 18px rgba(0,0,0,.55); color: var(--text); cursor: pointer; }
   .fpv-md, .fpv-text { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
 }
+.mpath .chat-image { display: block; max-width: min(100%, 360px); max-height: 420px; object-fit: contain; border-radius: 8px; }
