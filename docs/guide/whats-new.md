@@ -1,5 +1,16 @@
 # What's new
 
+## 4.5
+
+- **A window for a new version.** When a release is out, a window shows what is new in it. **Update now** opens a chat in
+  the folder the dashboard runs from: Claude runs the update, checks that the dashboard came back, and if something stops
+  it, says what is wrong and asks before it fixes anything. Nothing is installed until you press it.
+- **Later means later.** It closes the window on every device for that version. A line on Home keeps the Update button.
+- **You can switch it off.** Settings → Sessions → **Tell me about new Beast Dash versions**. The check asks GitHub once
+  an hour which release is the latest and sends nothing about you.
+- **An update needs no sudo password.** The installer turns linger on only when it is off, and `--update` leaves the
+  firewall as the install set it.
+
 ## 4.4.1
 
 - **Pictures show in the chat.** An image written as Markdown in a reply, `![chart](~/Downloads/chart.png)`, shows as a
