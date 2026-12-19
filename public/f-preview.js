@@ -55,17 +55,23 @@ FEAT.preview = (() => {
     toast('no chat is open — downloaded the drawing instead', 'ok');
   }
 
-  async function open(abs, line, gallery = []) {
+  const beside = (gallery, abs, step) => gallery[(gallery.indexOf(abs) + step + gallery.length) % gallery.length];
+
+  async function open(abs, line, gallery = [], step = 0) {
     const request = ++current.request;
-    const where = await api('locate-file?p=' + encodeURIComponent(abs)).catch(e => { toast(e.message, 'err'); return null; });
-    if (!where || request !== current.request) return;
+    const where = await api('locate-file?p=' + encodeURIComponent(abs)).catch(e => ({ error: e.message }));
+    if (request !== current.request) return;
+    if (where.error) {
+      if (step && gallery.length > 1) open(beside(gallery, abs, step), 0, gallery.filter(p => p !== abs), step);
+      else toast(where.error, 'err');
+      return;
+    }
     current.close?.();
     const m = $('#modal'); m.classList.remove('hidden');
     const stopListening = () => { document.removeEventListener('keydown', onKey, true); current.close = null; };
     const close = () => { stopListening(); m.replaceChildren(); m.classList.add('hidden'); };
-    const at = gallery.indexOf(abs);
-    const canBrowse = at >= 0 && gallery.length > 1;
-    const move = step => open(gallery[(at + step + gallery.length) % gallery.length], 0, gallery);
+    const canBrowse = gallery.includes(abs) && gallery.length > 1;
+    const move = by => open(beside(gallery, abs, by), 0, gallery, by);
     const onKey = e => {
       if (!box.isConnected || m.classList.contains('hidden')) { stopListening(); return; }
       if (document.querySelector('.drawx')) return;
@@ -88,8 +94,8 @@ FEAT.preview = (() => {
       h('div', { class: 'sh' },
         fileIcon(where.name),
         h('div', { class: 'fpv-title' }, h('b', { title: where.name }, where.name), h('span', { class: 'dim', title: abs }, shortPath(abs) + ' · ' + fmtB(where.size))),
-        canBrowse ? h('button', { class: 'btn sm icon', 'aria-label': 'Previous image', onclick: () => move(-1) }, '←') : null,
-        canBrowse ? h('button', { class: 'btn sm icon', 'aria-label': 'Next image', onclick: () => move(1) }, '→') : null,
+        canBrowse ? h('button', { class: 'btn sm icon fpv-prev', title: 'previous image', 'aria-label': 'Previous image', onclick: () => move(-1) }, '←') : null,
+        canBrowse ? h('button', { class: 'btn sm icon fpv-next', title: 'next image', 'aria-label': 'Next image', onclick: () => move(1) }, '→') : null,
         drawBtn,
         copyBtn,
         navigator.standalone ? null : h('a', { class: 'btn sm ghost icon', href: rawUrl(where, true), target: '_blank', rel: 'noopener', title: 'open in a new tab', 'aria-label': 'open in a new tab' }, gico('↗', 15)),

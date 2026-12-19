@@ -395,6 +395,18 @@ test('mdLite renders local Markdown pictures within preview roots only', () => {
   assert.ok(!mdLite('`![x](~/Downloads/x.png)`').includes('<img'));
 });
 
+test('a Markdown picture that is not an image file stays a link, and odd file names do not break the chat', () => {
+  for (const file of ['a.pdf', 'a.md', 'a.svg']) {
+    const html = mdLite(`![report](~/Downloads/${file})`);
+    assert.ok(html.startsWith('!<a ') && html.endsWith('report</a>'));
+    assert.deepStrictEqual(fileLinks(`![report](~/Downloads/${file})`), ['/home/u/Downloads/' + file]);
+  }
+  assert.ok(mdLite('[](~/Downloads/a.pdf)').endsWith('~/Downloads/a.pdf</a>'));
+  assert.ok(mdLite('![x](~/Downloads/a"b.png)').includes('p=%2Fhome%2Fu%2FDownloads%2Fa%22b.png"'));
+  assert.ok(!mdLite('![x](~/Downloads/\ud83d.png)').includes('<a'));
+  assert.ok(mdLite('![x](~/Downloads/😀.png)').includes('<img'));
+});
+
 test('adjacent image previews wrap naturally while prose retains line breaks', () => {
   const pic = '![chart](~/Downloads/chart.png)';
   const html = mdLite([pic, pic, pic, 'caption', pic].join('\n\n'));

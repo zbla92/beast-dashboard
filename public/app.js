@@ -2156,7 +2156,7 @@ function renameDialog(name) {
 function chatFilePath(raw) {
   const home = S.host?.home, dev = S.host?.devRoot; if (!home || !dev) return null;
   const abs = raw.startsWith('~/') ? home + raw.slice(1) : raw;
-  if (!/[^/]\.[A-Za-z0-9]{1,8}$/.test(abs) || /(^|\/)\.\.(\/|$)|[\r\u2028\u2029]/.test(abs)) return null;
+  if (!/[^/]\.[A-Za-z0-9]{1,8}$/.test(abs) || /(^|\/)\.\.(\/|$)|[\r\u2028\u2029]|\p{Surrogate}/u.test(abs)) return null;
   const within = root => abs.startsWith(root + '/');
   if (within(home + '/Downloads') || within(dev + '/.pasted')) return abs;
   return (S.projects || []).some(p => [p.path, ...(p.worktreePaths || [])].some(within)) ? abs : null;
@@ -2185,14 +2185,14 @@ function mdLite(t) {
     x = x.replace(/(`[^`\n]+`)|\[([^\]\n]+)\]\((https?:\/\/[^\s()<`]+)\)|!?\[([^\]\n]*)\]\((~?\/[^\s()<`]+)\)|https?:\/\/(?:(?!&quot;|&gt;|&lt;)[^\s<`])+|(?<![\w/.~:#-])~?\/(?:(?!&quot;|&gt;|&lt;)[^\s<`|*,])+/g, (m, code, txt, url, fileTxt, filePath) => {
       if (code) return fileLink(code.slice(1, -1), `<code>${code.slice(1, -1)}</code>`) || m;
       if (txt) return keep(`<a href="${url}" target="_blank" rel="noopener noreferrer">${inlineLabel(txt)}</a>`);
-      if (filePath && m.startsWith('!')) {
-        const abs = chatFilePath(filePath);
-        if (!abs || !/\.(png|jpe?g|gif|webp)$/i.test(abs)) return m;
+      const bang = filePath && m.startsWith('!') ? '!' : '';
+      const picture = bang && /\.(png|jpe?g|gif|webp)$/i.test(filePath) && chatFilePath(filePath);
+      if (picture) {
         pictures.add(links.length);
-        const src = '/api/locate-file?image=1&amp;p=' + encodeURIComponent(abs.replace(/&amp;/g, '&'));
-        return keep(`<a href="#" class="mpath" data-path="${abs}" title="preview"><img class="chat-image" loading="lazy" src="${src}" alt="${fileTxt || 'image'}"></a>`);
+        const src = '/api/locate-file?image=1&amp;p=' + encodeURIComponent(picture.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+        return keep(`<a href="#" class="mpath" data-path="${picture}" title="preview"><img class="chat-image" loading="lazy" src="${src}" alt="${fileTxt || 'image'}"></a>`);
       }
-      if (filePath) return fileLink(filePath, inlineLabel(fileTxt)) || m;
+      if (filePath) { const link = fileLink(filePath, inlineLabel(fileTxt || filePath)); return link ? bang + link : m; }
       const u = trimUrlEnd(m);
       if (/^https?:/.test(m)) return keep(`<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`) + m.slice(u.length);
       const link = fileLink(u, u);
