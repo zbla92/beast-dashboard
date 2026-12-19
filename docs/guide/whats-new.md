@@ -1,5 +1,18 @@
 # What's new
 
+## 4.4.1
+
+- **Pictures show in the chat.** An image written as Markdown in a reply, `![chart](~/Downloads/chart.png)`, shows as a
+  small picture instead of a link (PNG, JPG, GIF or WebP from a project, Downloads or uploads). A click opens it large,
+  and the arrow buttons or keys step through the pictures of that reply.
+- **A new login is no longer lost on Save.** A login added in Settings → Claude accounts without a folder was dropped
+  while the page said it was saved. It now gets the folder shown in grey, Save creates the folder, and a row it can't
+  use is refused with the reason.
+- **A new Codex login shows its Authenticate button right away.** The dashboard checks a login when it is saved, and
+  Codex logins also when it starts.
+- **No false alarms about Codex logins.** Usage alarms no longer say a Codex login is missing the hooks and env of the
+  Claude logins.
+
 ## 4.4
 
 Without a Codex login only the first four points concern you: chats, settings and limits work as before.
