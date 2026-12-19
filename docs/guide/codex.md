@@ -10,9 +10,10 @@ A folder can allow several logins, Claude and Codex mixed, and each chat picks o
    `codex`: next to `node`, in `~/.local/bin` or in `/usr/local/bin`. Run `codex --version` to check. An older Codex
    stops the chat with "Codex … is too old"; a newer one runs, with a warning in the runner log.
 2. **Create the login.** Open Settings → Claude accounts → **More logins** → **Add**. Fill in a short id (letters and
-   digits, for example `work`), choose **Codex** as the kind, and give its folder, for example `~/.codex-work`. The
-   folder is named `.codex-<id>`. Press **Save**. The login shows up once that folder exists (`mkdir ~/.codex-work`).
-   `~/.codex` is never used, so the Codex CLI in your terminal keeps its own login.
+   digits, for example `work`) and choose **Codex** as the kind. Leave the folder empty for the one shown in grey
+   (`~/.codex-work`), or give another place; the folder is always named `.codex-<id>`. Press **Save**: the dashboard
+   creates the folder if it is missing and checks whether the login is signed in. `~/.codex` is never used, so the
+   Codex CLI in your terminal keeps its own login.
 3. **Sign in.** A Codex login that is not signed in gets an **Authenticate (name)** button at the top. The sheet shows
    a one-time code and **Open sign-in page**, the OpenAI device page. Open it, sign in with your ChatGPT account and
    enter the code. There is nothing to paste back; the sheet ends with **Signed in**. Some ChatGPT workspaces switch
@@ -69,8 +70,8 @@ on purpose, and all of them together. The messages it names are recorded from Co
 - `accounts[].provider` is `claude` (the default, left out when saved) or `codex`. Anything else is refused.
   `personal` and `company` are always Claude.
 - `accounts[].dir` of a Codex login is its `CODEX_HOME` and is named `.codex-<id>` (a Claude login's is
-  `.claude-<id>`). The login shows up once the folder exists, like a Claude one. `~/.codex` is never used: the
-  Codex CLI in a terminal keeps its own login there.
+  `.claude-<id>`). Saving a new login in Settings creates the folder; a login added by hand in `settings.json` shows
+  up once its folder exists. `~/.codex` is never used: the Codex CLI in a terminal keeps its own login there.
 - `accounts.providerOf(id, settings)` answers `claude` or `codex`.
 
 ### Folder logins

@@ -957,10 +957,13 @@ async function saveSettings(b) {
   const plansBefore = !!settings.get().plans;
   const checked = settings.checkLogins(b, b.accounts ? specialists.list().filter(x => x.name.includes('-')).map(x => x.name.split('-').pop()) : []); if (checked.error) return { error: checked.error };
   const navError = settings.checkNav(b); if (navError) return { error: navError };
+  const known = (settings.get().accounts || []).map(a => a.id), added = (checked.patch.accounts || []).map(a => a.id).filter(id => !known.includes(id));
+  for (const id of added) { const error = logins.addFolder(id, checked.patch); if (error) return { error }; }
   const ids = ['personal', 'company', ...(checked.patch.accounts || settings.get().accounts || []).map(a => a.id)];
   const s = settings.update(b.windowStart ? { ...checked.patch, windowStart: windowstart.clean({ ...settings.get().windowStart, ...b.windowStart }, settings.get().windowStart, ids) } : checked.patch);
   if (b.autoResume === false) schedule.cancelResume();
   if (b.accounts) { ACCTS = null; const fresh = (checked.patch.accounts || []).map(a => a.id).filter(id => !limits.all()[id]); if (fresh.length) limits.refresh(true, fresh).then(() => pushState(false)); }
+  for (const id of added) authLogin.api('check', { account: id });
   if (!TEST) { try { const hooks = require('./bin/install-hooks'); if (b.accounts || b.pastedGuard !== undefined) hooks.run({ root: __dirname, plans: !!s.plans, pastedGuard: s.pastedGuard, settings: s, log: msg => console.log('hooks:', msg) }); else hooks.syncPlans(plansBefore, s.plans, { root: __dirname, settings: s, log: msg => console.log('plans hook:', msg) }); } catch (e) { console.error('plans hook:', e.message); } }
   if (b.devRoot || b.scanDepth) await rescan();
   pushState(true);
@@ -1650,6 +1653,7 @@ async function bindTailnet(port) {
   planStore.watch(ev => { broadcast('plan', ev); planSweep(); });
   planSweep();
   setInterval(planSweep, 60000);
+  for (const id of accounts()) if (logins.providerOf(id, s) === 'codex') authLogin.api('check', { account: id });
   if (!TEST) {
     limits.start(() => pushState(false));   // plan limits (5 h / 7 d / Fable) per account, every minute
     analytics.start();

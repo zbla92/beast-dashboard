@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { companyDir, companyDirIn, configDir, accountOf, list, ids, providerOf, folderLogins, lockedAccount, pick } = require('../lib/accounts');
+const { companyDir, companyDirIn, configDir, addFolder, accountOf, list, ids, providerOf, folderLogins, lockedAccount, pick } = require('../lib/accounts');
 
 function home(t, dirs = []) {
   const h = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-accts-')));
@@ -67,6 +67,19 @@ test('configDir works for every login, an unknown id gets its own ~/.claude-<id>
   assert.strictEqual(configDir('lab', env, settings), '/h/.claude-lab');
   assert.strictEqual(configDir(undefined, env), '/h/.claude');
   assert.strictEqual(configDir('../x', env), '/h/.claude');
+});
+
+test('addFolder makes the folder of a new login, keeps one that is there and reports a missing parent', t => {
+  const { h, env } = home(t, ['.claude-work']);
+  fs.writeFileSync(path.join(h, '.claude-work', 'settings.json'), '{}');
+  const settings = { accounts: [{ id: 'work', dir: '~/.claude-work' }, { id: 'cx', dir: '~/.codex-cx', provider: 'codex' }, { id: 'lab', dir: '~/gone/.claude-lab' }] };
+  assert.deepStrictEqual(ids(settings, env), ['personal', 'work']);
+  assert.strictEqual(addFolder('cx', settings, env), null);
+  assert.strictEqual(fs.statSync(path.join(h, '.codex-cx')).mode & 0o777, 0o700);
+  assert.strictEqual(addFolder('work', settings, env), null);
+  assert.deepStrictEqual(fs.readdirSync(path.join(h, '.claude-work')), ['settings.json']);
+  assert.match(addFolder('lab', settings, env), /could not create .*\.claude-lab \(ENOENT\)/);
+  assert.deepStrictEqual(ids(settings, env), ['personal', 'work', 'cx']);
 });
 
 test('accountOf names the login whose folder it is', () => {
