@@ -59,6 +59,20 @@ test('a full scan of the fixture gives the frozen KPIs and alarms', async () => 
   assert.strictEqual(progress.total, Object.keys(cache.files).filter(f => f.endsWith('.jsonl')).length);
 });
 
+test('a Codex login has no Claude settings, so it is not reported as missing their keys', t => {
+  const settings = require('../lib/settings');
+  const get = settings.get;
+  t.after(() => { settings.get = get; });
+  const root = fs.mkdtempSync(path.join(TMP, 'codex-'));
+  const list = ['a', 'b', 'cx'].map(id => ({ id, dir: path.join(root, id) }));
+  for (const { dir } of list) fs.mkdirSync(dir);
+  for (const { dir } of list.slice(0, 2)) fs.writeFileSync(path.join(dir, 'settings.json'), '{"env":{"X":"1"}}');
+  const missing = () => A.overview({ ...scanner.input(), accounts: list.map(l => l.id), settings: scannerFor(STATE, list).input().settings }).alarms.filter(a => a.id === 'A2').map(a => a.text);
+  assert.deepStrictEqual(missing(), ['cx is missing env X that the other accounts have']);
+  settings.get = () => ({ ...get(), accounts: [{ id: 'cx', dir: list[2].dir, provider: 'codex' }] });
+  assert.deepStrictEqual(missing(), []);
+});
+
 test('the cache is saved with the contract shape and no subagent transcript in it', () => {
   const saved = readJson('analytics.json');
   assert.strictEqual(saved.v, 1);
