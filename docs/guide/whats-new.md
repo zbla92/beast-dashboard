@@ -1,5 +1,10 @@
 # What's new
 
+## 4.5.1
+
+- **A picture named only by its path shows in the chat too.** When a message lists files such as
+  `~/Downloads/chart.png`, the link stays and the picture shows small under it. A tap opens it large.
+
 ## 4.5
 
 - **A window for a new version.** When a release is out, a window shows what is new in it. **Update now** opens a chat in

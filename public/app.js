@@ -2162,9 +2162,15 @@ function chatFilePath(raw) {
   if (within(home + '/Downloads') || within(dev + '/.pasted')) return abs;
   return (S.projects || []).some(p => [p.path, ...(p.worktreePaths || [])].some(within)) ? abs : null;
 }
+const isPicturePath = p => /\.(png|jpe?g|gif|webp)$/i.test(p);
+function chatPicture(abs, alt, cls = 'mpath') {
+  const src = '/api/locate-file?image=1&amp;p=' + encodeURIComponent(abs.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+  return `<a href="#" class="${cls}" data-path="${abs}" title="preview"><img class="chat-image" loading="lazy" src="${src}" alt="${alt}"></a>`;
+}
 const MD_BLOCKS = /(```[\s\S]*?```|^> [^\n]*(?:\n>(?: [^\n]*)?$)*\n*)/gm;
 // tiny markdown: code fences, inline code, bold, bullets, line breaks — enough for Claude's replies
 function mdLite(t) {
+  const shown = new Set();
   const parts = t.split(MD_BLOCKS);
   return parts.map((p, i) => {
     if (i % 2 && p.startsWith('```')) { const m = p.match(/^```(\w+)?\n?([\s\S]*?)```$/); const lang = m && m[1] ? (LANG[m[1]] || m[1]) : null; const code = m ? m[2] : p.slice(3, -3); return `<div class="mcode-wrap"><button type="button" class="mcopy" title="copy" aria-label="copy">${ico('copy', 14).outerHTML}</button><pre class="mcode hljs">${hlLines(code.replace(/\n$/, ''), lang).join('\n')}</pre></div>`; }
@@ -2175,11 +2181,13 @@ function mdLite(t) {
     // links: [text](url) and bare URLs, http(s) only so a link can't run script here; `code` spans are matched first and left for the rule below
     const links = [];
     const pictures = new Set();
+    const named = new Map();
     const keep = html => '\u0000' + (links.push(html) - 1) + '\u0000';
     const inlineLabel = txt => txt.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
     const fileLink = (raw, label) => {
       const parts = raw.match(/^([\s\S]*?)(?::(\d+)(?::\d+)?)?$/); const abs = chatFilePath(parts[1]);
       if (!abs) return null;
+      if (isPicturePath(abs)) named.set(links.length, abs);
       return keep(`<a href="#" class="mpath" data-path="${abs}"${parts[2] ? ` data-line="${parts[2]}"` : ''} title="preview">${fileIcon(abs.split('/').pop()).outerHTML}${label}</a>`);
     };
     const trimUrlEnd = u => { while (/[.,;:!?'*\]]$/.test(u) || (u.endsWith(')') && (u.match(/\(/g) || []).length < (u.match(/\)/g) || []).length)) u = u.slice(0, -1); return u; };
@@ -2187,11 +2195,11 @@ function mdLite(t) {
       if (code) return fileLink(code.slice(1, -1), `<code>${code.slice(1, -1)}</code>`) || m;
       if (txt) return keep(`<a href="${url}" target="_blank" rel="noopener noreferrer">${inlineLabel(txt)}</a>`);
       const bang = filePath && m.startsWith('!') ? '!' : '';
-      const picture = bang && /\.(png|jpe?g|gif|webp)$/i.test(filePath) && chatFilePath(filePath);
+      const picture = bang && isPicturePath(filePath) && chatFilePath(filePath);
       if (picture) {
         pictures.add(links.length);
-        const src = '/api/locate-file?image=1&amp;p=' + encodeURIComponent(picture.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
-        return keep(`<a href="#" class="mpath" data-path="${picture}" title="preview"><img class="chat-image" loading="lazy" src="${src}" alt="${fileTxt || 'image'}"></a>`);
+        shown.add(picture);
+        return keep(chatPicture(picture, fileTxt || 'image'));
       }
       if (filePath) { const link = fileLink(filePath, inlineLabel(fileTxt || filePath)); return link ? bang + link : m; }
       const u = trimUrlEnd(m);
@@ -2203,6 +2211,12 @@ function mdLite(t) {
     // Collapse whitespace only between adjacent image placeholders.
     if (pictures.size) x = x.replace(/\u0000(\d+)\u0000(\s*)(?=\u0000(\d+)\u0000)/g,
       (m, a, gap, b) => pictures.has(+a) && pictures.has(+b) ? '\u0000' + a + '\u0000 ' : m);
+    if (named.size) x = x.replace(/^(?!<table).*\u0000.*$/gm, line => {
+      const fresh = [...line.matchAll(/\u0000(\d+)\u0000/g)].map(m => named.get(+m[1])).filter(abs => abs && !shown.has(abs) && shown.add(abs));
+      if (!fresh.length) return line;
+      const row = `<span class="chat-shots">${fresh.map(abs => chatPicture(abs, abs.split('/').pop(), 'mpath chat-shot')).join('')}</span>`;
+      return line.replace(/(<\/span>)?$/, end => row + end);
+    });
     x = x.replace(/\u0000(\d+)\u0000/g, (m, i) => links[i] ?? '');
     return x.replace(/\n(?=<table)/g, '').replace(/(<\/table>)\n/g, '$1').replace(/^(<blockquote class="mquote">)\n/, '$1').replace(/\n<\/blockquote>$/, '</blockquote>').replace(/\n/g, '<br>');
   }).join('').replace(/(?:<br>)+(?=<blockquote class="mquote">)/g, '');

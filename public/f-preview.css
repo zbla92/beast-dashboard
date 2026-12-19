@@ -38,3 +38,6 @@
 }
 .mpath:has(> .chat-image) { display: inline-block; vertical-align: middle; max-width: min(100%, 120px); margin: 2px 0; }
 .mpath .chat-image { display: block; max-width: 120px; max-height: 120px; object-fit: contain; border-radius: 8px; }
+.chat-shots { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+.chat-shots:empty, .chat-shots + br { display: none; }
+.chat-shot .chat-image { box-sizing: border-box; width: 120px; height: 90px; object-fit: cover; object-position: top; border: 1px solid var(--line); }

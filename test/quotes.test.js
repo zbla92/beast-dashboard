@@ -315,7 +315,23 @@ test('mdLite: anything else stays plain text', () => {
 test('mdLite: a path cannot break out of its link', () => {
   const html = mdLite('/home/u/Downloads/a"onclick="x.png /home/u/Downloads/<img>.png');
   assert.ok(!/onclick="x/.test(html.replace(/&quot;onclick=&quot;x/g, '')));
-  assert.ok(!html.includes('<img'));
+  assert.ok(!html.includes('<img>'));
+});
+
+const shots = text => [...mdLite(text).matchAll(/class="mpath chat-shot" data-path="([^"]+)"/g)].map(m => m[1]);
+
+test('mdLite: a picture named by its path shows small under its line, once per message', () => {
+  const html = mdLite('- /home/u/Downloads/a.png\n- `~/Downloads/b.jpg`: the grid\n- /home/u/Downloads/notes.md');
+  assert.ok(/^<span class="mli">• <a [^>]+>.*?a\.png<\/a><span class="chat-shots"><a [^>]+><img [^>]+alt="a\.png"><\/a><\/span><\/span><br>/.test(html), html);
+  assert.ok(html.includes('the grid<span class="chat-shots">'), html);
+  assert.deepStrictEqual(shots('- /home/u/Downloads/a.png\n- `~/Downloads/b.jpg`\n- /home/u/Downloads/notes.md'), ['/home/u/Downloads/a.png', '/home/u/Downloads/b.jpg']);
+  assert.deepStrictEqual(shots('~/Downloads/a.png and ~/Downloads/b.png\n\nagain ~/Downloads/a.png'), ['/home/u/Downloads/a.png', '/home/u/Downloads/b.png']);
+  assert.deepStrictEqual(shots('~/Downloads/a.png\n```\ncode\n```\n~/Downloads/a.png'), ['/home/u/Downloads/a.png']);
+  assert.deepStrictEqual(shots('~/Downloads/a.png\n\n![a](~/Downloads/a.png)'), []);
+});
+
+test('mdLite: a picture path in a table, a code block or outside the known places gets no picture', () => {
+  for (const t of ['| file |\n|---|\n| ~/Downloads/a.png |\n', '```\n/home/u/Downloads/a.png\n```', '/etc/a.png', 'https://x.io/home/u/Downloads/a.png']) assert.deepStrictEqual(shots(t), [], t);
 });
 
 test('mdLite: a code block gets a copy button beside it', () => {

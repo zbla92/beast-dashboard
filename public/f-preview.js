@@ -117,6 +117,8 @@ FEAT.preview = (() => {
     open(path, line, imagesOf(hit));
   }, true);
 
+  document.addEventListener('error', ev => { if (ev.target.matches?.('.chat-shot > img')) ev.target.parentElement.remove(); }, true);
+
   const isPicture = path => /\.(png|jpe?g|gif|webp)$/i.test(path);
   const imagesOf = hit => {
     const tool = hit.classList.contains('timg');

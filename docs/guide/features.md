@@ -113,7 +113,7 @@ you it is your turn.
 ![Chat of a finished session: Claude's summary with a list and a question](../screenshots/chat-done.png)
 
 A file path in a reply opens Peek: image, PDF, Markdown, or code at the named line.
-An image written as Markdown, `![chart](~/Downloads/chart.png)`, shows as a small picture in the reply itself (PNG, JPG, GIF, WebP from a project, Downloads or uploads); a click opens it large, and the arrow buttons or keys step through the pictures of that reply.
+An image written as Markdown, `![chart](~/Downloads/chart.png)`, shows as a small picture in the reply itself (PNG, JPG, GIF, WebP from a project, Downloads or uploads); a click opens it large, and the arrow buttons or keys step through the pictures of that reply. A picture named only by its path keeps the link and shows small under that line, in replies and in your own messages; a path in a table or a code block stays text.
 
 ![A file named in a chat opened in the preview](../screenshots/chat-preview.png)
 
