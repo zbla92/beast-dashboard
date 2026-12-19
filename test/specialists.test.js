@@ -370,7 +370,13 @@ test('a third login names runs and threads with its own suffix and parses back',
   const settings = require('../lib/settings');
   const get = settings.get;
   settings.get = () => ({ ...get(), accounts: [{ id: 'work', dir }] });
-  t.after(() => { settings.get = get; fs.rmSync(dir, { recursive: true, force: true }); });
+  const company = process.env.BD_COMPANY_DIR;
+  process.env.BD_COMPANY_DIR = path.dirname(dir);
+  t.after(() => {
+    settings.get = get;
+    if (company === undefined) delete process.env.BD_COMPANY_DIR; else process.env.BD_COMPANY_DIR = company;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
   const d = new Date(2026, 10, 11, 9, 5);
   assert.strictEqual(sp.runName('writer', 'work', d, 3), 'claude-spec-writer-261111-0905-3-work');
   assert.strictEqual(sp.threadRunId('writer', 'work', 4), 'claude-spec-writer-work_4');

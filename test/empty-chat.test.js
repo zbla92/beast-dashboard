@@ -8,6 +8,7 @@ const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-empty-')))
 process.env.BD_TEST = '1';
 process.env.BD_MIRROR = tmp;
 process.env.XDG_RUNTIME_DIR = tmp;
+process.env.BD_COMPANY_DIR = tmp;
 fs.writeFileSync(path.join(tmp, 'claude-sessions.json'), '{}');
 const PORT = 8795, socks = path.join(tmp, `beast-dash-test-${PORT}`), log = path.join(tmp, 'tmux.log'), bin = path.join(tmp, 'bin');
 fs.mkdirSync(bin);

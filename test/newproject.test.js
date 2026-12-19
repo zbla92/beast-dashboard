@@ -6,6 +6,9 @@ const path = require('node:path');
 
 const { check, create } = require('../lib/newproject');
 
+process.env.BD_COMPANY_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-company-'));
+test.after(() => fs.rmSync(process.env.BD_COMPANY_DIR, { recursive: true, force: true }));
+
 async function withFailingGit(fn) {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-nogit-'));
   fs.writeFileSync(path.join(bin, 'git'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
