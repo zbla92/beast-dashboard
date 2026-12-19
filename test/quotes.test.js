@@ -384,3 +384,20 @@ test('a slash command leaves stacked answers in place', () => {
   assert.deepStrictEqual(plain(Q.take('s', '/compact')), []);
   assert.strictEqual(Q.load('s').length, 1);
 });
+
+test('mdLite renders local Markdown pictures within preview roots only', () => {
+  const html = mdLite('![Бараћи](~/Downloads/a&b.png)');
+  assert.ok(html.includes('alt="Бараћи"'));
+  assert.ok(html.includes('/api/locate-file?image=1&amp;p=%2Fhome%2Fu%2FDownloads%2Fa%26b.png'));
+  assert.deepStrictEqual(fileLinks('![](/home/u/dev/.pasted/x.jpg)'), ['/home/u/dev/.pasted/x.jpg']);
+  for (const path of ['/home/u/private.png', '~/Downloads/../private.png', '~/Downloads/a.svg', 'https://example.org/x.png'])
+    assert.ok(!mdLite('![x](' + path + ')').includes('<img'));
+  assert.ok(!mdLite('`![x](~/Downloads/x.png)`').includes('<img'));
+});
+
+test('adjacent image previews wrap naturally while prose retains line breaks', () => {
+  const pic = '![chart](~/Downloads/chart.png)';
+  const html = mdLite([pic, pic, pic, 'caption', pic].join('\n\n'));
+  assert.equal(html.split('</a> <a').length, 3);
+  assert.ok(html.includes('</a><br><br>caption<br><br><a'));
+});

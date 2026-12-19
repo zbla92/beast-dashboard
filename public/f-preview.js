@@ -63,15 +63,17 @@ FEAT.preview = (() => {
     const m = $('#modal'); m.classList.remove('hidden');
     const stopListening = () => { document.removeEventListener('keydown', onKey, true); current.close = null; };
     const close = () => { stopListening(); m.replaceChildren(); m.classList.add('hidden'); };
+    const at = gallery.indexOf(abs);
+    const canBrowse = at >= 0 && gallery.length > 1;
+    const move = step => open(gallery[(at + step + gallery.length) % gallery.length], 0, gallery);
     const onKey = e => {
       if (!box.isConnected || m.classList.contains('hidden')) { stopListening(); return; }
       if (document.querySelector('.drawx')) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
       const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-      const at = gallery.indexOf(abs);
-      if (!step || at < 0 || gallery.length < 2 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest?.('video, iframe')) return;
+      if (!step || !canBrowse || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest?.('video, iframe')) return;
       e.preventDefault(); e.stopPropagation();
-      open(gallery[(at + step + gallery.length) % gallery.length], 0, gallery);
+      move(step);
     };
     document.addEventListener('keydown', onKey, true);
     current.close = close;
@@ -86,6 +88,8 @@ FEAT.preview = (() => {
       h('div', { class: 'sh' },
         fileIcon(where.name),
         h('div', { class: 'fpv-title' }, h('b', { title: where.name }, where.name), h('span', { class: 'dim', title: abs }, shortPath(abs) + ' · ' + fmtB(where.size))),
+        canBrowse ? h('button', { class: 'btn sm icon', 'aria-label': 'Previous image', onclick: () => move(-1) }, '←') : null,
+        canBrowse ? h('button', { class: 'btn sm icon', 'aria-label': 'Next image', onclick: () => move(1) }, '→') : null,
         drawBtn,
         copyBtn,
         navigator.standalone ? null : h('a', { class: 'btn sm ghost icon', href: rawUrl(where, true), target: '_blank', rel: 'noopener', title: 'open in a new tab', 'aria-label': 'open in a new tab' }, gico('↗', 15)),
@@ -108,7 +112,12 @@ FEAT.preview = (() => {
   }, true);
 
   const isPicture = path => /\.(png|jpe?g|gif|webp)$/i.test(path);
-  const imagesOf = hit => hit.classList.contains('timg') ? [...new Set([...(hit.closest('.conv') || document).querySelectorAll('.timg')].map(x => x.dataset.path))] : [];
+  const imagesOf = hit => {
+    const tool = hit.classList.contains('timg');
+    if (!tool && !hit.querySelector('.chat-image')) return [];
+    const scope = tool ? hit.closest('.conv') || document : hit.closest('.ttext') || hit.parentElement;
+    return [...new Set([...scope.querySelectorAll(tool ? '.timg' : '.mpath:has(> .chat-image)')].map(x => x.dataset.path))];
+  };
   const thumbs = new IntersectionObserver(entries => {
     for (const en of entries) {
       if (!en.isIntersecting) continue;

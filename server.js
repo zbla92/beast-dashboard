@@ -1056,6 +1056,10 @@ async function api(req, res, url) {
     const root = await fsRoot(hit.id); if (!root) return json(res, 404, { error: 'not in a project, Downloads or uploads' });
     const r = files.info(root.path, hit.rel);
     if (r.error) return json(res, 404, { error: r.error });
+    if (url.searchParams.get('image') === '1') {
+      if (!/\.(png|jpe?g|gif|webp)$/i.test(r.path)) return json(res, 400, { error: 'not an image' });
+      return files.stream(root.path, r.path, res, true, req.headers.range);
+    }
     return json(res, 200, { id: hit.id, rel: r.path, name: path.basename(r.path), size: r.size, mtime: r.mtime });
   }
   if (m === 'GET' && parts[0] === 'paths' && parts[1]) {
