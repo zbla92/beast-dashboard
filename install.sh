@@ -114,9 +114,15 @@ log "agent rules for Claude Code and the same rules and skills for Codex logins 
 node bin/agent-rules.js --ask || { rc=$?; [ "$rc" = 130 ] && exit 130; echo "agent rules skipped, see docs/guide/agent-rules.md"; }
 
 log "linger (the services keep running without an active login session)"
-sudo loginctl enable-linger "$USER"
+if [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null || true)" = yes ]; then
+  echo "  already on"
+else
+  sudo loginctl enable-linger "$USER"
+fi
 
-if command -v tailscale >/dev/null && command -v ufw >/dev/null; then
+if [ -n "${BD_UPDATED:-}" ]; then
+  log "firewall: left as the install set it"
+elif command -v tailscale >/dev/null && command -v ufw >/dev/null; then
   log "ufw: allow everything in on tailscale0 (dashboard + project ports reachable from your devices)"
   sudo ufw allow in on tailscale0 comment 'tailnet: beast-dash + dev ports' >/dev/null
   sudo ufw status | grep -i tailscale0 || true

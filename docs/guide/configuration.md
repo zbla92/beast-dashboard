@@ -18,6 +18,7 @@ features that are gone (from before 4.0) stay in the file and are ignored:
 | `autoRestore` | `false` | bring Claude sessions back automatically after a reboot |
 | `autoResume` | `false` | a chat that hits a usage limit sends "continue" a minute after the limit resets |
 | `claudeAutoUpdate` | `true` | update Claude Code hourly; off shows an Update button on Home instead |
+| `dashUpdate` | `true` | ask GitHub once an hour for a new Beast Dash release and show a window with **Update now** — see [Update](install.md#update); `false` sends nothing |
 | `chatAutoUpgrade` | `true` | move chats to a new Claude Code build once it passes the test start |
 | `hiddenNav` | `[]` | sidebar items to hide: `code`, `bots`, `downloads` |
 | `accountLabels` | `{personal: 'Personal', company: 'Company'}` | display names of the two Claude logins (`~/.claude`, `~/.claude-company`), and of any other login by its id, Codex ones too |

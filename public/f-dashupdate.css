@@ -1,0 +1,10 @@
+.box.dup { display: flex; flex-direction: column; }
+@media (min-width: 901px) {
+  .modal .box.confirm.dup { width: min(560px, 94vw); max-height: min(80vh, 720px); }
+}
+@media (max-width: 900px) {
+  .modal:not(.palette) .box.confirm.dup { width: 100%; max-height: 80dvh; }
+}
+.box.dup .cf-body { flex: none; }
+.box.dup .dup-notes { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 22px; border-top: 1px solid var(--line); font-size: var(--fs-md); line-height: 1.5; }
+.box.dup .foot { flex: none; }

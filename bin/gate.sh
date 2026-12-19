@@ -323,6 +323,14 @@ r="$(pp poweroff '{"confirm":true}')"; [ "$r" = 409 ] && ok "poweroff in a test 
 json /api/state; [ "$(jq_ '"powerOff" in d.host && d.host.powerOff === null && d.settings.shutdownButton === true')" = true ] && ok "state: host.powerOff null until a shutdown was tried" || fail "state host.powerOff / settings.shutdownButton"
 r="$(pp settings '{"shutdownButton":false}')"; [ "$r" = 200 ] || fail "settings shutdownButton:false -> $r"
 
+echo "== dashboard update (a test copy never asks GitHub and never updates itself)"
+r="$(pp dash-update '{}')"; [ "$r" = 400 ] && ok "dash-update without op -> 400" || fail "dash-update without op -> $r"
+r="$(pp dash-update '{"op":"start"}')"; [ "$r" = 409 ] && ok "dash-update start without a new release -> 409" || fail "dash-update start without a new release -> $r $(head -c 200 /tmp/gate-$$.body)"
+for h in "Origin: https://evil.example" "Sec-Fetch-Site: cross-site"; do
+  r="$(pp dash-update '{"op":"start"}' -H "$h")"; [ "$r" = 403 ] && ok "dash-update with $h -> 403" || fail "dash-update with $h -> $r"
+done
+json /api/state; [ "$(jq_ '"update" in d.host && d.host.update === null && d.settings.dashUpdate === true')" = true ] && ok "state: host.update null without a new release" || fail "state host.update / settings.dashUpdate"
+
 echo "== idle stop (settings.idleStopHours; a test copy never sweeps)"
 for v in -1 0.5 73 '"3"'; do r="$(pp settings "{\"idleStopHours\":$v}")"; [ "$r" = 400 ] && ok "settings idleStopHours $v -> 400" || fail "settings idleStopHours $v -> $r"; done
 r="$(pp settings '{"idleStopHours":2}')"; [ "$r" = 200 ] && ok "settings idleStopHours 2 -> 200" || fail "settings idleStopHours 2 -> $r"

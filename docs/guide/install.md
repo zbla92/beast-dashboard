@@ -88,6 +88,12 @@ its verification, and what to say when something is missing. Point your agent at
 
 ## Update
 
+When a new release is out, a window in the dashboard says so, with what is new in it. **Update now** opens a chat in the
+folder the dashboard runs from: Claude runs the update below, checks that the dashboard came back, and if something
+stops it, says what is wrong and asks before it fixes anything. **Later** closes the window on every device for that
+version; the line on Home stays. The check asks GitHub once an hour which release is the latest and sends nothing about
+you; switch it off in Settings → Sessions. From 4.4.1 or older, update by hand once:
+
 ```bash
 ./install.sh --update          # ./install-mac.sh --update on a Mac
 ```

@@ -61,8 +61,8 @@ your projects and it runs your Claude Code sessions as chats you can follow from
   from the chat bar, and the cost per model under the Home spend chart.
 - **Sleep and Shut down (optional)** — buttons that suspend the server with a wake alarm, or power it off
   ([setup](configuration.md#sleep-button-optional)).
-- **Updates itself** — open pages reload into a new build on their own when idle, and Claude Code is kept
-  up to date.
+- **Updates itself** — a window says when a new release is out, and **Update now** lets Claude install it in a chat you
+  can watch; open pages reload into a new build on their own when idle, and Claude Code is kept up to date.
 
 tmux sessions that are not chats show their pane as read-only text. It runs on a home server, a VPS or
 any Linux machine you can SSH into, and on a Mac. No accounts, no cloud, nothing leaves your tailnet.

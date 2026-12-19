@@ -68,6 +68,7 @@ const idleStop = idlestop.createIdleStop({ hours: () => settings.get().idleStopH
 const headless = require('./lib/headless');
 const claudever = require('./lib/claudever');
 const claudeupdate = require('./lib/claudeupdate');
+const dashupdate = require('./lib/dashupdate');
 claudever.init({ stateDir: STATE, versionsDir: process.env.BD_CLAUDE_VERSIONS, link: process.env.BD_CLAUDE_LINK, fake: TEST && !(process.env.BD_CLAUDE_VERSIONS && process.env.BD_CLAUDE_LINK) ? (process.env.BD_FAKE_CLAUDE || 'claude') : null, onChange: (st, prev) => { pushStateLater(); if (st.using && st.using !== prev) setTimeout(rollChats, 0); } });
 headless.init({ port: settings.get().port, test: TEST, claudeBin: () => claudever.chatBin() });
 const specialists = require('./lib/specialists');
@@ -288,7 +289,7 @@ let lastStateJson = '';
 function stateObj() {
   icons.poll(projects);
   const s = settings.get();
-  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { version: VERSION, test: TEST, nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, devRootIssue, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), planAuto: planAuto.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), problems: problems.unseen(), setupScan: setupScan.brief(), stats: sys.latest(), statsHistory: sys.history() };
+  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { version: VERSION, update: dashUpdate.status(), test: TEST, nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, devRootIssue, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), planAuto: planAuto.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), problems: problems.unseen(), setupScan: setupScan.brief(), stats: sys.latest(), statsHistory: sys.history() };
 }
 let ACCTS = null, acctsAt = 0;
 const nameSuffix = () => new RegExp('-(' + [...new Set([...accounts(), 'company'])].filter(a => a !== 'personal').join('|') + ')$');
@@ -952,6 +953,15 @@ function planSweep() {
     planStore.sweep(planFinishedPush, { projects });
   } catch (e) { console.error('plan sweep', e); }
 }
+const dashUpdate = dashupdate.create({
+  version: VERSION, root: __dirname, port: () => settings.get().port, settings,
+  startChat: b => TEST ? { status: 409, body: { error: 'a test copy never updates itself' } } : newChat(b),
+  chatAlive: name => !snapshotReady || snapshot.sessions.some(s => s.name === name),
+  onChange: () => pushState(false),
+  ...(TEST ? { originUrl: async () => 'https://github.com/test/test.git', fetchRelease: async () => readJson(process.env.BD_FAKE_RELEASE || '', null) } : {}),
+});
+if (!TEST) dashUpdate.watch();
+else if (process.env.BD_FAKE_RELEASE) dashUpdate.check().catch(e => console.error('beast dash update check:', e.message));
 async function saveSettings(b) {
   if (b.idleStopHours !== undefined && !idlestop.validHours(b.idleStopHours)) return { error: 'idleStopHours: 0 (off) or 1 to 72 hours' };
   const plansBefore = !!settings.get().plans;
@@ -1296,6 +1306,10 @@ async function api(req, res, url) {
       const r = await miseUpgrade; if (r.ok) CLAUDE_UPDATE = null;
       await claudeVersion(true); pushState(true);
       return json(res, r.ok ? 200 : 500, r.ok ? { ok: true, installed: CLAUDE_VERSION } : { error: (r.stderr || r.stdout).trim().split('\n').slice(-3).join('\n') || 'mise upgrade failed' });
+    }
+    case 'dash-update': {
+      const r = b.op === 'start' ? await dashUpdate.start(b.account) : b.op === 'later' ? dashUpdate.later(b.version) : { status: 400, body: { error: 'op?' } };
+      return json(res, r.status, r.body);
     }
     case 'claude-restart': {
       if (SWITCHING.has(String(b.session || ''))) return json(res, 409, { error: 'busy' });
