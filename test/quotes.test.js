@@ -394,3 +394,10 @@ test('mdLite renders local Markdown pictures within preview roots only', () => {
     assert.ok(!mdLite('![x](' + path + ')').includes('<img'));
   assert.ok(!mdLite('`![x](~/Downloads/x.png)`').includes('<img'));
 });
+
+test('adjacent image previews wrap naturally while prose retains line breaks', () => {
+  const pic = '![chart](~/Downloads/chart.png)';
+  const html = mdLite([pic, pic, pic, 'caption', pic].join('\n\n'));
+  assert.equal(html.split('</a> <a').length, 3);
+  assert.ok(html.includes('</a><br><br>caption<br><br><a'));
+});

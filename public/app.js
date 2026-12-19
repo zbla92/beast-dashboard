@@ -2173,6 +2173,7 @@ function mdLite(t) {
     x = x.replace(/(?:^|\n)((?:\|[^\n]*\|\s*\n)+)/g, (m, block) => { const rows = block.trim().split('\n').map(r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim())); if (rows.length < 2 || !rows[1].every(c => /^:?-{2,}:?$/.test(c))) return m; const head = rows[0], body = rows.slice(2); return '\n<table class="mtbl"><thead><tr>' + head.map(c => '<th>' + c + '</th>').join('') + '</tr></thead><tbody>' + body.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>\n'; });
     // links: [text](url) and bare URLs, http(s) only so a link can't run script here; `code` spans are matched first and left for the rule below
     const links = [];
+    const pictures = new Set();
     const keep = html => '\u0000' + (links.push(html) - 1) + '\u0000';
     const inlineLabel = txt => txt.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
     const fileLink = (raw, label) => {
@@ -2187,6 +2188,7 @@ function mdLite(t) {
       if (filePath && m.startsWith('!')) {
         const abs = chatFilePath(filePath);
         if (!abs || !/\.(png|jpe?g|gif|webp)$/i.test(abs)) return m;
+        pictures.add(links.length);
         const src = '/api/locate-file?image=1&amp;p=' + encodeURIComponent(abs.replace(/&amp;/g, '&'));
         return keep(`<a href="#" class="mpath" data-path="${abs}" title="preview"><img class="chat-image" loading="lazy" src="${src}" alt="${fileTxt || 'image'}"></a>`);
       }
@@ -2197,6 +2199,9 @@ function mdLite(t) {
       return link ? link + m.slice(u.length) : m;
     });
     x = x.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/^(#{1,4}) (.+)$/gm, '<b class="mh">$2</b>').replace(/^[-*] (.+)$/gm, '<span class="mli">• $1</span>').replace(/^(\d+)\. (.+)$/gm, '<span class="mli"><span class="mnum">$1.</span> $2</span>');
+    // Collapse whitespace only between adjacent image placeholders.
+    if (pictures.size) x = x.replace(/\u0000(\d+)\u0000(\s*)(?=\u0000(\d+)\u0000)/g,
+      (m, a, gap, b) => pictures.has(+a) && pictures.has(+b) ? '\u0000' + a + '\u0000 ' : m);
     x = x.replace(/\u0000(\d+)\u0000/g, (m, i) => links[i] ?? '');
     return x.replace(/\n(?=<table)/g, '').replace(/(<\/table>)\n/g, '$1').replace(/^(<blockquote class="mquote">)\n/, '$1').replace(/\n<\/blockquote>$/, '</blockquote>').replace(/\n/g, '<br>');
   }).join('').replace(/(?:<br>)+(?=<blockquote class="mquote">)/g, '');
