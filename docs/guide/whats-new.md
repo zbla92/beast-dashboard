@@ -1,5 +1,14 @@
 # What's new
 
+## 4.6
+
+- **A chat no longer goes empty in the middle of an answer.** When an agent started another Claude from its own chat (a
+  script that runs `claude -p`, say), the chat could jump to that other conversation and show "nothing said yet". It now
+  stays on its own, and a chat that is already stuck like that comes back by itself. No message was lost.
+- **Diagnostics.** When something goes wrong, Settings → Tools → **Diagnostics** downloads one file to send to whoever
+  helps you: versions, what each chat was doing and the recent errors. It holds no messages, passwords or keys. See
+  [Diagnostics](diagnostics.md).
+
 ## 4.5.1
 
 - **A picture named only by its path shows in the chat too.** When a message lists files such as

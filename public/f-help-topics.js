@@ -555,6 +555,26 @@ const HELP = [
     ],
   },
   {
+    id: 'diagnostics',
+    title: 'Diagnostics',
+    icon: 'pulse',
+    short: 'One file to send when something goes wrong, so whoever helps you can see what happened without your screen.',
+    docs: 'docs/guide/diagnostics.md',
+    sections: [
+      {
+        h: 'How to use it',
+        md: [
+          '**Settings → Tools → Diagnostics → Download**, soon after the problem. Send the file and say which chat it was and roughly when.',
+          '',
+          '- In it: versions, each chat with its login, state and conversation file, and the last events and errors of the dashboard and the browser.',
+          '- Not in it: messages, chat titles, passwords, keys, settings. Your home folder shows as `~`.',
+          '- Folder and session names are in it, so look it over before you post it in public.',
+          '- Nothing is sent anywhere by itself.',
+        ].join('\n'),
+      },
+    ],
+  },
+  {
     id: 'side',
     title: 'Side chat',
     icon: 'fork',

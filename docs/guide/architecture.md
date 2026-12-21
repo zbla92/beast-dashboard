@@ -15,6 +15,7 @@ lib/expose.js        socat forwards         lib/push.js     Web Push (VAPID + ae
 lib/health.js        port health            lib/sys.js      system stats (temps kept 30 days, /api/temps?days=N)
 lib/worktrees.js     git worktrees (local only)
 lib/subagents.js     subagent transcripts
+lib/diagnostics.js   the diagnostics file    lib/eventlog.js the events in it
 public/              the UI — vanilla JS: app.js + feature modules f-*.js / f-*.css (hooks via feat())
 bin/                 hook script + installer, HTTPS setup, icon generator,
                      gate.sh (boots an isolated copy, checks every route and the guards)

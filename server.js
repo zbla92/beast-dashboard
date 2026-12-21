@@ -59,6 +59,8 @@ const wip = require('./lib/wip');
 const checkpoints = require('./lib/checkpoints');
 const settle = require('./lib/settle');
 const statelog = require('./lib/statelog');
+const eventlog = require('./lib/eventlog');
+const diagnostics = require('./lib/diagnostics');
 const side = require('./lib/side');
 const subagents = require('./lib/subagents');
 // BD_TEST=1: a test copy (own state/, own port) — loopback only, no Anthropic limits polling, no push, no scheduler, no auto-expose
@@ -678,6 +680,8 @@ headless.onEvent((name, o) => { if (o.ev === 'pending') chatAskPush(name, o.req)
 headless.onEvent((name, o) => claude.onRunner(name, o));
 claude.onChange((ev, r, prev) => { if (!codexChat(r.tmux)) checkpoints.onChange(ev, r, prev); });
 claude.onChange(statelog.onSessionChange);
+claude.onNote((kind, r, fields) => eventlog.log(kind, { tmux: r.tmux, ...fields }));
+headless.onEvent(eventlog.runnerEvents(headless.live));
 claude.onChange((ev, r) => { if (settle.onChange(ev, r)) pushState(true); });
 const rosterWatch = createRosterWatch();
 const updatedWake = new Map();
@@ -1196,6 +1200,16 @@ async function api(req, res, url) {
     const f = path.join(dir, files[files.length - 1]); const st = fs.statSync(f);
     res.writeHead(200, { 'content-type': 'application/gzip', 'content-length': st.size, 'content-disposition': `attachment; filename="beast-dash-${files[files.length - 1]}"` }); return fs.createReadStream(f).pipe(res);
   }
+  if (m === 'GET' && parts[0] === 'diagnostics') {
+    const s = settings.get(), names = new Set(snapshot.sessions.map(x => x.name));
+    const out = diagnostics.build({
+      version: VERSION, startedAt: STARTED_AT, claude: { ...claudever.status(), onPath: pathVersion() },
+      logins: logins.list(s).map(a => ({ id: a.id, provider: logins.providerOf(a.id, s) })),
+      records: claude.all(), liveOf: headless.live, inTmux: n => names.has(n),
+    });
+    res.writeHead(200, { 'content-type': 'application/json', 'content-disposition': `attachment; filename="beast-dash-diagnostics-${dayWindow(0).key}.json"` });
+    return res.end(JSON.stringify(out, null, 1));
+  }
   if (m === 'GET' && parts[0] === 'search') {
     const ctl = new AbortController(); res.on('close', () => ctl.abort());
     return json(res, 200, await search.search(url.searchParams.get('q') || '', { signal: ctl.signal }));
@@ -1354,7 +1368,7 @@ async function api(req, res, url) {
     }
     case 'claude-mute': { const name = String(b.session || ''); const set = new Set(settings.get().muted || []); if (b.muted) set.add(name); else set.delete(name); settings.update({ muted: [...set] }); pushState(true); return json(res, 200, { ok: true, muted: [...set] }); }
     case 'unit': { const u = String(b.unit || ''); if (!/^[A-Za-z0-9@._-]+\.service$/.test(u) || !['restart', 'stop', 'start'].includes(b.action)) return json(res, 400, { error: 'bad unit/action' }); const r = await run('systemctl', ['--user', b.action, u], { timeout: 20000 }); setTimeout(tick, 1500); return json(res, r.ok ? 200 : 500, r.ok ? { ok: true } : { error: r.stderr.trim() || 'failed' }); }
-    case 'clientlog': { console.log('client:', String(b.ua || '').slice(0, 60), '|', String(b.msg || '').slice(0, 300), '|', String(b.where || '').slice(0, 200)); return json(res, 200, { ok: true }); }
+    case 'clientlog': { console.log('client:', String(b.ua || '').slice(0, 60), '|', String(b.msg || '').slice(0, 300), '|', String(b.where || '').slice(0, 200)); eventlog.log('browser-error', { text: String(b.msg || ''), where: String(b.where || ''), browser: String(b.ua || '') }); return json(res, 200, { ok: true }); }
     // ---- v1.4 features ----
     case 'worktree-merge': case 'worktree-remove': case 'worktree-prune': {
       const p = proj(String(b.id || '')); if (!p || !p.isGit) return json(res, 404, { error: 'no git project' });
@@ -1669,6 +1683,7 @@ async function bindTailnet(port) {
   specialistRuns.boot().then(() => training.boot()).then(() => specialistSkills.boot()).catch(e => console.error('specialists', e));
   setPace();   // starts at the calm pace; the first client speeds it up
   planStore.watch(ev => { broadcast('plan', ev); planSweep(); });
+  eventlog.log('dashboard-started', { version: VERSION, pid: process.pid });
   planSweep();
   setInterval(planSweep, 60000);
   for (const id of accounts()) if (logins.providerOf(id, s) === 'codex') authLogin.api('check', { account: id });
@@ -1693,6 +1708,7 @@ function logStray(kind, e) {
     if (lastLogged.size > 200) lastLogged.clear();
     lastLogged.set(key, now);
     console.error(`beast-dash: ${kind}, still running`, e);
+    eventlog.log('server-error', { what: kind, text, stack: String(e && e.stack || '') });
     if (now - (sysAlertAt.get('stray') || 0) < 3600e3 || !pushAllowed('system')) return;
     sysAlertAt.set('stray', now);
     push.notify({ title: '⚠️ Dashboard error, still running', body: oneLine(text, 80), url: '/?view=home', tag: 'sys-stray' }).catch(() => {});

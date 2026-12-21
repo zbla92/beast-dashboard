@@ -418,7 +418,10 @@ FONTS="$(curl -s -m 5 "$B$FONTCSS" | grep -oE '/vendor/fonts/[^)]+\.woff2' | sor
 [ -n "$FONTS" ] || fail "no self-hosted fonts in ${FONTCSS:-the font stylesheet}"
 for f in $FONTS; do r="$(curl -s -m 5 -o /dev/null -w '%{http_code} %{content_type}' "$B$f")"; [ "$r" = "200 font/woff2" ] || fail "GET $f -> $r"; done
 [ -n "$FONTS" ] && ok "fonts served same-origin ($(echo "$FONTS" | wc -l) woff2)"
-shell() { curl -s -m 5 -D - -o /dev/null "$B/" | tr -d '\r' | grep -i '^x-bd-shell:' | cut -d' ' -f2; }
+json /api/diagnostics
+[ "$(jq_ 'Array.isArray(d.chats)&&d.events.some(e=>e.kind==="dashboard-started")&&!JSON.stringify(d).includes(require("os").homedir())')" = true ] && ok "diagnostics: chats, events, no home folder" || fail "diagnostics shape $(head -c 200 /tmp/gate-$$.body)"
+r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: cross-site' "$B/api/diagnostics")"; [ "$r" = 403 ] && ok "GET diagnostics cross-site -> 403" || fail "GET diagnostics cross-site -> $r"
+shell() { curl -s -m 5 -D - -o /dev/null "$B/"| tr -d '\r' | grep -i '^x-bd-shell:' | cut -d' ' -f2; }
 json /api/version
 [ "$(jq_ 'd.deviceCache')" = true ] && [ -z "$(shell)" ] && ok "device cache on by default (no x-bd-shell)" || fail "device cache default: deviceCache=$(jq_ 'd.deviceCache') x-bd-shell=$(shell)"
 cp "$TMP/state/settings.json" "$TMP/settings.keep"

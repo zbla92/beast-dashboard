@@ -13,6 +13,7 @@
 - [Bots](bots.md) — standing agents with their own chat, memory, credentials and calls: the model, the icon rule, teaching and the API (formerly Specialists)
 - [Secrets and sudo](secrets.md) — `bd-secret` and `bd-sudo`: a chat asks for a key or the sudo password on a card, and the value never enters the conversation
 - [Problem reports](problems.md) — `bd-report`: a chat, often a run nobody watches, reports a missing file, a failing credential or a broken tool to the dashboard and carries on
+- [Diagnostics](diagnostics.md) — one file to send when something goes wrong: what is in it, what is left out and how to read it
 - [Unattended runs](unattended.md) — bot calls: the note in front of the prompt, the clock hook and the time budget
 - [Agent rules](agent-rules.md) — three opt-in sets for your `CLAUDE.md`: dashboard, context, code
 - [How it fits together](architecture.md) — the code layout
