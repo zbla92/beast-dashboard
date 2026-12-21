@@ -12,12 +12,6 @@
 .fp2-ring .a { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray .3s; }
 .fp2-ring.full .a { stroke: var(--green); }
 .fp2-dot { position: absolute; top: -2px; right: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 2px var(--bg2); }
-.titem .fp2-rail { flex: none; align-self: center; margin-right: 4px; }
-.rrow .fp2-rail { flex: none; align-self: center; margin-left: auto; }
-.rrow .fp2-dot { box-shadow: 0 0 0 2px var(--bg2); }
-.rrow.on .fp2-dot { box-shadow: 0 0 0 2px var(--panel2); }
-.titem .fp2-dot { box-shadow: 0 0 0 2px var(--panel); }
-.titem.on .fp2-dot { box-shadow: 0 0 0 2px var(--panel2); }
 
 .termmain.fp2-open { position: relative; }
 .termmain.fp2-open .termframes { margin-right: min(380px, 38vw); }

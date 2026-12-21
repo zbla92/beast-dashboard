@@ -84,7 +84,7 @@ button.pk-rh { width: 100%; border: 0; background: none; font-family: inherit; t
 .pk-ret:hover { background: var(--fill2); }
 .pk-ret:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .pk-ret b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.pk-ret .rdot { margin-top: 0; }
+.pk-ret .rdot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--st-idle); }
 .pk-ret .pk-rs { margin-left: auto; color: var(--dim); white-space: nowrap; }
 .pk-ret svg { flex: none; color: var(--dim); }
 .pk-ret.st-working .rdot { background: var(--st-work); animation: breathe 1.6s ease-in-out infinite; }

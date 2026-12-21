@@ -5,20 +5,29 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'f-railflat.js'), 'utf8');
+const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+const pathsLine = app.match(/^const withoutLeadingPaths = .*$/m)[0];
 
 const boot = () => {
-  const FEAT = { problems: { previewOf: t => t } };
-  vm.runInNewContext(src, {
+  const FEAT = {};
+  const ctx = {
     FEAT,
     isNewChat: name => /^claude-chat-/.test(name),
     chatTitle: cl => cl.label || cl.title || 'New chat',
-    withoutLeadingPaths: s => s,
-    shortPrompt: s => s,
-  });
+    instOf: it => it.inst || { wt: null, n: null },
+    home: p => p.replace('/home/me/', '~/'),
+    pillKey: cl => cl?.pill || null,
+    displayState: cl => cl.state,
+    ago: ts => ts + 'm',
+    orgGroups: list => [{ org: '', items: list.filter(x => !x.org) }, { org: 'acme', items: list.filter(x => x.org) }],
+    h: (tag, attrs, ...kids) => ({ tag, attrs, kids }),
+  };
+  vm.runInNewContext(pathsLine + '; this.withoutLeadingPaths = withoutLeadingPaths;\n' + src, ctx);
   return FEAT.railflat;
 };
 
-const item = (name, claude) => ({ name, claude });
+const item = (name, claude, more) => ({ name, claude, pid: 'p', project: 'proj', ...more });
+const names = (it, kind = 'claude') => ({ ...boot().names(it, kind) });
 
 test('strip drops a title equal to the project name', () => {
   assert.strictEqual(boot().strip('beast', 'Beast'), '');
@@ -39,24 +48,43 @@ test('strip leaves hyphenated words and other titles alone', () => {
   assert.strictEqual(strip('beast', 'other'), 'other');
 });
 
-test('single row: project is the bold name, title the second line', () => {
-  const r = boot().names(item('claude-a', { label: 'Report' }), 'proj', false, 'fb', 'plain');
-  assert.deepStrictEqual({ ...r }, { name: 'proj', line: 'Report' });
+test('a row is named after its chat, with the project beside it', () => {
+  assert.deepStrictEqual(names(item('claude-a', { label: 'Report' })), { name: 'Report', where: 'proj' });
+  assert.deepStrictEqual(names(item('claude-a', { title: 'proj: Scaling' }, { inst: { wt: null, n: 2 } })), { name: 'Scaling', where: 'proj · #2' });
 });
 
-test('single row with a title equal to the project falls back to the last prompt', () => {
-  const r = boot().names(item('claude-a', { label: 'proj', lastPrompt: 'do research' }), 'proj', false, 'fb', 'plain');
-  assert.deepStrictEqual({ ...r }, { name: 'proj', line: 'do research' });
+test('a chat without a title of its own is named after the project, told apart by its number or worktree', () => {
+  assert.deepStrictEqual(names(item('claude-a', { label: 'proj' })), { name: 'proj', where: '' });
+  assert.deepStrictEqual(names(item('claude-a', {}, { inst: { wt: null, n: 2 } })), { name: 'proj', where: '#2' });
+  assert.deepStrictEqual(names(item('claude-a', {}, { inst: { wt: { name: 'login' }, n: null } })), { name: 'proj', where: 'login' });
 });
 
-test('row without a project keeps the title, then the fallback, as the bold name', () => {
-  const { names } = boot();
-  assert.strictEqual(names(item('claude-chat-1', { title: 'Chat' }), null, false, 'fb', 'plain').name, 'Chat');
-  assert.strictEqual(names(item('sh-1', {}), null, false, 'sh-1', 'plain').name, 'sh-1');
+test('a chat outside every project keeps its title and says no project', () => {
+  assert.deepStrictEqual(names(item('claude-chat-1', { title: 'Chat' }, { pid: null, project: 'me' })), { name: 'Chat', where: '' });
 });
 
-test('indented row: stripped title, else the non-label fallback', () => {
-  const { names } = boot();
-  assert.strictEqual(names(item('claude-a', { title: 'proj: Scaling' }), 'proj', true, 'proj', '#2').name, 'Scaling');
-  assert.strictEqual(names(item('claude-a', { label: 'proj' }), 'proj', true, 'proj', '#2').name, '#2');
+test('a link at the start of a title is left out when words follow it', () => {
+  assert.strictEqual(names(item('claude-a', { title: 'https://app.example.com/t/1 read this' })).name, 'read this');
+  assert.strictEqual(names(item('claude-a', { title: '/tmp/a.png /tmp/b.png fix this' })).name, 'fix this');
+  assert.strictEqual(names(item('claude-a', { title: 'https://app.example.com/t/thread-1' })).name, 'thread-1');
+});
+
+test('dev servers show their script and port, shells their folder', () => {
+  assert.deepStrictEqual(names(item('bd_x', null, { label: 'dev', ports: [{ port: 3000 }] }), 'dev'), { name: 'proj', where: 'dev :3000' });
+  assert.deepStrictEqual(names(item('sh', null, { cwd: '/home/me/x' }), 'other'), { name: 'sh', where: '~/x' });
+});
+
+test('the right side says what to do, or how long it has been', () => {
+  const { status } = boot();
+  assert.deepStrictEqual([...status(item('a', { state: 'permission', pill: 'perm', since: 1 })).kids], ['Allow']);
+  assert.deepStrictEqual([...status(item('a', { state: 'permission', pill: 'input', since: 1 })).kids], ['Answer']);
+  assert.deepStrictEqual([...status(item('a', { state: 'working', pill: 'working', since: 4 })).kids], ['4m']);
+  assert.deepStrictEqual([...status(item('a', { state: 'ended', since: 4 })).kids], ['Exited']);
+  assert.strictEqual(status(item('a', { state: 'unknown', since: 4 })), null);
+  assert.strictEqual(status(item('a', null)), null);
+});
+
+test('sections: one per company, then dev servers and shells, none of them empty', () => {
+  const list = boot().sections({ claude: [item('a', {}), item('b', {}, { org: 'acme' })], dev: [item('d', null)], other: [] });
+  assert.deepStrictEqual([...list].map(s => [s.title, s.kind, s.items.length]), [['', 'claude', 1], ['acme', 'claude', 1], ['Dev servers', 'dev', 1]]);
 });

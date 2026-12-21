@@ -272,11 +272,6 @@ body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .
 .turn.user.shell .mcode { margin: 4px 0; }
 
 .termside-head { border-bottom: 1px solid var(--line); }
-.titem { min-height: 0; padding: 11px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); box-shadow: var(--hl-soft); }
-.titem:hover { background: var(--panel2); }
-.titem.on { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--panel2); }
-.titem .tn { font-size: 15px; }
-.titem .fp2-rail { margin-right: 0; }
 .ibx-row { border-radius: 16px; background: var(--panel); box-shadow: var(--hl-soft); }
 .ibx-row.st-permission { background: color-mix(in srgb, var(--perm) 8%, var(--panel)); }
 .sa-row, .sa-result, .sa-pre { border-radius: 12px; background: var(--panel); }
@@ -321,7 +316,6 @@ body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .
   .conv .reqs > .rq .btn { min-height: 44px; }
   .conv .reqs > .rq .askrow { flex-wrap: wrap; }
   .rqpill { height: 40px; }
-  .titem .tn { font-size: var(--fs-lg); }
 }
 
 @media (prefers-reduced-transparency: reduce) {

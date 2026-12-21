@@ -1,11 +1,3 @@
-.sp-head { margin-top: 14px; }
-.sp-head svg { flex: none; align-self: center; }
-.sp-head .rail-t { cursor: default; }
-.sp-head .rail-t:hover { color: var(--muted); }
-.rrow.k-spec .rnm em { text-transform: none; }
-.rrow.k-spec.st-error .rdot { background: var(--st-err); }
-.sp-empty { padding: 4px 10px; }
-.titem.spec .sp-tile { flex: none; }
 .modal .box.spbox { width: min(760px, 95vw); height: min(720px, 90vh); display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-5); }
 .modal .box.spbox .sh > h3 { display: flex; align-items: center; gap: var(--sp-2); height: auto; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: var(--fs-xl); line-height: 1.3; }
 .modal .box.spbox > .sh { margin-left: 0; margin-right: 0; }
@@ -42,7 +34,6 @@
   .sp-home-m { grid-column: 2 / -1; grid-row: 2; }
 }
 .sp-tile { flex: none; display: inline-grid; place-items: center; border-radius: 7px; font-size: 11px; font-weight: 700; color: #fff; }
-.rrow.k-spec-run { margin-left: 18px; }
 .sp-botchip { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .sp-botname { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sp-called { padding: 0 6px; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

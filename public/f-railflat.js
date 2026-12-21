@@ -2,6 +2,7 @@
 (() => {
   const LEAD = /^[\s:–—·|]/;
   const SEP = /^[\s:\-–—·|]+/;
+  const WORD = { perm: 'Allow', input: 'Answer', done: 'Done', failed: 'Error', limit: 'Limit', stopped: 'Stopped' };
 
   function strip(project, text) {
     if (!text || !project) return text || '';
@@ -12,21 +13,42 @@
     return t;
   }
 
-  function names(it, project, tuck, fallback, plain) {
+  function names(it, kind) {
+    if (kind === 'dev') return { name: it.rename || it.project, where: [it.label, ...it.ports.map(p => ':' + p.port)].filter(Boolean).join(' ') };
+    if (kind === 'other') return { name: it.rename || it.name, where: home(it.cwd) };
     const cl = it.claude;
-    const raw = isNewChat(it.name) ? chatTitle(cl) : (cl?.label || withoutLeadingPaths(cl?.title) || '');
-    const title = strip(project, raw);
-    if (project && !tuck) return { name: project, line: title || (cl?.lastPrompt ? shortPrompt(withoutLeadingPaths(FEAT.problems.previewOf(cl.lastPrompt))) : '') };
-    if (tuck) return { name: title || plain, line: '' };
-    return { name: title || fallback, line: '' };
+    const inst = instOf(it);
+    const project = it.pid ? it.project : '';
+    const title = strip(project, isNewChat(it.name) ? chatTitle(cl) : (cl?.label || withoutLeadingPaths(cl?.title) || ''));
+    const copy = inst.wt ? inst.wt.name : inst.n ? '#' + inst.n : '';
+    return title ? { name: title, where: [project, copy].filter(Boolean).join(' · ') } : { name: it.project, where: copy };
   }
 
-  function group(g, row) {
-    if (g.items.length === 1) return [row(g.items[0], 'claude', false, g.pid ? g.project : null)];
-    return [h('div', { class: 'rgrp-p flat' },
-      h('div', { class: 'rproj', title: g.items.length + ' Claude sessions on ' + g.project }, avatar(g.pid, 'sm'), h('b', null, g.project), h('em', null, String(g.items.length))),
-      ...g.items.map(it => row(it, 'claude', true, g.pid ? g.project : null)))];
+  const sections = S3 => [
+    ...orgGroups(S3.claude).map(og => ({ title: og.org, kind: 'claude', items: og.items })),
+    { title: 'Dev servers', kind: 'dev', items: S3.dev },
+    { title: 'Shells', kind: 'other', items: S3.other },
+  ].filter(s => s.items.length);
+
+  const css = (it, kind, active) => `k-${kind}${it.claude ? ' st-' + stCss(displayState(it.claude)) : ''}${needsYou(it.claude) ? ' need' : ''}${it.claude?.settled ? ' settled' : ''}${active ? ' on' : ''}`;
+
+  const icon = (it, kind) => h('span', { class: 'rav' }, kind === 'other' ? ico('terminal', 15) : avatar(it.pid, 'sm'), h('i', { class: 'rdot' }));
+
+  function status(it) {
+    const cl = it.claude;
+    const word = WORD[pillKey(cl, it.name)];
+    if (word) return h('span', { class: 'rst' }, word);
+    if (cl?.state === 'ended') return h('span', { class: 'rst' }, 'Exited');
+    return cl?.since && displayState(cl) !== 'unknown' ? h('span', { class: 'rage' }, ago(cl.since).replace(/\.\d+/, '')) : null;
   }
 
-  FEAT.railflat = { names, group, strip };
+  function tip(it, kind) {
+    const cl = it.claude;
+    const n = names(it, kind);
+    if (!cl) return [it.name, n.where].join(' · ');
+    const settled = cl.settled ? (cl.settled.until ? 'snoozed' : 'settled') : '';
+    return [it.name, n.name, n.where, stateLabel(cl), settled, multiAcct() ? acct(it.account) : '', 'right-click for options'].filter(Boolean).join(' · ');
+  }
+
+  FEAT.railflat = { names, strip, sections, css, icon, status, tip };
 })();

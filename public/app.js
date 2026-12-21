@@ -246,12 +246,6 @@ function setFocus(on) { TERM.focus = on; localStorage.setItem('bd.focus', on ? '
 const chatWide = () => localStorage.getItem('bd.chatWide') === '1';
 function setChatWide(on) { localStorage.setItem('bd.chatWide', on ? '1' : '0'); document.body.classList.toggle('chat-wide', on); }
 document.body.classList.toggle('chat-wide', chatWide());
-const railLayout = () => localStorage.getItem('bd.railLayout') === 'cards' ? 'cards' : 'flat';
-document.body.classList.toggle('rail-flat', railLayout() === 'flat');
-function setRailLayout(v) {
-  localStorage.setItem('bd.railLayout', v); document.body.classList.toggle('rail-flat', v === 'flat');
-  renderRail();
-}
 function setMode(mode) { if (TERM.active && isChatSess(TERM.active)) TERM.view[TERM.active] = mode; renderTermPanel(true); renderChatPane(true); }
 // Chat mode for the active session: the conversation view in place of the pane view (same tmux session underneath)
 function chatSelected(pane) {
@@ -704,7 +698,7 @@ function newTerminalModal() {
   renderOpts(); renderList(); if (!IS_PHONE) setTimeout(() => inp.focus(), 0);
 }
 const isNewChat = name => /^claude-chat-\d{6}-\d{4}/.test(name || '');
-const withoutLeadingPaths = s => s && (s.replace(/^(?:\/\S+(?:\s+|$))+/, '') || s.split('/').pop());
+const withoutLeadingPaths = s => s && (s.replace(/^(?:(?:https?:\/)?\/\S+(?:\s+|$))+/, '') || s.split('/').pop());
 const shortPrompt = s => s && (s.length > 40 ? s.slice(0, 39) + '…' : s);
 const chatTitle = cl => (cl && (cl.label || withoutLeadingPaths(cl.title) || shortPrompt(withoutLeadingPaths(cl.firstPrompt)))) || 'New chat';
 const sessTitle = s => isNewChat(s.name) ? chatTitle(s.claude) : (s.claude?.label || s.rename || (s.project && byId()[s.project]?.name) || s.name);
@@ -814,57 +808,32 @@ function renderTermPanel(force) {
   const S3 = termSessions();
   // The list and the bar are rebuilt only when something they show actually changed. Rebuilding them on every
   // 3-second state tick made the sidebar flicker.
-  const key = JSON.stringify([TERM.active, TERM.showList, TERM.view[TERM.active] || '', TERM.focus, S3.all.map(x => [x.name, x.claude?.mode, x.claude?.state, stateKey(x.claude), pillKey(x.claude, x.name), x.claude?.title, x.claude?.label, x.rename, x.claude?.firstPrompt, (x.claude?.projects || []).join(), x.claude?.model, x.claude?.effort, x.claude?.branch, x.claude?.worktree?.name, x.claude?.version, x.claude?.wantVersion, (S.settings.muted || []).includes(x.name), Math.floor((x.cpu || 0) / 10), x.ports.map(p => p.port)]), S.claude?.installed, S.claude?.update?.version, CLAUDE_UPGRADING, S.runtime.sessions.filter(s => s.name === TERM.active).map(s => s.project + (gitOf(byId()[s.project] || {})?.dirty || 0) + '|' + (s.claude?.ctx ? Math.round(s.claude.ctx.used / 1000) + '/' + s.claude.ctx.window + '/' + s.claude.ctx.compactAt : '')), feat('termBarKey', TERM.active)]);
+  const key = JSON.stringify([TERM.active, TERM.showList && Math.floor(Date.now() / 60000), TERM.view[TERM.active] || '', TERM.focus, S3.all.map(x => [x.name, x.claude?.mode, x.claude?.state, stateKey(x.claude), pillKey(x.claude, x.name), x.claude?.title, x.claude?.label, x.rename, x.claude?.firstPrompt, (x.claude?.projects || []).join(), x.claude?.model, x.claude?.effort, x.claude?.branch, x.claude?.worktree?.name, x.claude?.since, x.claude?.settled?.at, x.claude?.version, x.claude?.wantVersion, (S.settings.muted || []).includes(x.name), x.ports.map(p => p.port)]), S.claude?.installed, S.claude?.update?.version, CLAUDE_UPGRADING, S.runtime.sessions.filter(s => s.name === TERM.active).map(s => s.project + (gitOf(byId()[s.project] || {})?.dirty || 0) + '|' + (s.claude?.ctx ? Math.round(s.claude.ctx.used / 1000) + '/' + s.claude.ctx.window + '/' + s.claude.ctx.compactAt : '')), feat('termBarKey', TERM.active)]);
   const chatOn = TERM.active && chatMode(TERM.active);
   $('#term-pane').classList.toggle('on', !!TERM.active && !chatOn);
   $('#term-chat').classList.toggle('hidden', !chatOn);
   syncPane();
   feat('termShown');
-  if (!force && key === TERM.listKey) return;
+  if (!FEAT.railflat || (!force && key === TERM.listKey)) return;
   TERM.listKey = key;
   const list = $('#term-list'); list.innerHTML = '';
-  let idx = 0;
-  // Sidebar card: avatar · name + account · state pill + model · branch / title. Three clear lines, actions on hover.
-  const item = (it, kind, sub) => {
-    const isActive = TERM.active === it.name; const cl = it.claude; const i = kind === 'claude' ? instOf(it) : null;
-    const where = i && (i.wt ? h('span', { class: 'grp wt', title: i.wt.path ? 'git worktree · ' + home(i.wt.path) : 'git worktree' }, ico('branch', 12), ' ' + i.wt.name + (i.branch && i.branch !== i.wt.name ? ' · ' + i.branch : '')) : i.branch ? h('span', { class: 'grp', title: 'branch' }, ico('branch', 12), ' ' + i.branch) : null);
-    const name = kind === 'claude' ? (sub ? h('span', { class: 'inst' }, gl(i.label, 12)) : isNewChat(it.name) ? chatTitle(cl) : (cl?.label || it.project)) : it.rename || (kind === 'dev' ? it.project : it.name);
-    const acctTag = kind === 'claude' && multiAcct() && it.account !== 'personal' ? h('span', { class: 'badge tag acc ' + it.account }, acctName(it.account)) : null;
-    const tag = kind === 'claude' ? null : kind === 'dev' ? h('span', { class: 'grp' }, it.label) : null;
-    const line2 = cl ? [statePill(cl, it.name, true) || (displayState(cl) === 'idle' ? null : h('span', { class: 'cst mini ' + stCss(displayState(cl)) }, gico(STATE_ICON[displayState(cl)] || '·', 10), ' ', stateLabel(cl))), cl.model ? h('span', { class: 'mdl' }, modelName(cl.model)) : null, !sub && i && i.n ? h('span', { class: 'grp' }, '#' + i.n) : null, acctTag]
-      : [h('span', { class: 'grp' }, [it.group, it.org].filter(Boolean).join(' · ') || home(it.cwd)), h('span', { class: 'grp' }, `${ago(it.started)} · ${(it.cpu || 0).toFixed(0)}% · ${fmtB(it.mem || 0)}`)];
-    const others = cl && isNewChat(it.name) ? (cl.projects || []).filter(x => x !== it.pid).slice(0, 2).map(x => h('span', { class: 'grp pchip' }, byId()[x]?.name || x)) : [];
-    const line3 = cl ? [where, ...others, isNewChat(it.name) && !sub ? (it.pid ? null : h('span', { class: 'grp' }, home(it.cwd))) : cl.title ? h('span', { class: 'ttl', title: cl.title }, cl.title) : cl.lastPrompt ? h('span', { class: 'ttl dim', title: FEAT.problems.previewOf(cl.lastPrompt) }, ico('prompt', 12), ' ' + FEAT.problems.previewOf(cl.lastPrompt)) : null] : null;
-    return h('div', { class: 'titem ' + kind + (sub ? ' sub' : '') + (isActive ? ' on' : '') + (cl ? ' st-' + stCss(displayState(cl)) : ''), style: `--org:${orgColor(it.org)}`, onclick: () => openTerm(it.name), title: it.name },
-      kind === 'claude' && !sub ? avatar(it.pid) : h('span', { class: 'dot' }),
-      h('div', { class: 'tt' },
-        h('div', { class: 'tn' }, h('span', { class: 'nm' }, name), tag),
-        h('div', { class: 'ts' }, ...line2.filter(Boolean)),
-        line3 && line3.some(Boolean) ? h('div', { class: 't3' }, ...line3.filter(Boolean)) : null),
+  const L = FEAT.railflat;
+  const item = (it, kind) => {
+    const n = L.names(it, kind);
+    return h('div', { class: 'titem ' + L.css(it, kind, TERM.active === it.name), onclick: () => openTerm(it.name), title: it.name },
+      L.icon(it, kind),
+      h('div', { class: 'tt' }, h('div', { class: 'tn' }, n.name), h('div', { class: 'ts' }, L.status(it), n.where ? h('em', null, n.where) : null)),
       ...feat('termItem', it.name),
-      h('button', { class: 'x tmore', title: 'session actions', 'aria-label': 'session actions', onclick: ev => {
+      h('button', { class: 'tmore', title: 'session actions', 'aria-label': 'session actions', onclick: ev => {
         ev.stopPropagation(); const btn = ev.currentTarget;
         openMenu(ev, [
-          kind === 'claude' && !sub && it.pid ? { label: 'Another Claude on this project', icon: 'plus', onclick: () => plusClaude({ currentTarget: btn, stopPropagation() {} }, it.pid) } : null,
+          kind === 'claude' && it.pid ? { label: 'Another Claude on this project', icon: 'plus', onclick: () => plusClaude({ currentTarget: btn, stopPropagation() {} }, it.pid) } : null,
           { label: 'Rename', icon: 'pencil', onclick: () => renameDialog(it.name) },
         ].filter(Boolean));
       } }, ico('dots', 16)));
   };
-  const section = (title, arr, kind) => arr.length ? [h('div', { class: 'tsec' }, title, h('span', { class: 'n' }, arr.length)), ...arr.map(it => item(it, kind))] : [];
-  // Claude: one row per session; a project with several Claudes gets a header row and its sessions indented under it (tabs)
-  const claudeRows = [];
-  for (const og of orgGroups(S3.claude)) {
-    const rows = [];
-    for (const g of claudeGroups(og.items)) {
-      if (g.items.length === 1) { rows.push(item(g.items[0], 'claude')); continue; }
-      rows.push(h('div', { class: 'tgbox' }, h('div', { class: 'tgrp', style: `--org:${orgColor(g.org)}` }, avatar(g.pid, 'sm'), h('span', { class: 'tgn' }, g.project), h('span', { class: 'n' }, g.items.length), h('span', { class: 'sp' }), g.pid ? h('button', { class: 'x plus', title: 'another Claude on this project', onclick: ev => plusClaude(ev, g.pid) }, ico('plus', 13)) : null), ...g.items.map(it => item(it, 'claude', true))));
-    }
-    if (og.items.length < 2 || !og.org) { claudeRows.push(...rows); continue; }
-    claudeRows.push(h('div', { class: 'torg', style: `--org:${orgColor(og.org)}` }, h('div', { class: 'torg-h' }, h('i', null), og.org, h('span', { class: 'n' }, og.items.length)), ...rows));
-  }
-  list.append(...(S3.claude.length ? [h('div', { class: 'tsec' }, 'Claude instances', h('span', { class: 'n' }, S3.claude.length)), ...claudeRows] : []), ...section('Dev servers', S3.dev, 'dev'), ...section('Other tmux', S3.other, 'other'));
+  for (const s of L.sections(S3)) list.append(...(s.title ? [h('div', { class: 'tsec' }, s.title)] : []), h('div', { class: 'tcard' }, ...s.items.map(it => item(it, s.kind))));
   if (!sessCount()) list.append(h('div', { class: 'note', style: 'padding:12px' }, 'No tmux sessions. Start a Claude session from a project card (', ico('sparkle', 13), ' Claude ', ico('chevronDown', 11), ') or a dev server (', ico('play', 12), ').'));
-  list.append(...feat('railSection', 'list'));
   const bar = $('#term-bar'); bar.innerHTML = '';
   const barAdd = (...xs) => bar.append(...xs.filter(x => x != null && x !== false)); // Element.append() would render a literal "null" for sessions without a project
   const act = S.runtime.sessions.find(s => s.name === TERM.active); const cl = act && act.claude;
@@ -2542,7 +2511,6 @@ function settingsModal() {
         row('Messages while Claude works', 'chat sessions, this device · ' + (IS_PHONE ? 'the send button does this, the second button the other' : 'Enter does this, Alt+Enter the other'), h('span', { class: 'seg' }, [['steer', 'Send now'], ['queue', 'After the turn']].map(([v, l]) => h('button', { class: 'segb' + (followUp() === v ? ' on' : ''), title: v === 'steer' ? 'goes into the running turn — Claude reads it at its next step' : 'waits in the queue and goes out when the turn is over', onclick: ev => { FEAT.queue?.setFollowUp(v); for (const b of ev.currentTarget.parentElement.children) b.classList.toggle('on', b === ev.currentTarget); renderChatPane(true); } }, l)))),
         row('Full-width chat', 'this device · the chat uses the whole pane instead of a centred column', sw(chatWide(), { onchange: e => setChatWide(e.target.checked) })),
         row('Sidebar', 'tick what to show · hidden items stay in the Cmd/Ctrl+K palette', h('span', { class: 'navpick' }, NAV_ITEMS.map(([id, l]) => h('label', { class: 'navpick-i' }, h('input', { type: 'checkbox', 'data-nav': id, checked: !(s.hiddenNav || []).includes(id) }), l)))),
-        row('Session list', 'this device · one row per project, or a card per project that folds', h('span', { class: 'seg' }, [['flat', 'Flat'], ['cards', 'Cards']].map(([v, l]) => h('button', { class: 'segb' + (railLayout() === v ? ' on' : ''), onclick: ev => { setRailLayout(v); for (const b of ev.currentTarget.parentElement.children) b.classList.toggle('on', b === ev.currentTarget); } }, l)))),
         row('Tell me about new Beast Dash versions', 'asks GitHub once an hour and shows a window with Update now; nothing is installed until you press it', sw(s.dashUpdate !== false, { id: 'set-dashupdate' })),
         row('Update Claude Code automatically', 'checks every hour and installs a new release. If that fails, Home shows an Update button', sw(s.claudeAutoUpdate !== false, { id: 'set-claudeupdate' })),
         row('Move chats to a new Claude Code', 'when a new version passes the start check, chat sessions restart on it one by one (idle now, busy ones after their turn)', sw(s.chatAutoUpgrade !== false, { id: 'set-chatupgrade' }))),
@@ -2617,67 +2585,22 @@ function renderFeatHome() {
 // ---------- rail (desktop): every live session in fixed tmux order, one click to open it ----------
 // Rebuilt only when something it shows changes (state, label, the open session, the minute), so hover never flickers.
 let railKey = '';
-// A project card collapses to its header (click, or Enter / Space), remembered per device. Collapsed, the header keeps
-// the most urgent state of its sessions and how many need you, and lights up when the open session is inside it.
-const RAIL = { collapsed: new Set((() => { try { return JSON.parse(localStorage.getItem('bd.rail.collapsed') || '[]'); } catch { return []; } })()) };
-const RAIL_URGENT = ['permission', 'error', 'done', 'limit', 'working', 'background'];
-function toggleRailGroup(key) {
-  if (RAIL.collapsed.has(key)) RAIL.collapsed.delete(key); else RAIL.collapsed.add(key);
-  try { localStorage.setItem('bd.rail.collapsed', JSON.stringify([...RAIL.collapsed])); } catch {}
-  const had = document.activeElement?.closest?.('.rproj')?.dataset.g === key;   // the rebuild replaces the header: keep keyboard focus on it
-  railKey = ''; renderRail();
-  if (had) [...document.querySelectorAll('#rail-list .rproj')].find(x => x.dataset.g === key)?.focus();
-}
 function renderRail() {
-  const el = $('#rail-list'); if (!el) return;
-  const S3 = termSessions(); const act = TERM.open ? TERM.active : null; const min = Math.floor(Date.now() / 60000); const flat = railLayout() === 'flat' && !!FEAT.railflat;
-  const key = JSON.stringify([flat, S.settings?.hiddenNav, act, min, S.projects.length, [...RAIL.collapsed], S3.all.map(x => [x.name, x.pid, x.claude?.state, stateKey(x.claude), x.claude?.needsYou, x.claude?.label, x.rename, x.claude?.title, x.claude?.firstPrompt, x.claude?.lastPrompt, x.claude?.since, x.claude?.lastTool, x.claude?.model, x.claude?.worktree?.name, x.claude?.settled?.at, x.claude?.settled?.until, x.project, x.label, x.current, x.cwd, x.ports.map(p => p.port)]), feat('termBarKey', act)]);
+  const el = $('#rail-list'); if (!el || !FEAT.railflat) return;
+  const S3 = termSessions(); const act = TERM.open ? TERM.active : null; const min = Math.floor(Date.now() / 60000);
+  const key = JSON.stringify([S.settings?.hiddenNav, act, min, S.projects.length, S3.all.map(x => [x.name, x.pid, x.claude?.state, stateKey(x.claude), pillKey(x.claude, x.name), x.claude?.needsYou, x.claude?.label, x.rename, x.claude?.title, x.claude?.firstPrompt, x.claude?.since, x.claude?.worktree?.name, x.claude?.settled?.at, x.claude?.settled?.until, x.project, x.label, x.current, x.cwd, x.ports.map(p => p.port)]), feat('termBarKey', act)]);
   if (key === railKey) return; railKey = key;
-  const sub = it => {
-    const cl = it.claude; if (!cl) return it.label ? it.label + (it.ports.length ? ' · :' + it.ports.map(p => p.port).join(' :') : '') : (it.current || 'bash') + ' · ' + home(it.cwd);
-    const st = displayState(cl);
-    if (st === 'working') return cl.lastTool || 'working…';
-    if (st === 'background') return waitingParts(cl).join(' · ');
-    return '';
+  const L = FEAT.railflat;
+  const row = (it, kind) => {
+    const n = L.names(it, kind);
+    return h('button', { class: 'rrow ' + L.css(it, kind, act === it.name), title: L.tip(it, kind), onclick: () => openTerm(it.name), oncontextmenu: ev => { ev.preventDefault(); railMenu(ev, it.name); } },
+      L.icon(it, kind),
+      h('span', { class: 'rnm' }, h('b', null, n.name), n.where ? h('em', null, n.where) : null),
+      ...feat('termItem', it.name),
+      L.status(it));
   };
-  const row = (it, kind, tuck, project) => {
-    const cl = it.claude; const st = cl ? stCss(displayState(cl)) : kind; const i = kind === 'claude' ? instOf(it) : null;
-    const nm = kind === 'claude' ? (isNewChat(it.name) ? chatTitle(cl) : cl?.label || (tuck ? (i.wt ? it.project : '#' + (i.n || 1)) : it.project)) : it.rename || (kind === 'dev' ? it.project : it.name);
-    const fl = flat && kind === 'claude' ? FEAT.railflat.names(it, project, tuck, nm, i ? (i.wt ? it.project : '#' + (i.n || 1)) : nm) : null;
-    const subline = sub(it); const pill = cl ? statePill(cl, it.name, true) : null; const age = cl?.since && st !== 'unknown' ? ago(cl.since).replace(/\.\d+/, '') : '';
-    return h('button', { class: 'rrow k-' + kind + ' st-' + st + (tuck ? ' sub' : '') + (act === it.name ? ' on' : '') + (needsYou(cl) ? ' need' : '') + (cl?.settled ? ' settled' : ''), title: it.name + (cl ? ' · ' + stateLabel(cl) : '') + (cl?.settled ? ' · ' + (cl.settled.until ? 'snoozed' : 'settled') : '') + ' · right-click for options', onclick: () => openTerm(it.name), oncontextmenu: ev => { ev.preventDefault(); railMenu(ev, it.name); } },
-      kind === 'claude' && !tuck ? h('span', { class: 'rav' }, avatar(it.pid, 'sm'), h('i', { class: 'rdot' })) : h('i', { class: 'rdot' }),
-      h('span', { class: 'rtx' }, h('span', { class: 'rnm' }, h('b', null, fl ? fl.name : nm), i && i.n && !(tuck && !cl?.label && !i.wt) ? h('em', null, '#' + i.n) : null, i && i.wt ? h('em', { class: 'wt' }, ico('branch', 11), ' ' + i.wt.name) : null, kind === 'claude' && multiAcct() && it.account !== 'personal' ? h('em', { class: 'racc ' + it.account, title: 'Claude Code account: ' + acct(it.account) }, acct(it.account).slice(0, 1)) : null),
-        fl && fl.line ? h('span', { class: 'rtl' }, fl.line) : null,
-        subline || pill ? h('span', { class: 'rln2' }, pill, subline ? h('span', { class: 'rsub' + (st === 'working' ? ' mono' : '') }, subline) : null) : null),
-      age ? h('span', { class: 'rage', title: 'since ' + new Date(cl.since).toLocaleTimeString() }, age) : null,
-      ...feat('termItem', it.name));
-  };
-  const out = [];
-  for (const og of orgGroups(S3.claude)) {
-    const rows = [];
-    for (const g of claudeGroups(og.items)) {
-      const one = g.items.length === 1 ? g.items[0] : null;
-      if (flat) { rows.push(...FEAT.railflat.group(g, row)); continue; }
-      if (one && !(g.pid && (one.claude?.label || isNewChat(one.name)))) { rows.push(row(one, 'claude')); continue; }
-      const col = RAIL.collapsed.has(g.key);
-      const top = col ? RAIL_URGENT.find(s => g.items.some(x => x.claude && displayState(x.claude) === s)) : null;
-      const need = col ? g.items.filter(x => needsYou(x.claude)).length : 0;
-      const toggle = () => toggleRailGroup(g.key);
-      const head = h('div', { class: 'rproj', 'data-g': g.key, role: 'button', tabindex: '0', 'aria-expanded': String(!col), title: (col ? 'Show' : 'Hide') + ' the ' + g.items.length + ' Claude session' + (one ? '' : 's') + ' on ' + g.project, onclick: toggle, onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(); } } },
-        h('span', { class: 'rcar' }, ico('chevronDown', 12)), avatar(g.pid, 'sm'), h('b', null, g.project), one ? null : h('em', null, '×' + g.items.length),
-        top ? h('i', { class: 'rgdot st-' + stCss(top), title: STATE_LABEL[top] || top }) : null,
-        need ? h('span', { class: 'rgneed', title: need + (need === 1 ? ' needs' : ' need') + ' you' }, need) : null);
-      rows.push(h('div', { class: 'rgrp-p' + (col ? ' col' : '') + (col && g.items.some(x => x.name === act) ? ' on' : '') }, head, ...(col ? [] : g.items.map(it => row(it, 'claude', true)))));
-    }
-    if (!og.org) { out.push(...rows); continue; }
-    out.push(h('div', { class: 'rgrp-o', style: `--org:${orgColor(og.org)}` }, h('div', { class: 'rorg' }, h('i', null), og.org, h('em', null, og.items.length)), ...rows));
-  }
-  if (S3.dev.length) out.push(h('div', { class: 'rsec' }, 'Dev servers'), ...S3.dev.map(it => row(it, 'dev')));
-  if (S3.other.length) out.push(h('div', { class: 'rsec' }, 'Shells'), ...S3.other.map(it => row(it, 'other')));
-  if (!out.length) out.push(h('div', { class: 'rempty' }, 'No sessions yet.'));
-  out.push(...feat('railSection', 'rail'));
-  el.replaceChildren(...out);
+  const out = L.sections(S3).flatMap(s => [s.title ? h('div', { class: 'rsec' }, s.title) : null, ...s.items.map(it => row(it, s.kind))]).filter(Boolean);
+  el.replaceChildren(...(out.length ? out : [h('div', { class: 'rempty' }, 'No sessions yet.')]));
 }
 
 // ---------- events ----------
