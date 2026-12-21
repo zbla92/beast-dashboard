@@ -60,6 +60,108 @@ test('followChat: the record takes the runner\'s conversation id and transcript,
   assert.strictEqual(claude.followChat('claude-missing', NEW), false);
 });
 
+const hookOf = (name, account) => (body, ts) => claude.onHook({ 'x-tmux-session': name, 'x-ts': String(ts), ...(account ? { 'x-claude-account': account } : {}) }, body);
+function notesOf(t) { const got = []; claude.onNote((kind, r, f) => { if (r.tmux === t) got.push([kind, f]); }); return got; }
+
+test('onHook: a claude started inside a chat leaves the chat\'s conversation, login and state alone', () => {
+  const f = folder('nested'), other = folder('elsewhere'), name = 'claude-chat-nested';
+  chatRec(name, { sessionId: OLD, transcriptPath: f.file(OLD), state: 'working' });
+  const notes = notesOf(name), before = JSON.stringify(claude.get(name)), hook = hookOf(name, 'company');
+  for (const [i, body] of [{ hook_event_name: 'SessionStart', source: 'startup' }, { hook_event_name: 'UserPromptSubmit', prompt: 'x' }, { hook_event_name: 'Stop' }, { hook_event_name: 'SessionEnd' }].entries()) {
+    assert.deepStrictEqual(hook({ ...body, session_id: NEW, transcript_path: other.file(NEW) }, 1000 + i), { ok: true, ignored: 'another session' });
+  }
+  assert.strictEqual(JSON.stringify(claude.get(name)), before);
+  assert.deepStrictEqual(notes, [['foreign-hook', { sessionId: NEW, event: 'SessionStart' }]]);
+  assert.deepStrictEqual(hookOf(name)({ hook_event_name: 'Stop', session_id: OLD, transcript_path: f.file(OLD) }, 2000), { ok: true });
+  assert.strictEqual(claude.get(name).state, 'needs-you');
+});
+
+test('onHook: /clear moves the chat to its new conversation before and after the runner says so', t => {
+  const f = folder('clear'), name = 'claude-chat-clear', live = { v: 4, sessionId: OLD };
+  claude.setLive(n => n === name ? live : null);
+  t.after(() => claude.setLive(() => null));
+  chatRec(name, { sessionId: OLD, transcriptPath: f.file(OLD) });
+  const hook = hookOf(name);
+  assert.deepStrictEqual(hook({ hook_event_name: 'SessionStart', source: 'clear', session_id: NEW, transcript_path: f.file(NEW) }, 1000), { ok: true });
+  assert.strictEqual(claude.followChat(name, OLD), false);
+  assert.strictEqual(claude.get(name).transcriptPath, f.file(NEW));
+  assert.deepStrictEqual(hook({ hook_event_name: 'UserPromptSubmit', prompt: 'hi', session_id: NEW, transcript_path: f.file(NEW) }, 1001), { ok: true });
+  live.sessionId = NEW;
+  assert.strictEqual(claude.followChat(name, NEW), true);
+  const r = claude.get(name);
+  assert.deepStrictEqual([r.sessionId, r.transcriptPath, r.pastTranscripts, 'clearedTo' in r], [NEW, f.file(NEW), [f.file(OLD)], false]);
+  assert.strictEqual(hook({ hook_event_name: 'SessionEnd', reason: 'clear', session_id: OLD, transcript_path: f.file(OLD) }, 1002).ignored, 'another session');
+});
+
+test('onHook: a conversation the runner already moved to counts as the chat\'s own', t => {
+  const f = folder('ahead'), name = 'claude-chat-ahead';
+  claude.setLive(n => n === name ? { v: 4, sessionId: NEW } : null);
+  t.after(() => claude.setLive(() => null));
+  chatRec(name, { sessionId: OLD, transcriptPath: f.file(OLD) });
+  assert.deepStrictEqual(hookOf(name)({ hook_event_name: 'UserPromptSubmit', prompt: 'hi', session_id: NEW, transcript_path: f.file(NEW) }, 1000), { ok: true });
+  assert.strictEqual(claude.get(name).transcriptPath, f.file(NEW));
+});
+
+test('followChat: a chat left on another conversation gets its own transcript back', () => {
+  const f = folder('healed'), other = folder('healed-other'), name = 'claude-chat-healed';
+  chatRec(name, { sessionId: OLD, transcriptPath: other.file(NEW), pastTranscripts: [f.file(OLD), f.file(FORK)] });
+  const notes = notesOf(name);
+  assert.strictEqual(claude.followChat(name, OLD), true);
+  const r = claude.get(name);
+  assert.strictEqual(r.transcriptPath, f.file(OLD)); assert.deepStrictEqual(r.pastTranscripts, [f.file(FORK)]);
+  assert.deepStrictEqual(notes, [['conversation-restored', { from: NEW, to: OLD }]]);
+  assert.strictEqual(claude.followChat(name, OLD), false);
+});
+
+test('followChat: a Codex chat marked with a Claude login gets its Codex login back', t => {
+  const f = folder('codex'), name = 'claude-chat-follow-cx', home = path.join(tmp, '.codex-cx');
+  fs.mkdirSync(home);
+  const settings = require('../lib/settings'), get = settings.get;
+  settings.get = () => ({ accounts: [{ id: 'cx', dir: home, provider: 'codex' }] });
+  claude.setLive(n => n === name ? { v: 4, sessionId: OLD, provider: 'codex' } : null);
+  t.after(() => { settings.get = get; claude.setLive(() => null); });
+  chatRec(name, { sessionId: OLD, transcriptPath: f.file(OLD) });
+  assert.strictEqual(claude.followChat(name, OLD), true);
+  assert.deepStrictEqual([claude.get(name).account, claude.get(name).transcriptPath], ['cx', f.file(OLD)]);
+  assert.strictEqual(hookOf(name)({ hook_event_name: 'SessionStart', source: 'clear', session_id: NEW }, 1000).ignored, 'another session');
+});
+
+test('followChat: a chat left on another login\'s conversation gets its own login back with the transcript, also when it is no longer among the earlier ones', t => {
+  const home = path.join(tmp, '.claude-second'), cwd = path.join(tmp, 'proj'), dir = path.join(home, 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'));
+  fs.mkdirSync(dir, { recursive: true });
+  const own = path.join(dir, OLD + '.jsonl'), other = folder('login-other'), name = 'claude-chat-login';
+  fs.writeFileSync(own, '{}\n');
+  const settings = require('../lib/settings'), get = settings.get;
+  settings.get = () => ({ accounts: [{ id: 'second', dir: home }] });
+  t.after(() => { settings.get = get; });
+  for (const pastTranscripts of [[own], []]) {
+    chatRec(name, { cwd, sessionId: OLD, transcriptPath: other.file(NEW), pastTranscripts });
+    assert.strictEqual(claude.followChat(name, OLD), true);
+    assert.deepStrictEqual([claude.get(name).account, claude.get(name).transcriptPath, claude.get(name).pastTranscripts], ['second', own, []]);
+  }
+});
+
+test('followChat: a Codex chat goes back to the project\'s conversation file; a Claude chat whose file is nowhere stays as it is', t => {
+  const other = folder('lost'), name = 'claude-chat-lost', live = { v: 4, sessionId: OLD, provider: 'codex' };
+  claude.setLive(n => n === name ? live : null);
+  t.after(() => claude.setLive(() => null));
+  chatRec(name, { sessionId: OLD, transcriptPath: other.file(NEW) });
+  assert.strictEqual(claude.followChat(name, OLD), true);
+  assert.strictEqual(claude.get(name).transcriptPath, path.join(tmp, '.bd', 'conversations', OLD + '.jsonl'));
+  delete live.provider;
+  chatRec(name, { sessionId: OLD, transcriptPath: other.file(NEW) });
+  assert.strictEqual(claude.followChat(name, OLD), false);
+  assert.strictEqual(claude.get(name).transcriptPath, other.file(NEW));
+});
+
+test('onHook: two claudes running side by side in a chat are noted once each', () => {
+  const name = 'claude-chat-pair', f = folder('pair');
+  chatRec(name, { sessionId: OLD, transcriptPath: f.file(OLD) });
+  const notes = notesOf(name), hook = hookOf(name);
+  for (let i = 0; i < 10; i++) hook({ hook_event_name: 'PreToolUse', session_id: i % 2 ? NEW : FORK }, 1000 + i);
+  assert.deepStrictEqual(notes.map(n => n[1].sessionId), [FORK, NEW]);
+});
+
 test('liveVersion: the runner\'s version, else the version in its binary path, else claude on PATH', () => {
   assert.strictEqual(headless.liveVersion({ version: '2.1.314', claude: 'claude' }, '2.1.300'), '2.1.314');
   assert.strictEqual(headless.liveVersion({ version: null, claude: '/home/u/.local/share/claude/versions/2.1.314' }, '2.1.300'), '2.1.314');
