@@ -1,5 +1,16 @@
 # What's new
 
+## 4.6.2
+
+- **Opus 5.6 and Sonnet 5.6.** Chats, bots and subagents pick them up by themselves once Claude Code is 2.1.354 or
+  newer; an older one keeps starting 5.5. If *Update Claude Code automatically* is off, press **Update** on Home.
+- **Costs use the current prices.** Opus 5.6 and Fable 5.2 were counted at the higher price of an older version, and
+  cache reads on Sonnet 5.5 and 5.6 at double. The last 7 days are counted again after the update; older days in the
+  Month and Year charts can stay a little too high.
+- **The rules for agents ask for models by alias.** The *Context and tokens* set now tells chats to write `sonnet`, not
+  `claude-sonnet-5-5`, so agent files and scripts move to new versions too. If you use that set, update it in Help →
+  Your setup.
+
 ## 4.6.1
 
 - **The chat shows whether it runs Claude or Codex.** The Claude or GPT icon stands at the bottom of the chat, next to

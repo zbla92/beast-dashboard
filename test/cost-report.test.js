@@ -29,7 +29,7 @@ test('P1 opus-subagent: routine agent is a finding priced against haiku, general
   assert.strictEqual(check.length, 1);
   assert.strictEqual(check[0].check, true);
   assert.strictEqual(check[0].fix, 'pass model: sonnet');
-  near(check[0].usd, 0.052 - (2000 * 2 + 1000 * 10 + 20000 * 0.2 + 4000 * 2.5) / 1e6);
+  near(check[0].usd, 0.052 - (2000 * 2 + 1000 * 10 + 20000 * 0.1 + 4000 * 2.5) / 1e6);
 });
 
 test('P1 ignores reviewer agents and subagents already on a cheaper model', () => {
@@ -49,7 +49,7 @@ test('P3 big-tool-result: counts later requests only until the compaction', () =
   const found = forLabel('big-tool-result', 'b16e0004');
   assert.strictEqual(found.length, 1);
   assert.deepStrictEqual(found[0].tokens, { input: 0, cacheWrite: 10000, cacheRead: 30000, output: 0 });
-  near(found[0].usd, (10000 * 2.5 + 30000 * 0.2) / 1e6);
+  near(found[0].usd, (10000 * 2.5 + 30000 * 0.1) / 1e6);
   assert.match(found[0].detail, /^Bash cat build\.log/);
 });
 
@@ -99,15 +99,15 @@ test('1h cache writes set the 1h TTL and are priced at the 1h rate in P2 to P5',
   const expired = forLabel('cache-expired', '1b00000a');
   assert.strictEqual(expired.length, 1);
   assert.match(expired[0].detail, /gap 80 min, TTL 60 min/);
-  near(expired[0].usd, 25000 * (4 - 0.2) / 1e6);
+  near(expired[0].usd, 25000 * (4 - 0.1) / 1e6);
 
   const big = forLabel('big-tool-result', '1b00000a');
   assert.deepStrictEqual(big[0].tokens, { input: 0, cacheWrite: 10000, cacheRead: 50000, output: 0 });
-  near(big[0].usd, (10000 * 4 + 50000 * 0.2) / 1e6);
+  near(big[0].usd, (10000 * 4 + 50000 * 0.1) / 1e6);
 
   const start = forLabel('big-start', '1b00000a');
   assert.deepStrictEqual(start[0].tokens, { input: 0, cacheWrite: 45000, cacheRead: 225000, output: 0 });
-  near(start[0].usd, (45000 * 4 + 225000 * 0.2) / 1e6);
+  near(start[0].usd, (45000 * 4 + 225000 * 0.1) / 1e6);
 
   const repeat = forLabel('repeat-call', '1b00000a');
   assert.deepStrictEqual(repeat[0].tokens, { input: 0, cacheWrite: 2200, cacheRead: 0, output: 0 });
@@ -134,7 +134,7 @@ test('render prints the summary table, sections, and none for empty patterns', (
   const text = render(analysis, { days: 7, now: Date.parse(NOW), top: 10 });
   assert.match(text, /^# Session waste report/);
   assert.match(text, /## Summary\n\n\| Pattern \| Findings \| input \| cache write \| cache read \| output \| Est\. \$ \| Fix \|/);
-  assert.match(text, /\| big-start \| 2 \| 0 \| 95\.0k \| 375\.0k \| 0 \| \$0\.51 \|/);
+  assert.match(text, /\| big-start \| 2 \| 0 \| 95\.0k \| 375\.0k \| 0 \| \$0\.48 \|/);
   for (const pattern of ['opus-subagent', 'cache-expired', 'big-tool-result', 'big-start', 'repeat-call']) {
     assert.match(text, new RegExp(`\\n## ${pattern}\\n`));
   }

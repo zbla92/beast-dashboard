@@ -25,7 +25,7 @@ fs.utimesSync(path.join(dir, 'sess-ancient.jsonl'), new Date(ANCIENT_AT), new Da
 fs.mkdirSync(path.join(tmp, 'state'));
 fs.mkdirSync(path.join(tmp, 'home', '.claude-work', 'projects'), { recursive: true });
 fs.writeFileSync(path.join(tmp, 'state', 'settings.json'), JSON.stringify({ accounts: [{ id: 'work', dir: path.join(tmp, 'home', '.claude-work') }] }));
-fs.writeFileSync(path.join(tmp, 'state', 'usage-cache.json'), JSON.stringify({ v: 3, files: { [path.join(dir, 'sess-old.jsonl')]: { offset: Buffer.byteLength(oldLine), lastReq: 'o1', account: 'personal', sessionId: 'sess-old', sub: false, model: 'claude-opus-5-5', in: 1, out: 0, cr: 0, cw: 0, cost: 0, requests: 1, first: OLD_AT, last: OLD_AT, ctx: 1, days: {}, models: {}, dayModels: {} } } }));
+fs.writeFileSync(path.join(tmp, 'state', 'usage-cache.json'), JSON.stringify({ v: 4, files: { [path.join(dir, 'sess-old.jsonl')]: { offset: Buffer.byteLength(oldLine), lastReq: 'o1', account: 'personal', sessionId: 'sess-old', sub: false, model: 'claude-opus-5-5', in: 1, out: 0, cr: 0, cw: 0, cost: 0, requests: 1, first: OLD_AT, last: OLD_AT, ctx: 1, days: {}, models: {}, dayModels: {} } } }));
 const usage = require(path.join(tmp, 'lib', 'usage.js'));
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
@@ -42,6 +42,14 @@ test('parseCompactWindow reads values the way the CLI does', () => {
   const cases = { '200k': 200000, '1M': 1000000, '200K': 200000, '0.5M': 500000, '150.5k': 150500, '1.5M': 1000000, '9M': 1000000, 200: 100000, 500000: 500000 };
   for (const [v, want] of Object.entries(cases)) assert.strictEqual(usage.parseCompactWindow(v), want, v);
   for (const bad of ['', 'lots', 'auto', '0', 'k', null, undefined]) assert.strictEqual(usage.parseCompactWindow(bad), null, String(bad));
+});
+
+test('every current model has its own list price, not the one of an older version with the same prefix', () => {
+  const opus = { in: 4, out: 20, cr: 0.2, cw5: 5, cw1: 8 }, sonnet = { in: 2, out: 10, cr: 0.1, cw5: 2.5, cw1: 4 }, fable = { in: 8, out: 40, cr: 0.2, cw5: 10, cw1: 16 };
+  const want = { 'claude-opus-5-5': opus, 'claude-opus-5-6[1m]': opus, 'claude-sonnet-5-5': sonnet, 'claude-sonnet-5-6': sonnet, 'claude-fable-5-2': fable, 'claude-mythos-5-2': fable };
+  for (const [model, p] of Object.entries(want)) assert.deepStrictEqual(usage.price(model), p, model);
+  assert.strictEqual(usage.price('claude-opus-5').in, 5);
+  assert.strictEqual(usage.price('claude-fable-5').cr, 1);
 });
 
 test('ctxLimits caps the model window by the account setting and places the compact point 33k below it', () => {

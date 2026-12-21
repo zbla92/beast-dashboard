@@ -111,6 +111,7 @@ Anything touching production, any contract change, the same check failing twice 
 ### Who does what
 The main session coordinates: it splits the work, hands out tasks, merges results and decides when to ask the user. It keeps its own context small: large features, reading many files and long debugging go to a subagent, which returns a short result, not file dumps.
 - Always pass `model` when spawning an agent, because built-in agent types otherwise inherit the main session's model.
+- Name a model by its alias (`opus`, `sonnet`, `haiku`, `fable`), also in agent files, skills and `claude -p` calls. An alias moves to the newest version by itself; a full id such as `claude-sonnet-5-5` stays on the old one. Use a full id only when the user asks for that version.
 
 | Model | Use it for |
 |---|---|

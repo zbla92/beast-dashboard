@@ -205,6 +205,11 @@ fails raises a banner and chats keep running on the last good one. The banner of
 When a new version passes, chat sessions move over one by one: idle ones at once, busy ones after
 their turn (setting *Move chats to a new Claude Code*, `chatAutoUpgrade`).
 
+The Claude Code version also decides which models you get. Chats, bots and subagents start on an alias (`opus`,
+`sonnet`, `haiku`, `fable`), and Claude Code turns it into the newest version it knows: Opus 5.6 and Sonnet 5.6 need
+2.1.354 or later, and an older one keeps starting 5.5. A model set by its full id, or an
+`ANTHROPIC_DEFAULT_OPUS_MODEL`-style variable in `settings.json`, stays on that version until you change it.
+
 ## After a reboot
 
 Sessions are remembered (`state/claude-sessions.json`); a banner offers

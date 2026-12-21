@@ -275,7 +275,7 @@ const HELP = [
       {
         h: 'What you see',
         md: [
-          '- When the model changes between two of Claude\'s turns, a divider reads, for example, **Sonnet 5.5 → Opus 5.5**.',
+          '- When the model changes between two of Claude\'s turns, a divider reads, for example, **Sonnet 5.6 → Opus 5.6**.',
           '- A turn that ended in an error or a usage limit shows the failure line in red. The tool calls it finished before that sit in one folded row above it; open the row to see them.',
         ].join('\n'),
       },
