@@ -403,6 +403,76 @@ test('fake runner: permission prompts move the run to waiting and back; a runner
   fs.rmSync(path.join(tmp, 'none.jsonl'));
 });
 
+test('fake runner: a call nobody answers is declined after 10 minutes, also after a restart, and one an hour over its budget is stopped', async () => {
+  const h = fakeHeadless();
+  const answers = [], ended = [], raised = [];
+  const clock = { t: Date.UTC(2026, 10, 12, 9, 0) };
+  h.answer = async (...a) => { answers.push(a); return { ok: true }; };
+  const make = () => createRuns({ store, headless: h, tmuxHas: async name => h.up.has(name), endSession: async name => { ended.push(name); h.up.delete(name); }, raiseProblem: r => raised.push(r), now: () => clock.t, goneMs: 10 });
+  const runs = make();
+  const p = fresh();
+  const r = await runs.ask(p.name, { text: 'go', budgetSec: 3600 }, { session: 'claude-chat-261112-0900', folder: tmp });
+  h.snaps.set(r.tmux, { state: 'working', pending: [{ rid: 'q' }] });
+  h.emit(r.tmux, { ev: 'pending', req: { rid: 'q' } });
+  clock.t += 9 * 60000;
+  h.emit(r.tmux, { ev: 'pending', req: { rid: 'q2' } });
+  await runs.endStuckRuns();
+  assert.deepStrictEqual(answers, []);
+  clock.t += 60000;
+  const later = make();
+  await later.endStuckRuns();
+  assert.deepStrictEqual(answers.map(a => a.slice(0, 3)), [[r.tmux, 'q', 'deny']]);
+  assert.match(answers[0][4], /Carry on without it/);
+  h.snaps.set(r.tmux, { state: 'working', pending: [] });
+  h.emit(r.tmux, { ev: 'resolved', rid: 'q' });
+  assert.deepStrictEqual([store.getRun(r.runId).state, store.getRun(r.runId).waitingSince], ['working', null]);
+  clock.t += 109 * 60000;
+  await later.endStuckRuns();
+  assert.strictEqual(store.getRun(r.runId).state, 'working');
+  clock.t += 60000;
+  await later.endStuckRuns();
+  assert.deepStrictEqual([store.getRun(r.runId).state, ended], ['stopped', [r.tmux]]);
+  assert.match(store.getRun(r.runId).error, /60 min over its budget/);
+  assert.deepStrictEqual(raised.map(x => [x.session, x.kind]), [['claude-chat-261112-0900', 'task']]);
+});
+
+test('fake runner: ending stuck calls leaves a younger question, a call that just finished, a chat and the time the machine slept alone', async () => {
+  const h = fakeHeadless();
+  const answers = [], ended = [], raised = [];
+  const clock = { t: Date.UTC(2026, 10, 12, 9, 0) };
+  h.answer = async (...a) => { answers.push(a[1]); return { ok: true }; };
+  let during = () => {};
+  const runs = createRuns({ store, headless: h, tmuxHas: async name => h.up.has(name), endSession: async name => { ended.push(name); h.up.delete(name); during(); }, raiseProblem: r => raised.push(r), now: () => clock.t, goneMs: 10 });
+  const from = { session: 'claude-chat-261112-0900', folder: tmp };
+  const min = 60000, start = clock.t;
+
+  const asks = await runs.ask(fresh().name, { text: 'go', budgetSec: 7200 }, from);
+  h.snaps.set(asks.tmux, { state: 'working', pending: [{ rid: 'old', at: start }, { rid: 'young', at: start + 9 * min }] });
+  h.emit(asks.tmux, { ev: 'pending', req: { rid: 'old' } });
+  await runs.endStuckRuns(480 * min);
+  clock.t += 480 * min;
+  await runs.endStuckRuns();
+  assert.deepStrictEqual(answers, []);
+  assert.deepStrictEqual([store.getRun(asks.runId).waitingSince, store.getRun(asks.runId).deadline], [start + 480 * min, start + 600 * min]);
+  h.snaps.get(asks.tmux).pending[1].at = clock.t + 9 * min;
+  clock.t += 10 * min;
+  await runs.endStuckRuns();
+  assert.deepStrictEqual(answers, ['old']);
+  h.emit(asks.tmux, { ev: 'result', subtype: 'success', reason: 'completed', text: 'ok', isError: false });
+
+  const p = fresh();
+  const pair = [await runs.ask(p.name, { text: 'one', budgetSec: 60 }, from), await runs.ask(p.name, { text: 'two', budgetSec: 60 }, from)];
+  const chat = store.saveRun({ runId: `claude-spec-${p.name}_1`, specialist: p.name, mode: 'thread', tmux: `claude-spec-${p.name}`, account: 'personal', sessionId: null, cwd: p.dir, transcriptPath: null, state: 'working', task: 'one', text: null, startedAt: clock.t, endedAt: null, turns: 1, deadline: clock.t });
+  h.up.add(chat.tmux);
+  during = () => { const other = pair.find(r => !ended.includes(r.tmux)); h.emit(other.tmux, { ev: 'result', subtype: 'success', reason: 'completed', text: 'fine', isError: false }); };
+  clock.t += 61 * min;
+  await runs.endStuckRuns();
+  assert.strictEqual(ended.length, 1);
+  assert.deepStrictEqual(pair.map(r => store.getRun(r.runId).state).sort(), ['done', 'stopped']);
+  assert.strictEqual(raised.length, 1);
+  assert.strictEqual(store.getRun(chat.runId).state, 'working');
+});
+
 test('fake runner: an error result, 4 active runs give 429, archive waits for active runs, boot stops runs whose session is gone', async () => {
   const h = fakeHeadless();
   const runs = createRuns({ store, headless: h, tmuxHas: async name => h.up.has(name), now: (() => { let t = Date.UTC(2026, 10, 11, 9, 0); return () => (t += 1000); })() });

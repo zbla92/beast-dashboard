@@ -621,6 +621,11 @@ The same holds for the own chat of such a bot.
 `wait` ends only on a final state; a call stuck in `waiting` returns on timeout with
 `state: "waiting"`; `bd-ask` reports it as `needs an answer in the dashboard`.
 
+A call never waits forever (`endStuckRuns`, once a minute, also after a restart). A permission or a
+question without an answer for 10 minutes is declined with a note to carry on without it or to say
+what is missing; it is never allowed on its own. A call an hour past its budget is `stopped`, its
+session is ended and the chat that called it gets a problem card. The bot's own chat is left alone.
+
 `text` is the full final assistant text of the turn: the `result` string of Claude Code's
 stream-json `result` message, or, when that is missing or empty, the text blocks of the last
 main-thread assistant message in the transcript after the turn's prompt. Capped at 200 KiB
