@@ -53,6 +53,12 @@ test('rounds without a done wait longer each time and stop after five; a done st
   assert.strictEqual(check({ auto: stuck, plan: done }), 'clear');
 });
 
+test('only a run that gave up says it is stuck, a pause between rounds does not', () => {
+  assert.strictEqual(verdict({ auto: auto({ tries: planAuto.MAX_TRIES }) }).stuck, true);
+  assert.strictEqual(verdict({ auto: auto({ tries: planAuto.MAX_TRIES - 1 }), info: info({ since: NOW }) }).stuck, undefined);
+  assert.strictEqual(verdict({ auto: auto({ tries: planAuto.MAX_TRIES }), info: info({ state: 'working' }) }).stuck, undefined);
+});
+
 test('a question card goes back to Claude at once, a permission card only after ten minutes', () => {
   const ask = (kind, ago) => info({ state: 'permission', ask: { rid: 'r1', kind, at: NOW - ago } });
   const q = verdict({ info: ask('question', 0), busy: true });

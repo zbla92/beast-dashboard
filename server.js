@@ -489,14 +489,22 @@ async function runSchedule() {
     if (pushAllowed('done', j.session)) pushOrHold('sched-' + j.id, { who, session: j.session, kind: 'done', push: { title: `${who} · scheduled ${ok ? 'done' : 'failed'}`, body: oneLine(ok ? j.prompts[0] : (j.error || ''), 80), url: `/?term=${encodeURIComponent(opened)}`, tag: 'sched-' + j.id }, check: { type: 'seen', session: opened, at } }); }
   if (done.length) setTimeout(tick, 200);
 }
+function planVerdict(a) {
+  const d = planStore.detail(a.id);
+  const rec = claude.get(a.session), live = headless.live(a.session);
+  const busy = !live || live.stale || !!(live.lastResult && live.lastResult.interrupted) || holds(waitingOn(rec, live));
+  return planAuto.check({ auto: a, rec, info: claude.info(a.session), busy, plan: d.error ? null : d, mode: (settings.get().prefs || {}).clearAfter || 'step', jobs: schedule.all() });
+}
+function planGoesOn(name) {
+  const a = planAuto.all()[name];
+  if (!a || !settings.get().plans) return false;
+  const v = planVerdict(a);
+  return v.act !== 'off' && !v.stuck;
+}
 function autoClear() {
   if (!settings.get().plans) return;
-  const mode = (settings.get().prefs || {}).clearAfter || 'step';
   const acted = Object.values(planAuto.all()).map(a => {
-    const d = planStore.detail(a.id);
-    const rec = claude.get(a.session), live = headless.live(a.session);
-    const busy = !live || live.stale || !!(live.lastResult && live.lastResult.interrupted) || holds(waitingOn(rec, live));
-    const v = planAuto.check({ auto: a, rec, info: claude.info(a.session), busy, plan: d.error ? null : d, mode, jobs: schedule.all() });
+    const v = planVerdict(a);
     if (v.act === 'off') planAuto.remove(a.session);
     if (v.act === 'answer') headless.answer(a.session, v.rid, 'deny', null, v.message).catch(e => console.error('plan auto', e));
     if (v.act === 'clear' || v.act === 'go') { planAuto.fired(a.session, v.progressed); schedule.add(a.session, Date.now(), [...(v.act === 'clear' ? ['/clear'] : []), planAuto.continueMsg(a.topic)], { whenFree: true }); }
@@ -632,8 +640,8 @@ function oneLine(t, n = 80) {
 // State transitions worth a phone buzz: Claude finished / needs permission / hit an error. At most one per session per 30 s.
 const pushGate = require('./lib/pushgate').createPushGate();
 // A chat that finishes while you read it isn't waiting for you: no done buzz, and it is marked seen right away.
-const { createWatching, LONG_TTL } = require('./lib/watching');
-const watching = createWatching();
+const { createWatching, LONG_TTL, LINGER } = require('./lib/watching');
+const watching = createWatching(undefined, undefined, LINGER);
 const { createDonePush, createRosterWatch, fromNotification, waitingOn, liveRoster, marksAwaited, liveVerdict, holds } = require('./lib/donepush');
 const { createHeldPush, createStillDue } = require('./lib/heldpush');
 const bgroster = require('./lib/bgroster');
@@ -660,6 +668,7 @@ function chatAskPush(name, req) {
   if (!req || !isChat(name)) return;
   const r = { ...(claude.get(name) || {}), tmux: name }; const who = whoOf(r); const now = Date.now();
   const question = req.kind === 'question';
+  if (question && planGoesOn(name)) return;
   const title = question ? `${who} · question` : `${who} · needs permission`;
   const body = oneLine(question ? (req.questions?.[0]?.question || req.what || 'Claude asks you something') : (req.what || req.tool || 'wants to run a tool'), 80);
   if (!pushGate.blocked(name, 'permission', now) && pushAllowed('permission', name)) pushOrHold(name, { who, session: name, kind: 'permission', gate: 'permission', push: { title, body, url: `/?term=${encodeURIComponent(name)}`, tag: name, session: name, kind: question ? 'question' : 'permission', since: req.at }, check: { type: 'ask', session: name, rid: req.rid, at: req.at } });
@@ -673,6 +682,7 @@ function secretAsked(card) {
   broadcast('ding', { tmux: card.session, state: 'permission', title });
 }
 function problemReported(p) {
+  if (p.kind !== 'login') return;
   const who = whoOf({ ...(claude.get(p.session) || {}), tmux: p.session });
   if (!pushGate.blocked(p.session, 'problem', Date.now()) && pushAllowed('problem', p.session)) pushOrHold('problem-' + p.id, { who, session: p.session, kind: 'problem', gate: 'problem', push: { title: `${who} · reported a problem`, body: oneLine(p.text.split('\n')[0], 80), url: `/?term=${encodeURIComponent(p.session)}`, tag: 'problem-' + p.id, session: p.session, kind: 'problem' }, check: { type: 'seen', session: p.session, at: p.at } });
 }
@@ -694,6 +704,7 @@ function doneSettled(name, since, owed = false) {
   const verdict = liveVerdict(L, updatedWake.get(name), Date.now(), owed);
   if (!verdict) return false;
   if (w.agents.length || (w.shells.length && (w.source === 'transcript' || (w.source === 'live' && marksAwaited(L))))) return 'hold';
+  if (planGoesOn(name) || schedule.all().some(j => j.session === name && j.whenFree && j.state !== 'done' && j.state !== 'failed')) return 'hold';
   if (watching.active()) return 'present';
   return w.shells.length ? 'wait' : verdict;
 }
@@ -785,7 +796,8 @@ claude.onChange((ev, r, prev) => {
       : r.state === 'limit' ? oneLine((r.lastMessage || '').replace(/^.*?(resets?[^.]*).*$/i, '$1') || `${r.account || ''} account`, 80)
       : oneLine(r.lastMessage || 'API error', 80);
     const since = r.since;
-    if (!pushGate.blocked(r.tmux, kind, now) && pushAllowed(kind, r.tmux)) pushOrHold(r.tmux, { who, session: r.tmux, kind, gate: kind, push: { title, body, url: `/?term=${encodeURIComponent(r.tmux)}`, tag: r.tmux, session: r.tmux, kind, since }, check: { type: 'state', session: r.tmux, state: kind, since } });
+    const elsewhere = (kind === 'permission' && isChat(r.tmux)) || (kind === 'error' && planGoesOn(r.tmux));
+    if (!elsewhere && !pushGate.blocked(r.tmux, kind, now) && pushAllowed(kind, r.tmux)) pushOrHold(r.tmux, { who, session: r.tmux, kind, gate: kind, push: { title, body, url: `/?term=${encodeURIComponent(r.tmux)}`, tag: r.tmux, session: r.tmux, kind, since }, check: { type: 'state', session: r.tmux, state: kind, since } });
   }
   broadcast('ding', { tmux: r.tmux, state: r.state, title });
   setTimeout(tick, 150);

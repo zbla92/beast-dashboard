@@ -84,6 +84,23 @@ test('an idle or locked report from the detector ends activity at once', () => {
   assert.strictEqual(w.active(2001), false);
 });
 
+test('with a linger, leaving the window for a moment does not count as stepping away', () => {
+  const { LINGER } = require('../lib/watching');
+  const w = createWatching(undefined, undefined, LINGER);
+  const seen = [];
+  w.onChange((on, now) => seen.push([on, now]));
+  assert.strictEqual(w.active(0), false);
+  w.report('tab-aaaaaa', 'claude-chat-1', 0, true);
+  w.report('tab-aaaaaa', null, 5000);
+  assert.strictEqual(w.watched('claude-chat-1', 5001), false);
+  assert.strictEqual(w.check(4999 + LINGER), true);
+  w.report('tab-aaaaaa', null, 4999 + LINGER, true);
+  w.report('tab-aaaaaa', null, 10000 + LINGER);
+  assert.strictEqual(w.check(9999 + 2 * LINGER), true);
+  assert.strictEqual(w.check(10000 + 2 * LINGER), false);
+  assert.deepStrictEqual(seen, [[true, 0], [false, 10000 + 2 * LINGER]]);
+});
+
 test('onChange fires when someone becomes active and when the last one stops, by report or by expiry', () => {
   const w = createWatching();
   const seen = [];

@@ -2,8 +2,8 @@
 
 Runs nobody watches (a bot call) find things that are broken around their task: a file that is
 not there, a credential that is refused, a tool that fails without an error, a task that can't be done as written.
-`bd-report` lets the agent say so in one line and carry on. The report shows up in the dashboard and as a push,
-and stays on disk for later audits.
+`bd-report` lets the agent say so in one line and carry on. The report shows up in the dashboard, without a
+push, and stays on disk for later audits.
 
 ```bash
 bd-report "the staging .env has no DATABASE_URL, skipped the migration check" --kind missing-file
@@ -68,7 +68,7 @@ bd-report --list
 
 | status | body | |
 |---|---|---|
-| 200 | `{"ok":true,"id":"<id>"}` | kept, shown and pushed |
+| 200 | `{"ok":true,"id":"<id>"}` | kept and shown |
 | 400 | `{"ok":false,"error":"..."}` | body not a JSON object, `text` not text or empty, unknown `kind` |
 | 403 | `{"ok":false,"error":"..."}` | the caller is not in a chat the dashboard runs |
 | 405 | `{"ok":false,"error":"POST only"}` | |
@@ -94,7 +94,8 @@ time, kind, chat and `seen` or `unseen`, then the text indented by two spaces. W
 the unseen reports only, each in the shape above (`seen` is always `false` there). A report leaves the list when it
 is marked seen.
 
-When a report comes in the server also sends a push: `kind: "problem"`, tag `problem-<id>`, link
+A report sends no push: the agent carries on and nothing waits for you. Only a `login` card, which a bot run raises
+when a site needs you to log in, sends one: `kind: "problem"`, tag `problem-<id>`, link
 `/?term=<session>`, title `<chat> · reported a problem`, body the first line of the text (at most 80 characters).
 It follows the same switches as the other pushes (Settings → notify, where `notify.problem: false` turns it off,
 muted chats, side chats, quiet hours), at most one per chat in 30 seconds, and while you are at the dashboard it is

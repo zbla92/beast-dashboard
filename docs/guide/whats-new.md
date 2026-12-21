@@ -1,5 +1,14 @@
 # What's new
 
+## Next
+
+- **Your phone buzzes only when a chat waits for you.** While *Run plan to the end* carries on by itself, the end of a
+  step sends no push; one comes when the plan is finished or stuck. A message you queued for when Claude is free holds
+  the *done* push too, and a problem an agent only reports stays a card in the dashboard.
+- **One push for a question or a permission.** It could come twice, a few seconds apart.
+- **Switching to another window for a moment sends nothing.** What was held while you were at the dashboard goes out
+  after you have been away for a minute.
+
 ## 4.6.2
 
 - **Opus 5.6 and Sonnet 5.6.** Chats, bots and subagents pick them up by themselves once Claude Code is 2.1.354 or

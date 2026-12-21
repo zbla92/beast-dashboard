@@ -494,6 +494,9 @@ other people are prepared, not run. Every 5 seconds the server looks at each suc
   chat says it is stuck. The card's button starts it again.
 - A finished or archived plan or a closed chat turns it off; so does **Turn off** under the chat.
 
+While it goes on by itself, the end of a round, a question it answers for you and an error it retries send no push.
+One comes when the plan is finished, when it is stuck, and when Claude needs a permission, a secret or a login.
+
 **Claims**: archiving removes every claim on the plan (`plan archive`). A claim whose session no
 longer exists in the dashboard (deleted chat, `Stop`, forgotten session) is released with a
 `session gone` event, right when the session is deleted and every minute.
