@@ -1,6 +1,6 @@
 'use strict';
 FEAT.botSettings = (() => {
-  const SECTIONS = [['calls', 'Calls'], ['memory', 'Memory'], ['credentials', 'Access'], ['teach', 'Teach'], ['about', 'About'], ['model', 'Model'], ['advanced', 'Advanced']];
+  const SECTIONS = [['calls', 'Calls'], ['knowledge', 'Knowledge'], ['access', 'Access']];
   const MODELS = [['', 'Default'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku'], ['fable', 'Fable']];
   const EFFORTS = [['', 'Default'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra high'], ['max', 'Max']];
   const PERMS = [['bypassPermissions', 'Bypass'], ['acceptEdits', 'Accept edits'], ['auto', 'Auto'], ['manual', 'Manual'], ['dontAsk', 'Do not ask'], ['plan', 'Plan']];
@@ -63,15 +63,14 @@ FEAT.botSettings = (() => {
     reloadLists();
   }
 
-  function aboutPane() {
+  function aboutFields() {
     const p = D.p;
     const title = textInput(p.title, 60);
     const desc = textInput(p.description, 300);
-    const err = h('div', { class: 'ns-status hidden' });
     const keyed = D.keys.includes(p.icon);
     const legacy = !keyed && !AUTO_ICONS.has(p.icon) && !/^[a-z][a-z0-9-]*$/.test(p.icon || '') ? p.icon : null;
-    const stored = keyed || legacy ? p.icon : 'auto';
-    const pick = { icon: stored, color: p.color || null };
+    const stored = () => D.keys.includes(D.p.icon) || (legacy && legacy === D.p.icon) ? D.p.icon : 'auto';
+    const pick = { icon: stored(), color: p.color || null };
     const iconRow = h('div', { class: 'bs-icons', role: 'group', 'aria-label': 'Icon' });
     const colorRow = h('div', { class: 'bs-swatches', role: 'group', 'aria-label': 'Colour' });
     const iconBtn = (value, label, content) => h('button', { class: 'bs-ic' + (pick.icon === value ? ' on' : ''), type: 'button', title: label, 'aria-pressed': pick.icon === value ? 'true' : 'false', 'data-icon': value, onclick: () => { pick.icon = value; paintIcons(); } }, content);
@@ -82,22 +81,10 @@ FEAT.botSettings = (() => {
     const swatch = (value, label, content, style) => h('button', { class: 'bs-sw' + (pick.color === value ? ' on' : ''), type: 'button', title: label, 'aria-pressed': pick.color === value ? 'true' : 'false', 'data-color': value || 'auto', style, onclick: () => { pick.color = value; paintColors(); } }, content);
     const paintColors = () => colorRow.replaceChildren(swatch(null, 'Auto, from the name', 'Auto', null), ...D.palette.map(c => swatch(c, c, null, 'background:' + c)));
     paintIcons(); paintColors();
-    const save = h('button', { class: 'btn primary ns-send', type: 'button' }, 'Save');
-    save.onclick = saver(err, save, async () => {
-      const cur = { title: title.value.trim(), description: desc.value.trim(), icon: pick.icon, color: pick.color };
-      const base = { title: D.p.title || '', description: D.p.description || '', icon: stored, color: D.p.color || null };
-      await update(changed(cur, base));
-      D.paint?.();
-    });
     return {
-      first: title,
-      el: h('div', { class: 'bs-pane' },
-        h('div', { class: 'bs-scroll' },
-          field('Name', h('input', { class: 'txt', value: p.name, readonly: true })),
-          field('Title', title), field('Description', desc),
-          h('div', { class: 'sp-f' }, h('span', null, 'Icon'), iconRow),
-          h('div', { class: 'sp-f' }, h('span', null, 'Colour'), colorRow), err),
-        h('div', { class: 'sp-foot' }, h('span', { class: 'sp' }), save))
+      els: [field('Name', h('input', { class: 'txt', value: p.name, readonly: true })), field('Title', title), field('Description', desc),
+        h('div', { class: 'sp-f' }, h('span', null, 'Icon'), iconRow), h('div', { class: 'sp-f' }, h('span', null, 'Colour'), colorRow)],
+      body: () => changed({ title: title.value.trim(), description: desc.value.trim(), icon: pick.icon, color: pick.color }, { title: D.p.title || '', description: D.p.description || '', icon: stored(), color: D.p.color || null })
     };
   }
 
@@ -110,14 +97,14 @@ FEAT.botSettings = (() => {
     return { box, show, value: pv => isApi(pv) ? id.value.trim() || null : pick.value || null };
   }
 
-  function modelPane() {
+  function modelFields() {
     const p = D.p;
     const provider = select(PROVIDERS, p.provider || 'claude');
     const model = modelInput(provider.value, p.model);
     const effort = select(EFFORTS, p.effort || '');
     const account = select(acctIds().filter(a => !isCodexLogin(a)).map(a => [a, acct(a)]), p.account);
-    const claudeOnly = [field('Effort', effort), field('Account', account)];
-    const err = h('div', { class: 'ns-status hidden' });
+    const perm = select(PERMS, p.permissionMode);
+    const claudeOnly = [field('Effort', effort), field('Account', account), field('Permission mode', perm)];
     const keyNote = h('div', { class: 'ns-status hidden' });
     const show = () => {
       model.show(provider.value);
@@ -126,26 +113,18 @@ FEAT.botSettings = (() => {
     };
     provider.onchange = show;
     show();
-    const save = h('button', { class: 'btn primary ns-send', type: 'button' }, 'Save');
-    save.onclick = saver(err, save, async () => {
-      const cur = { provider: provider.value, model: model.value(provider.value), effort: effort.value || null, account: account.value };
-      const base = { provider: D.p.provider || 'claude', model: D.p.model || null, effort: D.p.effort || null, account: D.p.account };
-      const body = changed(cur, base);
-      if (body.provider !== undefined) body.model = cur.model;
-      await update(body);
-      show();
-    });
     return {
-      first: provider,
-      el: h('div', { class: 'bs-pane' },
-        h('div', { class: 'bs-scroll' },
-          h('div', { class: 'dim sp-note' }, 'Changes apply the next time the bot starts. A chat that is already open keeps its model.'),
-          field('Provider', provider), field('Model', model.box), ...claudeOnly, keyNote, err),
-        h('div', { class: 'sp-foot' }, h('span', { class: 'sp' }), save))
+      els: [field('Provider', provider), field('Model', model.box), ...claudeOnly, keyNote],
+      body: () => {
+        const cloud = isApi(provider.value);
+        const cur = { provider: provider.value, model: model.value(provider.value), effort: effort.value || null, account: account.value, permissionMode: cloud ? D.p.permissionMode : perm.value };
+        const body = changed(cur, { provider: D.p.provider || 'claude', model: D.p.model || null, effort: D.p.effort || null, account: D.p.account, permissionMode: D.p.permissionMode });
+        return body.provider === undefined ? body : { ...body, model: cur.model };
+      }
     };
   }
 
-  function credentialsPane() {
+  function accessPane() {
     const name = h('input', { class: 'txt mono', placeholder: 'DB_URL', maxlength: 64, autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false' });
     const value = h('input', { class: 'txt', type: 'password', placeholder: 'value', autocomplete: 'new-password', autocapitalize: 'off', spellcheck: 'false' });
     const note = h('input', { class: 'txt', placeholder: 'note (optional)', maxlength: 200, autocomplete: 'off' });
@@ -204,13 +183,13 @@ FEAT.botSettings = (() => {
       truncated ? h('div', { class: 'dim sp-note' }, 'The diff is cut short because it is large.') : null);
   }
 
-  function memoryPane() {
+  function learnedList() {
     const M = { commits: [], more: false, ask: null, open: new Map(), ready: false };
     const list = h('div', { class: 'bs-list' });
     const err = h('div', { class: 'ns-status hidden' });
     const paint = () => {
       const rows = M.commits.filter(c => !HIDDEN_SOURCES.has(c.source));
-      list.replaceChildren(...(rows.length ? rows.map(row) : [h('div', { class: 'dim sp-none' }, M.ready ? 'Nothing learned yet. Tell the bot "remember ..." in its chat.' : 'Loading…')]),
+      list.replaceChildren(...(rows.length ? rows.map(row) : [h('div', { class: 'dim sp-none' }, M.ready ? 'Nothing learned yet.' : 'Loading…')]),
         ...(M.more ? [h('button', { class: 'btn sm ghost', type: 'button', onclick: more }, 'Show older')] : []));
     };
     const load = async () => {
@@ -246,31 +225,39 @@ FEAT.botSettings = (() => {
         o ? h('div', { class: 'sp-cdetail' }, o.loading ? h('div', { class: 'dim' }, 'Loading…') : o.error ? h('div', { class: 'ns-status' }, o.error) : o.diff ? diffView(o.diff, o.truncated) : h('div', { class: 'dim' }, 'No text changes.')) : null);
     };
     paint();
-    return {
-      first: null, load,
-      el: h('div', { class: 'bs-pane' }, h('div', { class: 'bs-scroll' }, h('div', { class: 'dim sp-note' }, 'What the bot learned, newest first. Undo takes one change back.'), h('div', { class: 'bs-listbox' }, list), err))
-    };
+    return { load, els: [h('div', { class: 'dim sp-note' }, 'What the bot learned, newest first. Undo takes one change back.'), h('div', { class: 'bs-listbox' }, list), err] };
   }
 
   function callsPane() {
-    const C = { runs: [], ready: false };
+    const C = { runs: [], ready: false, open: new Map() };
     const list = h('div', { class: 'bs-list' });
     const err = h('div', { class: 'ns-status hidden' });
+    const view = async r => {
+      if (C.open.has(r.runId)) { C.open.delete(r.runId); paint(); return; }
+      C.open.set(r.runId, null); paint();
+      const text = await api(url('/agent/' + enc(r.agentId))).then(d => d.result || 'No answer yet.', e => e.message);
+      if (C.open.has(r.runId)) { C.open.set(r.runId, text); paint(); }
+    };
+    const answer = r => h('div', { class: 'bs-answer ttext', html: C.open.get(r.runId) === null ? 'Loading…' : mdLite(C.open.get(r.runId)) });
+    const pick = r => { if (r.kind === 'subagent') { view(r); return; } close(); FEAT.specialists.openRun(r); };
     const row = r => {
       const took = r.endedAt ? ' · ' + durTxt(r.endedAt - r.startedAt) : '';
-      return h('button', { class: 'bs-call' + (r.runId === D.focus ? ' on' : ''), type: 'button', 'data-run': r.runId, onclick: () => { close(); FEAT.specialists.openRun(r); } },
+      const line = h('button', { class: 'bs-call' + (r.runId === D.focus ? ' on' : ''), type: 'button', 'data-run': r.runId, onclick: () => pick(r) },
         h('i', { class: 'sp-dot rs-' + r.state }),
         h('span', { class: 'bs-calltx' },
           h('span', { class: 'bs-callt' }, r.kind === 'teach' ? h('span', { class: 'badge tag' }, 'teach') : null, FEAT.specialists.callTitle(r)),
           h('span', { class: 'dim sp-cs' }, FEAT.specialists.calledFrom(r), ' · ', CALL_STATE_LABEL[r.state] || r.state, took, ' · ', ago(r.startedAt), ' ago')));
+      return C.open.has(r.runId) ? [line, answer(r)] : line;
     };
     const paint = () => {
-      list.replaceChildren(...(C.runs.length ? C.runs.map(row) : [h('div', { class: 'dim sp-none' }, C.ready ? 'No calls yet.' : 'Loading…')]));
+      list.replaceChildren(...(C.runs.length ? C.runs.flatMap(row) : [h('div', { class: 'dim sp-none' }, C.ready ? 'No calls yet.' : 'Loading…')]));
       list.querySelector('.bs-call.on')?.scrollIntoView({ block: 'center' });
     };
     const load = async () => {
       try { const r = await api(url('?runs=' + CALLS_SHOWN)); C.runs = r.runs || []; C.ready = true; fail(err, ''); } catch (e) { fail(err, e.message); }
       paint();
+      const focused = C.runs.find(r => r.runId === D.focus && r.kind === 'subagent');
+      if (focused) view(focused);
     };
     paint();
     return {
@@ -279,8 +266,8 @@ FEAT.botSettings = (() => {
     };
   }
 
-  function teachPane() {
-    const text = h('textarea', { class: 'txt', rows: 6, placeholder: 'Remember that …', spellcheck: 'false' });
+  function teachBox(learned) {
+    const text = h('textarea', { class: 'txt bs-teach', rows: 3, placeholder: 'Remember that …', maxlength: 100000 });
     const reply = h('div', { class: 'bs-reply hidden' });
     const err = h('div', { class: 'ns-status hidden' });
     const send = h('button', { class: 'btn primary ns-send', type: 'button' }, 'Teach');
@@ -293,29 +280,37 @@ FEAT.botSettings = (() => {
       reply.replaceChildren(finished(r));
       reply.classList.remove('hidden');
       reloadLists();
+      await learned.load();
     });
-    return {
-      first: text,
-      el: h('div', { class: 'bs-pane' },
-        h('div', { class: 'bs-scroll' },
-          h('div', { class: 'dim sp-note' }, 'Tell the bot what to remember or do differently. It learns in a one-off run and saves what it learned to Memory.'),
-          text, reply, err),
-        h('div', { class: 'sp-foot' }, h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { close(); FEAT.bots?.openChat(D.name); } }, 'Open its chat'), h('span', { class: 'sp' }), send))
-    };
+    return { first: text, els: [h('div', { class: 'dim sp-note' }, 'Tell the bot what to remember or do differently.'), text, h('div', { class: 'bs-act' }, send), reply, err] };
   }
 
-  function advancedPane() {
+  function instructionsBox() {
+    const ins = h('textarea', { class: 'sp-ins', spellcheck: 'false' });
+    ins.value = D.p.instructions || '';
+    const err = h('div', { class: 'ns-status hidden' });
+    const save = h('button', { class: 'btn primary ns-send', type: 'button' }, 'Save');
+    save.onclick = saver(err, save, () => update(changed({ instructions: ins.value }, { instructions: D.p.instructions || '' })));
+    return { first: ins, els: [field('Instructions', ins), h('div', { class: 'bs-act' }, save), err] };
+  }
+
+  const expertNote = () => ({ first: null, els: [h('div', { class: 'dim sp-note' }, 'This bot reads what it knows from its agent file. To change it, tell it in its chat.')] });
+
+  function knowledgePane() {
+    const learned = learnedList();
+    const top = isApi(D.p.provider) ? instructionsBox() : D.p.retired ? expertNote() : teachBox(learned);
+    return { first: top.first, load: learned.load, el: h('div', { class: 'bs-pane' }, h('div', { class: 'bs-scroll' }, ...top.els, ...learned.els)) };
+  }
+
+  function settingsPane() {
     const p = D.p;
-    const apiBot = isApi(p.provider);
-    const perm = select(PERMS, p.permissionMode);
-    const ins = apiBot ? h('textarea', { class: 'sp-ins', spellcheck: 'false' }) : null;
-    if (ins) ins.value = p.instructions || '';
+    const about = aboutFields(), model = modelFields();
     const err = h('div', { class: 'ns-status hidden' });
     const save = h('button', { class: 'btn primary ns-send', type: 'button' }, 'Save');
     save.onclick = saver(err, save, async () => {
-      const body = apiBot ? {} : changed({ permissionMode: perm.value }, { permissionMode: D.p.permissionMode });
-      if (ins && ins.value !== (D.p.instructions || '')) body.instructions = ins.value;
+      const body = { ...about.body(), ...model.body() };
       await update(body);
+      if (body.provider) mount('settings'); else D.paint?.();
     });
     const edited = (p.skill?.accounts || []).filter(a => a.state === 'edited');
     const regen = async () => {
@@ -337,12 +332,10 @@ FEAT.botSettings = (() => {
     };
     plain();
     return {
-      first: ins || perm,
+      first: null,
       el: h('div', { class: 'bs-pane' },
-        h('div', { class: 'bs-scroll' },
-          apiBot ? null : field('Permission mode', perm),
-          skillWarn,
-          ins ? field('Instructions (CLAUDE.md)', ins) : null, err),
+        h('div', { class: 'bs-scroll' }, ...about.els, ...model.els,
+          h('div', { class: 'dim sp-note' }, 'A new model or permission mode applies the next time the bot starts. A chat that is already open keeps its own.'), skillWarn, err),
         h('div', { class: 'sp-foot' }, arch, h('span', { class: 'sp' }), save))
     };
   }
@@ -357,29 +350,34 @@ FEAT.botSettings = (() => {
     const m = $('#modal');
     if (D.onEsc) document.removeEventListener('keydown', D.onEsc, true);
     m.classList.remove('hidden');
-    const panes = { calls: callsPane(), memory: memoryPane(), credentials: credentialsPane(), teach: teachPane(), about: aboutPane(), model: modelPane(), advanced: advancedPane() };
+    const panes = { calls: callsPane(), knowledge: knowledgePane(), access: accessPane(), settings: settingsPane() };
     const loaded = new Set();
     const tabs = SECTIONS.map(([id, label]) => h('button', { class: 'bs-tab', type: 'button', role: 'tab', 'data-section': id, onclick: () => show(id) }, label));
-    const secs = SECTIONS.map(([id]) => h('div', { class: 'bs-sec hidden', 'data-section': id, role: 'tabpanel' }, panes[id].el));
+    const secs = Object.entries(panes).map(([id, pane]) => h('div', { class: 'bs-sec hidden', 'data-section': id, role: id === 'settings' ? 'region' : 'tabpanel' }, pane.el));
+    const gear = h('button', { class: 'btn sm ghost icon bs-gear', type: 'button', title: 'Settings of this bot', 'aria-label': 'Settings of this bot', onclick: () => show(D.section === 'settings' ? 'calls' : 'settings') }, ico('gear', 15));
     const show = id => {
       D.section = id;
       SECTIONS.forEach(([sid], i) => {
         tabs[i].classList.toggle('on', sid === id);
         tabs[i].setAttribute('aria-selected', sid === id ? 'true' : 'false');
-        secs[i].classList.toggle('hidden', sid !== id);
       });
+      Object.keys(panes).forEach((sid, i) => secs[i].classList.toggle('hidden', sid !== id));
+      gear.classList.toggle('on', id === 'settings');
+      gear.setAttribute('aria-pressed', id === 'settings' ? 'true' : 'false');
       if (panes[id].load && !loaded.has(id)) { loaded.add(id); panes[id].load(); }
-      panes[id].first?.focus();
+      if (!IS_PHONE) panes[id].first?.focus();
     };
     const headParts = () => [
       window.BOT_ICON?.tile ? window.BOT_ICON.tile(D.p, 28) : fallbackTile(D.p),
       h('h3', null, D.p.title || D.p.name),
       h('span', { class: 'sp' }),
+      h('button', { class: 'btn sm', type: 'button', onclick: () => { close(); FEAT.bots?.openChat(D.name); } }, ico('chat', 13), 'Chat'),
+      gear,
       h('button', { class: 'btn sm ghost icon', type: 'button', title: 'close (Esc)', 'aria-label': 'Close', onclick: close }, ico('x', 15))
     ];
     const head = h('div', { class: 'sh' }, headParts());
     D.paint = () => head.replaceChildren(...headParts());
-    const box = h('div', { class: 'box spbox bsbox', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Bot settings' }, head, h('div', { class: 'bs-tabs', role: 'tablist' }, tabs), h('div', { class: 'bs-body' }, secs));
+    const box = h('div', { class: 'box spbox bsbox', role: 'dialog', 'aria-modal': 'true', 'aria-label': D.p.title || D.p.name }, head, h('div', { class: 'bs-tabs', role: 'tablist' }, tabs), h('div', { class: 'bs-body' }, secs));
     const onEsc = e => {
       if (!m.querySelector('.bsbox')) { document.removeEventListener('keydown', onEsc, true); return; }
       if (e.key !== 'Escape' || m.classList.contains('hidden')) return;
@@ -388,7 +386,7 @@ FEAT.botSettings = (() => {
     D.onEsc = onEsc; document.addEventListener('keydown', onEsc, true);
     m.onclick = e => { if (e.target === m) close(); };
     m.replaceChildren(box);
-    show(SECTIONS.some(([id]) => id === section) ? section : 'calls');
+    show(Object.hasOwn(panes, section) ? section : 'calls');
   }
 
   async function open(name, section = 'calls', focus = null) {

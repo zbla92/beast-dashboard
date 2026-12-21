@@ -40,6 +40,7 @@ FEAT.specialists = (() => {
   const modelLabel = (m, provider) => isApi(provider) ? m || providerLabel(provider) : m ? modelName(m) : 'Default';
   const sessionSig = () => S.runtime.sessions.filter(runOf).map(s => s.name + ':' + (s.claude?.state || '')).join(',');
   const isFinal = r => FINAL_RUN.includes(r.state);
+  const isSubagent = r => r.kind === 'subagent';
 
   function kindOf(tmux) {
     const s = typeof tmux === 'string' ? tmux : '';
@@ -51,7 +52,7 @@ FEAT.specialists = (() => {
   const callOf = tmux => kindOf(tmux)?.call ? CALLS.get(tmux) || null : null;
   const callTitle = r => cut(firstLine(r.task) || r.runId, CALL_TITLE_MAX);
   const callerTitle = tmux => { const s = S.runtime.sessions.find(x => x.name === tmux); return (s && sessTitle(s)) || tmux; };
-  const calledFrom = r => r.caller ? 'called from ' + callerTitle(r.caller) : 'called from outside the dashboard';
+  const calledFrom = r => r.caller ? 'called from ' + callerTitle(r.caller) : isSubagent(r) ? 'called from a closed chat' : 'called from outside the dashboard';
 
   function loadCall(id) {
     if (ASKED.has(id)) return;
@@ -96,7 +97,7 @@ FEAT.specialists = (() => {
   const watching = r => !!TERM.open && (TERM.active === r.tmux || TERM.active === threadTmux(r.specialist));
   const collect = runs => {
     for (const r of runs) {
-      if (!isFinal(r) || FIN.has(r.runId) || SEEN.ids.has(r.runId) || !((r.endedAt || 0) > SEEN.since)) continue;
+      if (isSubagent(r) || !isFinal(r) || FIN.has(r.runId) || SEEN.ids.has(r.runId) || !((r.endedAt || 0) > SEEN.since)) continue;
       if (watching(r)) markSeen(r.runId, r.endedAt); else FIN.set(r.runId, r);
     }
   };
@@ -154,6 +155,7 @@ FEAT.specialists = (() => {
   const openBot = name => FEAT.bots?.openDetail(name);
 
   function openRun(r) {
+    if (isSubagent(r)) { FEAT.bots?.openDetail(r.specialist, 'calls', r.runId); return; }
     if (isFinal(r)) dismissRun(r.runId);
     CALLS.set(r.runId, { ...CALLS.get(r.runId), ...r });
     openTerm(r.runId);
@@ -232,7 +234,7 @@ FEAT.specialists = (() => {
     if (k.call) return [chip];
     return [chip,
       h('button', { class: 'btn sm ghost sp-barbtn', title: 'Every call to this bot', onclick: ev => openCalls(ev, k.p) }, ico('clock', 14), h('span', { class: 'desk' }, 'Calls')),
-      h('button', { class: 'btn sm ghost sp-barbtn', title: 'Bot settings', 'aria-label': 'Bot settings', onclick: () => FEAT.botSettings?.open(k.p.name, 'about') }, ico('gear', 14))];
+      h('button', { class: 'btn sm ghost sp-barbtn', title: 'Bot settings', 'aria-label': 'Bot settings', onclick: () => FEAT.botSettings?.open(k.p.name, 'settings') }, ico('gear', 14))];
   }
   const termBarKey = () => keyOf();
 

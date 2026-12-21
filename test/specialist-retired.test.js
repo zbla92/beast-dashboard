@@ -29,13 +29,38 @@ test('retired is null by default, accepts subagent only, and is written to speci
   assert.strictEqual(store.update('old', { retired: null }).retired, null);
 });
 
-test('a retired bot is never started: ask and chat are refused with a pointer to the subagent', async () => {
+test('a retired bot is not called: ask is refused with a pointer to the subagent', async () => {
   store.create({ name: 'gone', retired: 'subagent' });
   const runs = createRuns({ store, headless, tmuxHas: async () => false, claudeGet: () => null });
-  for (const call of [() => runs.ask('gone', { text: 'go' }), () => runs.chat('gone', {})]) {
-    await assert.rejects(call, e => status(409)(e) && /gone subagent/.test(e.message));
-  }
+  await assert.rejects(runs.ask('gone', { text: 'go' }), e => status(409)(e) && /gone subagent/.test(e.message));
   assert.deepStrictEqual(launches, []);
+});
+
+test('the chat of a retired bot runs its agent file when there is one', async () => {
+  const chats = [];
+  const runs = createRuns({ store, headless: { launch: async (...args) => { chats.push(args); return { ok: false, error: 'not started' }; } }, tmuxHas: async () => false, claudeGet: () => null });
+  const agentOf = () => JSON.stringify(chats.at(-1)).match(/"agent":"([^"]*)"/)?.[1];
+  await assert.rejects(runs.chat('gone', {}));
+  assert.strictEqual(chats.length, 1);
+  assert.strictEqual(agentOf(), undefined);
+  fs.mkdirSync(path.join(tmp, '.claude', 'agents'), { recursive: true });
+  fs.writeFileSync(path.join(tmp, '.claude', 'agents', 'gone.md'), '---\nname: gone\ndescription: x\n---\n\nbe brief\n');
+  await assert.rejects(runs.chat('gone', {}));
+  assert.strictEqual(agentOf(), 'gone');
+});
+
+test('the calls of a retired bot are its subagent runs, with the chat that asked', async () => {
+  const calls = [{ agentId: 'a2', sessionId: 's2', description: 'second', startedAt: 200, endedAt: null, state: 'working' }, { agentId: 'a1', sessionId: 's1', description: 'first', startedAt: 100, endedAt: 150, state: 'done' }];
+  const agents = { callsOf: type => type === 'gone' ? calls : [], callDetail: (type, id) => type === 'gone' && id === 'a1' ? { agentId: 'a1', type, prompt: 'p', result: 'r', steps: [] } : { error: 'no such agent' } };
+  const runs = createRuns({ store, headless, tmuxHas: async () => false, claudeGet: () => null, agents, sessionOf: id => id === 's1' ? 'claude-web' : null });
+  const d = await runs.detail('gone', 50);
+  assert.deepStrictEqual(d.runs.map(r => [r.runId, r.kind, r.state, r.task, r.caller]), [['agent-a2', 'subagent', 'working', 'second', null], ['agent-a1', 'subagent', 'done', 'first', 'claude-web']]);
+  assert.strictEqual((await runs.list()).find(p => p.name === 'gone').active, 1);
+  assert.deepStrictEqual(runs.agentCall('gone', 'a1'), { prompt: 'p', result: 'r' });
+  assert.throws(() => runs.agentCall('gone', 'nope'), status(404));
+  store.create({ name: 'normal' });
+  assert.deepStrictEqual((await runs.detail('normal', 50)).runs, []);
+  assert.throws(() => runs.agentCall('normal', 'a1'), status(404));
 });
 
 test('teach and send on a retired bot are refused with 409 and start nothing', async () => {

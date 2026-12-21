@@ -35,6 +35,13 @@
   agent rules, the Codex links and your preferences. Its six switches are now only in the other sections, one name each,
   and **Upload guard** joined them under Sessions. Old links open the new page. The *Preferences* rules name the new
   place, so they show as older text until you press **Update** there.
+- **A new bot is one sentence.** Write what it should do; the name is made from it and everything else starts on what
+  works for most bots. The bot then opens on **Knowledge**, where you teach it.
+- **A bot has three tabs.** **Calls** is what it was asked and answered, **Knowledge** what you taught it and the undo,
+  **Access** its logins and keys. The gear next to them has the name, the look, the model and archive. **Removed:** the
+  four step intro; the `?` on the Bots page opens Help on bots.
+- **Expert agents are bots like the others.** A bot that Claude runs as a subagent has a chat, and its numbers and calls
+  come from the chats that used it in the last 7 days.
 
 ## 4.6.2
 

@@ -654,8 +654,10 @@ const HELP = [
         md: [
           'A bot belongs to no project. It has its own instructions, memory, history and credentials in a folder under `~/.beast/specialists`, and its own long-lived chat. Think of a `db` bot that knows a database, or a `writer` that drafts replies in your voice.',
           '',
-          '- Open the bot to talk to it. Say "remember that we always use UTC" and it writes that into its memory; the change is committed in the bot\'s own git history and can be undone in its settings.',
-          '- Each bot has an icon and a colour, picked from its name and changeable in settings.',
+          '- **New bot** asks one thing: what should it do? One sentence is enough, and the bot gets its name from it.',
+          '- **Calls** lists every time it was asked, **Knowledge** is where you teach it and take back what it learned, **Access** holds its logins and keys.',
+          '- **Chat** talks to it directly. Say "remember that we always use UTC" and it keeps that; Undo under Knowledge takes it back.',
+          '- The gear has its title, icon, colour, model and permission mode.',
         ].join('\n'),
       },
       {
@@ -678,7 +680,7 @@ const HELP = [
       {
         h: 'Credentials and limits',
         md: [
-          '- Keys and passwords go only in the bot\'s settings, never in chat. They are stored in a private folder of that bot, never committed, and only that bot gets them as environment variables.',
+          '- Keys and passwords go only under Access, never in chat. They are stored in a private folder of that bot, never committed, and only that bot gets them as environment variables.',
           '- A message that contains one of the bot\'s known credentials is refused.',
           '- Four calls of one bot can run at a time.',
           '- A bot chat stays with its bot: it cannot be forked, moved or handed off.',

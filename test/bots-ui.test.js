@@ -10,7 +10,7 @@ const node = (tag, attrs, kids) => {
   const n = { tag, attrs: attrs || {}, kids: kids.flat(Infinity).filter(k => k != null && k !== false), classList: { add() {}, remove() {}, toggle() {}, contains: () => false } };
   n.replaceChildren = (...k) => { if (k.some(x => x == null || x === false)) throw new Error('replaceChildren got ' + k.find(x => x == null || x === false)); n.kids = k.flat(Infinity).filter(x => x != null && x !== false); };
   n.focus = () => {};
-  if (tag === 'input') n.value = '';
+  if (tag === 'input' || tag === 'textarea') n.value = '';
   return n;
 };
 const text = n => typeof n === 'string' || typeof n === 'number' ? String(n) : n == null ? '' : (n.kids || []).map(text).join(' ');
@@ -76,12 +76,16 @@ test('a row shows the pinned model and effort, calls in 7 days, median duration,
   assert.strictEqual(find(r, n => cls(n, 'bt-dot'))[0].attrs.class, 'bt-dot st-error');
 });
 
-test('a bot that runs as a subagent is a muted row without a call action', async () => {
-  const sb = build([B('db', { retired: 'subagent' })]);
+test('a bot that runs as a subagent is a row like any other, with its numbers', async () => {
+  const now = Date.now();
+  const list = [B('db', { retired: 'subagent' })];
+  const runs = [{ runId: 'agent-a1', mode: 'run', kind: 'subagent', state: 'done', startedAt: now - 60e3, endedAt: now - 40e3 }];
+  const sb = build(list, { durTxt: ms => ms / 1000 + 's', ago: () => '1m', api: async p => p === 'specialists' ? { ok: true, specialists: list } : { ok: true, runs } });
   await settle();
   const [r] = botRows(sb);
-  assert.match(text(r), /runs as a subagent/);
-  assert.strictEqual(r.attrs.onclick, undefined);
+  assert.match(text(r), /does db/);
+  assert.deepStrictEqual(find(r, n => cls(n, 'bt-stat')).map(n => text(n.kids[0])), ['1', '20s', '1m ago']);
+  assert.strictEqual(typeof r.attrs.onclick, 'function');
 });
 
 test('opening a bot opens its detail on the Calls tab and clears its new runs', async () => {
@@ -116,22 +120,35 @@ test('openChat posts to the chat endpoint and opens the thread session', async (
   assert.strictEqual(sb.opened, 'claude-spec-db');
 });
 
-test('create sends only what the user set and then opens the bot on the Teach tab', async () => {
+test('one sentence makes the name, the title and the description', async () => {
+  const sb = build([B('invoices'), B('checks-invoices'), B('checks-invoices-2')]);
+  await settle();
+  const body = v => JSON.parse(JSON.stringify(sb.FEAT.bots.createBody(v)));
+  assert.deepStrictEqual(body('  It checks the invoices\n for me '), { name: 'checks-invoices-3', template: 'blank', title: 'Checks invoices', description: 'It checks the invoices for me' });
+  assert.deepStrictEqual([body('Prüft Rechnungen täglich').name, body('Prüft Rechnungen täglich').title], ['pruft-rechnungen-taglich', 'Prüft Rechnungen täglich']);
+  assert.strictEqual(body('Reads the company').name, 'reads');
+  assert.strictEqual(body('run').name, 'bot');
+  assert.strictEqual(body('привет').name, 'bot');
+  assert.strictEqual(body('привет').title, 'Bot');
+  const long = body('internationalization ' + 'x'.repeat(40)).name;
+  assert.ok(long.length <= 29 && /^internationalization-x+$/.test(long), long);
+});
+
+test('create asks one question and then opens the bot on Knowledge', async () => {
   const opened = [];
   const sb = build([], { FEAT: { botSettings: { open: (...a) => opened.push(a) } } });
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(sb.FEAT.bots.createBody({ name: ' My Bot ', description: ' x ', model: '', account: 'personal', permissionMode: 'bypassPermissions' }))), { name: 'my-bot', template: 'blank', description: 'x' });
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(sb.FEAT.bots.createBody({ name: 'a', description: '', model: 'opus', account: 'company', permissionMode: 'plan' }))), { name: 'a', template: 'blank', model: 'opus', account: 'company', permissionMode: 'plan' });
   sb.FEAT.bots.create();
   const box = sb.els['#modal'].kids[0];
-  const inputs = find(box, n => n.tag === 'input');
+  assert.deepStrictEqual(find(box, n => ['input', 'select', 'textarea'].includes(n.tag)).map(n => n.tag), ['textarea']);
+  const [job] = find(box, n => n.tag === 'textarea');
   const go = find(box, n => cls(n, 'ns-send'))[0];
   assert.strictEqual(go.disabled, true);
-  assert.deepStrictEqual(find(box, n => n.tag === 'option').map(o => o.attrs.value).filter(v => ['personal', 'company', 'cx'].includes(v)), ['personal', 'company']);
-  inputs[0].value = 'writer'; inputs[0].oninput(); inputs[1].value = 'drafts';
+  job.value = 'Drafts replies to customers'; job.oninput();
   assert.strictEqual(go.disabled, false);
+  assert.match(find(box, n => cls(n, 'bt-named'))[0].textContent, /drafts-replies-customers/);
   await go.onclick(); await settle();
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(sb.calls.find(c => c[0] === 'specialist'))), ['specialist', { name: 'writer', template: 'blank', description: 'drafts' }]);
-  assert.deepStrictEqual(opened, [['writer', 'teach', null]]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sb.calls.find(c => c[0] === 'specialist'))), ['specialist', { name: 'drafts-replies-customers', template: 'blank', title: 'Drafts replies customers', description: 'Drafts replies to customers' }]);
+  assert.deepStrictEqual(opened, [['drafts-replies-customers', 'knowledge', null]]);
 });
 
 test('a refused send removes its local echo from the transcript', () => {

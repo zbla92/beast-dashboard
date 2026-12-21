@@ -56,6 +56,15 @@ test('hello, send and streamed deltas; child started with clean env and --sessio
   assert.doesNotMatch(r.log(), /^\s*[❯>]/m);
 });
 
+test('--agent reaches claude and a bad name stops the runner', async t => {
+  const r = runner(t, 'new', {}, ['--agent', 'db-expert']); const k = await client(t, r.sock);
+  await k.op({ op: 'send', text: 'hi' }); await k.until(e => e.ev === 'result');
+  const { argv } = r.args()[0];
+  assert.strictEqual(argv[argv.indexOf('--agent') + 1], 'db-expert');
+  const bad = runner(t, 'new', {}, ['--agent', '../x']);
+  assert.strictEqual(await new Promise(done => bad.p.on('exit', done)), 2);
+});
+
 test('context: used from the last assistant usage, window from the result, /compact drops it to the post-compact size', async t => {
   const r = runner(t); const k = await client(t, r.sock);
   await k.op({ op: 'send', text: 'hi' });

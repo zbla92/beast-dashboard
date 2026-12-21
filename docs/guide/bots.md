@@ -140,17 +140,20 @@ The provider, `use` and invalid-profile rules are unchanged (`lib/specialists.js
 
 | Field | Where the user sees it | Notes |
 |---|---|---|
-| `name` | card, rail, header; settings About (read-only) | |
-| `title` | card, rail, header; settings About | |
-| `description` | card ("what it does"), create dialog; settings About | |
-| `icon` | tile everywhere; settings About (picker: Auto plus the 24 keys of section 4) | a legacy glyph shows as one more choice, "Current", until another is picked |
-| `color` | tile background; settings About (Auto plus the 12 palette colours) | picking a swatch stores its hex; Auto stores `null` |
-| `model`, `effort`, `account` | create dialog (model; account under Advanced); settings Model | |
-| `provider` | settings Model | Claude, OpenAI or xAI; a model id field for the last two (section 14) |
-| `use`, `permissionMode` | create dialog Advanced; settings Advanced | |
-| `mode` | nowhere | internal, ignored |
+| `name` | card, rail, header, settings (read-only) | the create dialog makes it from the sentence and shows it |
+| `title` | card, rail, header, settings | |
+| `description` | card ("what it does"), settings | the sentence of the create dialog |
+| `icon` | tile everywhere, settings (picker: Auto plus the 24 keys of section 4) | a legacy glyph shows as one more choice, "Current", until another is picked |
+| `color` | tile background, settings (Auto plus the 12 palette colours) | picking a swatch stores its hex; Auto stores `null` |
+| `model`, `effort`, `account`, `permissionMode` | settings | |
+| `provider` | settings | Claude, OpenAI or xAI; a model id field for the last two (section 14) |
+| `use`, `mode` | nowhere | internal |
+| `retired` | the Knowledge tab says where the bot's instructions live | 3.3 |
 | `createdAt`, `updatedAt` | nowhere | `updatedAt` is sent back as `ifUpdatedAt` |
-| `instructions` (`CLAUDE.md`) | settings Advanced, only for `openai` / `xai` bots | Claude bots learn in their chat (section 6); see 16.5 |
+| `instructions` (`CLAUDE.md`) | Knowledge tab, only for `openai` / `xai` bots | Claude bots learn in their chat (section 6); see 16.5 |
+
+The bot screen has three tabs, **Calls**, **Knowledge** and **Access**. The header has **Chat** (the
+bot's own chat) and a gear for the settings: name, look, model, permissions and archive.
 
 ### 3.2 Templates
 
@@ -164,6 +167,20 @@ request win.
 
 **NEW (T2)**: both templates write the preamble (6.3) at the top of `CLAUDE.md`, and the folder is a
 git repository with the `start` commit before create returns.
+
+### 3.3 A bot that is a subagent
+
+`"retired": "subagent"` in `specialist.json` marks a bot whose work a Claude Code subagent of the same
+name does. The API can set it (`null` clears it); the UI has no field for it.
+
+- **Its chat** runs that agent: when `<config dir>/agents/<name>.md` of the bot's account has a
+  `name: <name>` line, the runner gets `--agent <name>` and the chat works by the agent's own
+  instructions. Without such a file the chat runs on the bot folder's `CLAUDE.md`.
+- **Its calls** are the runs of that subagent in every chat of the last 7 days, read from the
+  transcripts (`subagents.js` `callsOf`). They count in the numbers like any call. They have
+  `kind: "subagent"` and `runId: "agent-<agentId>"`, and no chat of their own: the answer opens inside
+  the Calls tab (10.4 `agent/<agentId>`).
+- `ask`, `teach` and `send` to a call still answer 409: a chat starts the subagent itself.
 
 ## 4. Icons
 
@@ -221,7 +238,7 @@ its keywords, that no keyword is listed twice, and the examples in 4.4.
    - Nothing in either pass: `robot`.
 3. **Legacy glyph.** Any other `icon` value (a single character or emoji such as `✎`, or short text
    with a capital letter, space or symbol) is shown as it is: `glyph` is that value, and `key` is
-   still the auto key of step 2 (used where a glyph cannot be drawn, e.g. the walkthrough).
+   still the auto key of step 2 (used where a glyph cannot be drawn).
 
 `glyph` is `null` in steps 1 and 2. Matching is case-insensitive because of the lowercasing, and on
 word boundaries because only whole tokens match (`dbx` does not match `db`; `code-review` gives the
@@ -452,7 +469,7 @@ Existing (`training.js` `undo`), through `POST /api/specialist/<name>/train/undo
   `the preamble is managed by the dashboard`).
 - **NEW (T2)**: while a teaching turn runs, undo answers 409 `the bot is busy` (replaces
   `trainer is busy`). Outside changes are committed first, as today.
-- The settings Memory section lists the history newest first, hides `start` and `preamble` commits,
+- The Knowledge tab lists the history newest first, hides `start` and `preamble` commits,
   opens a commit's diff and offers Undo on commits that are not `undone`.
 
 ### 6.6 Generated settings
@@ -499,7 +516,7 @@ kind `teach` (8.1 names, 8.4 states):
 
 Existing (`lib/accesses.js`), with the **NEW** guards marked.
 
-- **Where they are set.** Only in the settings Credentials section, through the accesses endpoints
+- **Where they are set.** Only in the Access tab, through the accesses endpoints
   (10.4). Never through chat text: the dashboard never reads credentials out of a chat, a call or
   a transcript, and a value pasted into a chat is never saved to accesses.
 - **Storage.** `<bot folder>/.secrets/accesses.json`: folder 0700, file 0600, owned by you, at most
@@ -785,6 +802,7 @@ All under `/api/`. "Changed" and "new" are **NEW**, with the task that builds th
 | `POST specialist/<name>/archive` | changed | T2 |
 | `POST specialist/<name>/ask` | changed (`callerCwd`) | T2, T3, T24 |
 | `POST specialist/<name>/teach` | **new** | T24 |
+| `GET specialist/<name>/agent/<agentId>` | exists | — |
 | `GET specialist/run/<runId>` | changed (`caller`) | T2 |
 | `POST specialist/run/<runId>/send` | changed (credential check) | T3 |
 | `POST specialist/<name>/skill/sync` | kept as it is | — |
@@ -833,8 +851,8 @@ Response 201: `{ "ok": true, "specialist": P }`.
 
 **NEW**: `icon` defaults to `auto` (T2); the folder is a git repository with the `start` commit and
 the preamble before the response (T2; the preamble lands in the `start` commit); `P` has the icon
-fields (T4). The create dialog sends `name`, `description`, `model` and, under Advanced, `account`,
-`use`, `permissionMode`; it opens the bot's chat (`POST …/chat`) after a 201.
+fields (T4). The create dialog asks one question, "What should it do?", and sends `name`, `title` and
+`description` made from that sentence; after a 201 it opens the bot on Knowledge.
 
 #### `POST /api/specialist/<name>` — update
 
@@ -846,17 +864,16 @@ effort and accesses until it is restarted. Changed instructions are committed wi
 `color` accepts `null` for Auto. An `instructions` text without the preamble gets it back at the
 next launch (6.3).
 
-Settings sheet mapping (T7):
+What the bot screen (`public/f-bot-settings.js`) reads and writes:
 
-| Section | Reads | Writes |
+| Part | Reads | Writes |
 |---|---|---|
-| About | `name`, `title`, `description`, `icon`, `iconKey`, `iconGlyph`, `color`, `iconColor`, `iconKeys`, `palette` | update `title`, `description`, `icon`, `color` |
-| Model | `provider`, `model`, `effort`, `account`, `keyError` | update `provider`, `model`, `effort`, `account` |
-| Credentials | `GET accesses` | `POST accesses`, `POST accesses/<NAME>/delete` |
-| Memory | `GET train/history`, `GET train/commit/<sha>` | `POST train/undo` |
-| Advanced | `use`, `permissionMode`, `skill`, `instructions` (`openai` / `xai` only) | update `use`, `permissionMode`, `instructions`; `POST skill/sync` with `force: true` for an edited skill; `POST archive` |
+| Calls | `GET specialist/<name>`, `GET agent/<agentId>` | — |
+| Knowledge | `GET train/history`, `GET train/commit/<sha>`, `instructions` (`openai` / `xai` only) | `POST teach`, `POST train/undo`, update `instructions` |
+| Access | `GET accesses` | `POST accesses`, `POST accesses/<NAME>/delete` |
+| Settings (gear) | `name`, `title`, `description`, the icon fields, `provider`, `model`, `effort`, `account`, `permissionMode`, `keyError`, `skill` | update of these in one Save; `POST skill/sync` with `force: true` for an edited skill; `POST archive` |
 
-Every update sends `ifUpdatedAt`; a 409 reloads the sheet.
+Every update sends `ifUpdatedAt`; a 409 reloads the screen.
 
 #### `POST /api/specialist/<name>/chat` — open the own chat
 
@@ -912,6 +929,11 @@ rules as `ask` (no `files`). Starts a teaching run (6.7) and answers like `ask`,
 
 `{ "ok": true, …R }`; with `wait=1` the same hold as `ask`, plus `"timedOut": true` when it ran
 out. 404 for an unknown run.
+
+#### `GET /api/specialist/<name>/agent/<agentId>`
+
+`{ "ok": true, "prompt": "…", "result": "…" }`: the question and the answer of one subagent run of a
+bot of 3.3, each at most 8000 chars. 404 for any other bot or run.
 
 #### `POST /api/specialist/run/<runId>/send` — continue a call
 
@@ -1159,7 +1181,7 @@ and the server log. Removing deletes `SKILL.md` and then the skill folder only w
   `<profile>/.bd/skill-edited/<account>-<YYYYMMDD-HHMMSS>.md` (UTC; `-2`, `-3`… when taken), then
   rewrite or remove it. An edited orphan is left in place.
 - The lasting way to change a skill is to change the profile (teach it in its chat; instructions of
-  an `openai` / `xai` bot in settings Advanced); the marker line says so.
+  an `openai` / `xai` bot in the Knowledge tab); the marker line says so.
 
 ### 12.6 State and endpoint
 
@@ -1248,9 +1270,8 @@ hand:
    `https://api.x.ai/v1`), e.g. `"baseUrl": "https://gateway.example.com/v1"`. It must be `https://`
    (`http://` only for `127.0.0.1`, `localhost` or `[::1]`) and have no user, query or fragment.
 
-3. In the dashboard, open the bot's settings, pick **OpenAI** or **xAI** as the provider in Model,
-   type the model id (e.g. `gpt-5`, `grok-4`) and save. Today the Profile tab and the create dialog
-   do this; **NEW (T7)** the settings Model section does it.
+3. In the dashboard, open the bot's settings (the gear), pick **OpenAI** or **xAI** as the provider,
+   type the model id (e.g. `gpt-5`, `grok-4`) and save.
 
 Rules the dashboard checks before every ask and every launch of the bot's chat (the message says what to fix):
 
@@ -1267,7 +1288,6 @@ Rules the dashboard checks before every ask and every launch of the bot's chat (
 
 | Key | Value | Owner | Status |
 |---|---|---|---|
-| `bd.bots.intro` | integer, the walkthrough version the user finished or closed; the current version is `1` | `public/f-bots-intro.js` | **NEW (T8)**. The walkthrough opens on a visit to the Bots view when the key is missing, not an integer, or lower than the current version; Done or closing it stores the current version; the `?` button opens it without reading the key. A later walkthrough with new steps raises the version |
 | `bd.spec.seen` | existing | `public/f-specialists.js` | kept (unread markers) |
 | `bd.spec.since` | existing | `public/f-specialists.js` | kept |
 | `bd.specask.*`, `bd.specask.last` | existing | `public/f-spec-ask.js` | kept (the ask dialog's drafts and last bot) |
@@ -1315,7 +1335,7 @@ bot folder without the generated settings or the bot's accesses, outside its his
 ### 16.5 OpenAI and xAI bots cannot learn in their chat
 
 They are text-only (8.3): no file tools, so "teaching happens in the bot's own chat" cannot work for
-them. **Taken:** no preamble for them, and the settings Advanced section edits their instructions
+them. **Taken:** no preamble for them, and the Knowledge tab edits their instructions
 (update `instructions`, committed as `profile`), so the main view stays a plain chat. Claude bots
 have no instructions editor.
 

@@ -21,7 +21,7 @@ const node = (tag, attrs, kids) => {
 const text = n => typeof n === 'string' || typeof n === 'number' ? String(n) : n == null ? '' : (n.kids || []).map(text).join(' ');
 const walk = (n, fn) => { if (n && typeof n === 'object') { fn(n); (n.kids || []).forEach(k => walk(k, fn)); } };
 const find = (n, pred) => { const out = []; walk(n, x => { if (pred(x)) out.push(x); }); return out; };
-const section = (box, id) => find(box, n => n.attrs['data-section'] === id && n.attrs.role === 'tabpanel')[0];
+const section = (box, id) => find(box, n => n.attrs['data-section'] === id && /bs-sec/.test(n.attrs.class))[0];
 const buttonByText = (root, label) => find(root, n => n.tag === 'button' && text(n).trim() === label)[0];
 const press = n => (n.onclick || n.attrs.onclick)();
 const settle = async () => { for (const _ of Array(8)) await new Promise(r => setImmediate(r)); };
@@ -35,7 +35,7 @@ const build = (p, extra = {}) => {
     FEAT: {}, calls, modal, toasts: [], shown: null, TERM: {}, closeTermPanel() {},
     h: (tag, attrs, ...kids) => node(tag, attrs, kids),
     ico: n => ({ nodeType: 1, tag: 'svg', attrs: { n }, kids: [] }),
-    acctIds: () => ['personal', 'company', 'cx'], isCodexLogin: a => a === 'cx', acctSuffix: () => '(?:-company)', acctOfName: n => n.endsWith('-company') ? 'company' : 'personal', $: () => modal, acct: a => a, window: {},
+    acctIds: () => ['personal', 'company', 'cx'], isCodexLogin: a => a === 'cx', acctSuffix: () => '(?:-company)', acctOfName: n => n.endsWith('-company') ? 'company' : 'personal', $: () => modal, acct: a => a, window: {}, IS_PHONE: false, mdLite: t => t, durTxt: ms => ms / 1000 + 's', ago: () => '1m',
     toast(m, k) { sandbox.toasts.push([m, k]); },
     document: { addEventListener() {}, removeEventListener() {} },
     api: async (path, body) => {
@@ -68,8 +68,8 @@ const posts = sb => JSON.parse(JSON.stringify(sb.calls.filter(([, b]) => b)));
 const updates = sb => posts(sb).filter(([p]) => p === 'specialist/db');
 
 test('credential values are never rendered or prefilled and the list shows names and notes only', async () => {
-  const sb = await opened(profile(), 'credentials');
-  const pane = section(sb.shown, 'credentials');
+  const sb = await opened(profile(), 'access');
+  const pane = section(sb.shown, 'access');
   const inputs = find(pane, n => n.tag === 'input');
   const value = inputs.find(n => n.attrs.type === 'password');
   assert.ok(value);
@@ -83,8 +83,8 @@ test('credential values are never rendered or prefilled and the list shows names
 });
 
 test('replace prefills the name and note but never the value', async () => {
-  const sb = await opened(profile(), 'credentials');
-  const pane = section(sb.shown, 'credentials');
+  const sb = await opened(profile(), 'access');
+  const pane = section(sb.shown, 'access');
   const inputs = find(pane, n => n.tag === 'input');
   press(buttonByText(pane, 'Replace'));
   assert.strictEqual(inputs[0].value, 'DB_URL');
@@ -93,8 +93,8 @@ test('replace prefills the name and note but never the value', async () => {
 });
 
 test('saving a credential posts it and clears the value input', async () => {
-  const sb = await opened(profile(), 'credentials');
-  const pane = section(sb.shown, 'credentials');
+  const sb = await opened(profile(), 'access');
+  const pane = section(sb.shown, 'access');
   const [name, value, note] = find(pane, n => n.tag === 'input');
   name.value = 'API_KEY'; value.value = 's3cret-value-1'; note.value = 'main';
   press(buttonByText(pane, 'Save'));
@@ -106,8 +106,8 @@ test('saving a credential posts it and clears the value input', async () => {
 });
 
 test('a bad credential name or empty value is refused before any request', async () => {
-  const sb = await opened(profile(), 'credentials');
-  const pane = section(sb.shown, 'credentials');
+  const sb = await opened(profile(), 'access');
+  const pane = section(sb.shown, 'access');
   const [name, value] = find(pane, n => n.tag === 'input');
   name.value = 'bad name'; value.value = 'x';
   press(buttonByText(pane, 'Save'));
@@ -116,17 +116,17 @@ test('a bad credential name or empty value is refused before any request', async
 });
 
 test('removing a credential asks first and posts the delete', async () => {
-  const sb = await opened(profile(), 'credentials');
-  const pane = section(sb.shown, 'credentials');
+  const sb = await opened(profile(), 'access');
+  const pane = section(sb.shown, 'access');
   press(buttonByText(pane, 'Remove'));
   press(buttonByText(pane, 'Remove'));
   await settle();
   assert.ok(posts(sb).some(([p]) => p === 'specialist/db/accesses/DB_URL/delete'));
 });
 
-test('About sends only the changed fields with ifUpdatedAt', async () => {
-  const sb = await opened(profile(), 'about');
-  const pane = section(sb.shown, 'about');
+test('Settings sends only the changed fields with ifUpdatedAt', async () => {
+  const sb = await opened(profile(), 'settings');
+  const pane = section(sb.shown, 'settings');
   const [, title] = find(pane, n => n.tag === 'input');
   title.value = 'Database';
   press(buttonByText(pane, 'Save'));
@@ -135,15 +135,15 @@ test('About sends only the changed fields with ifUpdatedAt', async () => {
 });
 
 test('picking an icon sends its key and Auto sends auto; a swatch sends its colour and Auto clears it', async () => {
-  const sb = await opened(profile({ icon: 'chat', color: '#4f7cff' }), 'about');
-  const pane = section(sb.shown, 'about');
+  const sb = await opened(profile({ icon: 'chat', color: '#4f7cff' }), 'settings');
+  const pane = section(sb.shown, 'settings');
   press(find(pane, n => n.attrs['data-icon'] === 'mail')[0]);
   press(find(pane, n => n.attrs['data-color'] === '#64748b')[0]);
   press(buttonByText(pane, 'Save'));
   await settle();
   assert.deepStrictEqual(updates(sb)[0][1], { icon: 'mail', color: '#64748b', ifUpdatedAt: 'T1' });
-  const sb2 = await opened(profile({ icon: 'chat', color: '#4f7cff' }), 'about');
-  const pane2 = section(sb2.shown, 'about');
+  const sb2 = await opened(profile({ icon: 'chat', color: '#4f7cff' }), 'settings');
+  const pane2 = section(sb2.shown, 'settings');
   press(find(pane2, n => n.attrs['data-icon'] === 'auto')[0]);
   press(find(pane2, n => n.attrs['data-color'] === 'auto')[0]);
   press(buttonByText(pane2, 'Save'));
@@ -152,17 +152,17 @@ test('picking an icon sends its key and Auto sends auto; a swatch sends its colo
 });
 
 test('icon choices use BOT_ICON when present and the key name otherwise', async () => {
-  const plain = await opened(profile(), 'about');
-  assert.match(text(section(plain.shown, 'about')), /mail/);
-  const sb = await opened(profile(), 'about', { window: { BOT_ICON: { svg: k => ({ nodeType: 1, tag: 'svg', attrs: { k }, kids: [] }) } } });
-  assert.ok(find(section(sb.shown, 'about'), n => n.tag === 'svg').length >= 3);
+  const plain = await opened(profile(), 'settings');
+  assert.match(text(section(plain.shown, 'settings')), /mail/);
+  const sb = await opened(profile(), 'settings', { window: { BOT_ICON: { svg: k => ({ nodeType: 1, tag: 'svg', attrs: { k }, kids: [] }) } } });
+  assert.ok(find(section(sb.shown, 'settings'), n => n.tag === 'svg').length >= 3);
 });
 
-test('Model sends provider with a model id when switching to OpenAI', async () => {
-  const sb = await opened(profile(), 'model');
-  const pane = section(sb.shown, 'model');
+test('Settings sends provider with a model id when switching to OpenAI', async () => {
+  const sb = await opened(profile(), 'settings');
+  const pane = section(sb.shown, 'settings');
   const [provider] = find(pane, n => n.tag === 'select');
-  const id = find(pane, n => n.tag === 'input')[0];
+  const id = find(pane, n => n.attrs.maxlength === 128)[0];
   provider.value = 'openai'; provider.onchange();
   id.value = 'gpt-5';
   press(buttonByText(pane, 'Save'));
@@ -170,9 +170,9 @@ test('Model sends provider with a model id when switching to OpenAI', async () =
   assert.deepStrictEqual(updates(sb)[0][1], { provider: 'openai', model: 'gpt-5', ifUpdatedAt: 'T1' });
 });
 
-test('Model sends effort and account changes for a Claude bot', async () => {
-  const sb = await opened(profile(), 'model');
-  const pane = section(sb.shown, 'model');
+test('Settings sends effort and account changes for a Claude bot', async () => {
+  const sb = await opened(profile(), 'settings');
+  const pane = section(sb.shown, 'settings');
   const [, model, effort, account] = find(pane, n => n.tag === 'select');
   assert.deepStrictEqual(find(account, n => n.tag === 'option').map(o => o.attrs.value), ['personal', 'company']);
   model.value = 'opus'; effort.value = 'high'; account.value = 'company';
@@ -181,11 +181,11 @@ test('Model sends effort and account changes for a Claude bot', async () => {
   assert.deepStrictEqual(updates(sb)[0][1], { model: 'opus', effort: 'high', account: 'company', ifUpdatedAt: 'T1' });
 });
 
-test('Advanced sends the permission mode for a Claude bot, has no Use select and no instructions editor', async () => {
-  const sb = await opened(profile(), 'advanced');
-  const pane = section(sb.shown, 'advanced');
+test('Settings sends the permission mode for a Claude bot and has no instructions editor', async () => {
+  const sb = await opened(profile(), 'settings');
+  const pane = section(sb.shown, 'settings');
   assert.strictEqual(find(pane, n => n.tag === 'textarea').length, 0);
-  const [perm, ...rest] = find(pane, n => n.tag === 'select');
+  const [,,,, perm, ...rest] = find(pane, n => n.tag === 'select');
   assert.strictEqual(rest.length, 0);
   assert.doesNotMatch(text(pane), /Skill|Both/);
   perm.value = 'plan';
@@ -194,13 +194,26 @@ test('Advanced sends the permission mode for a Claude bot, has no Use select and
   assert.deepStrictEqual(updates(sb)[0][1], { permissionMode: 'plan', ifUpdatedAt: 'T1' });
 });
 
+test('one Save sends everything that changed together', async () => {
+  const sb = await opened(profile(), 'settings');
+  const pane = section(sb.shown, 'settings');
+  const [, title] = find(pane, n => n.tag === 'input');
+  const [, model] = find(pane, n => n.tag === 'select');
+  title.value = 'Database'; model.value = 'opus';
+  press(buttonByText(pane, 'Save'));
+  await settle();
+  assert.strictEqual(updates(sb).length, 1);
+  assert.deepStrictEqual(updates(sb)[0][1], { title: 'Database', model: 'opus', ifUpdatedAt: 'T1' });
+});
+
 test('the instructions editor exists only for openai and xai bots and sends the new text', async () => {
   for (const provider of ['openai', 'xai']) {
-    const sb = await opened(profile({ provider, model: 'gpt-5', use: 'agent' }), 'advanced');
-    const pane = section(sb.shown, 'advanced');
+    const sb = await opened(profile({ provider, model: 'gpt-5', use: 'agent' }), 'knowledge');
+    const pane = section(sb.shown, 'knowledge');
     const [ins] = find(pane, n => n.tag === 'textarea');
     assert.ok(ins);
     assert.strictEqual(ins.value, 'be brief');
+    assert.strictEqual(buttonByText(pane, 'Teach'), undefined);
     ins.value = 'be very brief';
     press(buttonByText(pane, 'Save'));
     await settle();
@@ -209,8 +222,8 @@ test('the instructions editor exists only for openai and xai bots and sends the 
 });
 
 test('archive asks first, then ends an idle chat and archives', async () => {
-  const sb = await opened(profile(), 'advanced');
-  const pane = section(sb.shown, 'advanced');
+  const sb = await opened(profile(), 'settings');
+  const pane = section(sb.shown, 'settings');
   press(buttonByText(pane, 'Archive bot'));
   assert.strictEqual(posts(sb).length, 0);
   press(buttonByText(pane, 'Archive'));
@@ -220,21 +233,21 @@ test('archive asks first, then ends an idle chat and archives', async () => {
 
 test('archive closes the open chat panel of this bot and leaves another chat alone', async () => {
   const closed = [];
-  const mine = await opened(profile(), 'advanced', { TERM: { active: 'claude-spec-db' }, closeTermPanel: () => closed.push('x') });
-  press(buttonByText(section(mine.shown, 'advanced'), 'Archive bot'));
-  press(buttonByText(section(mine.shown, 'advanced'), 'Archive'));
+  const mine = await opened(profile(), 'settings', { TERM: { active: 'claude-spec-db' }, closeTermPanel: () => closed.push('x') });
+  press(buttonByText(section(mine.shown, 'settings'), 'Archive bot'));
+  press(buttonByText(section(mine.shown, 'settings'), 'Archive'));
   await settle();
   assert.strictEqual(closed.length, 1);
-  const other = await opened(profile(), 'advanced', { TERM: { active: 'claude-spec-db-2' }, closeTermPanel: () => closed.push('y') });
-  press(buttonByText(section(other.shown, 'advanced'), 'Archive bot'));
-  press(buttonByText(section(other.shown, 'advanced'), 'Archive'));
+  const other = await opened(profile(), 'settings', { TERM: { active: 'claude-spec-db-2' }, closeTermPanel: () => closed.push('y') });
+  press(buttonByText(section(other.shown, 'settings'), 'Archive bot'));
+  press(buttonByText(section(other.shown, 'settings'), 'Archive'));
   await settle();
   assert.strictEqual(closed.length, 1);
 });
 
-test('Memory lists learned changes without start and preamble commits and undoes one', async () => {
-  const sb = await opened(profile(), 'memory');
-  const pane = section(sb.shown, 'memory');
+test('Knowledge lists learned changes without start and preamble commits and undoes one', async () => {
+  const sb = await opened(profile(), 'knowledge');
+  const pane = section(sb.shown, 'knowledge');
   assert.match(text(pane), /Use the replica/);
   assert.match(text(pane), /knowledge\/replica\.md/);
   assert.doesNotMatch(text(pane), /Starting point|preamble/);
@@ -245,20 +258,58 @@ test('Memory lists learned changes without start and preamble commits and undoes
 });
 
 test('an undo refusal shows as a readable message', async () => {
-  const sb = await opened(profile(), 'memory');
+  const sb = await opened(profile(), 'knowledge');
   const prior = sb.api;
   sb.api = async (p, b) => { if (p.endsWith('/train/undo')) throw Object.assign(new Error('the bot is busy'), { status: 409 }); return prior(p, b); };
-  const pane = section(sb.shown, 'memory');
+  const pane = section(sb.shown, 'knowledge');
   press(buttonByText(pane, 'Undo'));
   press(buttonByText(pane, 'Undo'));
   await settle();
   assert.match(text(pane), /working right now/);
 });
 
-test('there is no feedback or train section', async () => {
-  const sb = await opened(profile(), 'about');
-  const tabs = find(sb.shown, n => n.attrs.role === 'tab').map(text);
-  assert.deepStrictEqual(tabs, ['Calls', 'Memory', 'Access', 'Teach', 'About', 'Model', 'Advanced']);
+test('the bot screen has three tabs; the settings are behind the gear', async () => {
+  const sb = await opened(profile(), 'calls');
+  assert.deepStrictEqual(find(sb.shown, n => n.attrs.role === 'tab').map(text), ['Calls', 'Knowledge', 'Access']);
+  assert.strictEqual(find(sb.shown, n => /bs-gear/.test(n.attrs.class)).length, 1);
+});
+
+test('Chat in the header opens the chat of any bot', async () => {
+  const chats = [];
+  for (const o of [{}, { retired: 'subagent' }, { provider: 'openai', model: 'gpt-5' }]) {
+    const sb = await opened(profile(o), 'calls', { FEAT: { bots: { openChat: n => chats.push(n) } } });
+    press(buttonByText(sb.shown, 'Chat'));
+  }
+  assert.deepStrictEqual(chats, ['db', 'db', 'db']);
+});
+
+test('a call made as a subagent opens its answer in place', async () => {
+  const opens = [];
+  const run = { runId: 'agent-a1', agentId: 'a1', specialist: 'db', mode: 'run', kind: 'subagent', state: 'done', task: 'count signups', startedAt: 1000, endedAt: 21000 };
+  const sb = build(profile({ retired: 'subagent' }), { FEAT: { specialists: { openRun: r => opens.push(r), callTitle: r => r.task, calledFrom: () => 'called from a closed chat' } } });
+  const prior = sb.api;
+  sb.api = async (p, b) => p === 'specialist/db?runs=50' ? { ok: true, runs: [run] } : p === 'specialist/db/agent/a1' ? { ok: true, prompt: 'x', result: '12 signups' } : prior(p, b);
+  await sb.FEAT.botSettings.open('db', 'calls');
+  await settle();
+  const pane = section(sb.shown, 'calls');
+  const answers = () => find(pane, n => /bs-answer/.test(n.attrs.class)).map(n => n.attrs.html);
+  assert.deepStrictEqual(answers(), []);
+  press(find(pane, n => n.attrs['data-run'] === 'agent-a1')[0]);
+  await settle();
+  assert.deepStrictEqual(answers(), ['12 signups']);
+  press(find(pane, n => n.attrs['data-run'] === 'agent-a1')[0]);
+  assert.deepStrictEqual(answers(), []);
+  assert.deepStrictEqual(opens, []);
+  await sb.FEAT.botSettings.open('db', 'calls', 'agent-a1');
+  await settle();
+  assert.strictEqual(find(section(sb.shown, 'calls'), n => /bs-answer/.test(n.attrs.class)).length, 1);
+});
+
+test('a bot that runs from its agent file has no teach box', async () => {
+  const sb = await opened(profile({ retired: 'subagent' }), 'knowledge');
+  const pane = section(sb.shown, 'knowledge');
+  assert.strictEqual(find(pane, n => n.tag === 'textarea').length, 0);
+  assert.match(text(pane), /agent file/);
 });
 
 test('a source with no secrets in storage: nothing writes values to storage or URLs', () => {
@@ -267,11 +318,12 @@ test('a source with no secrets in storage: nothing writes values to storage or U
 });
 
 test('Teach posts the text to the teach endpoint and shows the reply', async () => {
-  const sb = await opened(profile(), 'teach');
-  const pane = section(sb.shown, 'teach');
+  const sb = await opened(profile(), 'knowledge');
+  const pane = section(sb.shown, 'knowledge');
   find(pane, n => n.tag === 'textarea')[0].value = ' remember the replica ';
   press(buttonByText(pane, 'Teach'));
   await settle();
   assert.deepStrictEqual(posts(sb).find(([p]) => p === 'specialist/db/teach'), ['specialist/db/teach', { text: 'remember the replica', wait: true, timeoutSec: 120 }]);
   assert.match(text(pane), /Noted: use the replica/);
+  assert.strictEqual(sb.calls.filter(([p]) => p.startsWith('specialist/db/train/history')).length, 2);
 });

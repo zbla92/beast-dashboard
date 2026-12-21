@@ -15,48 +15,13 @@ const el = tag => {
   return n;
 };
 
-const node = (tag, attrs, kids) => {
-  const n = el(tag);
-  n.attrs = attrs || {};
-  n.kids = kids.flat(Infinity).filter(k => k != null && k !== false);
-  n.querySelector = () => null;
-  n.querySelectorAll = () => [];
-  n.addEventListener = () => {};
-  n.focus = () => {};
-  n.contains = () => false;
-  return n;
-};
-const walk = (n, fn) => { if (n && typeof n === 'object') { fn(n); (n.kids || []).forEach(k => walk(k, fn)); } };
-const find = (n, pred) => { const out = []; walk(n, x => { if (pred(x)) out.push(x); }); return out; };
-const text = n => typeof n === 'string' ? n : n && n.kids ? n.kids.map(text).join(' ') : '';
-
-const build = (store = {}) => {
-  const modal = el('div');
-  modal.classList.add('hidden');
-  modal.replaceChildren = (...k) => { modal.kids = k; };
-  const listeners = [];
-  const sandbox = {
-    FEAT: {}, modal, listeners,
-    h: (tag, attrs, ...kids) => node(tag, attrs, kids),
-    $: () => modal,
-    document: {
-      createElementNS: (_, tag) => el(tag), createElement: tag => el(tag),
-      addEventListener: (t, f) => listeners.push([t, f]),
-      removeEventListener: (t, f) => { const i = listeners.findIndex(l => l[1] === f); if (i >= 0) listeners.splice(i, 1); },
-      activeElement: null
-    },
-    localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
-    store
-  };
+const build = () => {
+  const sandbox = { document: { createElementNS: (_, tag) => el(tag), createElement: tag => el(tag) } };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(read('bot-icons.js'), sandbox);
-  vm.runInContext(read('f-bots-intro.js'), sandbox);
   return sandbox;
 };
-
-const press = (sb, key) => sb.listeners.filter(l => l[0] === 'keydown').forEach(l => l[1]({ key, target: { tagName: 'BODY' }, preventDefault() {}, stopPropagation() {} }));
-const nextButton = sb => find(sb.modal, n => /bi-next/.test(n.attrs.class || ''))[0];
 
 test('every icon key from the server table has a drawing, in the same order', () => {
   const sb = build();
@@ -100,53 +65,4 @@ test('a tile without data still renders the robot on a neutral colour', () => {
   const t = sb.BOT_ICON.tile({ name: 'x', iconColor: 'red' }, 32);
   assert.ok(t.style.background.includes('#64748b'));
   assert.strictEqual(t.kids[0].innerHTML, sb.BOT_ICON.svg('robot', 1).innerHTML);
-});
-
-test('maybeOpen opens only when the stored version is missing, not an integer or lower than 1', () => {
-  for (const [value, opens] of [[undefined, true], ['', true], ['abc', true], ['1.5', true], ['0', true], ['-1', true], ['1', false], ['2', false]]) {
-    const sb = build(value === undefined ? {} : { 'bd.bots.intro': value });
-    assert.strictEqual(sb.FEAT.botsIntro.maybeOpen(), opens, String(value));
-    assert.strictEqual(sb.modal.classList.contains('hidden'), !opens, String(value));
-  }
-});
-
-test('maybeOpen does not replace a dialog that is already open', () => {
-  const sb = build();
-  sb.modal.classList.remove('hidden');
-  assert.strictEqual(sb.FEAT.botsIntro.maybeOpen(), false);
-  assert.strictEqual(sb.modal.kids.length, 0);
-});
-
-test('open ignores the stored version and shows four steps', () => {
-  const sb = build({ 'bd.bots.intro': '1' });
-  sb.FEAT.botsIntro.open();
-  assert.strictEqual(sb.modal.classList.contains('hidden'), false);
-  assert.strictEqual(find(sb.modal, n => /(^| )bi-dot( |$)/.test(n.attrs.class || '')).length, 4);
-  assert.ok(find(sb.modal, n => /bot-tile/.test(n.className)).length >= 1);
-});
-
-test('walking to Done stores version 1, closes and removes the key handler', () => {
-  const sb = build();
-  sb.FEAT.botsIntro.maybeOpen();
-  press(sb, 'ArrowRight');
-  assert.ok(text(sb.modal).includes('Passwords and keys'));
-  press(sb, 'ArrowLeft');
-  assert.ok(text(sb.modal).includes('own memory'));
-  nextButton(sb).attrs.onclick();
-  nextButton(sb).attrs.onclick();
-  nextButton(sb).attrs.onclick();
-  assert.strictEqual(nextButton(sb).kids[0], 'Done');
-  assert.strictEqual(sb.store['bd.bots.intro'], undefined);
-  nextButton(sb).attrs.onclick();
-  assert.strictEqual(sb.store['bd.bots.intro'], '1');
-  assert.strictEqual(sb.modal.classList.contains('hidden'), true);
-  assert.strictEqual(sb.listeners.filter(l => l[0] === 'keydown').length, 0);
-});
-
-test('Escape closes and stores the current version', () => {
-  const sb = build({ 'bd.bots.intro': '0' });
-  sb.FEAT.botsIntro.maybeOpen();
-  press(sb, 'Escape');
-  assert.strictEqual(sb.store['bd.bots.intro'], '1');
-  assert.strictEqual(sb.modal.classList.contains('hidden'), true);
 });
