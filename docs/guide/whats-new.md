@@ -8,6 +8,13 @@
 - **One push for a question or a permission.** It could come twice, a few seconds apart.
 - **Switching to another window for a moment sends nothing.** What was held while you were at the dashboard goes out
   after you have been away for a minute.
+- **Home is now Mission Control.** Every CPU core is a row in one picture of the last minutes: bright means busy, and
+  pointing at it says which core, when and how much. Memory, GPU, network and disk stand next to it, and one row under
+  it says what is happening now. Running and AI health are smaller and stand side by side.
+- **The session list is one line per chat.** A small project icon with a state dot, the name, and how long it has been.
+  **Removed:** the project headers, the login letters and the second layout (*Cards*).
+- **A bot never waits forever.** A question or a permission nobody answers in 10 minutes is declined and the bot carries
+  on without it. A call that runs an hour past its budget is stopped, and the chat that called it is told.
 
 ## 4.6.2
 

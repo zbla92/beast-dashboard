@@ -31,7 +31,7 @@ Claude's turn in order: what it said, what it ran, what it changed. Reply, steer
 </td>
 </tr>
 <tr>
-<td><img src="docs/screenshots/home.png" alt="Home"></td>
+<td><img src="docs/screenshots/home.png" alt="Mission Control"></td>
 <td><img src="docs/screenshots/chat.png" alt="A chat with a working session"></td>
 </tr>
 <tr>
@@ -85,7 +85,7 @@ A file path in a reply opens a preview. Code blocks copy in one tap.
 <table>
 <tr><td width="33%">🔔 <b>Push</b><br><sub>tap it, land in that chat</sub></td><td width="33%">🎙 <b>Voice</b><br><sub>talk, transcribed on your own server</sub></td><td width="33%">🗂 <b>Code view</b><br><sub>every repo with work in progress: stage, commit, push</sub></td></tr>
 <tr><td width="33%">🌿 <b>Git</b><br><sub>diffs, branches, worktrees</sub></td><td width="33%">👀 <b>Peek</b><br><sub>a panel beside the chat: what changed, any file, edit in place</sub></td><td width="33%">📝 <b>Review tray</b><br><sub>comment on diff lines, send as one message</sub></td></tr>
-<tr><td width="33%">📊 <b>Home</b><br><sub>what is happening now, limits per login, spend by day, week, month, year</sub></td><td width="33%">🔥 <b>System</b><br><sub>CPU, GPU, memory, the processes eating them</sub></td><td width="33%">🌐 <b>Tunnels</b><br><sub><code>localhost:5173</code> reachable from any of your devices</sub></td></tr>
+<tr><td width="33%">📊 <b>Mission Control</b><br><sub>what is happening now, limits per login, spend by day, week, month, year</sub></td><td width="33%">🔥 <b>System</b><br><sub>CPU, GPU, memory, the processes eating them</sub></td><td width="33%">🌐 <b>Tunnels</b><br><sub><code>localhost:5173</code> reachable from any of your devices</sub></td></tr>
 <tr><td width="33%">🗺 <b>Plans</b><br><sub>agents keep multi-step work outside your repos, you watch it live</sub></td><td width="33%">🔐 <b>Secrets & sudo</b><br><sub>a chat asks on a card; the value never enters the conversation</sub></td><td width="33%">📁 <b>Downloads</b><br><sub>grab what Claude made, from your phone</sub></td></tr>
 <tr><td width="33%">📎 <b>Uploads by project</b><br><sub>one project's files stay out of another's session</sub></td><td width="33%">📜 <b>Agent rules</b><br><sub>three opt-in sets for your <code>CLAUDE.md</code></sub></td><td width="33%">📈 <b>Cost</b><br><sub>what your sessions cost, per day and per model</sub></td></tr>
 </table>

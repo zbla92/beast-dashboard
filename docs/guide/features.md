@@ -4,12 +4,12 @@ Beast Dash is one Node process with **zero npm dependencies**. Point it at the f
 your projects and it runs your Claude Code sessions as chats you can follow from anywhere:
 
 - **Two layouts, one app** — on a desktop a rail keeps every live session one click away (state,
-  what it is doing) and the session opens right beside it; on a phone a tab bar (Home ·
+  what it is doing) and the session opens right beside it; on a phone a tab bar (Mission ·
   Sessions · Code · Bots), sheets that slide up. Colour has one job: warm
   means *waiting on you*, cool means *the machine is working*.
-- **Home** is analytics: what is happening now (chats working, agents running, the busiest process,
-  spend against a usual day), the machine in one row, a row per Claude login with its limits, and the
-  spend as a line chart (Day, Week, Month, Year). Agents that need you come first, with their last message.
+- **Mission Control** is the overview: the machine with every CPU core drawn over time, what is happening now
+  (chats working, agents running, spend against a usual day, uncommitted files), a row per Claude login with its
+  limits, the spend as a line chart (Day, Week, Month, Year), what is running, and AI health.
 - **Every Claude session is a chat** — a headless Claude run, rendered from the transcript. **＋ Session → New chat**
   guesses the project from your prompt; **Resume** finds any past conversation and opens it as a chat.
   Chats run on the server, so they keep working **24/7** without your laptop. Busy? **After the turn**
@@ -58,7 +58,7 @@ your projects and it runs your Claude Code sessions as chats you can follow from
 - **Git worktrees** — every worktree of a repo with ahead/behind, changes, which Claude works in it;
   diff, merge into the base branch (aborts on conflict), remove, prune.
 - **Subagents and cost by model** — the agents a session spawned (type, model, prompt, steps, cost)
-  from the chat bar, and the cost per model under the Home spend chart.
+  from the chat bar, and the cost per model under the spend chart in Mission Control.
 - **Sleep and Shut down (optional)** — buttons that suspend the server with a wake alarm, or power it off
   ([setup](configuration.md#sleep-button-optional)).
 - **Updates itself** — a window says when a new release is out, and **Update now** lets Claude install it in a chat you
@@ -71,17 +71,17 @@ any Linux machine you can SSH into, and on a Mac. No accounts, no cloud, nothing
 
 *Screenshots from a demo box: example projects, two Claude Code sessions, made-up usage numbers.*
 
-![Home: the agent that needs you on top, every Claude Code session, the machine, the spend, what is running](../screenshots/home.png)
+![Mission Control: every Claude Code session, the machine, the spend, what is running](../screenshots/home.png)
 
 ### See how well the AI is working
 
-**AI health** on Home is a row that stays closed until you open it: eight status dots and the number of alarms.
-Open it and the alarms come first, then a tile for each of Cost per task, Rework, Interrupts, Guard blocks,
+**AI health** in Mission Control shows the number of alarms on a button that lists them, and a tile for each of
+Cost per task, Rework, Interrupts, Guard blocks,
 3+ compacts, Cold cache, Opus subs and Limits, with the change against the previous 7 days and an 8-week sparkline.
 Click a tile for 28 daily bars, the split per login and the top contributors: sessions (with **Open conversation**),
 guards, plans, agent types and limit stalls.
 
-![AI health opened on Home: three alarms, eight tiles and the daily bars of Guard blocks with the sessions behind them](../screenshots/analytics.png)
+![AI health in Mission Control: three alarms, eight tiles and the daily bars of Guard blocks with the sessions behind them](../screenshots/analytics.png)
 
 The server recomputes it every 5 minutes. The first run reads the last 28 days, and the panel says *collecting
 data* until that is done. The formulas, thresholds and alarm rules are in [Analytics](analytics.md).

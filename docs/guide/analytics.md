@@ -1,6 +1,6 @@
 # Analytics
 
-The analytics panel on Home answers one question: is the AI setup working well this week, and if
+The AI health card in Mission Control answers one question: is the AI setup working well this week, and if
 not, where does it go wrong. It shows eight numbers (KPIs) with a trend and a status, and alarms for
 broken configuration. Alarms are absent while everything is fine.
 

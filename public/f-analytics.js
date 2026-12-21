@@ -1,7 +1,7 @@
 'use strict';
 FEAT.analytics = (() => {
   const STALE = 300e3, RETRY = 15e3, DAYS = 28;
-  const A = { data: null, at: 0, loading: false, open: localStorage.getItem('bd.analytics') === 'open', pick: null, detail: null, sig: '' };
+  const A = { data: null, at: 0, loading: false, alarms: false, pick: null, detail: null, sig: '' };
   const SUFFIX = { per100: '/100', per1000: '/1000' };
   const TOP = { K1: v => plural(v, 'task'), K2: v => `${v} reworked`, K3: v => plural(v, 'interrupt'), K4: v => plural(v, 'block'), K5: v => plural(v, 'compact'), K6: v => `${fmtTok(v)} cold`, K7: usd, K8: v => `${v} h` };
   const dayL = d => new Date(d + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'short' });
@@ -68,7 +68,7 @@ FEAT.analytics = (() => {
     const nodata = k.status === 'nodata';
     const delta = nodata ? null : change(k);
     return h('button', { class: `an-tile ${k.status}${A.pick === k.id ? ' on' : ''}`, type: 'button', 'data-k': k.id, onclick: () => pick(k.id) },
-      h('span', { class: 'an-k' }, k.label),
+      h('span', { class: 'an-k' }, k.status === 'watch' || k.status === 'bad' ? h('i', { class: 'an-dot ' + k.status, title: k.status }) : null, h('span', null, k.label)),
       nodata ? h('span', { class: 'an-v dim' }, 'collecting data')
         : h('span', { class: 'an-v' }, h('b', null, fmt(k, k.value)), SUFFIX[k.unit] ? h('small', null, SUFFIX[k.unit]) : null, delta ? h('span', { class: 'an-d', title: 'against the 7 days before' }, delta) : null),
       nodata ? null : spark(k.series));
@@ -78,33 +78,25 @@ FEAT.analytics = (() => {
   }
 
   const upText = () => `7 days · updated ${ago(A.data.generatedAt)} ago`;
-  function toggle() {
-    A.open = !A.open;
-    localStorage.setItem('bd.analytics', A.open ? 'open' : 'closed');
-    paint();
-  }
   function head(d) {
-    const caret = h('span', { class: 'caret' }, ico(A.open ? 'chevronDown' : 'chevronRight', 12));
-    if (!d.ready) return h('div', { class: 'an-head' }, h('b', { class: 'an-t' }, 'AI health'), h('span', { class: 'dim' }, `collecting data${d.progress ? ` · ${d.progress.done} of ${d.progress.total} files` : ''}`));
+    if (!d.ready) return h('div', { class: 'an-head' }, h('h2', { class: 'an-t' }, 'AI health'), h('span', { class: 'an-up dim' }, `collecting data${d.progress ? ` · ${d.progress.done} of ${d.progress.total} files` : ''}`));
     const worst = d.alarms.some(a => a.level === 'bad') ? 'bad' : 'watch';
-    return h('button', { class: 'an-head', type: 'button', 'aria-expanded': A.open, onclick: toggle }, caret, h('b', { class: 'an-t' }, 'AI health'),
-      A.open ? null : h('span', { class: 'an-dots' }, d.kpis.map(k => h('i', { class: 'an-dot ' + k.status, title: `${k.label}: ${k.status === 'nodata' ? 'collecting data' : k.status}` }))),
-      h('span', { class: 'sp' }),
-      A.open ? h('span', { class: 'an-up dim' }, upText()) : d.alarms.length ? h('span', { class: 'an-count ' + worst }, plural(d.alarms.length, 'alarm')) : null);
+    return h('div', { class: 'an-head' }, h('h2', { class: 'an-t' }, 'AI health'), h('span', { class: 'an-up dim' }, upText()), h('span', { class: 'sp' }),
+      d.alarms.length ? h('button', { class: 'an-count ' + worst, type: 'button', 'aria-expanded': A.alarms, onclick: () => { A.alarms = !A.alarms; paint(); } }, h('i', { class: 'an-dot ' + worst }), plural(d.alarms.length, 'alarm'), ico(A.alarms ? 'chevronDown' : 'chevronRight', 12)) : null);
   }
 
   function paint() {
     const el = $('#analytics-sec'); if (!el) return;
     const d = A.data;
     if (!d) { if (A.sig) { A.sig = ''; el.replaceChildren(); } return; }
-    const sig = JSON.stringify([A.open, A.pick, d, A.detail]);
+    const sig = JSON.stringify([A.alarms, A.pick, d, A.detail]);
     if (sig !== A.sig) {
       A.sig = sig;
-      const k = d.ready && A.open ? d.kpis.find(x => x.id === A.pick) : null;
-      el.replaceChildren(h('div', { class: 'an' + (A.open && d.ready ? ' open' : '') }, head(d),
-        A.open && d.ready ? [d.alarms.length ? h('div', { class: 'an-alarms' }, d.alarms.map(alarm)) : null, h('div', { class: 'an-grid' }, d.kpis.map(tile)), k ? detail(k) : null] : null));
+      const k = d.ready ? d.kpis.find(x => x.id === A.pick) : null;
+      el.replaceChildren(h('div', { class: 'an' }, head(d),
+        d.ready ? [A.alarms && d.alarms.length ? h('div', { class: 'an-alarms' }, d.alarms.map(alarm)) : null, h('div', { class: 'an-grid' }, d.kpis.map(tile)), k ? detail(k) : null] : null));
     }
-    const up = el.querySelector('.an-up'); if (up) up.textContent = upText();
+    if (d.ready) el.querySelector('.an-up').textContent = upText();
   }
 
   function loadDetail(id) {

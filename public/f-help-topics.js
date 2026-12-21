@@ -419,7 +419,7 @@ const HELP = [
     id: 'wip',
     title: 'Work in progress',
     icon: 'code',
-    short: 'One line on Home shows every repo with uncommitted changes or unpushed commits, and opens the Code view. Add a brief of it to a message with ± WIP.',
+    short: 'Mission Control counts the uncommitted files and unpushed commits of every repo, and a click opens them in the Code view. Add a brief of it to a message with ± WIP.',
     docs: 'docs/guide/claude-code.md#work-in-progress',
     sections: [
       {
@@ -437,7 +437,6 @@ const HELP = [
         h: 'Using it with Claude',
         md: [
           '- **± WIP** in a chat adds a brief of the pending work of a scope to the message you are writing, so Claude knows what is in flight.',
-          '- The Home line shows how many repos have a live session in them.',
         ].join('\n'),
       },
     ],
@@ -487,9 +486,9 @@ const HELP = [
         ].join('\n'),
       },
       {
-        h: 'On Home',
+        h: 'In Mission Control',
         md: [
-          '**Models** under the spend chart on Home opens today and the week per model, for all models and for subagents. It is useful for checking that routine work runs on a cheaper model. It loads only while it is open.',
+          '**Models** under the spend chart in Mission Control opens today and the week per model, for all models and for subagents. It is useful for checking that routine work runs on a cheaper model. It loads only while it is open.',
         ].join('\n'),
       },
     ],

@@ -42,7 +42,7 @@ FEAT.pace = (() => {
     const p = of(w, kind, L); if (!p || p.atReset == null) return null;
     const head = `${w.pct}% in ${dur(p.gone)} · ${pc(p.perDay)} a day so far`;
     if (!p.emptyAt) return { text: `Pace: ~${pc(p.atReset)} at reset`, title: `${head} · at that pace about ${pc(p.atReset)} by the reset` };
-    return { text: `Pace: out ${whenStr(p.emptyAt)} · ${dur(p.early)} early`, short: `out ${whenStr(p.emptyAt)}`, early: true, title: `${head} · at that pace it runs out ${whenStr(p.emptyAt)}, ${dur(p.early)} before the reset · to last: at most ${pc(p.budget)} a day` };
+    return { text: `Pace: out ${whenStr(p.emptyAt)} · ${dur(p.early)} early`, short: `out ${new Date(p.emptyAt).toLocaleDateString([], { weekday: 'short' })}`, early: true, title: `${head} · at that pace it runs out ${whenStr(p.emptyAt)}, ${dur(p.early)} before the reset · to last: at most ${pc(p.budget)} a day` };
   }
   function limitPace(w, kind, L) {
     const o = limitNote(w, kind, L); if (!o) return null;

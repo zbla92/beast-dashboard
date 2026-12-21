@@ -1,14 +1,14 @@
 # Everyday use
 
-- **Home** — who needs you, what is happening now, the machine and the limits of each login, the spend chart
-  (Day, Week, Month, Year; *Models* under it for the cost by model), heavy processes, the running table
-  (processes, containers) with ports, CPU, memory, logs and stop, and finished plans to close.
-  On a phone Home also lists the agents. **AI health** opens into alarms and eight tiles on how well the AI setup
-  works this week (see [Features](features.md#see-how-well-the-ai-is-working)).
-- **Rail** (desktop) — every live session in a fixed order (alphabetical by name — positions
-  never jump), its state, what it is doing and which Claude login it runs on; a session opens beside it. The focus button in the
+- **Mission Control** — the machine (every CPU core over the last minutes, memory, GPU, network, disk), what is
+  happening now, the limits of each login, the spend chart (Day, Week, Month, Year; *Models* under it for the cost by
+  model), heavy processes, and what is running (dev servers, processes, containers) with ports, CPU, memory and stop.
+  **AI health** shows eight numbers on how well the AI setup works this week, with its alarms behind a button
+  (see [Features](features.md#see-how-well-the-ai-is-working)).
+- **Rail** (desktop) — every live session, one line each, in a fixed order (alphabetical by name — positions
+  never jump), with the icon of its project and its state; a session opens beside it. The focus button in the
   session bar hides the rail for screen sharing.
-- **Code** — work in progress across repos and worktrees (see [Claude Code](claude-code.md#work-in-progress)); is a tab next to Home, and opens from the Home line.
+- **Code** — work in progress across repos and worktrees (see [Claude Code](claude-code.md#work-in-progress)); opens from the menu, or from the uncommitted files in Mission Control.
 - **Peek** — the panel beside a chat: the last turn's changes or the uncommitted changes of its repos, and any
   file. Drag its edge to resize it, or switch it to Focus to fill the window; on a phone it is a sheet. See [Claude Code](claude-code.md#what-changed).
 - **Typing in a session** — on an open session nothing needs a click first: start typing (or paste) and

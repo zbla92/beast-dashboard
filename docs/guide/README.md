@@ -4,8 +4,8 @@
 - [Install](install.md) — who it is for, requirements, quick start, AI-agent setup, uninstall
 - [Access](access.md) — who can reach it, SSH tunnel, VPS, HTTPS, push notifications and the phone
 - [Claude Code](claude-code.md) — chats, Peek, checkpoints, work in progress, hooks, queue, cost and limits
-- [Everyday use](everyday-use.md) — Home, rail, Peek, typing in a session, tunnels, menubar
-- [Analytics](analytics.md) — the AI health panel on Home: the eight KPIs, their formulas and thresholds, the alarm rules and the routes
+- [Everyday use](everyday-use.md) — Mission Control, rail, Peek, typing in a session, tunnels, menubar
+- [Analytics](analytics.md) — the AI health card in Mission Control: the eight KPIs, their formulas and thresholds, the alarm rules and the routes
 - [Configuration](configuration.md) — settings, process probe, project icons, Sleep button, voice input
 - [Codex logins](codex.md) — a login on Codex instead of Claude Code, folders that allow several logins, and the contract of the Codex runner
 - [Plans](plans.md) — plans outside repos: the `plan` command, the file format, the hook and the API

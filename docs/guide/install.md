@@ -91,7 +91,7 @@ its verification, and what to say when something is missing. Point your agent at
 When a new release is out, a window in the dashboard says so, with what is new in it. **Update now** opens a chat in the
 folder the dashboard runs from: Claude runs the update below, checks that the dashboard came back, and if something
 stops it, says what is wrong and asks before it fixes anything. **Later** closes the window on every device for that
-version; the line on Home stays. The check asks GitHub once an hour which release is the latest and sends nothing about
+version; the line in Mission Control stays. The check asks GitHub once an hour which release is the latest and sends nothing about
 you; switch it off in Settings → Sessions. From 4.4.1 or older, update by hand once:
 
 ```bash
@@ -115,7 +115,7 @@ If the dashboard came up empty after an update because a new clone took over, ru
 When both folders have state, it asks you to choose: `--keep` runs from this folder with its own `state/`, and `--move`
 takes the other folder's `state/` after moving this one aside to `state-backups/moved-<date>`.
 
-If Home says the projects folder does not exist or has no projects, nothing was lost: set Settings → Connection →
+If Mission Control says the projects folder does not exist or has no projects, nothing was lost: set Settings → Connection →
 Dev root.
 
 ## Uninstall

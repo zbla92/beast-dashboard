@@ -24,12 +24,12 @@
   --card-blur: none;
 }
 
-.tile, .hm-nw, .hm-mach, .hm-cl, .an, .runwrap, .wstrip, .tunnels, .wtx-card, .fp2-sec, .fp2-qrow, .chfile, .ibx-row, .sa-row, .sa-result, .rail-card, .ban, .tcard, .hp-ver, .su-card, .fp2-auto {
+.tile, .hm-now, .hm-mach, .hm-cl, .an, .runwrap, .tunnels, .wtx-card, .fp2-sec, .fp2-qrow, .chfile, .ibx-row, .sa-row, .sa-result, .rail-card, .ban, .tcard, .hp-ver, .su-card, .fp2-auto {
   background: var(--card-fill); border-color: var(--card-edge); box-shadow: var(--card-rim), var(--card-lift);
   backdrop-filter: var(--card-blur); -webkit-backdrop-filter: var(--card-blur);
 }
 
-.wstrip:hover, .wstrip:focus-visible, .chfile:hover, .sa-row:hover { background: var(--card-fill-hover); }
+.chfile:hover, .sa-row:hover { background: var(--card-fill-hover); }
 .ckp-file.on:hover { background: color-mix(in srgb, var(--accent) 16%, var(--card-tint-hover)); }
 .tile.hogs.is-hot { background: color-mix(in srgb, var(--red) 8%, var(--card-tint)); }
 .ibx-row { border-color: color-mix(in srgb, var(--signal) 35%, transparent); }

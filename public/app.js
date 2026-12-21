@@ -58,7 +58,7 @@ function avatar(pid, size = '') {
 }
 
 // ---------- state ----------
-const S = { projects: [], runtime: { sessions: [], external: [], containers: [], recent: [], exposures: [], otherPorts: [] }, settings: {}, host: {}, stats: null, hist: { cpu: [], mem: [], gpu: [], net: [], t: [] } };
+const S = { projects: [], runtime: { sessions: [], external: [], containers: [], recent: [], exposures: [], otherPorts: [] }, settings: {}, host: {}, stats: null, hist: { cpu: [], mem: [], gpu: [], net: [], cores: [], t: [] } };
 const VIEWS = ['home', 'code', 'bots'];
 const UI = { view: VIEWS.includes(localStorage.getItem('bd.view')) ? localStorage.getItem('bd.view') : 'home', drawer: null, showTunnels: false, menuOpen: false, follow: true, collapsed: JSON.parse(localStorage.getItem('bd.collapsed') || '{}') };
 
@@ -146,7 +146,7 @@ const ICONS = {
   swap: '<path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/>',
   ban: '<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>',
   cloud: '<path d="M7 18.5h10.5a4 4 0 0 0 .4-8A6 6 0 0 0 6.3 9.6 4.5 4.5 0 0 0 7 18.5z"/>',
-  home: '<path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z"/>',
+  rocket: '<path d="M12 3c3 2.2 4.5 5.3 4.5 9v4.5h-9V12c0-3.7 1.5-6.8 4.5-9z"/><circle cx="12" cy="10" r="1.6"/><path d="M7.5 12.5 5 15.5V19l2.5-1.5M16.5 12.5l2.5 3V19l-2.5-1.5M10.5 19.5v1.8M13.5 19.5v1.8"/>',
   phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M11 18.5h2"/>',
   image: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 4 3.5 3-2.5 4 3.5"/>',
   file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
@@ -214,7 +214,7 @@ const GLYPH = {
   '✦': 'sparkle', '✻': 'sparkle', '⏳': 'hourglass', '📌': 'pin', '⚠': 'alert', '✕': 'x', '✗': 'x', '✓': 'check', '✎': 'pencil', '⬇': 'download', '⇩': 'download',
   '⇣': 'download', '↓': 'arrowDown', '↑': 'arrowUp', '⬆': 'upload', '→': 'arrowRight', '←': 'arrowLeft', '🔍': 'search', '⌕': 'search', '☑': 'checkSquare', '▤': 'grid', '⎘': 'copy',
   '⧉': 'layers', '↗': 'ext', '☾': 'moon', '⇄': 'swap', '⊘': 'ban', '☁': 'cloud', '⋯': 'dots', '◇': 'diamond', '◆': 'zap', '◈': 'chip',
-  '⌂': 'home', '⛶': 'full', '📱': 'phone', '🖼': 'image', '◱': 'file', '📂': 'folderOpen', '📁': 'folder', '❯': 'prompt', '$': 'prompt', '★': 'star',
+  '⛶': 'full', '📱': 'phone', '🖼': 'image', '◱': 'file', '📂': 'folderOpen', '📁': 'folder', '❯': 'prompt', '$': 'prompt', '★': 'star',
   '🔥': 'flame', '💡': 'bulb', '⚒': 'hammer', '⏰': 'clock', '−': 'minus', '－': 'minus', 'ⓘ': 'info', '+': 'plus', '＋': 'plus', '±': 'diff',
   '●': 'dot', '○': 'ring', '◐': 'halfDot', '◌': 'eyeOff', '⛓': 'link', '⚕': 'pulse', '◁': 'back', '▢': 'square', '☐': 'square', '⏎': 'enter', '⌫': 'backspace',
   '⇥': 'tab', '⇤': 'tabBack', '⏻': 'power', '⊟': 'archive', '▶▶': 'fast', '⚡': 'zap', '🗑': 'trash', '💾': 'save', '🔒': 'lock', '📄': 'fileText', '⚛': 'atom',
@@ -916,17 +916,6 @@ const needCount = () => S.runtime.sessions.filter(s => needsYou(s.claude)).lengt
 const titleOf = need => (need ? `(${need}) ` : '') + 'Beast Dash';
 
 // ---------- stats ----------
-function sparkline(canvas, data, color, max = 100, fill = true, span = 180) {
-  const dpr = window.devicePixelRatio || 1; const W = canvas.clientWidth, H = canvas.clientHeight; if (!W) return;
-  if (canvas.width !== Math.floor(W * dpr) || canvas.height !== Math.floor(H * dpr)) { canvas.width = W * dpr; canvas.height = H * dpr; }
-  const ctx = canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-  const step = W / (span - 1);
-  const x = i => W - (data.length - 1 - i) * step; const y = v => H - 3 - Math.min(1, (v || 0) / max) * (H - 12);
-  const peak = data.length ? Math.min(...data.map(y)) : H;
-  const stroke = () => { ctx.beginPath(); data.forEach((v, i) => i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v))); };
-  if (fill && data.length > 1) { stroke(); ctx.lineTo(x(data.length - 1), H); ctx.lineTo(x(0), H); ctx.closePath(); const glow = ctx.createLinearGradient(0, peak, 0, H); glow.addColorStop(0, color.replace(')', ',.16)').replace('rgb', 'rgba')); glow.addColorStop(1, color.replace(')', ',0)').replace('rgb', 'rgba')); ctx.fillStyle = glow; ctx.fill(); }
-  stroke(); ctx.strokeStyle = color; ctx.lineWidth = 1.25; ctx.lineJoin = 'round'; ctx.stroke();
-}
 const usd = v => v == null ? '–' : v < 10 ? '$' + v.toFixed(2) : '$' + v.toFixed(0);
 // "claude-opus-5[1m]" -> "Opus 5 · 1M", "claude-fable-5-1" -> "Fable 5.1", "claude-haiku-4-5-20251001" -> "Haiku 4.5"
 function modelName(id) {
@@ -1015,7 +1004,7 @@ const homeShown = () => UI.view === 'home' && !TERM.open && !document.hidden;
 function keepCards(box, fresh) {
   const old = new Map([...box.children].map(n => [n.dataset.k || n.className, n]));
   const next = fresh.map(n => {
-    const o = old.get(n.dataset.k || n.className); if (!o || o.tagName !== n.tagName) return n;
+    const o = old.get(n.dataset.k || n.className); if (!o || o === n || o.tagName !== n.tagName) return n;
     o.className = n.className; o.title = n.title;
     if (n.classList.contains('hm-now')) keepCards(o, [...n.children]); else o.replaceChildren(...n.childNodes);
     return o;
@@ -1024,23 +1013,8 @@ function keepCards(box, fresh) {
   while (box.children.length > next.length) box.lastElementChild.remove();
 }
 function renderStats() {
-  const s = S.stats; const el = $('#stats'); if (!s || !homeShown()) return;
-  const DETAIL = ['cpu', 'gpu', 'mem', 'disk', 'bat'];
-  const bar = (pct, cls) => h('i', { class: 'hm-bar ' + (cls || '') }, h('b', { style: `width:${Math.min(100, pct)}%` }));
-  const meter = (key, k, v, unit, sub, cls, extra) => h('div', { class: 'hm-mc ' + (cls || '') + (DETAIL.includes(key) ? ' clickable' : ''), 'data-k': key, title: DETAIL.includes(key) ? (sub ? sub + '\n' : '') + 'click: 24 h history' : sub, onclick: DETAIL.includes(key) ? () => sysModal(key) : null },
-    h('div', { class: 'hm-mk' }, h('span', null, k), extra?.right), h('div', { class: 'hm-mv' }, v, h('small', null, unit)), h('div', { class: 'hm-ms' }, extra?.short), extra?.body, extra?.spark ? h('canvas') : null);
-  const meters = [];
-  meters.push(meter('cpu', 'CPU', s.cpu.pct.toFixed(0), '%', `${s.cpu.count} cores · load ${s.load.map(x => x.toFixed(2)).join(' ')}`, s.cpu.pct > 85 ? 'hot' : s.cpu.pct > 60 ? 'warn' : '', { right: tempChip(s.cpu.temp, 'CPU (Tctl)'), short: 'load ' + s.load[0].toFixed(2), spark: true }));
-  const memPct = s.mem.used / s.mem.total * 100;
-  meters.push(meter('mem', 'Memory', fmtB(s.mem.used), '/ ' + fmtB(s.mem.total), `${memPct.toFixed(0)}% used · cache ${fmtB(s.mem.cached)}${s.mem.swapUsed > 50e6 ? ' · swap ' + fmtB(s.mem.swapUsed) : ''}`, memPct > 90 ? 'hot' : memPct > 75 ? 'warn' : '', { short: memPct.toFixed(0) + '% used', spark: true }));
-  if (s.gpu) meters.push(meter('gpu', 'GPU', s.gpu.util, '%', `${s.gpu.name.replace('NVIDIA GeForce ', '')} · ${fmtB(s.gpu.memUsed)}/${fmtB(s.gpu.memTotal)}${s.gpu.power ? ' · ' + s.gpu.power.toFixed(0) + 'W' : ''}`, s.gpu.util > 85 ? 'warn' : '', { right: tempChip(s.gpu.temp, 'GPU'), short: fmtB(s.gpu.memUsed) + ' VRAM', spark: true }));
-  meters.push(meter('net', 'Network', fmtRate(s.net.rxRate), '↓', `↑ ${fmtRate(s.net.txRate)} · ${Object.keys(s.net.ifaces).filter(i => i !== 'tailscale0').join(', ')} + tailscale0`, '', { right: tempChip(s.temps?.nic, 'ethernet controller'), short: '↑ ' + fmtRate(s.net.txRate), spark: true }));
-  const d = s.disks?.[0]; if (d) { const pct = d.used / d.size * 100; meters.push(meter('disk', 'Disk ' + d.mount, fmtB(d.used), '/ ' + fmtB(d.size), `${fmtB(d.avail)} free · ${d.fs}`, pct > 90 ? 'hot' : pct > 75 ? 'warn' : '', { right: tempChip(s.temps?.nvme, 'hottest NVMe drive'), short: fmtB(d.avail) + ' free', body: bar(pct) })); }
-  const b = s.battery;
-  if (b) { const cls = !batDrain(b) ? '' : b.pct <= 10 ? 'hot' : b.pct <= 25 ? 'warn' : ''; meters.push(meter('bat', 'Battery', b.pct, '%', batLine(b), cls, { right: batChip(b), short: b.minsLeft ? fmtDur(b.minsLeft * 60000) : null, body: bar(b.pct) })); }
-  meters.push(meter('up', 'Uptime', fmtUp(s.uptime), '', `${S.runtime.sessions.length} sessions · ${S.runtime.external.length} procs · ${S.runtime.containers.filter(c => c.state === 'running').length}/${S.runtime.containers.length} containers`, '', { short: plural(S.runtime.sessions.length, 'session') }));
-  const hs = $('#hogs'); if (hs) { const hg = hogsTile(s); hs.replaceChildren(...(hg ? [hg] : [])); }
-  keepCards(el, [...feat('homeNow', s), h('div', { class: 'hm-mach' }, meters), ...feat('homeClaude', s)]);
+  const s = S.stats; const el = $('#stats'); if (!s || !homeShown() || !FEAT.home) return;
+  keepCards(el, [FEAT.machine.card(s), hogsTile(s), ...feat('homeNow', s), ...feat('homeClaude', s)].filter(Boolean));
   drawSparks();
 }
 // rail footer (desktop): the machine at a glance on every view, click for the 24 h history. Built once, then only
@@ -1133,10 +1107,7 @@ function hogsTile(s) {
     h('div', { class: 'hog-list' }, rows));
 }
 function drawSparks() {
-  if (!homeShown()) return;
-  const H = S.hist;
-  const map = { cpu: [H.cpu, 'rgb(79,212,255)', Math.max(20, ...H.cpu.map(v => v * 1.2))], mem: [H.mem, 'rgb(183,148,255)', 100], gpu: [H.gpu, 'rgb(75,227,154)', Math.max(20, ...H.gpu.map(v => v * 1.2))], net: [H.net.map(x => x[0] + x[1]), 'rgb(255,160,90)', Math.max(1e5, ...H.net.map(x => x[0] + x[1]))] };
-  for (const [k, [data, color, max]] of Object.entries(map)) { const c = $(`.hm-mc[data-k="${k}"] canvas`); if (c) sparkline(c, data, color, max); }
+  if (homeShown()) FEAT.machine?.draw();
 }
 
 // ---------- agents (home page: every Claude session as a card, needs-you first) ----------
@@ -1373,47 +1344,50 @@ function handoff(ev, it) {
 }
 
 // ---------- running (home page): dev servers, processes, containers, shells — one table with controls ----------
-const RUN = { filter: localStorage.getItem('bd.runFilter') || 'all', stopped: false };
+const RUN = { all: false, stopped: false };
+const RUN_KIND = { dev: ['play', 'dev server'], docker: ['box', 'container'], proc: ['gear', 'process'], shell: ['prompt', 'shell'] };
+const RUN_FEW = 6;
+function runRow(r) {
+  const [icon, kind] = RUN_KIND[r.kind]; const idle = r.idle && Date.now() - r.idle >= 15 * 60e3;
+  const load = [r.cpu != null ? r.cpu.toFixed(0) + '%' : null, r.mem ? fmtB(r.mem) : null].filter(Boolean).join(' · ');
+  const time = [r.since ? 'up ' + ago(r.since) : null, idle ? 'idle ' + ago(r.idle) : null].filter(Boolean).join(' · ');
+  return h('div', { class: 'rw-row' + (r.dead ? ' dead' : '') },
+    h('span', { class: 'rw-ic ' + r.kind, title: r.title || kind }, ico(icon, 15)),
+    h('div', { class: 'rw-t', title: r.cmd }, h('b', null, r.name), h('span', null, [r.what, r.cmd].filter(Boolean).join(' · '))),
+    portLinksOf(r.ports),
+    h('div', { class: 'rw-m', title: idle ? 'no traffic or CPU since ' + new Date(r.idle).toLocaleString() : null }, h('b', null, load), h('span', null, time)),
+    h('div', { class: 'rw-a' }, r.actions.map(([g, t, f, cls]) => h('button', { class: 'btn sm icon ghost ' + (cls || ''), type: 'button', title: t, 'aria-label': `${t} ${r.name}`, onclick: f }, gico(g, 15)))));
+}
+async function stopAllDev(dev) {
+  if (!confirm(`Stop all ${dev.length} dev servers?`)) return;
+  for (const r of dev) await act('Stop ' + r.what, api('stop', { session: r.session }));
+}
 function renderRunning() {
   const el = $('#running'); el.innerHTML = ''; const P = byId(); const S3 = termSessions();
   const rows = [];
   const pname = id => P[id]?.name || null;
-  for (const s of S3.dev) rows.push({ kind: 'dev', org: P[s.pid]?.org, id: s.pid, name: s.project, what: s.label, cmd: S.runtime.sessions.find(x => x.name === s.name)?.cmd || '', ports: s.ports, cpu: s.cpu, mem: s.mem, since: s.started, session: s.name,
+  for (const s of S3.dev) rows.push({ kind: 'dev', id: s.pid, name: s.project, what: s.label, cmd: S.runtime.sessions.find(x => x.name === s.name)?.cmd || '', ports: s.ports, cpu: s.cpu, mem: s.mem, since: s.started, session: s.name,
     actions: [['⌨', 'terminal', () => openTerm(s.name)], ['↻', 'restart', () => act('Restart ' + s.label, api('restart', { session: s.name }))], ['■', 'stop', () => act('Stop ' + s.label, api('stop', { session: s.name })), 'danger']] });
-  for (const e of S.runtime.external) rows.push({ kind: 'proc', org: P[e.project]?.org, id: e.project, name: pname(e.project) || e.comm, what: e.label, cmd: e.cmd, ports: e.ports.filter(p => !p.ephemeral), cpu: e.cpu, mem: e.mem, since: e.startedAt, idle: S.runtime.idle?.['pid:' + e.pid], pid: e.pid, title: (e.unit ? 'systemd user unit ' + e.unit : 'started outside beast-dash') + ' (pid ' + e.pid + ')pture',
+  for (const e of S.runtime.external) rows.push({ kind: 'proc', id: e.project, name: pname(e.project) || e.comm, what: e.label, cmd: e.cmd, ports: e.ports.filter(p => !p.ephemeral), cpu: e.cpu, mem: e.mem, since: e.startedAt, idle: S.runtime.idle?.['pid:' + e.pid], pid: e.pid, title: (e.unit ? 'systemd user unit ' + e.unit : 'started outside beast-dash') + ' (pid ' + e.pid + ')',
     actions: [...(e.unit ? [['↻', 'restart ' + e.unit, () => confirm(`Restart ${e.unit}?`) && act('Restart ' + e.unit, api('unit', { unit: e.unit, action: 'restart' }))]] : []), ['■', 'kill pid ' + e.pid, () => confirm(`Kill pid ${e.pid} (${e.comm})? It was started outside the dashboard.`) && act('Kill ' + e.pid, api('kill', { pid: e.pid })), 'danger']] });
   for (const c of S.runtime.containers) {
     if (c.state !== 'running' && !RUN.stopped) continue;
     const ports = [...new Map(c.ports.filter(p => p.host).map(p => [p.host, { port: p.host, addr: p.hostIp, loopback: p.hostIp === '127.0.0.1' || p.hostIp === '::1' }])).values()];
-    rows.push({ kind: 'docker', org: P[c.project]?.org, id: c.project, name: c.project ? pname(c.project) : c.name, what: c.service || c.name, cmd: c.image + ' · ' + c.status, ports, cpu: null, mem: null, since: null, idle: S.runtime.idle?.['docker:' + c.id], dead: c.state !== 'running',
+    rows.push({ kind: 'docker', id: c.project, name: c.project ? pname(c.project) : c.name, what: c.service || c.name, cmd: c.image + ' · ' + c.status, ports, cpu: null, mem: null, since: null, idle: S.runtime.idle?.['docker:' + c.id], dead: c.state !== 'running',
       actions: c.state === 'running' ? [['↻', 'restart', () => act('restart ' + c.name, api('docker', { id: c.id, action: 'restart' }))], ['■', 'stop', () => act('stop ' + c.name, api('docker', { id: c.id, action: 'stop' })), 'danger']] : [['▶', 'start', () => act('start ' + c.name, api('docker', { id: c.id, action: 'start' })), 'primary'], ['✕', 'remove', () => confirm('Remove container ' + c.name + '?') && act('rm ' + c.name, api('docker', { id: c.id, action: 'rm' })), 'danger']] });
   }
-  for (const s of S3.other) rows.push({ kind: 'shell', org: P[s.pid]?.org, id: s.pid, name: s.name, what: s.current || 'bash', cmd: home(s.cwd), ports: s.ports, cpu: s.cpu, mem: s.mem, since: s.started, session: s.name,
+  for (const s of S3.other) rows.push({ kind: 'shell', id: s.pid, name: s.name, what: s.current || 'bash', cmd: home(s.cwd), ports: s.ports, cpu: s.cpu, mem: s.mem, since: s.started, session: s.name,
     actions: [['⌨', 'terminal', () => openTerm(s.name)], ['⊘', 'kill session', () => killSession(s.name), 'danger']] });
-  const counts = { all: rows.length, dev: rows.filter(r => r.kind === 'dev').length, proc: rows.filter(r => r.kind === 'proc').length, docker: rows.filter(r => r.kind === 'docker').length, shell: rows.filter(r => r.kind === 'shell').length };
-  const KIND = { dev: ['▶', 'dev server'], proc: ['⚙', 'process'], docker: ['🐳', 'container'], shell: ['$', 'shell'] };
-  const shown = rows.filter(r => RUN.filter === 'all' || r.kind === RUN.filter).sort((a, b) => String(a.org || 'zz').localeCompare(String(b.org || 'zz')) || String(a.name).localeCompare(String(b.name)));
-  const chip = (k, l) => h('button', { class: 'chip' + (RUN.filter === k ? ' on' : ''), onclick: () => { RUN.filter = k; localStorage.setItem('bd.runFilter', k); renderRunning(); } }, l, h('span', { class: 'n' }, counts[k]));
-  el.append(h('div', { class: 'tshead' },
-    h('h2', { class: 'tstitle run' }, 'Running', h('span', { class: 'n' }, counts.all)),
-    h('span', { class: 'chips sm' }, chip('all', 'All'), chip('dev', 'Dev servers'), chip('proc', 'Processes'), chip('docker', 'Containers'), chip('shell', 'Shells')),
-    h('span', { class: 'sp' }),
-    h('label', { class: 'dim', style: 'font-size:12px;display:inline-flex;gap:6px;align-items:center;cursor:pointer' }, h('input', { type: 'checkbox', checked: RUN.stopped, onchange: e => { RUN.stopped = e.target.checked; renderRunning(); } }), 'stopped containers'),
-    counts.dev ? h('button', { class: 'btn sm danger', title: 'stop every dev server started from the dashboard', onclick: async () => { if (!confirm('Stop all ' + counts.dev + ' dev servers?')) return; for (const r of rows.filter(r => r.kind === 'dev')) await act('Stop ' + r.what, api('stop', { session: r.session })); } }, gl('■ Stop all dev')) : null));
-  if (!shown.length) { el.append(h('div', { class: 'tsempty' }, rows.length ? 'Nothing of this kind.' : 'Nothing running.')); return; }
-  const tbl = h('table', { class: 'runtbl' },
-    h('thead', null, h('tr', null, h('th', { class: 'ck' }), h('th', { class: 'cname' }, 'Project'), h('th', { class: 'cwhat' }, 'What'), h('th', { class: 'ccmd' }, 'Command'), h('th', null, 'Ports'), h('th', { class: 'num' }, 'CPU'), h('th', { class: 'num' }, 'Mem'), h('th', { class: 'num' }, 'Up'), h('th', { class: 'cact' }))),
-    h('tbody', null, shown.map(r => h('tr', { class: 'rr ' + r.kind + (r.dead ? ' dead' : ''), style: `--org:${orgColor(r.org)}`, title: r.title || '' },
-      h('td', { class: 'ck' }, h('span', { class: 'kd ' + r.kind, title: KIND[r.kind][1] }, gico(KIND[r.kind][0], 14))),
-      h('td', { class: 'cname' }, h('span', { class: 'sw' }), h('b', null, r.name), r.org ? h('span', { class: 'org' }, r.org) : null),
-      h('td', { class: 'cwhat' }, h('span', { class: 'what ' + r.kind }, r.what)),
-      h('td', { class: 'ccmd mono', title: r.cmd }, r.cmd),
-      h('td', { class: 'cports' }, portLinksOf(r.ports)),
-      h('td', { class: 'num mono' }, r.cpu == null ? '' : r.cpu.toFixed(0) + '%'),
-      h('td', { class: 'num mono' }, r.mem == null ? '' : fmtB(r.mem)),
-      h('td', { class: 'num mono' }, r.since ? ago(r.since) : '', r.idle && Date.now() - r.idle >= 15 * 60e3 ? h('span', { class: 'dim', title: 'no traffic or CPU since ' + new Date(r.idle).toLocaleString() }, ' idle ' + ago(r.idle)) : null),
-      h('td', { class: 'cact' }, r.actions.map(([l, t, f, cls]) => h('button', { class: 'btn sm ' + (cls || 'ghost'), title: t, onclick: ev => { ev.stopPropagation(); f(); } }, gl(l))))))));
-  el.append(h('div', { class: 'runwrap' }, tbl));
+  const order = Object.keys(RUN_KIND);
+  rows.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || String(a.name).localeCompare(String(b.name)));
+  const dev = rows.filter(r => r.kind === 'dev'); const stopped = S.runtime.containers.filter(c => c.state !== 'running').length;
+  const toggle = (label, key) => h('button', { class: 'rw-more', type: 'button', onclick: () => { RUN[key] = !RUN[key]; renderRunning(); } }, label);
+  const more = [rows.length > RUN_FEW ? toggle(RUN.all ? 'Show fewer' : `Show all ${rows.length}`, 'all') : null, stopped ? toggle(RUN.stopped ? 'Hide stopped' : `Show ${stopped} stopped`, 'stopped') : null].filter(Boolean);
+  el.append(h('div', { class: 'runwrap' },
+    h('div', { class: 'rw-h' }, h('h2', null, 'Running'), h('span', { class: 'dim' }, rows.filter(r => !r.dead).length), h('span', { class: 'sp' }),
+      dev.length > 1 ? h('button', { class: 'btn sm ghost danger', type: 'button', onclick: () => stopAllDev(dev) }, 'Stop all dev') : null),
+    rows.length ? (RUN.all ? rows : rows.slice(0, RUN_FEW)).map(runRow) : h('div', { class: 'rw-none dim' }, 'Nothing running.'),
+    more.length ? h('div', { class: 'rw-f' }, more) : null));
 }
 
 // ---------- tunnels ----------
@@ -2512,7 +2486,7 @@ function settingsModal() {
         row('Full-width chat', 'this device · the chat uses the whole pane instead of a centred column', sw(chatWide(), { onchange: e => setChatWide(e.target.checked) })),
         row('Sidebar', 'tick what to show · hidden items stay in the Cmd/Ctrl+K palette', h('span', { class: 'navpick' }, NAV_ITEMS.map(([id, l]) => h('label', { class: 'navpick-i' }, h('input', { type: 'checkbox', 'data-nav': id, checked: !(s.hiddenNav || []).includes(id) }), l)))),
         row('Tell me about new Beast Dash versions', 'asks GitHub once an hour and shows a window with Update now; nothing is installed until you press it', sw(s.dashUpdate !== false, { id: 'set-dashupdate' })),
-        row('Update Claude Code automatically', 'checks every hour and installs a new release. If that fails, Home shows an Update button', sw(s.claudeAutoUpdate !== false, { id: 'set-claudeupdate' })),
+        row('Update Claude Code automatically', 'checks every hour and installs a new release. If that fails, Mission Control shows an Update button', sw(s.claudeAutoUpdate !== false, { id: 'set-claudeupdate' })),
         row('Move chats to a new Claude Code', 'when a new version passes the start check, chat sessions restart on it one by one (idle now, busy ones after their turn)', sw(s.chatAutoUpgrade !== false, { id: 'set-chatupgrade' }))),
       sect('plans', 'Plans', 'checkSquare', 'var(--purple)',
         row('Plans', 'Agents keep plans outside repos; show them on sessions', sw(!!s.plans, { id: 'set-plans' }))),
@@ -2565,7 +2539,7 @@ function render() {
   for (const b of document.querySelectorAll('#nav .navb')) b.classList.toggle('on', b.dataset.view === UI.view);
   markTab();
   document.body.dataset.view = UI.view;
-  const vt = $('#vtitle'); if (vt) vt.textContent = ({ home: 'Home', code: 'Code', bots: 'Bots' })[UI.view] || '';
+  const vt = $('#vtitle'); if (vt) vt.textContent = ({ home: 'Mission Control', code: 'Code', bots: 'Bots' })[UI.view] || '';
   renderHeader(); renderBanner(); renderTunnels(); renderRail();
   if (UI.view === 'home') { renderStats(); renderFeatHome(); renderRunning(); } else if (UI.view === 'bots') FEAT.bots?.paint();
   if (UI.drawer) renderDrawer(false);
@@ -2578,9 +2552,9 @@ function render() {
 // time, so the section is only rebuilt when the set of tiles changes — images don't reload, nothing flickers.
 function renderFeatHome() {
   const el = $('#feat-home'); if (!el) return;
-  const all = feat('homeTiles'); const hero = all.filter(x => x.dataset?.slot === 'hero'); const t = all.filter(x => x.dataset?.slot !== 'hero');
-  const put = (box, list) => { if (!box) return; const kids = [...box.children]; if (list.length !== kids.length || list.some((x, i) => x !== kids[i])) box.replaceChildren(...list); box.classList.toggle('hidden', !list.length); };
-  put(el, t); put($('#home-hero'), hero);
+  const list = feat('homeTiles'); const kids = [...el.children];
+  if (list.length !== kids.length || list.some((x, i) => x !== kids[i])) el.replaceChildren(...list);
+  el.classList.toggle('hidden', !list.length);
 }
 // ---------- rail (desktop): every live session in fixed tmux order, one click to open it ----------
 // Rebuilt only when something it shows changes (state, label, the open session, the minute), so hover never flickers.
@@ -2636,7 +2610,7 @@ function connect() {
     LIVE.seq = p.to; applyState(structuredClone(LIVE.base)); pruneChats();
   });
   es.addEventListener('history', e => { S.hist = JSON.parse(e.data); drawSparks(); });
-  es.addEventListener('stats', e => { S.stats = JSON.parse(e.data); const H = S.hist; const push = (a, v) => { a.push(v); if (a.length > 180) a.shift(); }; push(H.cpu, S.stats.cpu.pct); push(H.mem, S.stats.mem.used / S.stats.mem.total * 100); push(H.gpu, S.stats.gpu?.util || 0); push(H.net, [S.stats.net.rxRate, S.stats.net.txRate]); if (document.hidden) { UI.stale = true; return; } renderRailFoot(); sysLive(); if (!UI.menuOpen && UI.view === 'home') renderStats(); });
+  es.addEventListener('stats', e => { S.stats = JSON.parse(e.data); const H = S.hist; const push = (a, v) => { a.push(v); if (a.length > 180) a.shift(); }; push(H.cpu, S.stats.cpu.pct); push(H.mem, S.stats.mem.used / S.stats.mem.total * 100); push(H.gpu, S.stats.gpu?.util || 0); push(H.net, [S.stats.net.rxRate, S.stats.net.txRate]); push(H.cores ||= [], S.stats.cpu.cores); push(H.t, S.stats.ts); if (document.hidden) { UI.stale = true; return; } renderRailFoot(); sysLive(); if (!UI.menuOpen && UI.view === 'home') renderStats(); });
   es.addEventListener('plan', e => feat('plan', JSON.parse(e.data)));
   es.addEventListener('ding', e => { const d = JSON.parse(e.data); if (SOUND.on) ding(d.state); });
   es.onerror = () => { if (UI.es !== es) return; liveDown(); if (es.readyState === 2) retryLive(); };
@@ -2760,7 +2734,7 @@ function paletteItems() {
     { kind: 'action', label: 'Rescan projects', sub: '', icon: '↻', hay: 'rescan projects', run: () => act('Rescan', api('rescan', {}), true), rank: 34 },
     { kind: 'action', label: 'Search conversations', sub: 'type ? followed by words — every session, both accounts', icon: '🔍', hay: 'search conversations transcripts find', run: () => setTimeout(() => openPalette('search'), 0), rank: 27 },
     ...(FEAT.newproj ? [{ kind: 'action', label: 'New project', sub: 'make a folder, git init, then start a chat in it', icon: '＋', hay: 'new project create folder repo init', run: () => FEAT.newproj.open(), rank: 29 }] : []),
-    { kind: 'action', label: 'Home', sub: 'stats · agents · running', icon: '⌂', hay: 'home dashboard', run: () => goView('home'), rank: 28 });
+    { kind: 'action', label: 'Mission Control', sub: 'machine · limits · running', icon: 'rocket', hay: 'home dashboard', run: () => goView('home'), rank: 28 });
   items.push(...feat('paletteItems'));
   if (S.claude?.update) items.push({ kind: 'action', label: 'Update Claude Code', sub: `${S.claude.installed || '?'} → ${S.claude.update.version} (${S.claude.update.via === 'native' ? 'claude update' : 'mise upgrade claude'})`, icon: 'arrowUp', hay: 'update upgrade claude code version mise', run: () => updateClaude(null), rank: 0 });
   if ((S.claude?.restorable || []).length) items.push({ kind: 'action', label: 'Restore Claude sessions', sub: `${S.claude.restorable.length} from before the restart`, icon: '↺', hay: 'restore claude sessions resume', run: () => restoreClaude(), rank: 0 });

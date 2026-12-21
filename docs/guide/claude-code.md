@@ -134,7 +134,7 @@ sent to a session, or into its chat box.
 
 ## Work in progress
 
-Home shows one line (repos, files, unpushed commits, live sessions) that
+Mission Control counts the uncommitted files and unpushed commits; a click
 opens **Code**. Code lists every repo under `devRoot` — worktrees included — that has staged,
 modified or untracked files, a merge or rebase in progress, or commits not pushed, grouped by org.
 A folder that holds two or more git repos is a *set*; the same branch checked out as a worktree in
@@ -194,8 +194,8 @@ from its own Codex CLI instead, every 15 minutes; see [Login, limits and models]
 Chat sessions run Claude Code without its interactive screen, so with only chats running nothing
 installs new releases on its own. The dashboard does it: every hour it asks which release is current
 (your `autoUpdatesChannel`, default `latest`) and runs `claude update` when a newer one is out.
-If that fails, Home shows the error with **Try again**; it also retries by itself after 6 hours.
-Turn it off with *Update Claude Code automatically* in Settings, and Home then shows an **Update**
+If that fails, Mission Control shows the error with **Try again**; it also retries by itself after 6 hours.
+Turn it off with *Update Claude Code automatically* in Settings, and Mission Control then shows an **Update**
 button instead. `DISABLE_AUTOUPDATER` has the same effect and `DISABLE_UPDATES` turns off the check too.
 
 A broken build would break every chat.

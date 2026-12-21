@@ -74,6 +74,7 @@
 <link rel="stylesheet" href="/f-pace.css">
 <link rel="stylesheet" href="/f-analytics.css">
 <link rel="stylesheet" href="/f-home.css">
+<link rel="stylesheet" href="/f-machine.css">
 </head>
 <body>
 <!-- Layout: desktop = rail (nav + every live session) | main column; phone = slim header,
@@ -81,7 +82,7 @@
 <aside class="rail" id="rail">
   <div class="brand"><img class="logo" src="/icon.svg" alt="" aria-hidden="true"><div class="bt"><div class="title">beast</div><div class="sub" id="hostline">connecting…</div></div><button class="btn ghost icon rail-gear" id="btn-settings-rail" title="Settings · tunnels · rescan" aria-label="Settings"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
   <nav class="nav" id="nav" aria-label="Views">
-    <button class="navb on" data-view="home" title="Home"><svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/></svg><span class="nl">Home</span></button>
+    <button class="navb on" data-view="home" title="Mission Control"><svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c3 2.2 4.5 5.3 4.5 9v4.5h-9V12c0-3.7 1.5-6.8 4.5-9z"/><circle cx="12" cy="10" r="1.6"/><path d="M7.5 12.5 5 15.5V19l2.5-1.5M16.5 12.5l2.5 3V19l-2.5-1.5M10.5 19.5v1.8M13.5 19.5v1.8"/></svg><span class="nl">Mission Control</span></button>
     <button class="navb" data-view="code" title="Code"><svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg><span class="nl">Code</span></button>
     <button class="navb" data-view="bots" title="Bots"><svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13v1.5M15 13v1.5M2.5 13v2M21.5 13v2"/><circle cx="12" cy="3.5" r="0.8"/></svg><span class="nl">Bots</span> <span class="n" id="bots-count">0</span></button>
   </nav>
@@ -99,7 +100,7 @@
 <div class="maincol">
 <header class="top">
   <div class="mbrand"><img class="logo" src="/icon.svg" alt="" aria-hidden="true"><span class="title">beast</span><span class="mdot" id="mdot"></span></div>
-  <h1 class="vtitle" id="vtitle">Home</h1>
+  <h1 class="vtitle" id="vtitle">Mission Control</h1>
   <div class="topbtns">
     <button class="btn ghost kbtn" id="btn-palette" title="Jump to any session or project  (⌘K / Ctrl+K)"><svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><span class="kl">Jump to…</span><kbd>⌘K</kbd></button>
     <button class="btn ghost icon mobi" id="btn-downloads-m" title="Downloads" aria-label="Downloads"><svg class="ico" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg></button>
@@ -112,13 +113,12 @@
 <section class="tunnels hidden" id="tunnels"></section>
 
 <div id="view-home">
-  <section class="home-hero" id="home-hero"></section>
   <section class="stats" id="stats"></section>
-  <section class="analytics" id="analytics-sec"></section>
   <section class="feat-home" id="feat-home"></section>
-  <section class="hogsec" id="hogs"></section>
-  <section class="running" id="running"></section>
-  <section class="wipsec" id="wip-sec"></section>
+  <div class="hm-two">
+    <section class="running" id="running"></section>
+    <section class="analytics" id="analytics-sec"></section>
+  </div>
 </div>
 
 <div id="view-code" class="hidden"><main id="code"></main></div>
@@ -126,7 +126,7 @@
 </div>
 
 <nav class="tabbar" id="tabbar" aria-label="Sections">
-  <button class="tb on" data-view="home"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
+  <button class="tb on" data-view="home"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c3 2.2 4.5 5.3 4.5 9v4.5h-9V12c0-3.7 1.5-6.8 4.5-9z"/><circle cx="12" cy="10" r="1.6"/><path d="M7.5 12.5 5 15.5V19l2.5-1.5M16.5 12.5l2.5 3V19l-2.5-1.5M10.5 19.5v1.8M13.5 19.5v1.8"/></svg><span>Mission</span></button>
   <button class="tb" data-act="sessions"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3M13 15h4"/></svg><span>Sessions</span><i class="tbn hidden" id="tb-sess"></i></button>
   <button class="tb" data-view="code"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg><span>Code</span></button>
   <button class="tb" data-view="bots"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13v1.5M15 13v1.5M2.5 13v2M21.5 13v2"/><circle cx="12" cy="3.5" r="0.8"/></svg><span>Bots</span></button>
@@ -185,6 +185,7 @@
 <script src="/f-dashupdate.js"></script>
 <script src="/f-pace.js"></script>
 <script src="/f-analytics.js"></script>
+<script src="/f-machine.js"></script>
 <script src="/f-home.js"></script>
 </body>
 </html>

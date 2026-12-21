@@ -28,7 +28,7 @@ body::before {
 input.txt, textarea.txt, select.txt, .txt { border-radius: var(--r); background: rgba(8,8,10,.42); border-color: var(--line); }
 input.txt:focus, textarea.txt:focus, select.txt:focus, .txt:focus { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: rgba(8,8,10,.6); }
 
-.tile, .runwrap, .tunnels, .wstrip, .wtx-card, .fp2-sec, .chfile {
+.tile, .runwrap, .tunnels, .wtx-card, .fp2-sec, .chfile {
   background: var(--panel); border-color: var(--line); border-radius: var(--r-lg); box-shadow: var(--hl-soft);
 }
 

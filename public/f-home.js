@@ -5,35 +5,33 @@ FEAT.home = (() => {
   const usualDay = u => { const past = dayTotals(u).slice(0, -1).slice(-7).filter(v => v > 1); return past.length ? past.reduce((a, b) => a + b, 0) / past.length : null; };
   const jump = id => () => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-  function cell(cls, v, label, sub, title, onclick) {
-    return h(onclick ? 'button' : 'div', { class: 'hm-nw ' + cls, 'data-k': label, type: onclick ? 'button' : null, title, onclick },
-      h('b', { class: 'hm-nv' }, v), h('span', { class: 'hm-nt' }, h('span', { class: 'hm-nl' }, label), sub ? h('span', { class: 'hm-ns' }, sub) : null));
+  function cell(k, cls, label, v, sub, title, onclick, bar) {
+    return h(onclick ? 'button' : 'div', { class: 'hm-nw ' + cls, 'data-k': k, type: onclick ? 'button' : null, title, onclick },
+      h('span', { class: 'hm-nk' }, label), h('b', { class: 'hm-nv' }, v), h('span', { class: 'hm-ns' }, sub), bar != null ? h('i', { class: 'hm-bar' }, h('b', { style: `width:${Math.min(100, bar)}%` })) : null);
   }
-  function idleServices(now) {
+  const chats = () => S.runtime.sessions.filter(x => !isSpecRun(x) && x.claude);
+  function openWaiting() { const x = S.runtime.sessions.find(c => needsYou(c.claude)); if (x) openTerm(x.name); }
+  function stoppingSoon(now) {
     const hours = S.settings?.idleStopHours; const idle = S.runtime.idle || {}; if (!hours) return null;
     const label = key => { const [kind, id] = key.split(':'); const x = kind === 'pid' ? S.runtime.external.find(e => String(e.pid) === id) : S.runtime.containers.find(c => c.id === id); return x ? (x.label || x.name) : key; };
-    const limit = hours * 3600e3; const rows = Object.entries(idle).map(([k, at]) => ({ name: label(k), idle: now - at })).filter(r => r.idle > limit * .5).sort((a, b) => b.idle - a.idle);
-    return { rows, soon: rows.filter(r => r.idle > limit * .75), hours };
+    const limit = hours * 3600e3; const rows = Object.entries(idle).map(([k, at]) => ({ name: label(k), idle: now - at })).filter(r => r.idle > limit * .75).sort((a, b) => b.idle - a.idle);
+    return rows.length ? { rows, hours } : null;
   }
-  function homeNow(s) {
-    const now = Date.now(); const sess = S.runtime.sessions.filter(x => !isSpecRun(x) && x.claude);
+  function homeNow() {
+    const now = Date.now(); const sess = chats();
     const working = sess.filter(x => displayState(x.claude) === 'working'); const need = needCount();
     const agents = sess.flatMap(x => (x.claude.bgTasks || []).filter(t => t.status === 'running').map(t => `${t.description || t.type} · ${sessTitle(x)}`));
-    const hog = (s.hogs || [])[0]; const cores = s.cpu.count || 1;
     const u = S.claude?.usage; const today = u ? dayTotals(u).at(-1) : null; const usual = u ? usualDay(u) : null;
-    const idle = idleServices(now); const crashed = S.crashes || [];
-    const closing = FEAT.plan2?.closing();
+    const soon = stoppingSoon(now); const crashed = S.crashes || []; const wip = FEAT.wip?.total(); const closing = FEAT.plan2?.closing();
     const cells = [
-      cell(need ? 'warn' : working.length ? 'live' : '', working.length, 'chats working', need ? `${need} need you` : null, working.map(x => sessTitle(x)).join('\n') || 'no chat is working'),
-      cell(agents.length ? 'live' : '', agents.length, 'agents running', null, agents.join('\n') || 'no background agents'),
-      hog ? cell(hog.level === 'hot' ? 'hot' : 'warn', hog.name, 'burning CPU', `${(hog.cpu / 100).toFixed(1)} of ${cores} cores · ${fmtB(hog.rss)}`, (s.hogs || []).map(x => `${x.name} · ${x.cpu}% · ${fmtB(x.rss)}`).join('\n'), jump('hogs'))
-        : cell('', 'Quiet', 'machine', `CPU ${s.cpu.pct.toFixed(0)}%${s.gpu ? ' · GPU ' + s.gpu.util + '%' : ''}`, 'nothing keeps a core busy or holds a lot of memory'),
-      today != null ? h('div', { class: 'hm-nw' + (usual && today > usual ? ' warn' : ''), 'data-k': 'spent today', title: `Spent today ${usd(today)} (API-equivalent)` + (usual ? ` · a usual day is ${usd(usual)}, the average of the last days you used Claude` : '') },
-        h('b', { class: 'hm-nv' }, usd(today)), h('span', { class: 'hm-nt' }, h('span', { class: 'hm-nl' }, 'spent today'), usual ? h('span', { class: 'hm-ns' }, `usual ${usd(usual)}`) : null),
-        usual ? h('i', { class: 'hm-nbar' }, h('b', { style: `width:${Math.min(100, today / usual * 100)}%` })) : null) : null,
-      closing ? cell('warn', closing.n, closing.n === 1 ? 'plan to close' : 'plans to close', closing.finished ? `${closing.finished} finished` : 'left behind', 'Finished plans waiting to be archived and plans nobody works on', () => FEAT.plan2.openLoose()) : null,
-      idle && idle.rows.length ? cell(idle.soon.length ? 'warn' : '', idle.soon.length || idle.rows.length, idle.soon.length ? 'stopping soon' : 'services idle', `unused ${idle.hours} h are stopped`, idle.rows.map(r => `${r.name} · idle ${fmtDur(r.idle)}`).join('\n'), jump('running')) : null,
-      crashed.length ? cell('hot', crashed.length, 'crashed', crashed.map(c => c.name.split('__')[1] || c.name).join(', '), crashed.map(c => `${c.name} exited ${c.exitCode} ${ago(c.endedAt)} ago`).join('\n')) : null,
+      need ? cell('chats', 'warn', 'Chats working', working.length, `${need} need${need === 1 ? 's' : ''} you`, 'open the first chat that waits for you', openWaiting)
+        : cell('chats', working.length ? 'live' : '', 'Chats working', working.length, `${sess.length} open`, working.map(x => sessTitle(x)).join('\n') || 'no chat is working'),
+      agents.length ? cell('agents', 'live', 'Agents running', agents.length, 'in the background', agents.join('\n')) : null,
+      today != null ? cell('spent', usual && today > usual ? 'warn' : '', 'Spent today', usd(today), usual ? `usual ${usd(usual)}` : 'at API prices', `Spent today ${usd(today)} (API-equivalent)` + (usual ? ` · a usual day is ${usd(usual)}, the average of the last days you used Claude` : ''), null, usual ? today / usual * 100 : null) : null,
+      wip ? cell('wip', '', wip.files ? 'Uncommitted' : 'Unpushed', wip.files || wip.ahead, plural(wip.repos, 'repo') + (wip.files && wip.ahead ? ` · ↑${wip.ahead} unpushed` : ''), 'every repo with pending changes or unpushed commits, open in Code', () => FEAT.code.open({ overview: true })) : null,
+      closing ? cell('plans', 'warn', closing.n === 1 ? 'Plan to close' : 'Plans to close', closing.n, closing.finished ? `${closing.finished} finished` : 'left behind', 'Finished plans waiting to be archived and plans nobody works on', () => FEAT.plan2.openLoose()) : null,
+      soon ? cell('soon', 'warn', 'Stopping soon', soon.rows.length, `unused for ${soon.hours} h`, soon.rows.map(r => `${r.name} · idle ${fmtDur(r.idle)}`).join('\n'), jump('running')) : null,
+      crashed.length ? cell('crashed', 'hot', 'Crashed', crashed.length, crashed.map(c => c.name.split('__')[1] || c.name).join(', '), crashed.map(c => `${c.name} exited ${c.exitCode} ${ago(c.endedAt)} ago`).join('\n')) : null,
     ].filter(Boolean);
     return h('div', { class: 'hm-now' }, cells);
   }
@@ -172,5 +170,5 @@ FEAT.home = (() => {
       accts.length ? h('div', { class: 'hm-lims' + (groups.length === 1 ? ' one' : '') }, groups.map(g => login(g, LM, cols))) : null,
       u ? spend(u) : null);
   }
-  return { homeNow, homeClaude };
+  return { homeNow, homeClaude, curve };
 })();
