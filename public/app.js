@@ -271,15 +271,18 @@ function followChat(sc, conv) {
     if (sc._follow) { if (sc.scrollTop < sc._top - 1 && max >= sc._max) { sc._follow = false; sc._away = left > 4; } }
     else if (left > 4) sc._away = true;
     else if (sc._away) sc._follow = true;
-    sc._top = sc.scrollTop; sc._max = max;
+    sc._top = sc.scrollTop; sc._max = max; markBottom(sc);
   }, { passive: true });
   new ResizeObserver(() => keepBottom(sc)).observe(sc);
   new ResizeObserver(() => pinBottom(sc)).observe(conv);
 }
+const bottomEdge = sc => sc.scrollTop + sc.clientHeight - (parseFloat(getComputedStyle(sc).paddingTop) || 0);
+function markBottom(sc) { if (sc.clientHeight === sc._h) sc._edge = bottomEdge(sc); }
 function keepBottom(sc) {
-  const prev = sc._h, now = sc.clientHeight; sc._h = now;
+  const now = sc.clientHeight;
   if (following(sc)) sc.scrollTop = sc.scrollHeight;
-  else if (prev && now && prev !== now) sc.scrollTop += prev - now;
+  else if (sc._h && now && sc._edge != null) sc.scrollTop += sc._edge - bottomEdge(sc);
+  sc._h = now; sc._edge = now ? bottomEdge(sc) : null;
 }
 async function renderChatPane(force) {
   const pane = $('#term-chat'); if (!pane) return; const name = TERM.active; const on = TERM.open && name && chatMode(name);
@@ -602,34 +605,62 @@ function reloadIntoNewBuild() {
   if (!$('#newbuild')) document.body.append(h('button', { id: 'newbuild', class: 'btn primary', onclick: go }, ico('refresh', 14), 'Dashboard updated — reload'));
 }
 function closeTermPanel(pop = true) { if (!TERM.open) return; TERM.open = false; renderTermPanel(); renderRail(); if (UI.view === 'home') renderStats(); if (pop) leaveChats(); if (TOUCH) requestAnimationFrame(() => window.scrollTo(0, TERM.pageY || 0)); }
+const cannotScroll = (el, dy) => el.scrollHeight <= el.clientHeight + 1 || (dy > 0 ? el.scrollTop <= 0 : el.scrollTop + el.clientHeight >= el.scrollHeight - 1);
+let touchY = 0;
+document.addEventListener('touchstart', e => { touchY = e.touches[0].clientY; }, { passive: true });
 // iOS: with the keyboard up, a touch-scroll on anything that is not itself scrollable moves the whole page under the
 // fixed panel (the "content behind" scroll). Only the chat list, the session list and textareas may scroll.
 document.addEventListener('touchmove', e => {
   if (!TERM.open) return;
+  const field = e.target.closest?.('textarea');
+  if (field && e.cancelable && e.touches.length === 1 && cannotScroll(field, e.touches[0].clientY - touchY)) { e.preventDefault(); return; }
   const ok = e.target.closest && e.target.closest('.cscroll, #term-list, .termside, .rail-list, textarea, .tsel, .chpath, .modal .box, .drawer, .sbody, .logbox, .recbar-text, .qchip-rows, #menu');
   if (!ok || (ok.id === 'menu' && ok.scrollHeight <= ok.clientHeight)) e.preventDefault();
 }, { passive: false });
 // ---------- mobile keyboard vs. terminal panel ----------
 // iOS: the software keyboard shrinks only the VISUAL viewport, so the fixed panel is sized from it. Only on touch devices; on the Mac VV == window.
 const VV = window.visualViewport, TOUCH = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-const KB_MIN_HEIGHT = 150, KB_WIDTH_SLACK = 2, KB = { base: 0, width: 0 };
+const KB_MIN_HEIGHT = 150, KB_WIDTH_SLACK = 2, KB = { base: 0, width: 0, expected: 0, until: 0, leaving: 0 };
 const keyboardUp = (base, seen, typing) => typing && base - seen > KB_MIN_HEIGHT;
 const nextKb = (kb, seen, width, textFocused) => ({ width, base: textFocused && Math.abs(width - kb.width) <= KB_WIDTH_SLACK ? Math.max(kb.base, seen) : seen });
-function syncKeyboard() {
-  const seen = VV.height * VV.scale, active = document.activeElement;
-  Object.assign(KB, nextKb(KB, seen, VV.width * VV.scale, !!active?.matches?.('input, textarea, [contenteditable]')));
-  const typing = !!active?.closest?.('#term-chat:not(.hidden) :is(.cbox2, .qchips, .askother)');
-  document.body.classList.toggle('kb-open', keyboardUp(KB.base, seen, TERM.open && typing));
+const KB_KEY = 'bd.kbHeight', KB_WAIT_MS = 700, TEXT_FIELD = 'input, textarea, [contenteditable]', COMPOSING = '#term-chat:not(.hidden) :is(.cbox2, .qchips, .askother)';
+const kbHeights = () => { try { return JSON.parse(localStorage.getItem(KB_KEY)) || {}; } catch { return {}; } };
+function rememberKeyboard(height) {
+  const all = kbHeights(), width = Math.round(VV.width); if (all[width] === height) return;
+  try { localStorage.setItem(KB_KEY, JSON.stringify({ ...all, [width]: height })); } catch {}
+}
+// iOS pushes the whole page up when the keyboard covers the focused field, so the room for it is made before it slides in
+function expectKeyboard(el) {
+  if (VV.scale !== 1 || !TERM.open || document.body.classList.contains('kb-open') || !el.matches?.(TEXT_FIELD) || !el.closest(COMPOSING)) return;
+  const height = kbHeights()[Math.round(VV.width)];
+  if (height) Object.assign(KB, { expected: Math.round(VV.height - height), until: Date.now() + KB_WAIT_MS });
+}
+function viewport() {
+  if (KB.expected && VV.height - KB.expected > KB_MIN_HEIGHT) {
+    if (Date.now() < KB.until) return { height: KB.expected, top: 0 };
+    rememberKeyboard(0);
+  }
+  KB.expected = 0;
+  return { height: VV.height, top: VV.offsetTop };
+}
+function syncKeyboard(seen) {
+  const active = document.activeElement, leaving = Date.now() < KB.leaving;
+  Object.assign(KB, nextKb(KB, seen, VV.width * VV.scale, leaving || !!active?.matches?.(TEXT_FIELD)));
+  const typing = !!active?.closest?.(COMPOSING) || (leaving && document.body.classList.contains('kb-open'));
+  const up = keyboardUp(KB.base, seen, TERM.open && typing);
+  document.body.classList.toggle('kb-open', up);
+  if (up && !leaving && !KB.expected && VV.scale === 1) rememberKeyboard(Math.round(KB.base - seen));
 }
 function fitTermPanel() {
-  fitLayer($('#termpanel'), TERM.open); fitLayer($('#drawer'), !!UI.drawer);
-  if (VV && TOUCH) syncKeyboard();
+  const view = VV && TOUCH ? viewport() : null;
+  fitLayer($('#termpanel'), TERM.open, view); fitLayer($('#drawer'), !!UI.drawer, view);
+  if (view) syncKeyboard(view.height * VV.scale);
 }
-function fitLayer(el, open) {
+function fitLayer(el, open, view) {
   if (!el) return;
-  if (!open || !VV || !TOUCH) { el.style.height = ''; el.style.top = ''; el.style.bottom = ''; return; }
+  if (!open || !view) { el.style.height = ''; el.style.top = ''; el.style.bottom = ''; return; }
   const inset = el.id === 'termpanel' && matchMedia('(min-width: 901px)').matches ? parseInt(getComputedStyle(el).getPropertyValue('--glass-gap')) || 0 : 0;
-  const hgt = Math.round(VV.height) - inset * 2, top = Math.round(VV.offsetTop) + inset;
+  const hgt = Math.round(view.height) - inset * 2, top = Math.round(view.top) + inset;
   if (!(hgt > 0)) return;
   if (el.style.height !== hgt + 'px') el.style.height = hgt + 'px';
   if (el.style.top !== top + 'px') el.style.top = top + 'px';
@@ -644,7 +675,8 @@ function trackVV(ms) {
 }
 if (VV && TOUCH) {
   VV.addEventListener('resize', () => trackVV(400)); VV.addEventListener('scroll', () => trackVV(200));
-  document.addEventListener('focusin', () => trackVV(700), true); document.addEventListener('focusout', () => trackVV(700), true);
+  document.addEventListener('focusin', e => { KB.leaving = 0; expectKeyboard(e.target); fitTermPanel(); trackVV(KB_WAIT_MS + 100); }, true);
+  document.addEventListener('focusout', () => { KB.expected = 0; KB.leaving = Date.now() + 400; trackVV(KB_WAIT_MS); }, true);
   window.addEventListener('orientationchange', () => trackVV(900));
 }
 function closeView(session) { if (TERM.active === session) TERM.active = null; renderTermPanel(true); }

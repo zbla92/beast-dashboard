@@ -245,7 +245,7 @@ const selectionSrc = appSrc.slice(appSrc.indexOf('function chatSelected('), appS
 
 const bootSelection = ({ text = 'picked', collapsed = false, ancestor, active = null } = {}) => {
   const sel = { isCollapsed: collapsed, rangeCount: 1, toString: () => text, getRangeAt: () => ({ commonAncestorContainer: ancestor }) };
-  const ctx = { getSelection: () => sel, document: { activeElement: active } };
+  const ctx = { getSelection: () => sel, document: { activeElement: active }, getComputedStyle: el => ({ paddingTop: el.paddingTop || '0px' }) };
   vm.createContext(ctx);
   vm.runInContext(selectionSrc, ctx);
   return ctx;
@@ -359,6 +359,18 @@ test('a chat that gets shorter or taller keeps its bottom edge where it was', ()
   assert.strictEqual(sc.scrollTop, 1440);
   sc._follow = true; sc.clientHeight = 400; t.keepBottom(sc);
   assert.strictEqual(sc.scrollTop, 2000);
+});
+
+test('opening and closing the keyboard leaves a chat you scrolled up in exactly where it was', () => {
+  const t = bootSelection();
+  const sc = { scrollHeight: 2110, clientHeight: 800, scrollTop: 1100, paddingTop: '110px', _follow: false };
+  t.keepBottom(sc);
+  for (let i = 0; i < 3; i++) {
+    Object.assign(sc, { clientHeight: 400, scrollHeight: 2000, paddingTop: '0px' }); t.keepBottom(sc);
+    assert.strictEqual(sc.scrollTop, 1390);
+    Object.assign(sc, { clientHeight: 800, scrollHeight: 2110, paddingTop: '110px', scrollTop: Math.min(sc.scrollTop, 1310) }); t.keepBottom(sc);
+    assert.strictEqual(sc.scrollTop, 1100);
+  }
 });
 
 test('the composer placeholder names Codex on a Codex chat', () => {
