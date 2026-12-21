@@ -35,8 +35,8 @@ const doneScan = () => ({
 const setupData = (scan = doneScan()) => ({
   features: [
     { id: 'plans', label: 'Plans', on: false }, { id: 'pastedGuard', label: 'Upload guard', on: true },
-    { id: 'autoResume', label: 'Resume after a limit', on: false }, { id: 'autoRestore', label: 'Bring chats back after a reboot', on: false },
-    { id: 'claudeAutoUpdate', label: 'Update Claude Code', on: false }, { id: 'chatAutoUpgrade', label: 'Upgrade chats to the new Claude Code', on: false },
+    { id: 'autoResume', label: 'Continue after a usage limit', on: false }, { id: 'autoRestore', label: 'Bring chats back after a reboot', on: false },
+    { id: 'claudeAutoUpdate', label: 'Update Claude Code automatically', on: false }, { id: 'chatAutoUpgrade', label: 'Move chats to a new Claude Code', on: false },
   ],
   rules: [
     { login: 'personal', file: '/home/u/.claude/CLAUDE.md', error: null, sets: { dashboard: 'current', context: 'absent', code: 'outdated', prefs: 'broken' } },
@@ -55,12 +55,13 @@ const boot = (data, calls, page = {}) => {
   const HELP_LIVE = {};
   const toasts = [];
   const opened = [];
+  const sections = [];
   const body = { classList: { contains: c => c === 'recording' && !!page.recording } };
   const document = { body, createElement: t => new El(t), createTextNode: s => String(s) };
   const ctx = vm.createContext({
     document, HELP_LIVE, FEAT: { help: { open: (id, onClose) => opened.push({ id, onClose }) } }, S: { setupScan: null, host: page.host },
     location: { search: page.search || '' }, OVERLAY_OPEN: { modal: () => !!page.modal, palette: () => false },
-    $: (sel, el) => el.find(sel.slice(1))[0] || null,
+    $: (sel, el) => (el ? el.find(sel.slice(1))[0] : page.switches?.[sel]) || null, ico: () => new El('svg'), settingsModal: id => sections.push(id),
     toast: (msg, kind) => toasts.push([msg, kind]),
     api: async (p, body) => {
       calls.push(JSON.parse(JSON.stringify([p, body ?? null])));
@@ -74,37 +75,49 @@ const boot = (data, calls, page = {}) => {
     },
   });
   vm.runInContext(hSrc + '\nHELP_LIVE["whats-new"] = async body => { $(".hp-wn", body) || body.appendChild(h("div", { class: "hp-wn" })); };\n' + read('f-setup.js'), ctx);
-  return { HELP_LIVE, FEAT: ctx.FEAT, S: ctx.S, toasts, opened };
+  return { HELP_LIVE, FEAT: ctx.FEAT, S: ctx.S, toasts, opened, sections };
 };
 
-const render = async (current = setupData(), extra = {}) => {
+const render = async (current = setupData(), extra = {}, page = {}) => {
   const calls = [];
   const data = { current, ...extra };
-  const env = boot(data, calls);
+  const env = boot(data, calls, page);
   const body = new El('div');
-  await env.HELP_LIVE.setup(body);
+  await env.FEAT.setup.mount(body);
   return { body, calls, data, env };
 };
 
-test('the page shows features with their switches', async () => {
+test('the page has no switches of its own', async () => {
   const { body } = await render();
-  const feats = body.find('su-card')[1];
-  assert.equal(feats.find('sr').length, 6);
-  assert.match(feats.text(), /Resume after a limit/);
-  const boxes = feats.all().filter(e => e.tag === 'input');
-  assert.deepStrictEqual(boxes.map(b => b.attrs.checked !== undefined), [false, true, false, false, false, false]);
+  assert.equal(body.all().filter(e => e.tag === 'input').length, 0);
+  assert.doesNotMatch(body.text(), /Continue after a usage limit|Bring chats back/);
 });
 
-test('flipping a switch applies the feature action and shows the new body', async () => {
-  const { body, calls, data } = await render();
-  data.current = setupData();
-  data.current.features[0].on = true;
-  const box = body.find('su-card')[1].all().find(e => e.tag === 'input');
-  await box.fire('change', { target: Object.assign(box, { checked: true }) });
-  assert.deepStrictEqual(calls.at(-1), ['setup/apply', { action: 'feature:plans:on' }]);
-  const again = body.find('su-card')[1].all().find(e => e.tag === 'input');
-  assert.notStrictEqual(again, box);
-  assert.notStrictEqual(again.attrs.checked, undefined);
+test('every feature the scan can turn on has one switch in Settings, under the same name', () => {
+  const { FEATURES } = require('../lib/setup');
+  const modal = app.slice(app.indexOf('function settingsModal('), app.indexOf('// ---------- views: home'));
+  for (const f of FEATURES) {
+    const rows = modal.split('\n').filter(l => l.includes(`'data-f': '${f.id}'`));
+    assert.equal(rows.length, 1, f.id);
+    assert.ok(rows[0].includes(`row('${f.label}'`), `${f.id}: ${f.label}`);
+  }
+});
+
+test('a feature turned on by a scan item also flips its switch in the open Settings', async () => {
+  const box = { checked: false };
+  const { body } = await render(setupData(), {}, { switches: { '#modal input[data-f="plans"]': box } });
+  await body.find('su-item')[0].button('Turn on Plans').fire('click');
+  assert.equal(box.checked, true);
+});
+
+test('Settings gets the page as a section, and the palette opens it', async () => {
+  const { env } = await render();
+  const pane = env.FEAT.setup.pane();
+  assert.equal(pane.attrs['data-sec'], 'setup');
+  assert.equal(pane.attrs['data-title'], 'How Claude works');
+  assert.equal(pane.find('su-page').length, 1);
+  env.FEAT.setup.paletteItems()[0].run();
+  assert.deepStrictEqual(env.sections, ['setup']);
 });
 
 test('a login with an error shows it and no states', async () => {
@@ -119,7 +132,7 @@ test('a login with an error shows it and no states', async () => {
 
 test('rules buttons follow the states and send install or remove', async () => {
   const { body, calls } = await render();
-  const sets = body.find('su-card')[3];
+  const sets = body.find('su-card')[2];
   const rowOf = label => sets.find('sr').find(r => r.find('sr-k')[0].text() === label);
   assert.ok(!rowOf('Dashboard').button('Add') && !rowOf('Dashboard').button('Update'));
   assert.ok(rowOf('Dashboard').button('Remove'));
@@ -160,7 +173,7 @@ test('a scan item for the Codex links gets its own button label', async () => {
 
 test('the four knobs show their values and send pref actions', async () => {
   const { body, calls } = await render();
-  const prefs = body.find('su-card')[4];
+  const prefs = body.find('su-card')[3];
   const on = prefs.find('segb').filter(b => b.classes().includes('on')).map(b => b.text());
   assert.deepStrictEqual(on, ['After each step', 'Sonnet', 'On']);
   assert.match(prefs.text(), /Ask before a large request whether to make a plan/);
@@ -250,13 +263,13 @@ test('a load failure shows a message on the page', async () => {
   const calls = [];
   const env = boot({ current: null, fail: 'down' }, calls);
   const body = new El('div');
-  await env.HELP_LIVE.setup(body);
-  assert.match(body.find('hp-err')[0].text(), /Could not load your setup/);
+  await env.FEAT.setup.mount(body);
+  assert.match(body.find('hp-err')[0].text(), /Could not load this page/);
 });
 
 test('showing the page again reuses its containers', async () => {
   const { body, env } = await render();
-  await env.HELP_LIVE.setup(body);
+  await env.FEAT.setup.mount(body);
   assert.equal(body.find('su-scan-slot').length, 1);
   assert.equal(body.find('su-page').length, 1);
   assert.equal(body.find('su-scanbox').length, 1);
@@ -275,7 +288,7 @@ test('What\'s new gets the scan block before its own list, once', async () => {
 test('a changed scan state in the push refetches the setup', async () => {
   const calls = [];
   const env = boot({ current: setupData() }, calls);
-  await env.HELP_LIVE.setup(new El('div'));
+  await env.FEAT.setup.mount(new El('div'));
   const before = calls.length;
   env.FEAT.setup.onState();
   assert.equal(calls.length, before + 1);

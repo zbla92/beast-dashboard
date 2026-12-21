@@ -5,7 +5,7 @@ personal memory file, `~/.claude/CLAUDE.md`, which every session on every projec
 does not do that job: it applies only when an agent works on Beast Dash itself.
 
 This page has three ready sets, and a fourth that is written from your preferences ([below](#the-prefs-set)). Each one
-is optional, and nothing is added unless you say yes. In the dashboard, **Help → Your setup** shows the state of every
+is optional, and nothing is added unless you say yes. In the dashboard, **Settings → How Claude works** shows the state of every
 set in every login, with **Add**, **Update** and **Remove**.
 
 | Set | What it covers |
@@ -36,8 +36,8 @@ You can also copy a set by hand and change it. Keep its two marker lines so the 
 offers to replace your version on each run; answer no to keep it.
 
 A Codex login ([Codex logins](codex.md)) gets no sets of its own. Codex reads `AGENTS.md` and a `skills` folder in its
-own folder, so `./install.sh` offers to link them to the `CLAUDE.md` and the skills of your Claude login, and **Help →
-Your setup** has **Add**, **Update** and **Remove** for the same links. The `CLAUDE.md` is the one of the Claude login
+own folder, so `./install.sh` offers to link them to the `CLAUDE.md` and the skills of your Claude login, and **Settings →
+How Claude works** has **Add**, **Update** and **Remove** for the same links. The `CLAUDE.md` is the one of the Claude login
 whose folder has the same name (`.claude-work` for `.codex-work`), else `~/.claude`. A real file or folder is never
 replaced. By hand: `node bin/agent-rules.js --link` and `--unlink`.
 
@@ -170,7 +170,7 @@ Always keep: the active task card, the plan topic, the files changed so far, the
 
 ## The `prefs` set
 
-A fourth set is not copied from this page: it is written from your preferences in Help → Your setup, where you also add
+A fourth set is not copied from this page: it is written from your preferences in Settings → How Claude works, where you also add
 or remove it. Three knobs set its lines: when a chat on a plan stops and tells you to clear and continue (after each
 task, after each phase, or never), how many subagents one chat runs at a time (no limit leaves that line out), and the
 model subagents start on when a task doesn't name one. The fourth preference, whether a chat asks before a large request
@@ -180,7 +180,7 @@ it; a file without it is left alone. With the defaults it reads:
 ```markdown
 <!-- beast-dash prefs -->
 ## Preferences
-Set in Beast Dash → Help → Your setup. Change them there; this block is rewritten when they change.
+Set in Beast Dash → Settings → How Claude works. Change them there; this block is rewritten when they change.
 - On a plan, stop after each finished task: mark it in the plan, report in a few lines and tell the user to clear and continue from the plan.
 - When a task doesn't name a model, start subagents with `model: "sonnet"`.
 <!-- /beast-dash prefs -->

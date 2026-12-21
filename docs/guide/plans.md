@@ -510,7 +510,7 @@ claim (`.claims/<name>.json`) if that names a live plan of the same repo, else n
 plan is not mapped to a session that did not pick it; it is only offered (`offered` above). `/clear`
 keeps the tmux session and so the claim.
 
-The **Continue once** and **Run plan to the end** card under a chat follows Help → Your setup → *Clear the context*:
+The **Continue once** and **Run plan to the end** card under a chat follows Settings → How Claude works → *Clear the context*:
 after each task it shows at any move of the plan since your last message, after each phase only when the turn's
 `plan done` finished the task's phase, and with *Never* only when Claude writes `/clear`. The same page has *Ask before
 a large request whether to make a plan*, which switches the question a chat asks before it starts large work (only

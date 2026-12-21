@@ -29,7 +29,7 @@ A folder can allow several logins, Claude and Codex mixed, and each chat picks o
    its default login, and tick **also** for every other login it may use. A folder with no entry offers every login.
    A new chat starts on the default, and the login picker lists only the allowed logins. The picker marks a Codex
    login with **Codex**.
-5. **Link your rules and skills** (optional). In **Help → Your setup**, the **Codex logins** card has **Add**, **Update**
+5. **Link your rules and skills** (optional). In **Settings → How Claude works**, the **Codex logins** card has **Add**, **Update**
    and **Remove** for the links from the login's `AGENTS.md` and `skills` folder to your Claude rules and skills. A
    real file or folder already there is left alone: Codex makes its own `skills` folder on the first start, so move that
    one away first. Through the link Codex keeps its built-in skills in `.system` in your Claude skills folder, where

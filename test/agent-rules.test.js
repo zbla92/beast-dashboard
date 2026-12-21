@@ -322,7 +322,7 @@ test('the prefs set with the defaults is the example in the guide, which is not 
   assert.equal(prefsBlock(), [
     MARKS.prefs.start,
     '## Preferences',
-    'Set in Beast Dash → Help → Your setup. Change them there; this block is rewritten when they change.',
+    'Set in Beast Dash → Settings → How Claude works. Change them there; this block is rewritten when they change.',
     '- On a plan, stop after each finished task: mark it in the plan, report in a few lines and tell the user to clear and continue from the plan.',
     '- When a task doesn\'t name a model, start subagents with `model: "sonnet"`.',
     MARKS.prefs.end,

@@ -188,8 +188,8 @@ three opt-in sets for the user's personal `~/.claude/CLAUDE.md`:
   files with the edit tool, "done" only with evidence, small meaningful commits.
 
 After an install or an update, tell the user to open the dashboard: Help opens by itself on **What's new**, and
-**Help → Your setup** has the feature switches, these sets for each Claude login with Add, Update and Remove, and
-the preferences (a fourth, generated `prefs` set). Its scan suggests what to turn on and applies nothing until
+**Settings → How Claude works** has these sets for each Claude login with Add, Update and Remove, and the
+preferences (a fourth, generated `prefs` set). Its scan suggests what to turn on and applies nothing until
 the user presses a button. Leave the choices there.
 
 Only if the user wants to do it from the terminal, ask one question per set and never install without a yes:
@@ -215,8 +215,8 @@ node bin/agent-rules.js --status    # one line per set and file: current|outdate
 
 On a Mac: `./install-mac.sh --update`. Run it from the folder the dashboard runs from; it checks the tree, backs up
 `state/`, runs `git pull --ff-only` and installs again (restarts the service, registers new hooks). Tell the
-user to reload the dashboard page afterwards: Help opens on What's new, and Your setup shows any agent rules
-set that is `absent` or `outdated`. Read [What's new](docs/guide/whats-new.md) first: an old
+user to reload the dashboard page afterwards: Help opens on What's new, and Settings → How Claude
+works shows any agent rules set that is `absent` or `outdated`. Read [What's new](docs/guide/whats-new.md) first: an old
 install may still have the `beast-term` unit, which the installer removes.
 
 An install older than 4.2.1 has no `--update` (its installer ignores the flag and pulls nothing). If

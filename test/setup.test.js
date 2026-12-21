@@ -60,10 +60,10 @@ test('the status lists the six features in order, every login with its four sets
     features: [
       { id: 'plans', label: 'Plans', on: true },
       { id: 'pastedGuard', label: 'Upload guard', on: true },
-      { id: 'autoResume', label: 'Resume after a limit', on: false },
+      { id: 'autoResume', label: 'Continue after a usage limit', on: false },
       { id: 'autoRestore', label: 'Bring chats back after a reboot', on: false },
-      { id: 'claudeAutoUpdate', label: 'Update Claude Code', on: true },
-      { id: 'chatAutoUpgrade', label: 'Upgrade chats to the new Claude Code', on: true },
+      { id: 'claudeAutoUpdate', label: 'Update Claude Code automatically', on: true },
+      { id: 'chatAutoUpgrade', label: 'Move chats to a new Claude Code', on: true },
     ],
     rules: [
       { login: 'personal', file: file(h), error: null, sets: { dashboard: 'absent', context: 'absent', code: 'current', prefs: 'absent' } },

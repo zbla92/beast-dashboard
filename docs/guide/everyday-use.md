@@ -21,8 +21,10 @@
   about it or select its text. The buttons and menus do the same without a gesture. In the iPhone app, dragging the chat
   down closes the keyboard.
 - **Help** — opens by itself on **What's new** after an update or a fresh install, once per version for the whole
-  install. **Your setup** switches features, adds the agent rules to each Claude login and sets how Claude works with
-  you; a scan suggests what to turn on and applies nothing until you press its button. See [Agent rules](agent-rules.md).
+  install.
+- **Settings** — every switch, in one place. **How Claude works** adds the agent rules to each Claude login and sets how
+  Claude works with you; a scan suggests what to turn on and applies nothing until you press its button. See
+  [Agent rules](agent-rules.md).
 - **⌘K / Ctrl+K** — jump to any session or project, start a chat, run actions, search conversations.
 - **Full screen** (desktop Chrome / Edge over HTTPS) — when the window is full screen, the first
   click hands Esc to the page: a short Esc closes dialogs, Downloads and previews and says *Press Esc

@@ -26,7 +26,7 @@
 .hpmodal .hp-md .mtbl { margin: 4px 0; }
 .hpmodal .hp-md .mcode { margin: 4px 0; }
 .hpmodal .hp-now { margin: 0 2px 4px; color: var(--dim); font-size: var(--fs-sm); }
-.hpmodal .hp-err { margin: 12px 2px; color: var(--red); font-size: var(--fs-md); }
+.setmodal .hp-err { margin: 12px 2px; color: var(--red); font-size: var(--fs-md); }
 .hpmodal .hp-ver { margin: 10px 0 0; border: 1px solid var(--card-edge); border-radius: var(--r); overflow: hidden; }
 .hpmodal .hp-ver > summary { display: flex; align-items: center; gap: 8px; padding: 12px 14px; font-size: var(--fs-md); color: var(--text); cursor: pointer; list-style: none; }
 .hpmodal .hp-ver > summary::-webkit-details-marker { display: none; }

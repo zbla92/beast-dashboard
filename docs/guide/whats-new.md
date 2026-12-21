@@ -31,6 +31,10 @@
 - **Hold a message on the phone for its menu.** Copy it, ask Claude about it or select a part of it. Code and links still
   select the usual way.
 - **Drag the chat down to close the keyboard** in the iPhone app.
+- **Every setting has one place.** *Your setup* moved from Help into Settings as **How Claude works**: the scan, the
+  agent rules, the Codex links and your preferences. Its six switches are now only in the other sections, one name each,
+  and **Upload guard** joined them under Sessions. Old links open the new page. The *Preferences* rules name the new
+  place, so they show as older text until you press **Update** there.
 
 ## 4.6.2
 

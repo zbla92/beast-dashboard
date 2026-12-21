@@ -55,7 +55,7 @@ function prefsBlock(prefs) {
   return [
     MARKS.prefs.start,
     '## Preferences',
-    'Set in Beast Dash → Help → Your setup. Change them there; this block is rewritten when they change.',
+    'Set in Beast Dash → Settings → How Claude works. Change them there; this block is rewritten when they change.',
     ...lines.map(l => `- ${l}`),
     MARKS.prefs.end,
   ].join('\n');

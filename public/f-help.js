@@ -130,6 +130,7 @@ FEAT.help = (() => {
   }
 
   function open(id, onClose = null) {
+    if (id === 'setup') return settingsModal('setup');
     closeTip();
     const panes = new Map();
     const title = h('h3', null, 'Help');

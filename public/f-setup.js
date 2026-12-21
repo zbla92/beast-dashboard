@@ -1,5 +1,6 @@
 'use strict';
 FEAT.setup = (() => {
+  const TITLE = 'How Claude works';
   const SETS = [
     ['dashboard', 'Dashboard', 'How an agent works with Beast Dash: uploads, plans, other chats, bots, secrets.'],
     ['context', 'Context', 'Who does what, and when to clear the context.'],
@@ -48,6 +49,9 @@ FEAT.setup = (() => {
   async function apply(action) {
     const { log, ...data } = await api('setup/apply', { action });
     D.data = data;
+    const [kind, name, value] = action.split(':');
+    const box = kind === 'feature' && $(`#modal input[data-f="${name}"]`);
+    if (box) box.checked = value === 'on';
     for (const line of log.filter(l => /^(left alone|skip|warning)\b/.test(l))) toast(line);
   }
 
@@ -55,7 +59,6 @@ FEAT.setup = (() => {
     D.data = await api('setup/scan', {});
   }
 
-  const sw = (on, action) => h('label', { class: 'sw' }, h('input', { type: 'checkbox', checked: on, onchange: ev => press(ev.target, () => apply(action(ev.target.checked))) }), h('i'));
   const row = (label, hint, ctl, cls = '') => h('div', { class: 'sr ' + cls }, h('div', { class: 'sr-l' }, h('div', { class: 'sr-k' }, label), hint ? h('div', { class: 'sr-h' }, hint) : null), h('div', { class: 'sr-c' }, ctl));
   const section = (title, note, ...rows) => h('div', { class: 'su-sec' }, h('h4', { class: 'su-h' }, title), note ? h('p', { class: 'su-note' }, note) : null, h('div', { class: 'su-card' }, rows));
   const actionBtn = (label, action, cls = '') => h('button', { class: 'btn sm ' + cls, onclick: ev => press(ev.currentTarget, () => apply(action)) }, label);
@@ -153,13 +156,12 @@ FEAT.setup = (() => {
   }
 
   function pageView(d) {
-    if (!d) return [h('p', { class: D.error ? 'hp-err' : 'dim' }, D.error ? 'Could not load your setup: ' + D.error : 'Loading…')];
+    if (!d) return [h('p', { class: D.error ? 'hp-err' : 'dim' }, D.error ? 'Could not load this page: ' + D.error : 'Loading…')];
     const logins = d.rules.filter(r => !r.error);
     return [
-      section('Features', null, d.features.map(f => row(f.label, null, sw(f.on, on => `feature:${f.id}:${on ? 'on' : 'off'}`)))),
       h('div', { class: 'su-sec' },
         h('h4', { class: 'su-h' }, 'Agent rules'),
-        h('p', { class: 'su-note' }, 'Rules Claude reads in every chat. The buttons change them in every login at once; only the marked block is written.'),
+        h('p', { class: 'su-note' }, 'Rules Claude reads in every chat. Everything on this page applies when you press it, without Save. The buttons change every login; only the marked block is written.'),
         h('div', { class: 'su-card' }, d.rules.map(loginRow)),
         h('div', { class: 'su-card' }, SETS.map(s => setRow(s, logins)))),
       ...(d.codex.length ? [codexSection(d.codex)] : []),
@@ -174,11 +176,20 @@ FEAT.setup = (() => {
     el.replaceChildren(...view(D.data));
   };
 
-  HELP_LIVE.setup = async body => {
+  async function mount(body) {
     slot(body, 'su-scan-slot', scanView);
     slot(body, 'su-page', pageView);
     await load();
-  };
+  }
+
+  function pane() {
+    const body = h('div', null);
+    mount(body);
+    return h('section', { class: 'sg sm-pane', 'data-sec': 'setup', 'data-title': TITLE, 'data-icon': 'sliders', 'data-tint': 'var(--blue)' },
+      h('div', { class: 'sg-t' }, h('span', { class: 'sg-ic', style: '--tint:var(--blue)' }, ico('sliders', 16)), TITLE), body);
+  }
+
+  const paletteItems = () => [{ kind: 'action', label: 'Settings: ' + TITLE, sub: 'agent rules, preferences and what to set up', icon: 'sliders', hay: 'settings your setup agent rules preferences subagents clear scan codex', run: () => settingsModal('setup'), rank: 36 }];
 
   const whatsNew = HELP_LIVE['whats-new'];
   HELP_LIVE['whats-new'] = async body => {
@@ -209,5 +220,5 @@ FEAT.setup = (() => {
     if (MOUNTS.size) load();
   }
 
-  return { onState };
+  return { onState, mount, pane, paletteItems };
 })();

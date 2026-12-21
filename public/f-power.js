@@ -33,7 +33,7 @@ FEAT.power = (() => {
       h('p', { style: 'margin:0 0 10px' }, 'It stays off until someone presses its power key — nothing on the network can switch it back on.'),
       h('p', { class: 'dim', style: 'margin:0 0 10px;font-size:13px' }, 'Until then the dashboard, terminals and Tailscale are unreachable.'),
       busy.length ? h('p', { style: 'margin:0 0 10px;color:var(--amber)' }, gl(`⚠ ${busy.length} Claude agent${busy.length === 1 ? '' : 's'} ${busy.length === 1 ? 'is' : 'are'} still working (${busy.map(s => s.claude.label || s.name).slice(0, 3).join(', ')}) — ${busy.length === 1 ? 'it stops' : 'they stop'} mid-turn.`)) : null,
-      cl.length ? h('p', { class: 'dim', style: 'margin:0 0 10px;font-size:13px' }, `${cl.length} Claude session${cl.length === 1 ? '' : 's'} and every terminal end. ` + (S.settings.autoRestore ? 'Auto-restore brings the Claude sessions back when the dashboard starts again.' : 'Settings → Sessions → Auto-restore after reboot would bring the Claude sessions back on the next start.')) : null,
+      cl.length ? h('p', { class: 'dim', style: 'margin:0 0 10px;font-size:13px' }, `${cl.length} Claude session${cl.length === 1 ? '' : 's'} and every terminal end. ` + (S.settings.autoRestore ? 'They come back when the dashboard starts again.' : 'Settings → Sessions → Bring chats back after a reboot would bring the Claude sessions back on the next start.')) : null,
       dev ? h('p', { class: 'dim', style: 'margin:0 0 10px;font-size:13px' }, `${dev} dev server${dev === 1 ? '' : 's'} running here will stop.`) : null,
       h('div', { class: 'foot' }, h('button', { class: 'btn ghost', onclick: close }, 'Cancel'), btn));
     m.replaceChildren(box);

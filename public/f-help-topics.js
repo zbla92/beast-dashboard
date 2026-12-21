@@ -9,13 +9,6 @@ const HELP = [
     live: true,
   },
   {
-    id: 'setup',
-    title: 'Your setup',
-    icon: 'sliders',
-    short: 'Switch features on or off, add the agent rules to your logins and set how Claude works with you, with a scan that suggests what to turn on.',
-    live: true,
-  },
-  {
     id: 'plans',
     title: 'Plans',
     icon: 'checkSquare',
@@ -28,7 +21,7 @@ const HELP = [
           'A plan is a piece of work too big for one chat: phases, tasks with a task card each, a **Next** note and the questions **waiting on you**. Claude writes it, works through it across sessions and `/clear`s, and Beast Dash shows its progress live.',
           '',
           '- Plans are off until you turn on **Settings → Plans**. That links the `plan` command into `~/.local/bin` and adds a SessionStart hook to Claude Code\'s settings. Turning it off removes both and hides plans in the UI.',
-          '- When an agent should make a plan (more than about 3 tasks, parallel agents) is up to your agent rules in `CLAUDE.md`. **Help → Your setup** adds them and sets when a chat on a plan stops to clear.',
+          '- When an agent should make a plan (more than about 3 tasks, parallel agents) is up to your agent rules in `CLAUDE.md`. **Settings → How Claude works** adds them and sets when a chat on a plan stops to clear.',
         ].join('\n'),
       },
       {
@@ -102,7 +95,7 @@ const HELP = [
           '',
           'The pick is stored per tmux session, so it survives `/clear`: the next session reads the Next note and carries on.',
           '',
-          'When a chat on a plan stops after moving the plan since your last message (a step done or failed, the Next note updated, a question asked), or its last reply asks you to `/clear`, a card with two buttons appears under it (**Your setup** can limit it to a finished phase or to `/clear` only). **Continue once** queues `/clear` and, once that is done, "Continue the plan <topic>". **Run plan to the end** keeps doing that by itself until the plan is finished, even with every device closed: Claude answers its own questions, tries again after a failed step, and ends with what it did, what is left for you and what it decided. The line under the chat turns it off.',
+          'When a chat on a plan stops after moving the plan since your last message (a step done or failed, the Next note updated, a question asked), or its last reply asks you to `/clear`, a card with two buttons appears under it (**Settings → How Claude works** can limit it to a finished phase or to `/clear` only). **Continue once** queues `/clear` and, once that is done, "Continue the plan <topic>". **Run plan to the end** keeps doing that by itself until the plan is finished, even with every device closed: Claude answers its own questions, tries again after a failed step, and ends with what it did, what is left for you and what it decided. The line under the chat turns it off.',
         ].join('\n'),
       },
       {
@@ -828,7 +821,7 @@ const HELP = [
           'With `shutdownButton: true` in the config, **Settings → Power → Shut down** powers the machine off a few seconds after you confirm.',
           '',
           '- Nothing switches it back on over the network: someone has to press its power key. Fine for a laptop, wrong for a server far away.',
-          '- Claude sessions, terminals and dev servers end with it. **Auto-restore after reboot** brings the Claude sessions back on the next start.',
+          '- Claude sessions, terminals and dev servers end with it. **Settings → Sessions → Bring chats back after a reboot** brings the Claude sessions back on the next start.',
           '- Linux: no password needed where you are logged in at the machine (logind allows it); elsewhere it uses sudo, like Sleep. macOS: one sudoers line for `/sbin/shutdown -h now`.',
           '- If the machine is still on half a minute later, the row shows why and a push tells you.',
         ].join('\n'),
