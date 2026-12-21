@@ -151,7 +151,7 @@ const HELP = [
     id: 'shell',
     title: 'Shell commands with !',
     icon: 'terminal',
-    short: 'Start a message with ! to run it as a shell command in the chat\'s folder. The output shows in the chat and goes to Claude with your next message.',
+    short: 'Start a message with ! to run it as a shell command in the chat\'s folder. The output shows in the chat and goes to Claude or Codex with your next message.',
     docs: 'docs/guide/claude-code.md#chat-sessions',
     sections: [
       {
@@ -160,8 +160,8 @@ const HELP = [
           'Type `!` followed by a command, for example `!git status`. The box switches to shell mode and Enter runs the command with your login shell in the chat\'s folder.',
           '',
           '- A card in the chat shows the output live, with **Stop** while it runs and × to remove it afterwards.',
-          '- Claude does not answer it. The command and its output are sent along with your next message, in the same form the terminal uses.',
-          '- Removing the card means Claude never sees that output.',
+          '- It works the same in Claude and Codex chats. Neither answers it: the command and its output are sent along with your next message, in the same form the terminal uses.',
+          '- Removing the card means that output is never sent.',
           '- A command that runs too long is stopped after 10 minutes (`BD_HL_SHELL_MS` changes it).',
         ].join('\n'),
       },

@@ -65,7 +65,6 @@ const REFUSALS = [
   ['changes by turn', 'checkpoint-restore', { session: 'cx-chat', id: 'abc', dry: true }, /Changes by turn is not available in Codex chats/],
   ['direct compact', 'send', { session: 'cx-chat', text: '/compact' }, /Compact is not available in Codex chats/],
   ['scheduled compact', 'schedule', { session: 'cx-chat', prompts: ['/compact'] }, /Compact is not available in Codex chats/],
-  ['shell command', 'hl-shell', { session: 'cx-chat', cmd: 'ls' }, /not available in Codex chats/],
 ];
 for (const [what, route, body, message] of REFUSALS) {
   test(`${what} on a Codex chat is refused with 400`, async () => {
@@ -74,6 +73,35 @@ for (const [what, route, body, message] of REFUSALS) {
     assert.match(r.body.error, message);
   });
 }
+
+test('a ! command reaches the runner of a Codex chat, and one from before they existed asks for a new chat', async t => {
+  const dir = path.join(tmp, 'run', `beast-dash-test-${new URL(base).port}`), got = [];
+  fs.mkdirSync(dir, { recursive: true });
+  const replies = [{ ev: 'ack', id: 's-1' }, { ev: 'ack' }, { ev: 'error', error: '! commands are not available in Codex chats' }];
+  const socks = new Set();
+  const srv = net.createServer(c => {
+    socks.add(c);
+    c.on('error', () => {});
+    c.setEncoding('utf8').on('data', d => {
+      for (const m of d.split('\n').filter(Boolean).map(l => JSON.parse(l))) {
+        if (m.op === 'hello') { c.write(JSON.stringify({ ev: 'snapshot', v: 4, provider: 'codex', state: 'idle', sessionId: SID, pending: [], inbox: [], shells: [], tasks: [] }) + '\n'); continue; }
+        const { cid, ...op } = m;
+        got.push(op);
+        c.write(JSON.stringify({ ...replies.shift(), cid }) + '\n');
+      }
+    });
+  });
+  const sock = path.join(dir, 'cx-chat.sock');
+  await new Promise(resolve => srv.listen(sock, resolve));
+  t.after(() => { for (const c of socks) c.destroy(); srv.close(); fs.rmSync(sock, { force: true }); });
+  const ran = await post('hl-shell', { session: 'cx-chat', cmd: ' echo hi ' });
+  assert.deepStrictEqual([ran.status, ran.body], [200, { ok: true, id: 's-1' }]);
+  assert.strictEqual((await post('hl-shell-input', { session: 'cx-chat', id: 's-1', text: 'yes' })).status, 200);
+  const old = await post('hl-shell', { session: 'cx-chat', cmd: 'echo hi' });
+  assert.strictEqual(old.status, 409);
+  assert.match(old.body.error, /this chat started before ! commands existed/);
+  assert.deepStrictEqual(got, [{ op: 'shell', cmd: 'echo hi' }, { op: 'shell-input', id: 's-1', text: 'yes' }, { op: 'shell', cmd: 'echo hi' }]);
+});
 
 test('moving a Codex chat takes its conversation file along and leaves the old folder usable when the respawn fails', async () => {
   const target = (await get('state')).projects.find(p => p.path === two);

@@ -1532,7 +1532,6 @@ async function api(req, res, url) {
       const isCmd = parts[0] === 'hl-shell', cmd = typeof b.cmd === 'string' ? b.cmd.trim() : '';
       if (isCmd ? !cmd || cmd.length > 10000 : typeof b.id !== 'string' || !/^s-\d+$/.test(b.id)) return json(res, 400, { error: isCmd ? 'cmd must be 1..10000 chars' : 'bad command id' });
       if (!isChat(b.session)) return json(res, 400, { error: 'shell commands run in the terminal for terminal sessions' });
-      if (codexChat(b.session)) return json(res, 400, { error: '! commands are not available in Codex chats' });
       const shellHeld = isCmd ? credentialRefusal(b.session, [cmd]) : null;
       if (shellHeld) return json(res, shellHeld.status, { ok: false, error: shellHeld.error });
       const r = isCmd ? await headless.shell(b.session, cmd) : parts[0] === 'hl-shell-stop' ? await headless.shellStop(b.session, b.id) : await headless.shellDrop(b.session, b.id);
@@ -1551,7 +1550,6 @@ async function api(req, res, url) {
       const eof = b.eof === true, text = b.text || '';
       if (!eof && (text.length > 4096 || /[\x00-\x1f\x7f]/.test(text))) return json(res, 400, { error: 'text must be at most 4096 chars without control characters' });
       if (!isChat(b.session)) return json(res, 400, { error: 'shell commands run in the terminal for terminal sessions' });
-      if (codexChat(b.session)) return json(res, 400, { error: '! commands are not available in Codex chats' });
       const inputHeld = text ? credentialRefusal(b.session, [text]) : null;
       if (inputHeld) return json(res, inputHeld.status, { ok: false, error: inputHeld.error });
       const r = await headless.shellInput(b.session, b.id, text, eof);

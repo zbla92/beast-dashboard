@@ -149,17 +149,22 @@ turn as its `turn.rootTurnId`. A subagent that outlives a finished turn runs on 
 | `model` | any id of `model/list` that is not `hidden`; applies from the next turn |
 | `effort` | one of the model's `supportedReasoningEfforts` (`low` `medium` `high` `xhigh` `max`, some add `ultra`); from the next turn |
 | `upgrade` | `{when: 'next-start'}` |
-| `shell`, `shell-stop`, `shell-input`, `shell-drop` | error `! commands are not available in Codex chats` |
+| `shell`, `shell-stop`, `shell-input`, `shell-drop` | the `!` commands of `lib/shells.js`, shared with the Claude runner |
 | `stop-task` | error `no such task` |
 
 A message that is exactly `/clear` starts a fresh Codex thread under a new session id with a new transcript in the
 same folder, and sends a snapshot with that id (the dashboard follows it, as for Claude's `/clear`).
 
+A `!` command runs in the chat's folder at once, also while a turn runs, with the environment of the chat (`CODEX_HOME`
+of its login) but without a bot's accesses. It is typed by the user, so neither the guards nor the permission mode apply
+to it. The next message carries the finished ones: `turn/start.input` and the transcript entry hold a `<bash-input>` and
+a `<bash-stdout>`/`<bash-stderr>` text item for each, then the text. `/clear` takes none along.
+
 ### Snapshot
 
 ```
 {ev: 'snapshot', v: 4, sessionId, state, since, turn, pending, inbox, rate, ctx, model, effort,
- version: '<codex version>', claude: null, provider: 'codex', childAt, caps: [], error, shells: [], addDirs,
+ version: '<codex version>', claude: null, provider: 'codex', childAt, caps: [], error, shells, addDirs,
  tasks: [], wake: null, lastResult, stopTask: false}
 ```
 
@@ -217,7 +222,7 @@ conversations; one that is already there is kept, and the project's own `.gitign
 | When | Entry |
 |---|---|
 | after `thread/start` / `/clear` | `{type: 'system', subtype: 'codex_thread', threadId, version}` |
-| `send` | `{type: 'user', message: {role: 'user', content: text}}` |
+| `send` | `{type: 'user', message: {role: 'user', content: text}}`, or the same array as in `turn/start.input` when `!` output goes along |
 | `item/completed` agentMessage | `{type: 'assistant', message: {id: item.id, type: 'message', role: 'assistant', model, content: [{type: 'text', text: item.text}]}}` |
 | `item/started` commandExecution | `{type: 'assistant', message: {id: 'msg_<uuid>', type: 'message', role: 'assistant', model, content: [{type: 'tool_use', id: item.id, name: 'Bash', input: {command}}]}}` |
 | `item/completed` commandExecution | `{type: 'user', message: {role: 'user', content: [{type: 'tool_result', tool_use_id: item.id, content: aggregatedOutput (at most 30000 characters), is_error}]}}` |
@@ -348,7 +353,6 @@ By the action names in `public/`:
 - **Update Claude Code** and **Restart on new version** (`app.js`).
 - **Hand off** and **Hand off to** (`app.js`). A Claude chat does not offer Codex logins as a hand-off target either.
 - **Fork chat** (`f-t3.js`), **Side chat** (`f-side.js`) and **Changes by turn…** (`f-checkpoints.js`).
-- The `!` shell mode (`f-shell.js`).
 - Background tasks (`f-activity.js`) and the subagents panel (`f-subagents.js`) stay empty: `tasks` is `[]` and
   `stopTask` is `false`.
 - **Model** (`app.js`) lists the Codex models and efforts instead of the Claude ones.

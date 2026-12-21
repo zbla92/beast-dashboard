@@ -43,6 +43,20 @@ test('a Codex chat turn goes working, then needs-you with the last message, and 
   assert.deepStrictEqual(seen, [['UserPromptSubmit', 'working', 'idle'], ['Stop', 'needs-you', 'working']]);
 });
 
+test('a message that carries ! output is the prompt of its turn, without the output, however long that is', () => {
+  const withShells = (text, out, n = 1) => entry([...Array(n).fill([{ type: 'text', text: '<bash-input>git status</bash-input>' }, { type: 'text', text: `<bash-stdout>${out}</bash-stdout><bash-stderr>${out}</bash-stderr>` }]).flat(), { type: 'text', text }]);
+  const r = chat('cx-shell', 'cx');
+  fs.writeFileSync(file, withShells('first question', 'clean'));
+  claude.onRunner('cx-shell', { ev: 'state', state: 'working' });
+  assert.deepStrictEqual([r.firstPrompt, r.lastPrompt], ['first question', 'first question']);
+  claude.onRunner('cx-shell', result());
+  r.askedAt = 1;
+  fs.appendFileSync(file, withShells('second question', 'č"'.repeat(15000), 5));
+  claude.onRunner('cx-shell', { ev: 'state', state: 'working' });
+  assert.deepStrictEqual([r.firstPrompt, r.lastPrompt], ['first question', 'second question']);
+  assert.ok(r.askedAt > 1);
+});
+
 test('a failed Codex turn is error, a usage-limit one is limit, and a stop returns to idle', () => {
   const r = chat('cx-b', 'cx');
   fs.writeFileSync(file, entry('go'));

@@ -48,10 +48,13 @@ FEAT.shell = (() => {
       FEAT.auth && FEAT.auth.open ? h('button', { class: 'btn sm primary shbtn', onclick: () => FEAT.auth.open(account) }, 'Authenticate') : null);
   }
 
+  const reader = cl => isCodexChat(cl) ? 'Codex' : 'Claude';
+
   function card(e, name) {
+    const who = reader(claudeOf(name));
     const act = e.state === 'running'
       ? h('button', { class: 'btn sm ghost danger shstop', title: 'stop the command', onclick: () => api('hl-shell-stop', { session: name, id: e.id }).catch(x => toast(x.message, 'err')) }, ico('stop', 13), h('span', { class: 'shl' }, 'Stop'))
-      : h('button', { class: 'btn sm ghost', title: 'remove it — Claude will not see this output', onclick: () => api('hl-shell-drop', { session: name, id: e.id }).catch(x => toast(x.message, 'err')) }, ico('x', 13));
+      : h('button', { class: 'btn sm ghost', title: `remove it — ${who} will not see this output`, onclick: () => api('hl-shell-drop', { session: name, id: e.id }).catch(x => toast(x.message, 'err')) }, ico('x', 13));
     const chip = h('span', { class: 'shchip' + (bad(e) ? ' bad' : '') + (e.state === 'running' ? ' run' : '') }, chipText(e), e.state === 'running' ? h('span', { class: 'wtimer', 'data-since': e.at }, ' · ' + elapsedTxt(e.at)) : e.end ? ' · ' + durTxt(e.end - e.at) : null);
     const more = h('button', { class: 'shmore hidden', onclick: ev => { const cur = find(e.id) || e; if (all.has(e.id)) all.delete(e.id); else all.add(e.id); paint(ev.currentTarget.closest('.shcard'), cur); } });
     const el = h('div', { class: 'turn user shell shcard ' + e.state, 'data-id': e.id },
@@ -60,7 +63,7 @@ FEAT.shell = (() => {
       h('pre', { class: 'mcode small shout hidden' }), more,
       e.state === 'running' && LOGIN.test(e.cmd) ? loginHint(e, name) : null,
       e.state === 'running' && e.waiting && e.stdin === 'open' ? waitPanel(e, name) : null,
-      h('div', { class: 'shnote' }, 'Claude sees this with your next message'));
+      h('div', { class: 'shnote' }, who + ' sees this with your next message'));
     paint(el, e);
     return el;
   }
@@ -73,8 +76,8 @@ FEAT.shell = (() => {
       try { await api('hl-shell', { session: name, cmd }); return true; } catch (e) { toast(e.message, 'err'); return false; }
     },
     bar(name, cl) {
-      if (cl.mode !== 'chat' || isCodexChat(cl)) return null;
-      const el = h('div', { class: 'cshell hidden' }, h('span', { class: 'cshbadge' }, '! shell'), h('span', { class: 'cshint' }, 'runs in ' + ((cl.cwd || '').split('/').filter(Boolean).pop() || 'the session folder') + ' · Claude sees it with your next message'));
+      if (cl.mode !== 'chat') return null;
+      const el = h('div', { class: 'cshell hidden' }, h('span', { class: 'cshbadge' }, '! shell'), h('span', { class: 'cshint' }, 'runs in ' + ((cl.cwd || '').split('/').filter(Boolean).pop() || 'the session folder') + ` · ${reader(cl)} sees it with your next message`));
       return { el, sync: v => { const on = v.startsWith('!'); el.classList.toggle('hidden', !on); return on; } };
     },
     convTail(name, lv) {

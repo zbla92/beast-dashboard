@@ -305,6 +305,85 @@ test('/clear moves to the new session id once its thread has started', async t =
   assert.ok(fs.existsSync(path.join(r.dir, '.bd', 'conversations', snap.sessionId + '.jsonl')));
 });
 
+const shellEnd = async (k, id) => (await k.until(e => e.ev === 'shell' && e.shell.id === id && e.shell.state !== 'running')).shell;
+const turns = r => r.sent().filter(m => m.method === 'turn/start').map(m => m.params.input);
+const bash = (cmd, out, err = '') => [{ type: 'text', text: `<bash-input>${cmd}</bash-input>` }, { type: 'text', text: `<bash-stdout>${out}</bash-stdout><bash-stderr>${err}</bash-stderr>` }];
+const snapshot = async k => { k.clear(); k.c.write('{"op":"hello"}\n'); return k.until(e => e.ev === 'snapshot'); };
+
+test('a ! command runs in the chat folder without a turn, and the next message carries it and its output', async t => {
+  const r = runner(t, null, 'new', [], workdir(), { SHELL: '/bin/sh', CLAUDE_SECRET: 'leak' }); const k = await client(t, r.sock);
+  await idle(k);
+  const cmd = 'pwd; echo "$CODEX_HOME|$CLAUDE_SECRET"; echo err >&2; exit 3';
+  const ack = await k.op({ op: 'shell', cmd });
+  assert.strictEqual(ack.ev, 'ack');
+  const end = await shellEnd(k, ack.id);
+  assert.deepStrictEqual([end.state, end.code], ['done', 3]);
+  assert.deepStrictEqual((await snapshot(k)).shells, [end]);
+  assert.deepStrictEqual(turns(r), []);
+  await k.op({ op: 'send', text: 'hi' });
+  await k.until(e => e.ev === 'shells' && !e.shells.length);
+  await k.until(e => e.ev === 'result');
+  const sent = [...bash(cmd, `${r.dir}\n${path.join(r.dir, 'codex-home')}|\n`, 'err\n\nExit code 3'), { type: 'text', text: 'hi' }];
+  assert.deepStrictEqual(turns(r), [sent]);
+  k.clear();
+  await k.op({ op: 'send', text: 'plain' });
+  await k.until(e => e.ev === 'result');
+  assert.deepStrictEqual(turns(r)[1], [{ type: 'text', text: 'plain' }]);
+  assert.deepStrictEqual(r.transcript().filter(e => e.type === 'user').map(e => e.message.content), [sent, 'plain']);
+});
+
+test('a ! command runs while Codex works, and a message queued behind that turn keeps its output', async t => {
+  const r = runner(t, null, 'new', [], workdir(), { SHELL: '/bin/sh' }); const k = await client(t, r.sock);
+  await idle(k);
+  await k.op({ op: 'send', text: 'hang' });
+  await k.until(e => e.ev === 'state' && e.state === 'working');
+  await shellEnd(k, (await k.op({ op: 'shell', cmd: 'echo kept' })).id);
+  await k.op({ op: 'send', text: 'queued' });
+  await k.until(e => e.ev === 'inbox' && e.inbox.length === 1);
+  await k.op({ op: 'interrupt' });
+  await k.until(e => e.ev === 'result' && e.subtype === 'success');
+  assert.deepStrictEqual(turns(r)[1], [...bash('echo kept', 'kept\n'), { type: 'text', text: 'queued' }]);
+});
+
+test('/clear takes no ! output with it, the message after it does', async t => {
+  const r = runner(t, null, 'new', [], workdir(), { SHELL: '/bin/sh' }); const k = await client(t, r.sock);
+  await idle(k);
+  await shellEnd(k, (await k.op({ op: 'shell', cmd: 'echo waits' })).id);
+  await k.op({ op: 'send', text: '/clear' });
+  await k.until(e => e.ev === 'snapshot' && e.sessionId !== SID && e.shells.length === 1);
+  await k.op({ op: 'send', text: 'real' });
+  await k.until(e => e.ev === 'result');
+  assert.deepStrictEqual(turns(r), [[...bash('echo waits', 'waits\n'), { type: 'text', text: 'real' }]]);
+});
+
+test('a ! command takes input, one runs at a time, and it can be stopped and dropped', async t => {
+  const r = runner(t, null, 'new', [], workdir(), { SHELL: '/bin/sh' }); const k = await client(t, r.sock);
+  await idle(k);
+  const ask = await k.op({ op: 'shell', cmd: 'read x; echo "got:$x"' });
+  assert.strictEqual((await k.op({ op: 'shell', cmd: 'echo two' })).error, 'a command is still running');
+  assert.strictEqual((await k.op({ op: 'shell-input', id: ask.id, text: 'abc' })).ev, 'ack');
+  assert.strictEqual((await shellEnd(k, ask.id)).out, 'abc\ngot:abc\n');
+  assert.strictEqual((await k.op({ op: 'shell-drop', id: ask.id })).ev, 'ack');
+  const long = await k.op({ op: 'shell', cmd: 'sleep 60' });
+  assert.strictEqual((await k.op({ op: 'shell-stop', id: long.id })).ev, 'ack');
+  assert.strictEqual((await shellEnd(k, long.id)).state, 'stopped');
+  assert.deepStrictEqual((await snapshot(k)).shells.map(s => s.cmd), ['sleep 60']);
+  assert.deepStrictEqual(turns(r), []);
+});
+
+test('ending the runner ends a ! command still running', async t => {
+  const r = runner(t, null, 'new', [], workdir(), { SHELL: '/bin/sh' }); const k = await client(t, r.sock);
+  await idle(k);
+  await k.op({ op: 'shell', cmd: 'echo "pid:$$"; sleep 60; true' });
+  const pid = +/pid:(\d+)/.exec((await k.until(e => e.ev === 'shell-out')).chunk)[1];
+  const gone = exited(k, r.p);
+  r.p.kill('SIGTERM');
+  assert.strictEqual(await gone, 0);
+  const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  for (let i = 0; i < 100 && alive(); i++) await new Promise(res => setTimeout(res, 20));
+  assert.ok(!alive());
+});
+
 test('changing the model falls back to its default effort when the old effort is not supported', async t => {
   const r = runner(t, null, 'new', ['--model', 'm-a', '--effort', 'xhigh']); const k = await client(t, r.sock);
   await idle(k);

@@ -48,6 +48,7 @@ turns into shell mode, Enter runs it with your login shell in the chat's folder,
 chat shows the output live, with Stop while it runs (10 min limit, `BD_HL_SHELL_MS`) and × to
 drop it. Claude doesn't answer it; the command and its output go along with your next message, in
 the same `<bash-input>` / `<bash-stdout>` form Claude Code uses. A command can wait for input: type a line into its card.
+It works the same in a Codex chat.
 
 **Resume** in New session lists every past conversation of both accounts (title, first and last
 prompt, the projects it touched, grouped by day) and opens one as a chat.

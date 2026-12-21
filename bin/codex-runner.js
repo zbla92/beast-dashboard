@@ -9,6 +9,7 @@ const { describeTool } = require('../lib/tooldesc');
 const providers = require('../lib/providers');
 const { chatPrompt } = require('../lib/chatprompt');
 const guards = require('../lib/guards');
+const { createShells } = require('../lib/shells');
 const pkg = require('../package.json');
 
 const arg = name => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -89,7 +90,7 @@ const older = (a, b) => { const i = b.findIndex((n, k) => a[k] !== n); return i 
 
 function snapshot() {
   return { ev: 'snapshot', v: 4, sessionId: run.sid, state: S.state, since: S.since, turn: S.turn, pending: [...pending.values()].map(p => p.req), inbox: inboxList(),
-    rate: S.rate, ctx: S.ctx, model: S.model, effort: S.effort, version: S.version, claude: null, provider: 'codex', childAt: run.childAt, caps: [], error: S.error, shells: [], addDirs: [...ADD_DIRS],
+    rate: S.rate, ctx: S.ctx, model: S.model, effort: S.effort, version: S.version, claude: null, provider: 'codex', childAt: run.childAt, caps: [], error: S.error, shells: shells.list(), addDirs: [...ADD_DIRS],
     tasks: [], wake: null, lastResult: S.lastResult, stopTask: false };
 }
 const inboxList = () => inbox.map(m => ({ id: m.id, text: m.text, at: m.at }));
@@ -177,13 +178,14 @@ function accessesForRun() {
 function childEnv() {
   const env = { ...process.env, CODEX_HOME };
   for (const k of Object.keys(env)) if (k.startsWith('CLAUDE')) delete env[k];
-  return { ...env, ...run.acc.env };
+  return env;
 }
+const shells = createShells({ cwd: CWD, env: childEnv, emit, line });
 
 function startChild() {
   run.acc = accessesForRun();
   if (run.acc.error) line(dim(`[${clock()}] ${run.acc.error}`));
-  const p = spawn(CODEX, ['app-server'], { cwd: CWD, env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
+  const p = spawn(CODEX, ['app-server'], { cwd: CWD, env: { ...childEnv(), ...run.acc.env }, stdio: ['pipe', 'pipe', 'pipe'] });
   run.child = p; run.childAt = Date.now(); run.tail = ''; run.checking.clear(); run.blocked.clear(); run.subagents.clear();
   let buf = '';
   p.stdout.setEncoding('utf8');
@@ -497,13 +499,14 @@ function learnTurn(id) {
   if (run.stopAsked) { run.stopAsked = false; interrupt(); }
 }
 
-async function startTurn(text) {
+async function startTurn({ text, blocks }) {
+  const input = [...blocks, { type: 'text', text }];
   S.error = null; run.itemId = null; run.turnId = null; run.stopAsked = false;
   line(`> ${brief(text)}`);
-  record({ type: 'user', message: { role: 'user', content: text } });
+  record({ type: 'user', message: { role: 'user', content: blocks.length ? input : text } });
   beginTurn();
   try {
-    const r = await request('turn/start', { threadId: run.threadId, input: [{ type: 'text', text }], model: S.model || undefined, effort: S.effort || undefined,
+    const r = await request('turn/start', { threadId: run.threadId, input, model: S.model || undefined, effort: S.effort || undefined,
       approvalPolicy: 'untrusted', approvalsReviewer: 'user', sandboxPolicy: sandboxPolicy(),
       ...(PERMISSION === 'plan' ? { collaborationMode: { mode: 'plan', settings: { model: S.model, reasoning_effort: S.effort } } } : {}) });
     if (!run.turnId) learnTurn(r.turn.id);
@@ -526,16 +529,17 @@ async function clearThread() {
 }
 
 const ready = () => run.threadId && !S.turn && !run.restarting && !run.stopping;
-function begin(text) { if (text.trim() === '/clear') clearThread(); else startTurn(text); }
+const isClear = text => text.trim() === '/clear';
+function begin(m) { if (isClear(m.text)) clearThread(); else startTurn(m); }
 function drain() {
   if (!ready() || !inbox.length) return;
   const m = inbox.shift();
   emit({ ev: 'inbox', inbox: inboxList() });
-  begin(m.text);
+  begin(m);
 }
 function send(text) {
-  const m = { id: `m-${++run.seq}`, text, at: Date.now() };
-  if (ready()) begin(text);
+  const m = { id: `m-${++run.seq}`, text, at: Date.now(), blocks: isClear(text) ? [] : shells.take() };
+  if (ready()) begin(m);
   else { inbox.push(m); emit({ ev: 'inbox', inbox: inboxList() }); }
   return m.id;
 }
@@ -615,7 +619,7 @@ function exitWhenQuiet() {
   run.exitTimer = setTimeout(() => {
     run.exitTimer = null;
     if (run.stopping) return;
-    if (S.turn || pending.size || run.restarting || (inbox.length && S.state !== 'exited')) return exitWhenQuiet();
+    if (S.turn || pending.size || run.restarting || shells.running() || (inbox.length && S.state !== 'exited')) return exitWhenQuiet();
     failQueued();
     line(dim(`[${clock()}] the run is done, ending this session`));
     shutdown();
@@ -645,7 +649,11 @@ function onClientOp(c, m) {
     case 'model': if (typeof m.model !== 'string') return fail('model must be a model id'); setModel(m.model).then(done); return;
     case 'effort': if (typeof m.effort !== 'string') return fail('effort must be a level'); setEffort(m.effort).then(done); return;
     case 'upgrade': return ack({ when: 'next-start' });
-    case 'shell': case 'shell-stop': case 'shell-input': case 'shell-drop': return fail('! commands are not available in Codex chats');
+    case 'shell': case 'shell-stop': case 'shell-input': case 'shell-drop': {
+      if (run.stopping && m.op === 'shell') return fail('runner is stopping');
+      const r = shells.op(m);
+      return r.error ? fail(r.error) : ack(r);
+    }
     case 'stop-task': return fail('no such task');
     default: return fail('unknown op');
   }
@@ -688,6 +696,7 @@ function finish() { try { if (fs.statSync(SOCK).ino === run.sockIno) fs.unlinkSy
 function shutdown() {
   if (run.stopping) return;
   run.stopping = true;
+  shells.stopAll();
   if (!run.child) return run.restarting ? undefined : finish();
   const p = run.child;
   stopChild(p);

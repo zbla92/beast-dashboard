@@ -4,6 +4,9 @@
 
 - **The chat shows whether it runs Claude or Codex.** The Claude or GPT icon stands at the bottom of the chat, next to
   the login.
+- **`!` runs a shell command in a Codex chat too.** Until now `!git status` went to Codex as a message. It now runs at
+  once, with the output and a Stop button on a card, and Codex gets both with your next message, as in a Claude chat.
+  Codex chats that were open before the update need a new chat for it.
 
 ## 4.6
 
