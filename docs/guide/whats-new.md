@@ -1,5 +1,10 @@
 # What's new
 
+## 4.6.1
+
+- **The chat shows whether it runs Claude or Codex.** The Claude or GPT icon stands at the bottom of the chat, next to
+  the login.
+
 ## 4.6
 
 - **A chat no longer goes empty in the middle of an answer.** When an agent started another Claude from its own chat (a

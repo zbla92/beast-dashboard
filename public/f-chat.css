@@ -231,6 +231,9 @@ body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .
 .cfoot .ebar i.on { background: var(--muted); }
 .cfoot .sjobs { min-width: 0; overflow: hidden; display: inline-flex; gap: 4px; }
 .cfoot .tacc { flex: none; padding: 0 4px; background: none; font-size: var(--fs-xs); line-height: 26px; }
+.csvc { flex: none; display: inline-flex; margin-left: 4px; color: var(--text); }
+.csvc.claude { color: #d97757; }
+.csvc + .tacc { margin-left: -4px; }
 .cctx { flex: none; margin-left: auto; display: inline-flex; }
 .cctx .ctxm { height: 26px; padding: 0 2px 0 4px; border: 0; background: none; font-size: var(--fs-xs); }
 .cctx .ctxm:hover { background: var(--fill); }

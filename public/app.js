@@ -1684,7 +1684,7 @@ function renderConversation(box, name, t, o) {
   // busy: hooks / pane say so, or the transcript ends in a tool call that hasn't returned yet (Claude is running it)
   const busy = lv ? lv.state === 'working' || !!lv.turn : cl.state === 'working' || cl.state === 'background' || !!t.pending; const justSent = (PENDING[name] || []).length > 0;
   const jobs = (S.claude?.schedule || []).filter(j => j.session === name && j.state !== 'done' && j.state !== 'failed');
-  const compKey = [name, cl.state, cl.model, cl.effort, canSwitchModel(cl), busy, justSent, jobs.map(j => j.id + j.state).join(','), followUp()].join('|');
+  const compKey = [name, cl.account, cl.state, cl.model, cl.effort, canSwitchModel(cl), busy, justSent, jobs.map(j => j.id + j.state).join(','), followUp()].join('|');
   const keptComp = same && box.querySelector('.cbox2'); const C = keptComp && keptComp.dataset.k === compKey ? keptComp._c : composer(box, name, cl, conv, scroller, o, busy, justSent, jobs, prevDraft, compKey);
   const queued = (S.claude?.schedule || []).filter(j => j.session === name && j.whenFree && j.state === 'waiting');
   for (const m of inbox.filter(starts)) if (!(lastUser && lastUser.text.trim() === m.text.trim() && (lastUser.ts || 0) >= m.at - 5000)) items.push(h('div', { class: 'turn user pending' }, h('div', { class: 'who' }, gl('❯ you'), hhmm(m.at), h('span', { class: 'dim' }, ' · sent')), userBody(m.text)));
@@ -1769,9 +1769,11 @@ function composer(box, name, cl, conv, scroller, o, busy, justSent, jobs, prevDr
   const keys = h('div', { class: 'ckeys' }, attach, drawBtn, fileIn);
   const sjobs = sj.length ? h('span', { class: 'sjobs' }, sj.map(j => j.resume ? j.state !== 'waiting' ? null : h('span', { class: 'sjob resume', title: 'sends "continue" when the usage limit resets, if nothing was sent before that' }, ico('clock', 12), ' Resumes at ' + (j.at - Date.now() < 86400e3 ? new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date(j.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })), h('button', { class: 'x', title: 'cancel the auto-resume', onclick: () => api('schedule-remove', { id: j.id }).catch(e => toast(e.message, 'err')) }, 'Cancel')) : h('span', { class: 'sjob', title: j.prompts.join('\n\n') }, ico('clock', 12), ' ', j.whenFree ? 'when free' : new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), j.prompts.length > 1 ? ` ×${j.prompts.length}` : '', j.state === 'running' || j.state === 'sent' ? ' · ' + j.state : '', h('button', { class: 'x', title: 'remove', onclick: () => api('schedule-remove', { id: j.id }) }, ico('x', 11))))) : null;
   const acctTag = cl.account && multiAcct() ? h('span', { class: 'tacc ' + cl.account, title: (isCodexLogin(cl.account) ? 'Codex login: ' : 'Claude Code account: ') + acct(cl.account) }, acctName(cl.account)) : null;
+  const svc = isCodexChat(cl) ? ['gpt', 'Codex'] : ['claude', 'Claude'];
+  const svcTag = cl.apiProvider ? null : h('span', { class: 'csvc ' + svc[0], role: 'img', title: `this chat runs ${svc[1]}`, 'aria-label': svc[1] }, ico(svc[0], 16));
   const el = h('div', { class: 'cbox2', 'data-k': compKey }, h('div', { class: 'cfield', onclick: ev => { if (ev.target === ev.currentTarget || ev.target.classList.contains('cline') || ev.target.classList.contains('cfoot')) ta.focus(); } }, shBar && shBar.el,
     h('div', { class: 'cline' }, keys, ta, h('div', { class: 'cacts' }, mic, stopBtn, sendBtn)),
-    h('div', { class: 'cfoot' }, cl.state ? modelPicker(name, cl) : null, sjobs, acctTag, h('span', { class: 'cctx' }))));
+    h('div', { class: 'cfoot' }, cl.state ? modelPicker(name, cl) : null, sjobs, svcTag, acctTag, h('span', { class: 'cctx' }))));
   syncAct();
   el._c = { el, ta, grow, stop, attachFiles, sync: () => syncAct(), enter: alt => { if (shellMode()) { ta.focus(); return; } (pick && alt ? second : first)(); } };
   dropZone(box, el);
