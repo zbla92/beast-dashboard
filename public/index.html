@@ -25,6 +25,7 @@
 <link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>html { background: #0c0d12; color-scheme: dark; } .boot { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: #0c0d12; }</style>
 <link rel="stylesheet" href="/vendor/plex-v23.20.css">
 <link rel="stylesheet" href="/vendor/atom-one-dark-11.9.0.min.css">
 <script src="/vendor/highlight-11.9.0.min.js" defer></script>
@@ -77,6 +78,8 @@
 <link rel="stylesheet" href="/f-machine.css">
 </head>
 <body>
+<div class="boot"><img src="/icon.svg" width="72" height="72" alt=""></div>
+<!-- styles -->
 <!-- Layout: desktop = rail (nav + every live session) | main column; phone = slim header,
      content, bottom tab bar. Every id app.js looks up is kept. -->
 <aside class="rail" id="rail">

@@ -407,15 +407,18 @@ r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: cross-site'
 echo "== page"
 curl -s -m 5 "$B/" > /tmp/gate-$$.html
 for f in $(cd "$TMP/public" && ls f-*.js f-*.css 2>/dev/null); do
-  grep -q "/${f}?v=" /tmp/gate-$$.html || fail "$f not stamped in index.html"
+  grep -q "\"/${f}\"" "$TMP/public/index.html" || fail "$f not listed in index.html"
   c="$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$B/$f")"; [ "$c" = 200 ] || fail "GET /$f -> $c"
 done
-grep -q 'src="/app.js?v=' /tmp/gate-$$.html && ok "page stamped, feature files served" || fail "app.js not stamped"
+for f in f-all.css f-all.js; do
+  u="$(grep -oE "\"/${f}\?v=[0-9a-z]+\"" /tmp/gate-$$.html | tr -d '"')"
+  c="$(curl -s -m 5 -o /tmp/gate-$$.$f -w '%{http_code}' "$B$u")"; [ -n "$u" ] && [ "$c" = 200 ] && ok "$f stamped and served" || fail "$f: ${u:-not stamped} -> $c"
+done
+node --check /tmp/gate-$$.f-all.js && ok "f-all.js parses" || fail "f-all.js does not parse"
 grep -q 'id="feat-home"' /tmp/gate-$$.html || fail "#feat-home missing"
 grep -qE '(src|href)="(https?:)?//' /tmp/gate-$$.html && fail "index.html references a cross-origin URL" || ok "index.html is self-contained"
-FONTCSS="$(grep -oE 'href="/vendor/plex-[^"]+\.css"' /tmp/gate-$$.html | head -1 | cut -d'"' -f2)"
-FONTS="$(curl -s -m 5 "$B$FONTCSS" | grep -oE '/vendor/fonts/[^)]+\.woff2' | sort -u)"
-[ -n "$FONTS" ] || fail "no self-hosted fonts in ${FONTCSS:-the font stylesheet}"
+FONTS="$(grep -oE '/vendor/fonts/[^)]+\.woff2' /tmp/gate-$$.f-all.css | sort -u)"
+[ -n "$FONTS" ] || fail "no self-hosted fonts in f-all.css"
 for f in $FONTS; do r="$(curl -s -m 5 -o /dev/null -w '%{http_code} %{content_type}' "$B$f")"; [ "$r" = "200 font/woff2" ] || fail "GET $f -> $r"; done
 [ -n "$FONTS" ] && ok "fonts served same-origin ($(echo "$FONTS" | wc -l) woff2)"
 json /api/diagnostics

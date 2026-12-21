@@ -6,6 +6,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { run, readBody, corrupted, readJson, writeJson, dayWindow, STATE, ROOT, HOME } = require('./lib/util');
 const { createWhisper } = require('./lib/whisper');
+const { createBundle } = require('./lib/ui-bundle');
 const settings = require('./lib/settings');
 const whatsnew = require('./lib/whatsnew');
 const SETTINGS_FILE = path.join(STATE, 'settings.json');
@@ -933,9 +934,19 @@ const whisper = createWhisper({ root: ROOT, home: require('os').homedir(), run, 
 if (!process.env.BD_TEST) whisper.stopOrphan().catch(e => console.error('whisper stopOrphan:', e.message));
 // UI build version = newest mtime of the files the page is made of. Open pages poll /api/version and reload
 // themselves (when idle) once it changes, so a phone never runs an old index.html against a new app.js.
-const UI_FILE = /^(index\.html|app\.js|style\.css|sw\.js|f-[\w-]+\.(js|css))$/;   // f-*.js / f-*.css = feature modules
+const UI_FILE = /^(index\.html|app\.js|bot-icons\.js|style\.css|sw\.js|f-[\w-]+\.(js|css))$/;   // f-*.js / f-*.css = feature modules
 const deviceCache = () => (readJson(path.join(STATE, 'settings.json'), {}, false) || {}).deviceCache !== false;
 function uiVersion() { let v = 0; let fl = []; try { fl = fs.readdirSync(PUBLIC).filter(f => UI_FILE.test(f)); } catch {} for (const f of fl) { try { v = Math.max(v, fs.statSync(path.join(PUBLIC, f)).mtimeMs); } catch {} } return Math.round(v).toString(36); }
+const bundle = createBundle(PUBLIC), bundled = new Map();
+function sendBundle(req, res, f, url) {
+  const v = uiVersion(), etag = `W/"${v}"`;
+  const headers = { 'content-type': MIME[path.extname(f)], 'cache-control': url.searchParams.get('v') === v ? 'private, max-age=31536000, immutable' : 'no-cache', etag };
+  if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
+  let c = bundled.get(f);
+  if (!c || c.v !== v) { const raw = Buffer.from(bundle.read(f)); c = { v, raw, gz: zlib.gzipSync(raw, { level: 9 }) }; bundled.set(f, c); }
+  if (!wantsGzip(req)) return send(res, 200, headers, c.raw);
+  res.writeHead(200, { ...headers, 'content-encoding': 'gzip', vary: 'accept-encoding', 'content-length': c.gz.length }); res.end(c.gz);
+}
 // ~/Downloads on the server, browsed with the same file explorer as a project's Files tab (id "_downloads")
 const DOWNLOADS = { id: '_downloads', name: 'downloads', path: path.join(require('os').homedir(), 'Downloads'), isGit: false, parent: null, rel: '' };
 const fsRoot = async id => {
@@ -1660,11 +1671,11 @@ async function handle(req, res) {
     res.setHeader('content-security-policy', csp.join('; '));
     let f = url.pathname === '/' ? '/index.html' : url.pathname;
     f = path.normalize(f).replace(/^(\.\.[\/\\])+/, '');
+    if (bundle.has(f)) return sendBundle(req, res, f, url);
     const fp = path.join(PUBLIC, f);
     if (!fp.startsWith(PUBLIC) || !fs.existsSync(fp)) { res.writeHead(404); return res.end('404'); }
-    if (f === '/index.html') { // stamp the build: the page knows which version it is, and app.js / style.css can't come from an older cache
-      const v = uiVersion(); const html = fs.readFileSync(fp, 'utf8').replace('</head>', `<meta name="bd-ver" content="${v}"></head>`).replace(/src="\/(app|f-[\w-]+)\.js"/g, `src="/$1.js?v=${v}"`).replace(/href="\/(style|f-[\w-]+)\.css"/g, `href="/$1.css?v=${v}"`);
-      return send(res, 200, { 'content-type': MIME['.html'], 'cache-control': 'no-cache, no-store', ...(deviceCache() ? {} : { 'x-bd-shell': 'off' }) }, html, 6);
+    if (f === '/index.html') { // stamp the build: the page knows which version it is, and its scripts and styles can't come from an older cache
+      return send(res, 200, { 'content-type': MIME['.html'], 'cache-control': 'no-cache, no-store', ...(deviceCache() ? {} : { 'x-bd-shell': 'off' }) }, bundle.html(uiVersion()), 6);
     }
     return sendStatic(req, res, fp, url);
   } catch (e) { console.error(e); if (!res.headersSent) json(res, e.status || 500, { error: String(e.message || e) }); else try { res.end(); } catch {} }

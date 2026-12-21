@@ -38,6 +38,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+.boot { display: none; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font: 400 13.5px/1.5 var(--sans); font-feature-settings: 'tnum' 1; }
 body { min-height: 100vh; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; -webkit-tap-highlight-color: transparent; }
 a { color: var(--accent); text-decoration: none; }
