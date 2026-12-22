@@ -1254,6 +1254,8 @@
 
   function live() { load(); }
 
+  const planOf = name => enabled() ? planFor(ST.sums, name) : null;
+
   function sessMenu(name, sess, cl) {
     if (!enabled() || !cl) return null;
     const own = planFor(ST.sums, name);
@@ -1292,5 +1294,5 @@
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.open) openFromLink(ev.data.open); });
   try { new BroadcastChannel('bd-nav').onmessage = ev => { if (ev.data && ev.data.open) openFromLink(ev.data.open); }; } catch {}
 
-  FEAT.plan2 = { requests, convTail, rightOpen, onState, termShown, termBar, termBarKey, termItem, plan: onPlan, live, sessMenu, planFor, readOpen, ringMarkup, bucketEvents, orgPlans, planNames, answerMsg, answerChip, finishedCard, openLoose, closing, answersSent, answersBack, updateMsg, makeMsg, continueMsg, leaveMsg, finishedWhen, openMake, actionsMenu, questionsRow, sheet, sendToSession, saveAnswer, phaseSheet, taskSheet, archivedOf };
+  FEAT.plan2 = { requests, convTail, rightOpen, onState, termShown, termBar, termBarKey, termItem, plan: onPlan, live, sessMenu, planFor, planOf, readOpen, ringMarkup, bucketEvents, orgPlans, planNames, answerMsg, answerChip, finishedCard, openLoose, closing, answersSent, answersBack, updateMsg, makeMsg, continueMsg, leaveMsg, finishedWhen, openMake, actionsMenu, questionsRow, sheet, sendToSession, saveAnswer, phaseSheet, taskSheet, archivedOf };
 })();

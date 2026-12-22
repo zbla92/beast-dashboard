@@ -844,8 +844,10 @@ function renderTermPanel(force) {
   const accTag = () => actAcc ? h('span', { class: 'tacc ' + actAcc, title: (isCodexLogin(actAcc) ? 'Codex login: ' : 'Claude Code account: ') + acct(actAcc) }, acctName(actAcc)) : null;
   const mobName = act ? sessTitle(act) : (FEAT.specialists?.termTitle(TERM.active) || TERM.active || (TERM.draft ? 'New chat' : 'Sessions'));
   const toList = () => { TERM.showList = true; renderTermPanel(true); retop(); };
+  const mobTitle = [h('span', { class: 'nm' }, mobName), accTag(), instNum(act, TERM.active) ? h('span', { class: 'grp' }, '#' + instNum(act, TERM.active)) : null];
   barAdd(h('button', { class: 'btn sm ghost mob icon', title: 'back to the sessions (they keep running)', onclick: toList }, ico('back', 17)),
-    h('button', { class: 'mob msess', title: 'switch session', onclick: toList }, act ? avatar(act.project, 'sm') : FEAT.specialists?.termTile(TERM.active), h('span', { class: 'nm' }, mobName), accTag(), instNum(act, TERM.active) ? h('span', { class: 'grp' }, '#' + instNum(act, TERM.active)) : null, cl && IS_PHONE ? stateBadge(cl, true, TERM.active) : null));
+    h('button', { class: 'mob msess', title: 'switch session', onclick: toList }, act ? avatar(act.project, 'sm') : FEAT.specialists?.termTile(TERM.active),
+      cl && IS_PHONE ? h('span', { class: 'two' }, h('span', { class: 'r1' }, mobTitle), feat('titleLine', TERM.active, cl)) : mobTitle));
   const gone = !act && !!TERM.active && !FEAT.specialists?.phantom(TERM.active);
   const actName = act ? sessTitle(act) : (FEAT.specialists?.termTitle(TERM.active) || TERM.active);
   const isChatS = cl && cl.mode === 'chat'; const logOn = isChatS && TERM.view[TERM.active] === 'term';
@@ -858,7 +860,7 @@ function renderTermPanel(force) {
       gone ? h('span', { class: 'dim tgone' }, 'This session has ended.') : null,
       cl && (cl.worktree?.name || cl.branch) ? h('span', { class: 'tcrumb' + (cl.worktree?.name ? ' wt' : ''), title: cl.worktree?.name ? 'git worktree' + (cl.branch ? ' · branch ' + cl.branch : '') : 'branch' }, ico('chevronRight', 12), h('span', { class: 'tcrumb-b' }, cl.worktree?.name || cl.branch)) : null,
       IS_PHONE ? null : accTag()),
-    cl && !IS_PHONE ? stateBadge(cl, false, TERM.active) : null,
+    ...(cl && !IS_PHONE ? feat('titleLine', TERM.active, cl) : []),
     h('span', { class: 'sp' }),
     logOn ? h('button', { class: 'btn sm', title: 'you are looking at the runner log — back to the conversation', onclick: () => setMode('chat') }, ico('chat', 13), 'Back to chat') : null,
     cl && actLock && !isCodexChat(cl) && !isCodexLogin(actLock) && actAcc !== actLock ? h('button', { class: 'btn sm primary', title: `this folder always uses the ${acctL(actLock)} login — start it here with a summary of where this chat stopped`, onclick: () => handoffTo({ name: TERM.active, project: act.project }, actLock) }, gl('⇄ Hand off to ' + acct(actLock))) : null,

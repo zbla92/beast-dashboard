@@ -2,6 +2,10 @@
 
 ## 4.7.3
 
+- **The chat's title bar says where things stand.** Next to the title: working or done with the time, the plan step, and
+  files not committed, commits not pushed or *All pushed*. On the phone it is a second line under the title. **Removed:**
+  the number on the Files button.
+
 - **You see at a glance which chat is working.** In the session list its row is tinted, a ring turns around the icon and
   it says **Working** with the time. The circle that shows how far a plan is was blue and looked like a spinner; now it
   is gray.

@@ -229,6 +229,7 @@ test('gitStatus dirty counts a staged-then-edited file once, like the old status
   await wip.sweep();
   const g = wip.gitStatus()['h--tm--web'];
   assert.deepStrictEqual({ dirty: g.dirty, untracked: g.untracked, staged: g.staged }, { dirty: 1, untracked: 1, staged: 1 });
+  assert.strictEqual(wip.state().roots[0].changed, 2);
 });
 
 test('a slow sweep keeps a newer per-root read', async t => {
@@ -342,4 +343,56 @@ test('worktreeGitDir resolves a relative gitdir against the worktree metadata fo
   const meta = path.join(dir, 'repo', '.git', 'worktrees', 'feat');
   write(path.join(meta, 'gitdir'), '../../../../feat/.git\n');
   assert.strictEqual(wip.worktreeGitDir(path.join(dir, 'repo'), 'feat'), path.join(dir, 'feat'));
+});
+
+const pushed = async id => { const d = await wip.detail(id); return [d.root.remote, d.root.unpushed]; };
+const bare = (root, ...repos) => {
+  const remote = path.join(root, "remote.git");
+  git(root, "init", "-q", "--bare", remote);
+  for (const r of repos) git(r, "remote", "add", "origin", remote);
+};
+
+test("unpushed is unknown without a remote or without a commit", async t => {
+  const { root, web } = setup(t);
+  assert.deepStrictEqual(await pushed("h--tm--web"), [false, null]);
+  bare(root, web);
+  git(web, "checkout", "-q", "--orphan", "fresh");
+  assert.deepStrictEqual(await pushed("h--tm--web"), [true, null]);
+});
+
+test("unpushed is zero when the upstream is in sync and counts what is ahead of it", async t => {
+  const { root, web } = setup(t);
+  bare(root, web); git(web, "push", "-qu", "origin", "main");
+  assert.deepStrictEqual(await pushed("h--tm--web"), [true, 0]);
+  write(path.join(web, "a.txt"), "local\n"); git(web, "commit", "-qam", "local");
+  assert.deepStrictEqual(await pushed("h--tm--web"), [true, 1]);
+});
+
+test("unpushed counts a local commit on a branch with no upstream", async t => {
+  const { root, web } = setup(t);
+  bare(root, web); git(web, "push", "-q", "origin", "main");
+  git(web, "checkout", "-qb", "side"); write(path.join(web, "a.txt"), "side\n"); git(web, "commit", "-qam", "side");
+  assert.deepStrictEqual(await pushed("h--tm--web"), [true, 1]);
+});
+
+test("a commit already on another remote branch is not unpushed", async t => {
+  const { root, web } = setup(t);
+  bare(root, web); git(web, "push", "-qu", "origin", "main");
+  git(web, "checkout", "-qb", "side"); write(path.join(web, "a.txt"), "side\n"); git(web, "commit", "-qam", "side");
+  git(web, "push", "-q", "origin", "side:other");
+  git(web, "branch", "-q", "--set-upstream-to=origin/main");
+  const d = await wip.detail("h--tm--web");
+  assert.deepStrictEqual([d.root.ahead, d.root.unpushed], [1, 0]);
+});
+
+test("a deleted upstream or a local upstream is not taken as pushed", async t => {
+  const { root, web } = setup(t);
+  bare(root, web); git(web, "push", "-qu", "origin", "main");
+  write(path.join(web, "a.txt"), "local\n"); git(web, "commit", "-qam", "local");
+  git(web, "checkout", "-qb", "side", "--track", "main");
+  assert.deepStrictEqual(await pushed("h--tm--web"), [true, 1]);
+  git(web, "push", "-qu", "origin", "side:gone");
+  git(web, "branch", "-q", "--set-upstream-to=origin/gone");
+  git(web, "update-ref", "-d", "refs/remotes/origin/gone");
+  assert.deepStrictEqual(await pushed("h--tm--web"), [true, 1]);
 });

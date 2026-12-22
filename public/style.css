@@ -910,7 +910,7 @@ body.recording .ckeys > :not(.mic) { pointer-events: none; opacity: .4; }
   .termbar .tmore:hover { background: var(--fill2); border-color: transparent; color: var(--text); }
   .termbar .tdot { top: var(--sp-1); right: var(--sp-1); }
   .termbar .btn.mob { width: 36px; padding: 0; justify-content: center; }
-  .termbar .cvfiles { width: 36px; padding: 0; } .termbar .cvfiles .pill { display: none; }
+  .termbar .cvfiles { width: 36px; padding: 0; }
   .termbar .cst { padding: 0 var(--sp-1); background: none; } .termbar .cst b { display: none; } .termbar .cst i { width: var(--sp-2); height: var(--sp-2); }
   .termbar .cst.needs-you, .termbar .cst.permission { color: var(--st-need); animation: none; }
   .termside-head { padding: 10px 12px; flex-wrap: nowrap; } .termside-head .btn { flex: none; } .termside-head .sp { flex: 1 1 auto; }

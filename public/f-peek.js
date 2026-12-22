@@ -672,21 +672,14 @@ FEAT.peek = (() => {
   };
   document.addEventListener('keydown', onKey, true);
 
-  function badge(name) {
-    const ws = claude(name) && wsOf(name); if (!ws) return null;
-    const ids = sessionRoots(ws); if (!ids.length) return null;
-    return { repos: ids.length, files: ids.reduce((n, id) => n + pending(id), 0) };
-  }
-
   function termBar(name) {
     if (!claude(name)) return null;
     queueMicrotask(paint);
-    const b = badge(name);
     return h('button', { class: 'btn sm ghost cvfiles' + (PK.on ? ' on' : ''), 'aria-pressed': PK.on ? 'true' : 'false', title: 'Repos of this chat with their changes', onclick: () => toggle() },
-      ico('folder', 14), h('span', { class: 'desk' }, 'Files'), b ? h('span', { class: 'pill' + (b.files ? ' warn' : '') }, b.files || plural(b.repos, 'repo')) : null);
+      ico('folder', 14), h('span', { class: 'desk' }, 'Files'));
   }
 
-  const termBarKey = name => { const b = badge(name); return [PK.on, b && b.repos, b && b.files]; };
+  const termBarKey = () => PK.on;
 
   function toolOpen(t) {
     if (!t || !t.file || !['Edit', 'MultiEdit', 'Write'].includes(t.name)) return null;

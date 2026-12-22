@@ -80,6 +80,11 @@ press **⌘K** (Ctrl+K), which jumps to any session or project; `? words` search
 Your messages are on the right, Claude's on the left, in the order it happened. What Claude ran and edited is folded
 into one line; click it to see every step, and a step to see its diff or output.
 
+**The bar next to the title** says where the chat is: working or done and for how long, the plan step it is on (or the
+next one), and one thing about git: files not committed, commits not pushed, or *All pushed*. *All pushed* is shown only
+when that is certain for every repository the chat works in. It says nothing about a deploy. On the phone it is a second
+line under the title, without the plan step.
+
 **While Claude works** you have three choices:
 
 - **After the turn**: your message waits and goes out when Claude is done.
