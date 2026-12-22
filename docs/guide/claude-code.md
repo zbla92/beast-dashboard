@@ -26,7 +26,8 @@ A chat on a Codex login looks the same but runs the Codex CLI, and a few actions
 [Codex logins](codex.md#hidden-on-a-codex-chat).
 
 **New chat** opens an empty chat. Choose the folder, login, model and effort at the top, type and press Enter;
-nothing runs before that. It starts in the project of the chat you had open, else in the last folder you used on this
+nothing runs before that. *Find a project* searches every project by any words of its folder (arrows and Enter pick);
+under it stand the recent ones and a tab for each group folder. It starts in the project of the chat you had open, else in the last folder you used on this
 device. A folder tied to one login shows only that login. An unsent message and its choices survive a reload; attached
 files do not. The first message starts a small runner in tmux (`claude-chat-<date>-<time>`) that keeps one
 headless `claude -p` process (stream-json) behind a unix socket, in that folder, on the

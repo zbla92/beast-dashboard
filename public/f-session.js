@@ -60,5 +60,5 @@
     render(); if (!IS_PHONE) setTimeout(() => q.focus(), 0);
   }
 
-  FEAT.session = { move, folders: { ROOT, fromProject, hereOf, tileOf, subOf, targetOf, tilde, rows } };
+  FEAT.session = { move, folders: { ROOT, fromProject, fromOrg, hereOf, tileOf, subOf, targetOf, tilde } };
 })();

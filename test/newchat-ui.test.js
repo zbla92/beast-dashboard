@@ -7,8 +7,8 @@ const vm = require('node:vm');
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
 const app = read('app.js'), src = read('f-newchat.js'), html = read('index.html');
 const helpers = src.slice(src.indexOf('  const sameFolder ='), src.indexOf('  const ST ='));
-const { sameFolder, uniqueFolders, startFolder, suggestion, loginFor, joinText, withFiles } =
-  vm.runInNewContext(`${helpers};({ sameFolder, uniqueFolders, startFolder, suggestion, loginFor, joinText, withFiles })`);
+const { sameFolder, uniqueFolders, startFolder, suggestion, loginFor, joinText, withFiles, nameIn, findProjects, groupTabs } =
+  vm.runInNewContext(`${helpers};({ sameFolder, uniqueFolders, startFolder, suggestion, loginFor, joinText, withFiles, nameIn, findProjects, groupTabs })`);
 
 const alpha = { kind: 'project', id: 'alpha' }, beta = { kind: 'project', id: 'beta' }, root = { kind: 'root' };
 
@@ -49,6 +49,17 @@ test('attached files go with the first message', () => {
   assert.strictEqual(withFiles('look', []), 'look');
   assert.strictEqual(withFiles('look', ['/a', '/b']), 'look\n\n/a\n/b');
   assert.strictEqual(withFiles('', ['/a']), '📎 /a');
+});
+
+test('projects are found by any words of their folder, and same names are told apart', () => {
+  const p = (path, name, org, group) => ({ path: '/dev/' + path, name, dirName: name, org, group });
+  const list = [p('one/shop/web', 'web', 'one', 'shop'), p('one/blog/web', 'web', 'one', 'blog'), p('one/webhooks', 'webhooks', 'one'), p('two/tools', 'tools', 'two'), p('notes', 'notes', 'notes')];
+  const names = q => Array.from(findProjects(list, q, '/dev'), x => nameIn(x, list, '/dev'));
+  assert.deepStrictEqual(names('shop web'), ['shop/web']);
+  assert.deepStrictEqual(names('dev'), []);
+  assert.deepStrictEqual(names('blog'), ['blog/web']);
+  assert.deepStrictEqual(names('tools'), ['tools']);
+  assert.deepStrictEqual(Array.from(groupTabs(list), t => [t.name, t.list.length].join(' ')), ['one 3', 'two 1', 'Other 1']);
 });
 
 test('nothing starts before the message is sent', () => {

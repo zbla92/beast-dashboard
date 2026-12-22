@@ -1,7 +1,7 @@
 'use strict';
 FEAT.newchat = (() => {
   const F = FEAT.session.folders;
-  const DRAFT = '_new', CHOICES = 'bd.nc', RECENT = 'bd.nc.recent', CARDS = 6;
+  const DRAFT = '_new', CHOICES = 'bd.nc', RECENT = 'bd.nc.recent', CARDS = IS_PHONE ? 8 : 12;
   const read = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
   const write = (key, v) => { try { v == null ? localStorage.removeItem(key) : localStorage.setItem(key, JSON.stringify(v)); } catch {} };
 
@@ -11,11 +11,23 @@ FEAT.newchat = (() => {
   const suggestion = (guess, folder, manual) => !manual && guess && guess.confident && guess.best && guess.best.kind !== 'root' && !sameFolder(guess.best, folder) ? guess.best : null;
   const loginFor = (lock, allowed, usual) => lock || (allowed.includes(usual) ? usual : allowed[0]);
   const joinText = (before, added) => [before.trimEnd(), added].filter(Boolean).join('\n\n');
+  const relPath = (p, root) => p.path.startsWith(root + '/') ? p.path.slice(root.length + 1) : p.path;
+  const nameIn = (p, list, root) => list.some(x => x !== p && x.name === p.name) ? relPath(p, root).split('/').slice(-2).join('/') : p.name;
+  const findProjects = (list, q, root) => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean), text = p => [p.name, p.org, p.group, relPath(p, root)].join(' ').toLowerCase();
+    const inName = p => words.every(w => p.name.toLowerCase().includes(w)) ? 0 : 1;
+    return list.filter(p => words.every(w => text(p).includes(w))).sort((a, b) => inName(a) - inName(b));
+  };
+  const groupTabs = list => {
+    const sizes = {}; for (const p of list) if (p.org) sizes[p.org] = (sizes[p.org] || 0) + 1;
+    const own = p => p.org && (sizes[p.org] > 1 || p.org !== p.dirName);
+    return [...[...new Set(list.filter(own).map(p => p.org))].sort().map(org => ({ id: 'org:' + org, name: org, org, list: list.filter(p => p.org === org) })), { id: 'other', name: 'Other', list: list.filter(p => !own(p)) }].filter(t => t.list.length);
+  };
   const withFiles = (text, paths) => !paths.length ? text : text ? text + '\n\n' + paths.join('\n') : '📎 ' + paths.join(' ');
 
   const ST = { view: 'new', folder: null, manual: false, touched: false, acct: null, codex: null, model: 'default', effort: null, files: [], busy: false, note: '', error: '', guess: null, seq: 0, timer: 0 };
   const OLD = { acct: null, seq: 0, timer: 0 };
-  let ui = null;
+  let ui = null, tab = 'recent', hit = 0;
 
   const revive = c => {
     if (!c) return null;
@@ -37,7 +49,7 @@ FEAT.newchat = (() => {
   const modelOpts = () => codex() ? [['default', 'Default', 'login default'], ...(codexModels(login()) || []).map(m => [m.id, m.name, m.id])] : [MODEL_OPTS.at(-1), ...MODEL_OPTS.slice(0, -1)].map(([v, l]) => [v, l, MODEL_SUB[v]]);
   const effortsOf = model => { if (!codex()) return EFFORT_OPTS.map(([v]) => v); const list = codexModels(login()) || []; return (list.find(m => model === 'default' ? m.isDefault : m.id === model) || {}).efforts || []; };
 
-  const setFolder = c => { Object.assign(ST, { folder: c, manual: true, guess: null }); saveChoices(); shutPicker(); paint(); typeHere(); };
+  const setFolder = c => { Object.assign(ST, { folder: c, manual: true, guess: null }); saveChoices(); clearSearch(); paint(); ui.scroller.scrollTo({ top: 0, behavior: 'smooth' }); typeHere(); };
   const setLogin = v => { Object.assign(ST, { acct: v, touched: true }); localStorage.setItem('bd.nt.acct', v); saveChoices(); paint(); typeHere(); };
   const setRunner = change => { const now = { ...picked(), ...change }; if (now.effort && !effortsOf(now.model).includes(now.effort)) now.effort = null; Object.assign(ST, now, { codex: codexLogin() }); saveChoices(); paint(); typeHere(); };
   const typeHere = () => { if (!IS_PHONE && ui && ST.view === 'new') setTimeout(() => ui.ta.focus({ preventScroll: true }), 0); };
@@ -49,14 +61,27 @@ FEAT.newchat = (() => {
       ...levels.map(v => ({ el: h('div', { class: 'mi' + (v === cur ? ' cur' : ''), onclick: () => { closeMenu(); setRunner({ effort: v }); } }, h('span', { class: 'ico' }, v === cur ? ico('check', 14) : ''), h('span', { class: 'k' }, v), effortBar(v, levels)) }))]);
   };
 
-  const pickerOpen = () => !!ui && !ui.pick.classList.contains('hidden');
-  const shutPicker = () => { if (ui) { ui.pick.classList.add('hidden'); ui.folder.setAttribute('aria-expanded', 'false'); } };
-  const renderPicker = () => ui.pickList.replaceChildren(...F.rows(ui.pickIn.value, c => h('div', { class: 'ntrow ns-prow' + (sameFolder(c, ST.folder) ? ' on' : ''), onclick: () => setFolder(c) }, F.tileOf(c), h('div', { class: 'ntn' }, h('div', { class: 'ntt' }, c.name), h('div', { class: 'nts' }, F.subOf(c))))));
-  const togglePicker = () => {
-    if (pickerOpen()) return shutPicker();
-    ui.pick.classList.remove('hidden'); ui.folder.setAttribute('aria-expanded', 'true');
-    ui.pickIn.value = ''; renderPicker();
-    if (!IS_PHONE) ui.pickIn.focus();
+  const searching = () => !!ui && ui.find.value.trim() !== '';
+  const clearSearch = () => { hit = 0; if (ui) ui.find.value = ''; };
+  const visible = () => S.projects.filter(p => !p.hidden);
+  const tile = (c, sub, first) => h('button', { class: 'nc-rec' + (sameFolder(c, ST.folder) ? ' on' : '') + (first ? ' hit' : ''), type: 'button', title: F.subOf(c), onclick: () => setFolder(c) }, F.tileOf(c), h('span', { class: 'nc-rn' }, h('b', null, c.name), sub ? h('span', null, sub) : null));
+  const grid = tiles => h('div', { class: 'nc-grid' }, tiles);
+  function renderList() {
+    const all = visible(), root = S.host.devRoot || '', q = ui.find.value.trim(), named = p => ({ ...F.fromProject(p), name: nameIn(p, all, root) });
+    const tabs = groupTabs(all), now = tabs.find(t => t.id === tab);
+    ui.tabs.replaceChildren(...[{ id: 'recent', name: 'Recent' }, ...tabs].map(t => h('button', { class: 'nc-tab' + (!q && t.id === (now ? tab : 'recent') ? ' on' : ''), type: 'button', onclick: () => { tab = t.id; clearSearch(); renderList(); } }, t.name, t.list ? h('span', { class: 'n' }, t.list.length) : null)));
+    if (q) {
+      const found = findProjects(all, q, root); hit = Math.max(0, Math.min(hit, found.length - 1));
+      ui.list.replaceChildren(found.length ? grid(found.map((p, i) => tile(named(p), [p.org, p.group].filter(Boolean).join(' / '), i === hit))) : h('div', { class: 'tsempty' }, 'No project matches'));
+      return;
+    }
+    if (!now) { ui.list.replaceChildren(grid([...cardFolders().filter(c => c.kind !== 'root').map(c => { const p = c.kind === 'project' && byId()[c.id]; return tile(p ? named(p) : c, c.org === c.name ? '' : c.org); }), tile({ ...F.ROOT(), name: 'No project' }, F.tilde(S.host.devRoot))])); return; }
+    const groups = [...new Set(now.list.map(p => now.org && p.group || ''))].sort();
+    ui.list.replaceChildren(...groups.flatMap(g => [g ? h('div', { class: 'nc-group' }, g.split('/').pop()) : null, grid([...(now.org && g === groups[0] ? [tile({ ...F.fromOrg(now.org), name: 'All of ' + now.org })] : []), ...now.list.filter(p => (now.org && p.group || '') === g).map(p => tile(named(p)))])]).filter(Boolean));
+  }
+  const findKey = ev => {
+    if (ev.key === 'Enter') { ev.preventDefault(); if (searching()) ui.list.querySelector('.nc-rec.hit')?.click(); }
+    else if (searching() && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) { ev.preventDefault(); hit += ev.key === 'ArrowDown' ? 1 : -1; renderList(); ui.list.querySelector('.hit')?.scrollIntoView({ block: 'nearest' }); }
   };
 
   function paint() {
@@ -66,14 +91,14 @@ FEAT.newchat = (() => {
     const modelLabel = now.model === 'default' ? 'Default model' : (modelOpts().find(([v]) => v === now.model) || [])[1] || now.model;
     ui.el.classList.toggle('nc-old', ST.view === 'old');
     ui.el.classList.toggle('nc-busy', ST.busy);
-    ui.folder.replaceChildren(F.tileOf(c, 'lg'), h('span', { class: 'nc-fn' }, h('b', null, c.name), h('span', null, F.subOf(c))), h('span', { class: 'nc-change' }, 'Change', ico('chevronDown', 14)));
+    ui.folder.replaceChildren(F.tileOf(c, 'lg'), h('span', { class: 'nc-fn' }, h('b', null, c.name), h('span', null, F.subOf(c))));
     ui.runner.replaceChildren(
       ...(multiAcct() ? [h('span', { class: 'seg nc-logins', title: lock ? 'this folder always uses this login (Settings → Accounts)' : 'login' }, acctBtns(login(), setLogin, lock, acctAllowed(c.cwd)))] : []),
       h('span', { class: 'mpick' },
-        h('button', { class: 'mpill', type: 'button', title: 'model', onclick: modelMenu }, ico('sparkle', 14), h('span', { class: 'ml' }, modelLabel), ico('chevronDown', 11)),
-        h('button', { class: 'mpill', type: 'button', title: 'effort', onclick: effortMenu }, now.effort ? effortBar(now.effort, effortsOf(now.model)) : null, h('span', { class: 'ml' }, now.effort || 'Default effort'), ico('chevronDown', 11))));
+        h('button', { class: 'mpill', type: 'button', title: 'model', onclick: modelMenu }, ico('chip', 14), h('span', { class: 'ml' }, modelLabel), ico('chevronDown', 11)),
+        h('button', { class: 'mpill', type: 'button', title: 'effort', onclick: effortMenu }, ico('brain', 14), h('span', { class: 'ml' }, now.effort || 'Default effort'), now.effort ? effortBar(now.effort, effortsOf(now.model)) : null, ico('chevronDown', 11))));
     ui.tip.replaceChildren(...(tip ? [h('button', { class: 'nc-tip', type: 'button', onclick: () => setFolder(tip) }, F.tileOf(tip), h('span', null, 'Looks like ', h('b', null, tip.name)), h('span', { class: 'nc-switch' }, 'Switch'))] : []));
-    ui.recent.replaceChildren(...cardFolders().map(f => h('button', { class: 'nc-rec' + (sameFolder(f, c) ? ' on' : ''), type: 'button', title: F.subOf(f), onclick: () => setFolder(f) }, F.tileOf(f), h('span', { class: 'nc-rn' }, h('b', null, f.name), h('span', null, f.org || F.subOf(f))))));
+    renderList();
     ui.files.replaceChildren(...ST.files.map(f => h('span', { class: 'tk-file', title: f.name }, f.url ? h('img', { src: f.url, alt: '' }) : fileIcon(f.name), h('span', { class: 'ns-fname' }, f.name), h('button', { class: 'x', type: 'button', title: 'remove', 'aria-label': 'Remove ' + f.name, onclick: () => { ST.files = ST.files.filter(x => x !== f); dropPreview(f); paint(); } }, ico('x', 11)))));
     ui.status.textContent = ST.error || ST.note;
     ui.status.className = 'nc-status' + (ST.error ? ' err' : ST.note ? '' : ' hidden');
@@ -110,7 +135,7 @@ FEAT.newchat = (() => {
     if (!text && !ST.files.length) { ui.ta.focus(); return; }
     const folder = ST.folder, target = F.targetOf(folder), account = login(), { model, effort } = picked(), ts = Date.now();
     const say = note => { Object.assign(ST, { note, error: '' }); paint(); };
-    ST.busy = true; ST.seq++; clearTimeout(ST.timer); shutPicker();
+    ST.busy = true; ST.seq++; clearTimeout(ST.timer);
     try {
       if (ST.files.length) { say('Uploading…'); await upload(target); }
       say(`Starting in ${folder.name}…`);
@@ -191,7 +216,7 @@ FEAT.newchat = (() => {
   }
   const searchInside = () => { const q = ui.oldIn.value.trim(); openPalette('search'); if (q) setTimeout(() => { const i = $('#pal-in'); if (i) { i.value = '? ' + q; i.dispatchEvent(new Event('input', { bubbles: true })); } }, 20); };
   function showView(view) {
-    ST.view = view; shutPicker(); paint();
+    ST.view = view; paint();
     if (view === 'new') return typeHere();
     OLD.acct = OLD.acct || login(); loadOld();
     if (!IS_PHONE) setTimeout(() => ui.oldIn.focus(), 0);
@@ -199,16 +224,13 @@ FEAT.newchat = (() => {
 
   function build() {
     const c = composer();
-    const folder = h('button', { class: 'nc-folder', type: 'button', title: 'where the chat starts', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', onclick: togglePicker });
-    const pickList = h('div', { class: 'ns-picklist' });
-    const pickIn = h('input', { class: 'txt', placeholder: 'Search projects and folders…', autocomplete: 'off', oninput: () => renderPicker(), onkeydown: ev => { if (ev.key === 'Enter') { ev.preventDefault(); pickList.querySelector('.ntrow')?.click(); } } });
-    const pick = h('div', { class: 'nc-pick hidden' }, pickIn, pickList);
-    const runner = h('div', { class: 'nc-runner' }), tip = h('div', { class: 'nc-tips' }), recent = h('div', { class: 'nc-recent' });
+    const folder = h('div', { class: 'nc-folder' });
+    const find = h('input', { class: 'txt', placeholder: 'Find a project…', autocomplete: 'off', 'aria-label': 'Find a project', oninput: () => { hit = 0; renderList(); }, onkeydown: findKey, onfocus: () => { if (IS_PHONE) setTimeout(() => find.scrollIntoView({ block: 'start', behavior: 'smooth' }), 300); } });
+    const runner = h('div', { class: 'nc-runner' }), tip = h('div', { class: 'nc-tips' }), tabs = h('div', { class: 'nc-tabs' }), list = h('div', { class: 'nc-list' });
     const fresh = h('div', { class: 'nc nc-fresh' },
-      h('h2', { class: 'nc-title' }, 'Start in'),
-      h('div', { class: 'nc-setup' }, h('div', { class: 'nc-set' }, folder, runner), IS_PHONE ? null : pick, tip),
-      h('div', { class: 'nc-sec' }, 'Recent'), recent,
-      h('button', { class: 'nc-more', type: 'button', onclick: () => showView('old') }, ico('clock', 15), 'Continue an old chat', ico('chevronRight', 13)));
+      h('div', { class: 'nc-top' }, h('h2', { class: 'nc-title' }, 'Start in'), h('button', { class: 'nc-more', type: 'button', onclick: () => showView('old') }, ico('clock', 15), 'Continue an old chat', ico('chevronRight', 13))),
+      h('div', { class: 'nc-set' }, folder, runner), tip,
+      h('label', { class: 'nc-find' }, ico('search', 16), find), tabs, list);
     const oldLogins = h('span', { class: 'seg nc-logins' }), oldList = h('div', { class: 'ns-hist' });
     const oldIn = h('input', { class: 'txt', placeholder: 'Search past conversations — title, prompt, project, folder…', autocomplete: 'off', oninput: () => { clearTimeout(OLD.timer); OLD.timer = setTimeout(loadOld, 250); }, onkeydown: async ev => { if (ev.key !== 'Enter') return; ev.preventDefault(); await loadOld(); oldList.querySelector('.ns-hrow')?.click(); } });
     const past = h('div', { class: 'nc nc-past' },
@@ -216,9 +238,8 @@ FEAT.newchat = (() => {
       h('div', { class: 'ns-sbar' }, oldIn, h('button', { class: 'btn sm ghost ns-deep', type: 'button', title: 'full-text search inside every conversation (both accounts)', onclick: searchInside }, gl('⌕ Search inside conversations'))),
       oldList);
     const scroller = h('div', { class: 'cscroll' }, fresh, past), pane = $('#term-new');
-    ui = { ...c, folder, runner, tip, recent, pick, pickIn, pickList, oldIn, oldList, oldLogins, el: pane };
-    pane.replaceChildren(...[scroller, IS_PHONE ? pick : null, c.composer].filter(Boolean));
-    pane.addEventListener('pointerdown', ev => { if (pickerOpen() && !pick.contains(ev.target) && !folder.contains(ev.target)) shutPicker(); });
+    ui = { ...c, folder, runner, tip, find, tabs, list, scroller, oldIn, oldList, oldLogins, el: pane };
+    pane.replaceChildren(...[scroller, c.composer]);
     dropZone(pane, scroller); dropZone(pane, c.composer);
     c.ta.value = loadDraft(DRAFT);
   }
@@ -246,10 +267,11 @@ FEAT.newchat = (() => {
     if (!ui) build();
     ui.grow(); showView(ST.view);
   }
-  function open(tab, text, opts = {}) {
+  function open(view, text, opts = {}) {
     if (UI.drawer) closeDrawer();
-    ST.view = tab === 'resume' ? 'old' : 'new';
+    ST.view = view === 'resume' ? 'old' : 'new';
     if (ST.busy) { if (text || opts.project || opts.here) toast('Another chat is still starting. Try again in a moment.', 'err'); return show(); }
+    tab = 'recent'; clearSearch();
     const message = choose(TERM.open && !(IS_PHONE && TERM.showList) ? TERM.active : null, text, opts);
     saveDraft(DRAFT, message);
     if (ui) ui.ta.value = message;
@@ -259,9 +281,9 @@ FEAT.newchat = (() => {
 
   document.addEventListener('keydown', ev => {
     if (ev.key !== 'Escape' || !onScreen() || PAL.open || UI.menuOpen || UI.drawer || modalOpen() || document.body.classList.contains('recording')) return;
-    if (!pickerOpen() && ST.view === 'new') return;
+    if (!searching() && ST.view === 'new') return;
     ev.preventDefault(); ev.stopPropagation();
-    if (pickerOpen()) { shutPicker(); typeHere(); } else showView('new');
+    if (ST.view === 'new') { clearSearch(); renderList(); typeHere(); } else showView('new');
   }, true);
 
   return { open, show, holds: () => ST.busy || ST.files.length > 0 };

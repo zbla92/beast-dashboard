@@ -614,7 +614,7 @@ document.addEventListener('touchmove', e => {
   if (!TERM.open) return;
   const field = e.target.closest?.('textarea');
   if (field && e.cancelable && e.touches.length === 1 && cannotScroll(field, e.touches[0].clientY - touchY)) { e.preventDefault(); return; }
-  const ok = e.target.closest && e.target.closest('.cscroll, .nc-pick, #term-list, .termside, .rail-list, textarea, .tsel, .chpath, .modal .box, .drawer, .sbody, .logbox, .recbar-text, .qchip-rows, #menu');
+  const ok = e.target.closest && e.target.closest('.cscroll, #term-list, .termside, .rail-list, textarea, .tsel, .chpath, .modal .box, .drawer, .sbody, .logbox, .recbar-text, .qchip-rows, #menu');
   if (!ok || (ok.id === 'menu' && ok.scrollHeight <= ok.clientHeight)) e.preventDefault();
 }, { passive: false });
 // ---------- mobile keyboard vs. terminal panel ----------

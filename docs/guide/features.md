@@ -120,11 +120,11 @@ An image written as Markdown, `![chart](~/Downloads/chart.png)`, shows as a smal
 ### Start anywhere, pick up anything
 
 **New chat** — the large button opens an empty chat over the whole window. The folder, login, model and
-effort stand at the top, your recent projects under them, the message box at the bottom. Nothing starts
+effort stand at the top, a search over all your projects and a tab for each group under them, the message box at the bottom. Nothing starts
 until you send the first message, so changing any of them costs nothing. When your words point at another
 project, a button offers to switch to it. **Continue an old chat** lists past conversations on the same screen.
 
-![New chat: the folder, login, model and effort at the top, recent projects, and the message box](../screenshots/new-chat.png)
+![New chat: the folder, login, model and effort at the top, project search with recent projects, and the message box](../screenshots/new-chat.png)
 
 **Code** — every repo with pending changes or unpushed commits, grouped by org; repos that sit in
 one folder form a set, worktrees of the same branch across repos form a group. Pick a scope to see
