@@ -7,8 +7,8 @@ const vm = require('node:vm');
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
 const app = read('app.js'), src = read('f-newchat.js'), html = read('index.html');
 const helpers = src.slice(src.indexOf('  const sameFolder ='), src.indexOf('  const ST ='));
-const { sameFolder, uniqueFolders, startFolder, suggestion, loginFor, joinText, withFiles, nameIn, findProjects, groupTabs } =
-  vm.runInNewContext(`${helpers};({ sameFolder, uniqueFolders, startFolder, suggestion, loginFor, joinText, withFiles, nameIn, findProjects, groupTabs })`);
+const { sameFolder, uniqueFolders, startFolder, suggestion, loginFor, joinText, nameIn, findProjects, groupTabs } =
+  vm.runInNewContext(`${helpers};({ sameFolder, uniqueFolders, startFolder, suggestion, loginFor, joinText, nameIn, findProjects, groupTabs })`);
 
 const alpha = { kind: 'project', id: 'alpha' }, beta = { kind: 'project', id: 'beta' }, root = { kind: 'root' };
 
@@ -45,12 +45,6 @@ test('text handed to the screen is added to an unsent message', () => {
   assert.strictEqual(joinText('half a thought\n', 'new'), 'half a thought\n\nnew');
 });
 
-test('attached files go with the first message', () => {
-  assert.strictEqual(withFiles('look', []), 'look');
-  assert.strictEqual(withFiles('look', ['/a', '/b']), 'look\n\n/a\n/b');
-  assert.strictEqual(withFiles('', ['/a']), '📎 /a');
-});
-
 test('projects are found by any words of their folder, and same names are told apart', () => {
   const p = (path, name, org, group) => ({ path: '/dev/' + path, name, dirName: name, org, group });
   const list = [p('one/shop/web', 'web', 'one', 'shop'), p('one/blog/web', 'web', 'one', 'blog'), p('one/webhooks', 'webhooks', 'one'), p('two/tools', 'tools', 'two'), p('notes', 'notes', 'notes')];
@@ -62,14 +56,62 @@ test('projects are found by any words of their folder, and same names are told a
   assert.deepStrictEqual(Array.from(groupTabs(list), t => [t.name, t.list.length].join(' ')), ['one 3', 'two 1', 'Other 1']);
 });
 
-test('nothing starts before the message is sent', () => {
-  const send = src.slice(src.indexOf('async function send()'), src.indexOf('function composer()'));
-  assert.strictEqual(src.split("'chat-new'").length, 2);
-  assert.match(send, /api\('chat-new'/);
-  assert.match(send, /openTerm\(r\.name, \{ chat: true, replace: true \}\)/);
+const openChat = async ({ draft = '', answer = { name: 'chat-1' }, away = false, picked = { model: 'default', effort: null } } = {}) => {
+  const body = src.slice(src.indexOf('  async function openChat()'), src.indexOf('  function dayGroup('));
+  const log = [], drafts = { _new: draft }, folder = { ...alpha, name: 'Alpha' };
+  const ctx = {
+    ST: { busy: false, folder, error: '', seq: 0 }, DRAFT: '_new', RECENT: 'r', CARDS: 12, IS_PHONE: false, F: { targetOf: c => ({ kind: c.kind, id: c.id }) },
+    login: () => 'personal', picked: () => picked, loadDraft: k => drafts[k] || '', saveDraft: (k, v) => { drafts[k] = v; }, clearTimeout() {}, typeInto() {}, paint() {}, write() {}, uniqueFolders, recentUsed: () => [],
+    onScreen: () => !away, forgetChoices() {}, toast: (...a) => log.push(['toast', ...a]), openTerm: (name, o) => log.push(['open', name, { ...o }]),
+    api: async (path, b) => { log.push([path, JSON.parse(JSON.stringify(b))]); if (answer instanceof Error) throw answer; return answer; },
+  };
+  await vm.runInNewContext(`${body};openChat()`, ctx);
+  return { log, drafts, ST: ctx.ST };
+};
+
+test('Open chat opens an empty chat with the picked folder, login, model and effort', async () => {
+  const { log, ST } = await openChat({ picked: { model: 'opus', effort: 'high' } });
+  assert.deepStrictEqual(log, [
+    ['chat-new', { empty: true, account: 'personal', target: { kind: 'project', id: 'alpha' }, model: 'opus', effort: 'high' }],
+    ['open', 'chat-1', { chat: true, replace: true }],
+  ]);
+  assert.strictEqual(ST.busy, false);
+  assert.deepStrictEqual((await openChat()).log[0][1], { empty: true, account: 'personal', target: { kind: 'project', id: 'alpha' } });
 });
 
-test('the empty chat is its own place in the history and survives a reload', () => {
+test('text handed to the screen waits in the opened chat and is never sent by itself', async () => {
+  const { log, drafts } = await openChat({ draft: 'look at the logs' });
+  assert.ok(!('text' in log[0][1]));
+  assert.deepStrictEqual(drafts, { _new: '', 'chat-1': 'look at the logs' });
+});
+
+test('a chat that does not open keeps the text and says why, and one that opens after you left does not pull you back', async () => {
+  const failed = await openChat({ draft: 'keep me', answer: new Error('the chat did not start') });
+  assert.strictEqual(failed.drafts._new, 'keep me');
+  assert.strictEqual(failed.ST.error, 'Could not open the chat: the chat did not start');
+  assert.strictEqual(failed.ST.busy, false);
+  assert.deepStrictEqual((await openChat({ away: true })).log.at(-1), ['toast', 'Chat opened in Alpha', 'ok']);
+});
+
+test('the opened chat takes the typing as soon as its box is drawn, unless you went to another chat', () => {
+  const body = src.slice(src.indexOf('  function typeInto('), src.indexOf('  async function openChat()'));
+  const focusedAfter = (drawnAt, active = 'chat-1') => {
+    let looks = 0, focused = 0;
+    const box = { focus() { focused = looks; } };
+    vm.runInNewContext(`${body};typeInto('chat-1')`, { TERM: { active }, $: () => ++looks >= drawnAt ? box : null, setTimeout: f => f() });
+    return focused;
+  };
+  assert.strictEqual(focusedAfter(1), 1);
+  assert.strictEqual(focusedAfter(5), 5);
+  assert.strictEqual(focusedAfter(1e6), 0);
+  assert.strictEqual(focusedAfter(1, 'chat-2'), 0);
+});
+
+test('the screen has no message box of its own', () => {
+  assert.doesNotMatch(src, /h\('textarea'|cbox2/);
+});
+
+test('the New chat screen is its own place in the history and survives a reload', () => {
   const from = app.indexOf("const NEW_CHAT = '+new'");
   const curLoc = app.slice(from, app.indexOf('\n}', from) < 0 ? undefined : app.indexOf('\n', app.indexOf('function curLoc()')));
   const at = (TERM, IS_PHONE = false) => vm.runInNewContext(`${curLoc};curLoc().t`, { TERM, IS_PHONE, UI: { view: 'home' } });

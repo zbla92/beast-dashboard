@@ -1,5 +1,11 @@
 # What's new
 
+## 4.7.2
+
+- **New chat: choose, open, then type.** The screen is only for choosing the project, login, model and effort. **Open
+  chat** opens an empty chat, where you type as in any other. With the keyboard: a few letters, Enter to choose, Enter to
+  open. **Removed:** the message box on the New chat screen.
+
 ## 4.7.1
 
 - **Settings says when the rules are saved.** *Add*, *Update* and *Remove* in **How Claude works** did their job without

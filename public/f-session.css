@@ -11,11 +11,6 @@
 .nsbox .sh { display: flex; align-items: center; gap: 10px; }
 .nsbox .sh h3 { margin: 0; }
 .ns-send { flex: none; height: 38px; padding: 0 16px; white-space: nowrap; }
-.ns-files { margin-top: 0; flex: none; max-height: 132px; overflow-y: auto; }
-.ns-files:empty { display: none; }
-.ns-files .tk-file { min-width: 0; }
-.ns-files .ns-fname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ns-files.tk-files.edit img { flex: none; height: 28px; width: 28px; border-radius: var(--r-sm); }
 .ns-picklist { overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
 .ns-picklist .tsec { padding: 10px 6px 4px; font-size: var(--fs-xs); }
 .ns-prow { padding: 7px 8px; }

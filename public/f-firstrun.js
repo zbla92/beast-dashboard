@@ -65,7 +65,7 @@ FEAT.firstrun = (() => {
 
   const chat = () => ({
     title: 'First chat', done: run().chat, result: 'Started',
-    body: () => [say('Pick a project and say what you want done, in your own words. The chat starts when you send it.'), h('div', { class: 'fr-row' }, button('New chat', () => newSessionModal('new')))],
+    body: () => [say('Pick a project, open the chat and say what you want done, in your own words.'), h('div', { class: 'fr-row' }, button('New chat', () => newSessionModal('new')))],
   });
 
   function phone() {

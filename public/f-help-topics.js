@@ -709,7 +709,7 @@ const HELP = [
       {
         h: 'Which account a chat uses',
         md: [
-          '- **New chat** starts on the account the chosen folder usually runs on. Pick another one next to the model and effort; nothing starts until you send the first message.',
+          '- **New chat** starts on the account the chosen folder usually runs on. Pick another one next to the model and effort, then press **Open chat**.',
           '- **Continue an old chat**, on the same screen, lists the past conversations of the account you pick there.',
           '- Usage limits and the 5-hour window are shown per account.',
           '- **Start the 5-hour window** (per account, in the same section) sends one tiny message at a time you set, so the window is already running when your work starts.',

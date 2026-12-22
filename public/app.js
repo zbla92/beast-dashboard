@@ -623,7 +623,7 @@ const VV = window.visualViewport, TOUCH = window.matchMedia && window.matchMedia
 const KB_MIN_HEIGHT = 150, KB_WIDTH_SLACK = 2, KB = { base: 0, width: 0, expected: 0, until: 0, leaving: 0 };
 const keyboardUp = (base, seen, typing) => typing && base - seen > KB_MIN_HEIGHT;
 const nextKb = (kb, seen, width, textFocused) => ({ width, base: textFocused && Math.abs(width - kb.width) <= KB_WIDTH_SLACK ? Math.max(kb.base, seen) : seen });
-const KB_KEY = 'bd.kbHeight', KB_WAIT_MS = 700, TEXT_FIELD = 'input, textarea, [contenteditable]', COMPOSING = ':is(#term-chat, #term-new):not(.hidden) :is(.cbox2, .qchips, .askother)';
+const KB_KEY = 'bd.kbHeight', KB_WAIT_MS = 700, TEXT_FIELD = 'input, textarea, [contenteditable]', COMPOSING = '#term-chat:not(.hidden) :is(.cbox2, .qchips, .askother)';
 const kbHeights = () => { try { return JSON.parse(localStorage.getItem(KB_KEY)) || {}; } catch { return {}; } };
 function rememberKeyboard(height) {
   const all = kbHeights(), width = Math.round(VV.width); if (all[width] === height) return;
@@ -891,7 +891,7 @@ async function claudeMenu(ev, p) {
   const wt = account => { const name = prompt('Name for the new git worktree + branch (e.g. feat-login):'); if (name && name.trim()) startClaude(p, account, { worktree: name.trim() }); };
   openMenu({ currentTarget: anchor }, [
     { header: 'New chat' },
-    ...accts.map(a => ({ label: two ? acctName(a) : 'New chat', sub: 'type the first message', icon: '◇', onclick: () => newSessionModal('new', '', { project: p.id, account: a }) })),
+    ...accts.map(a => ({ label: two ? acctName(a) : 'New chat', sub: 'open an empty chat', icon: '◇', onclick: () => newSessionModal('new', '', { project: p.id, account: a }) })),
     mine.length ? 'sep' : null,
     ...mine.map(s => ({ label: nice(s.name), sub: (s.claude && (stateLabel(s.claude) + (s.claude.title ? ' · ' + s.claude.title : ''))) || 'running → open', icon: '●', cur: true, onclick: () => openTerm(s.name) })),
     'sep',
@@ -1874,11 +1874,8 @@ function voiceButton(ta, chatKey) {
   let rec = null, final = '', interim = '', active = false, restarts = [], settle = null;
   let ov = null, ovText = null, ovTime = null, ovTimer = null, t0 = 0, ovStatus = null;
   const lk = 'bd.vlang.' + (chatKey || '_');
-  const fresh = chatKey === '_new';
-  let chosen = 'en';
-  const vlang = () => { if (fresh) return chosen; try { return localStorage.getItem(lk) === 'sr' ? 'sr' : 'en'; } catch { return 'en'; } };
-  const setVlang = v => { if (fresh) { chosen = v; return; } try { v === 'sr' ? localStorage.setItem(lk, v) : localStorage.removeItem(lk); } catch {} };
-  b.moveLang = name => { if (fresh && chosen === 'sr') try { localStorage.setItem('bd.vlang.' + name, 'sr'); } catch {} };
+  const vlang = () => { try { return localStorage.getItem(lk) === 'sr' ? 'sr' : 'en'; } catch { return 'en'; } };
+  const setVlang = v => { try { v === 'sr' ? localStorage.setItem(lk, v) : localStorage.removeItem(lk); } catch {} };
   const speechLang = () => vlang() === 'sr' ? 'sr-RS' : 'en-US';
   const boxNow = () => ta.isConnected ? ta : [...document.querySelectorAll('[data-chat] .creply')].find(x => x.closest('[data-chat]').dataset.chat === chatKey);
   const placeBar = () => {
@@ -2726,7 +2723,7 @@ document.addEventListener('keydown', e => {
   if (PAL.open) return;   // the palette handles its own keys
   if (e.key === 'Escape') { if (!$('#modal').classList.contains('hidden')) $('#modal').classList.add('hidden'); else if (UI.menuOpen) closeMenu(); else if (UI.drawer) closeDrawer(); else if (TERM.open) closeTermPanel(); else if (UI.view === 'code' && FEAT.code?.back(true)) {} else if (UI.view !== 'home') goView('home'); } // drawer before term: the Changes drawer can sit on top of the terminal
   if (typing || !TERM.open || UI.drawer || UI.menuOpen || (IS_PHONE && TERM.showList) || document.body.classList.contains('recording') || !$('#modal').classList.contains('hidden')) return;
-  const pane = $(TERM.draft ? '#term-new' : '#term-chat'); const reply = pane && !pane.classList.contains('hidden') && (TERM.draft || pane.dataset.chat === TERM.active) && pane.querySelector('.creply');
+  const pane = $('#term-chat'); const reply = TERM.draft ? $('#term-new .nc-find .txt') : pane && !pane.classList.contains('hidden') && pane.dataset.chat === TERM.active && pane.querySelector('.creply');
   if (!reply || reply.disabled) return;
   if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 'v' || e.key === 'V')) { reply.focus(); return; }
   if (e.key === ' ' && ae && ae.closest('button, a, [role=button]')) return;
@@ -2743,7 +2740,7 @@ function paletteItems() {
   for (const it of S3.claude) items.push({ kind: 'claude', label: isNewChat(it.name) ? chatTitle(it.claude) : it.project + (it.name.match(/-wt-([^-]+)/) ? ' · ' + it.name.match(/-wt-([^-]+)/)[1] : '') + (instNum(it) ? ' #' + instNum(it) : ''), sub: (it.claude ? (STATE_LABEL[it.claude.state] || '') + (it.claude.title ? ' · ' + it.claude.title : '') : '') || it.name, tag: it.account, icon: STATE_ICON[it.claude?.state] || '✦', cls: 'st-' + (it.claude?.state || 'unknown'), hay: [it.project, it.name, it.claude?.label, it.claude?.title, it.claude?.firstPrompt, it.claude?.lastPrompt, it.account].join(' '), run: () => openTerm(it.name), rank: 1 });
   for (const it of S3.dev) items.push({ kind: 'dev', label: (it.rename || it.project) + ' · ' + it.label, sub: it.ports.map(p => ':' + p.port).join(' ') || it.name, icon: '▶', hay: [it.rename, it.project, it.label, it.name].join(' '), run: () => openTerm(it.name), rank: 10 });
   for (const it of S3.other) items.push({ kind: 'other', label: it.rename || it.name, sub: it.rename ? it.name + ' · ' + it.cwd : it.cwd, icon: '⌨', hay: [it.rename, it.name, it.cwd].join(' '), run: () => openTerm(it.name), rank: 11 });
-  items.push({ kind: 'action', label: 'New chat', sub: 'pick a folder and type the first message', icon: '＋', hay: 'new chat session claude start', run: () => newSessionModal('new'), rank: 28 },
+  items.push({ kind: 'action', label: 'New chat', sub: 'pick a folder and open an empty chat', icon: '＋', hay: 'new chat session claude start', run: () => newSessionModal('new'), rank: 28 },
     { kind: 'action', label: 'Continue an old chat', sub: 'past conversations, with search', icon: '↺', hay: 'resume history past conversation old chat', run: () => newSessionModal('resume'), rank: 28 },
     { kind: 'action', label: 'Terminals panel', sub: 'full-screen terminal view', icon: '⛶', hay: 'terminals panel', run: () => $('#btn-shell').click(), rank: 31 },
     { kind: 'action', label: 'Tunnels', sub: 'exposed ports', icon: '⇄', hay: 'tunnels ports expose socat', run: () => { UI.showTunnels = true; renderTunnels(); }, rank: 32 },

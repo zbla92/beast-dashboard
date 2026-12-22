@@ -63,11 +63,11 @@ needs you, **Snooze** keeps it quiet for an hour or until the morning.
 
 ## Start a chat
 
-![New chat: the folder, login, model and effort at the top, project search with recent projects, and the message box](../screenshots/new-chat.png)
+![New chat: the folder, login, model and effort with the Open chat button, and project search with recent projects](../screenshots/new-chat.png)
 
-Press the large **New chat** button, choose the folder, write what you want done in your own words and send it. Nothing
-runs before that, so you can change the folder, login, model and effort as often as you like. When your words point at
-another project, *Looks like …* offers to switch.
+Press the large **New chat** button, choose the project and press **Open chat**. An empty chat opens; write what you want
+done in your own words and send it. The login, model and effort stand next to the project if you want others than usual.
+Without the mouse: type a few letters of the project, press Enter to choose it and Enter again to open.
 
 To carry on with something older, press **Continue an old chat** on the same screen: every past conversation is there. Or
 press **⌘K** (Ctrl+K), which jumps to any session or project; `? words` searches in all conversations.

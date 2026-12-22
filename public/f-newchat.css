@@ -1,6 +1,6 @@
 .nc { display: flex; flex-direction: column; gap: 14px; }
 .nc-fresh { padding-top: clamp(8px, 9vh, 96px); }
-.nc-past, .nc-old .nc-fresh, .nc-old > .cbox2 { display: none; }
+.nc-past, .nc-old .nc-fresh { display: none; }
 .nc-old .nc-past { display: flex; }
 .nc-busy .nc-fresh { opacity: .5; pointer-events: none; }
 .nc-title { margin: 0; font-size: 26px; font-weight: 650; letter-spacing: -.02em; line-height: 1.2; }
@@ -39,10 +39,12 @@
 .nc-more { flex: none; display: inline-flex; align-items: center; gap: 8px; margin-right: -10px; padding: 8px 10px; border: 0; border-radius: var(--r); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .nc-more:hover { background: var(--fill); color: var(--text); }
 
-.nc-status { padding: 0 2px 8px; color: var(--muted); font-size: var(--fs-sm); }
-.nc-status.err { color: var(--red); }
-.nc-status.hidden { display: none; }
-#term-new .ns-files { padding-bottom: 8px; }
+.nc-open { flex: none; height: 42px; padding: 0 22px; border-radius: 12px; font-size: var(--fs-md); font-weight: 600; }
+.nc-waiting { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-sm); }
+.nc-wt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-wt b { color: var(--text); font-weight: 500; }
+.nc-status { padding: 10px 18px; border-top: 1px solid var(--line); color: var(--red); font-size: var(--fs-sm); }
+.nc-waiting:empty, .nc-status:empty { display: none; }
 
 .nc-phead { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .nc-phead .nc-title { flex: 1; font-size: 20px; }
@@ -54,7 +56,8 @@
 @media (max-width: 900px) {
   .nc { gap: 12px; }
   .nc-fresh { padding-top: 4px; }
-  .nc-folder { padding: 12px 14px; gap: 12px; }
+  .nc-folder { flex-wrap: wrap; padding: 12px 14px; gap: 12px; }
+  .nc-open { width: 100%; height: 48px; }
   .nc-runner { padding: 12px 14px; }
   .nc-runner .mpill { height: 40px; }
   .nc-runner .mpill .ico:first-child { display: block; }

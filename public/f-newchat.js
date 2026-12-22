@@ -23,9 +23,8 @@ FEAT.newchat = (() => {
     const own = p => p.org && (sizes[p.org] > 1 || p.org !== p.dirName);
     return [...[...new Set(list.filter(own).map(p => p.org))].sort().map(org => ({ id: 'org:' + org, name: org, org, list: list.filter(p => p.org === org) })), { id: 'other', name: 'Other', list: list.filter(p => !own(p)) }].filter(t => t.list.length);
   };
-  const withFiles = (text, paths) => !paths.length ? text : text ? text + '\n\n' + paths.join('\n') : '📎 ' + paths.join(' ');
 
-  const ST = { view: 'new', folder: null, manual: false, touched: false, acct: null, codex: null, model: 'default', effort: null, files: [], busy: false, note: '', error: '', guess: null, seq: 0, timer: 0 };
+  const ST = { view: 'new', folder: null, manual: false, touched: false, acct: null, codex: null, model: 'default', effort: null, busy: false, error: '', guess: null, seq: 0, timer: 0 };
   const OLD = { acct: null, seq: 0, timer: 0 };
   let ui = null, tab = 'recent', hit = 0;
 
@@ -49,10 +48,10 @@ FEAT.newchat = (() => {
   const modelOpts = () => codex() ? [['default', 'Default', 'login default'], ...(codexModels(login()) || []).map(m => [m.id, m.name, m.id])] : [MODEL_OPTS.at(-1), ...MODEL_OPTS.slice(0, -1)].map(([v, l]) => [v, l, MODEL_SUB[v]]);
   const effortsOf = model => { if (!codex()) return EFFORT_OPTS.map(([v]) => v); const list = codexModels(login()) || []; return (list.find(m => model === 'default' ? m.isDefault : m.id === model) || {}).efforts || []; };
 
-  const setFolder = c => { Object.assign(ST, { folder: c, manual: true, guess: null }); saveChoices(); clearSearch(); paint(); ui.scroller.scrollTo({ top: 0, behavior: 'smooth' }); typeHere(); };
-  const setLogin = v => { Object.assign(ST, { acct: v, touched: true }); localStorage.setItem('bd.nt.acct', v); saveChoices(); paint(); typeHere(); };
-  const setRunner = change => { const now = { ...picked(), ...change }; if (now.effort && !effortsOf(now.model).includes(now.effort)) now.effort = null; Object.assign(ST, now, { codex: codexLogin() }); saveChoices(); paint(); typeHere(); };
-  const typeHere = () => { if (!IS_PHONE && ui && ST.view === 'new') setTimeout(() => ui.ta.focus({ preventScroll: true }), 0); };
+  const setFolder = c => { Object.assign(ST, { folder: c, manual: true, guess: null }); saveChoices(); clearSearch(); paint(); ui.scroller.scrollTo({ top: 0, behavior: 'smooth' }); findHere(); };
+  const setLogin = v => { Object.assign(ST, { acct: v, touched: true }); localStorage.setItem('bd.nt.acct', v); saveChoices(); paint(); findHere(); };
+  const setRunner = change => { const now = { ...picked(), ...change }; if (now.effort && !effortsOf(now.model).includes(now.effort)) now.effort = null; Object.assign(ST, now, { codex: codexLogin() }); saveChoices(); paint(); findHere(); };
+  const findHere = () => { if (!IS_PHONE && ui && ST.view === 'new') setTimeout(() => ui.find.focus({ preventScroll: true }), 0); };
 
   const modelMenu = ev => openMenu(ev, [{ header: 'Model' }, ...modelOpts().map(([v, l, sub]) => ({ label: l, sub, icon: v === picked().model ? ico('check', 14) : '', cur: v === picked().model, onclick: () => setRunner({ model: v }) }))]);
   const effortMenu = ev => {
@@ -80,7 +79,7 @@ FEAT.newchat = (() => {
     ui.list.replaceChildren(...groups.flatMap(g => [g ? h('div', { class: 'nc-group' }, g.split('/').pop()) : null, grid([...(now.org && g === groups[0] ? [tile({ ...F.fromOrg(now.org), name: 'All of ' + now.org })] : []), ...now.list.filter(p => (now.org && p.group || '') === g).map(p => tile(named(p)))])]).filter(Boolean));
   }
   const findKey = ev => {
-    if (ev.key === 'Enter') { ev.preventDefault(); if (searching()) ui.list.querySelector('.nc-rec.hit')?.click(); }
+    if (ev.key === 'Enter') { ev.preventDefault(); if (searching()) ui.list.querySelector('.nc-rec.hit')?.click(); else openChat(); }
     else if (searching() && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) { ev.preventDefault(); hit += ev.key === 'ArrowDown' ? 1 : -1; renderList(); ui.list.querySelector('.hit')?.scrollIntoView({ block: 'nearest' }); }
   };
 
@@ -91,7 +90,7 @@ FEAT.newchat = (() => {
     const modelLabel = now.model === 'default' ? 'Default model' : (modelOpts().find(([v]) => v === now.model) || [])[1] || now.model;
     ui.el.classList.toggle('nc-old', ST.view === 'old');
     ui.el.classList.toggle('nc-busy', ST.busy);
-    ui.folder.replaceChildren(F.tileOf(c, 'lg'), h('span', { class: 'nc-fn' }, h('b', null, c.name), h('span', null, F.subOf(c))));
+    ui.folder.replaceChildren(F.tileOf(c, 'lg'), h('span', { class: 'nc-fn' }, h('b', null, c.name), h('span', null, F.subOf(c))), ui.open);
     ui.runner.replaceChildren(
       ...(multiAcct() ? [h('span', { class: 'seg nc-logins', title: lock ? 'this folder always uses this login (Settings → Accounts)' : 'login' }, acctBtns(login(), setLogin, lock, acctAllowed(c.cwd)))] : []),
       h('span', { class: 'mpick' },
@@ -99,28 +98,14 @@ FEAT.newchat = (() => {
         h('button', { class: 'mpill', type: 'button', title: 'effort', onclick: effortMenu }, ico('brain', 14), h('span', { class: 'ml' }, now.effort || 'Default effort'), now.effort ? effortBar(now.effort, effortsOf(now.model)) : null, ico('chevronDown', 11))));
     ui.tip.replaceChildren(...(tip ? [h('button', { class: 'nc-tip', type: 'button', onclick: () => setFolder(tip) }, F.tileOf(tip), h('span', null, 'Looks like ', h('b', null, tip.name)), h('span', { class: 'nc-switch' }, 'Switch'))] : []));
     renderList();
-    ui.files.replaceChildren(...ST.files.map(f => h('span', { class: 'tk-file', title: f.name }, f.url ? h('img', { src: f.url, alt: '' }) : fileIcon(f.name), h('span', { class: 'ns-fname' }, f.name), h('button', { class: 'x', type: 'button', title: 'remove', 'aria-label': 'Remove ' + f.name, onclick: () => { ST.files = ST.files.filter(x => x !== f); dropPreview(f); paint(); } }, ico('x', 11)))));
-    ui.status.textContent = ST.error || ST.note;
-    ui.status.className = 'nc-status' + (ST.error ? ' err' : ST.note ? '' : ' hidden');
-    ui.ta.placeholder = codex() ? 'Message Codex…' : 'What should Claude do?';
-    ui.ta.readOnly = ST.busy; ui.ta.disabled = ST.view === 'old'; ui.send.disabled = ST.busy; if (ui.mic) ui.mic.disabled = ST.busy;
+    const waiting = loadDraft(DRAFT).trim();
+    ui.waiting.replaceChildren(...(waiting ? [h('span', { class: 'nc-wt', title: waiting }, 'Goes into the chat for you to send: ', h('b', null, waiting)), h('button', { class: 'btn sm ghost icon', type: 'button', title: 'leave it out', 'aria-label': 'Leave the text out', onclick: () => { saveDraft(DRAFT, ''); ST.guess = null; paint(); findHere(); } }, ico('x', 13))] : []));
+    ui.status.textContent = ST.error;
+    ui.open.disabled = ST.busy; ui.open.textContent = ST.busy ? 'Opening…' : 'Open chat';
   }
 
-  const dropPreview = f => { if (f.url) URL.revokeObjectURL(f.url); };
-  const attachFiles = chosen => {
-    if (ST.busy) return;
-    for (const file of [...chosen].filter(Boolean)) {
-      if (tooBigToUpload(file)) { toast(tooBigToUpload(file), 'err'); continue; }
-      ST.files.push({ file, name: file.name || 'pasted image', url: localPreviewUrl(file), path: null, uploadedFor: null });
-    }
-    paint(); typeHere();
-  };
-  const upload = async target => {
-    const key = JSON.stringify(target);
-    for (const f of ST.files) if (f.uploadedFor !== key) { f.path = await uploadFile(f.file, { target }); f.uploadedFor = key; }
-  };
   const guess = () => {
-    clearTimeout(ST.timer); const n = ++ST.seq, text = ui.ta.value.trim();
+    clearTimeout(ST.timer); const n = ++ST.seq, text = loadDraft(DRAFT).trim();
     if (ST.manual) return;
     if (!text) { if (ST.guess) { ST.guess = null; paint(); } return; }
     ST.timer = setTimeout(async () => {
@@ -129,55 +114,25 @@ FEAT.newchat = (() => {
     }, 300);
   };
 
-  async function send() {
-    const text = ui.ta.value.trim();
-    if (ST.busy) return;
-    if (!text && !ST.files.length) { ui.ta.focus(); return; }
-    const folder = ST.folder, target = F.targetOf(folder), account = login(), { model, effort } = picked(), ts = Date.now();
-    const say = note => { Object.assign(ST, { note, error: '' }); paint(); };
-    ST.busy = true; ST.seq++; clearTimeout(ST.timer);
-    try {
-      if (ST.files.length) { say('Uploading…'); await upload(target); }
-      say(`Starting in ${folder.name}…`);
-      const message = withFiles(text, ST.files.map(f => f.path));
-      const r = await api('chat-new', { text: message, account, target, ...(model === 'default' ? {} : { model }), ...(effort ? { effort } : {}) });
-      ui.mic?.moveLang(r.name);
-      if (r.sent) PENDING[r.name] = [{ text: message, ts }];
-      else { saveDraft(r.name, message); toast('Chat started, but the first message did not arrive (' + (r.error || 'runner not ready') + '). It is in the chat box — press Send.', 'err'); }
-      write(RECENT, uniqueFolders([folder, ...recentUsed()]).slice(0, CARDS).map(({ account: _, ...c }) => c));
-      ST.files.forEach(dropPreview); ST.files = [];
-      const here = onScreen();
-      ui.ta.value = ''; ui.grow(); forgetChoices(); ST.folder = folder;
-      if (here) openTerm(r.name, { chat: true, replace: true }); else toast('Chat started in ' + folder.name, 'ok');
-    } catch (e) { ST.error = 'Could not start the chat: ' + e.message; if (!onScreen()) toast(ST.error + '. Your message is still in New chat.', 'err'); }
-    Object.assign(ST, { busy: false, note: '' });
-    paint();
+  function typeInto(name, tries = 60) {
+    if (TERM.active !== name || !tries) return;
+    const box = $('#term-chat[data-chat] .creply');
+    if (box) box.focus({ preventScroll: true }); else setTimeout(() => typeInto(name, tries - 1), 50);
   }
-
-  function composer() {
-    const ta = h('textarea', { class: 'creply', rows: 1, title: 'Enter sends · Shift+Enter = new line', name: 'chatsearch', autocomplete: 'off', autocapitalize: 'sentences', spellcheck: true, 'aria-label': 'First message' });
-    const grow = () => { ta.style.height = '0px'; ta.style.height = Math.min(Math.max(IS_PHONE ? 48 : 56, ta.scrollHeight), 252) + 'px'; saveDraft(DRAFT, ta.value); };
-    if (IS_PHONE) new ResizeObserver(() => { if (document.activeElement === ta && document.body.classList.contains('kb-open')) showCursor(ta); }).observe(ta);
-    ta.addEventListener('input', () => { grow(); guess(); });
-    ta.addEventListener('keydown', ev => {
-      if (ev.key !== 'Escape') ev.stopPropagation();
-      if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); send(); }
-    });
-    ta.addEventListener('paste', ev => {
-      const dt = ev.clipboardData; if (!dt) return; const txt = dt.getData('text/plain');
-      if (txt.length >= PASTE_AS_FILE) { ev.preventDefault(); attachFiles([new File([txt], `paste-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}.txt`, { type: 'text/plain' })]); return; }
-      if (!txt && dt.files?.length) { ev.preventDefault(); attachFiles(dt.files); }
-    });
-    const fileIn = h('input', { type: 'file', multiple: true, style: 'display:none', onchange: () => { const files = [...fileIn.files]; fileIn.value = ''; attachFiles(files); } });
-    const attach = h('button', { class: 'btn sm ghost qk', type: 'button', title: 'attach files — photo, screenshot, CSV, PDF, anything up to 100 MB (or drop / paste them here)', 'aria-label': 'Attach files', onclick: () => fileIn.click() }, ico('clip', 15));
-    const mic = voiceButton(ta, DRAFT);
-    const sendBtn = h('button', { class: 'btn primary csend', type: 'button', title: 'start the chat (Enter)', 'aria-label': 'Start the chat', onmousedown: ev => ev.preventDefault(), onclick: send }, ico('send', 16));
-    const status = h('div', { class: 'nc-status hidden', role: 'status' });
-    const files = h('div', { class: 'tk-files edit ns-files' });
-    const el = h('div', { class: 'cbox2' }, status, h('div', { class: 'cfield', onclick: ev => { if (ev.target === ev.currentTarget || ev.target.classList.contains('cline')) ta.focus(); } }, files,
-      h('div', { class: 'cline' }, h('div', { class: 'ckeys' }, attach, fileIn), ta, h('div', { class: 'cacts' }, mic, sendBtn))));
-    el._c = { el, ta, grow, attachFiles };
-    return { ta, grow, mic, send: sendBtn, status, files, composer: el };
+  async function openChat() {
+    if (ST.busy) return;
+    const folder = ST.folder, account = login(), { model, effort } = picked(), text = loadDraft(DRAFT);
+    Object.assign(ST, { busy: true, error: '' }); ST.seq++; clearTimeout(ST.timer); paint();
+    try {
+      const r = await api('chat-new', { empty: true, account, target: F.targetOf(folder), ...(model === 'default' ? {} : { model }), ...(effort ? { effort } : {}) });
+      write(RECENT, uniqueFolders([folder, ...recentUsed()]).slice(0, CARDS).map(({ account: _, ...c }) => c));
+      saveDraft(r.name, text); saveDraft(DRAFT, '');
+      const here = onScreen();
+      forgetChoices(); ST.folder = folder;
+      if (here) { openTerm(r.name, { chat: true, replace: true }); if (!IS_PHONE) typeInto(r.name); } else toast('Chat opened in ' + folder.name, 'ok');
+    } catch (e) { ST.error = 'Could not open the chat: ' + e.message; if (!onScreen()) toast(ST.error, 'err'); }
+    ST.busy = false;
+    paint();
   }
 
   function dayGroup(ts) {
@@ -217,19 +172,19 @@ FEAT.newchat = (() => {
   const searchInside = () => { const q = ui.oldIn.value.trim(); openPalette('search'); if (q) setTimeout(() => { const i = $('#pal-in'); if (i) { i.value = '? ' + q; i.dispatchEvent(new Event('input', { bubbles: true })); } }, 20); };
   function showView(view) {
     ST.view = view; paint();
-    if (view === 'new') return typeHere();
+    if (view === 'new') return findHere();
     OLD.acct = OLD.acct || login(); loadOld();
     if (!IS_PHONE) setTimeout(() => ui.oldIn.focus(), 0);
   }
 
   function build() {
-    const c = composer();
     const folder = h('div', { class: 'nc-folder' });
     const find = h('input', { class: 'txt', placeholder: 'Find a project…', autocomplete: 'off', 'aria-label': 'Find a project', oninput: () => { hit = 0; renderList(); }, onkeydown: findKey, onfocus: () => { if (IS_PHONE) setTimeout(() => find.scrollIntoView({ block: 'start', behavior: 'smooth' }), 300); } });
     const runner = h('div', { class: 'nc-runner' }), tip = h('div', { class: 'nc-tips' }), tabs = h('div', { class: 'nc-tabs' }), list = h('div', { class: 'nc-list' });
+    const waiting = h('div', { class: 'nc-waiting' }), status = h('div', { class: 'nc-status', role: 'alert' }), openBtn = h('button', { class: 'btn primary nc-open', type: 'button', onclick: openChat }, 'Open chat');
     const fresh = h('div', { class: 'nc nc-fresh' },
       h('div', { class: 'nc-top' }, h('h2', { class: 'nc-title' }, 'Start in'), h('button', { class: 'nc-more', type: 'button', onclick: () => showView('old') }, ico('clock', 15), 'Continue an old chat', ico('chevronRight', 13))),
-      h('div', { class: 'nc-set' }, folder, runner), tip,
+      h('div', { class: 'nc-set' }, folder, runner, waiting, status), tip,
       h('label', { class: 'nc-find' }, ico('search', 16), find), tabs, list);
     const oldLogins = h('span', { class: 'seg nc-logins' }), oldList = h('div', { class: 'ns-hist' });
     const oldIn = h('input', { class: 'txt', placeholder: 'Search past conversations — title, prompt, project, folder…', autocomplete: 'off', oninput: () => { clearTimeout(OLD.timer); OLD.timer = setTimeout(loadOld, 250); }, onkeydown: async ev => { if (ev.key !== 'Enter') return; ev.preventDefault(); await loadOld(); oldList.querySelector('.ns-hrow')?.click(); } });
@@ -238,10 +193,8 @@ FEAT.newchat = (() => {
       h('div', { class: 'ns-sbar' }, oldIn, h('button', { class: 'btn sm ghost ns-deep', type: 'button', title: 'full-text search inside every conversation (both accounts)', onclick: searchInside }, gl('⌕ Search inside conversations'))),
       oldList);
     const scroller = h('div', { class: 'cscroll' }, fresh, past), pane = $('#term-new');
-    ui = { ...c, folder, runner, tip, find, tabs, list, scroller, oldIn, oldList, oldLogins, el: pane };
-    pane.replaceChildren(...[scroller, c.composer]);
-    dropZone(pane, scroller); dropZone(pane, c.composer);
-    c.ta.value = loadDraft(DRAFT);
+    ui = { folder, runner, waiting, status, open: openBtn, tip, find, tabs, list, scroller, oldIn, oldList, oldLogins, el: pane };
+    pane.replaceChildren(scroller);
   }
 
   const onScreen = () => TERM.open && TERM.draft && !(IS_PHONE && TERM.showList);
@@ -251,12 +204,11 @@ FEAT.newchat = (() => {
     const project = opts.project && (S.projects.find(p => p.id === opts.project) || S.projects.find(p => p.dirName === opts.project || p.name === opts.project));
     const given = opts.here ? F.hereOf(opts.here) : project ? F.fromProject(project) : null;
     const account = opts.here ? (claudeOf(opts.here) || {}).account : acctIds().includes(opts.account) ? opts.account : null;
-    const unsent = !!before || ST.files.length > 0;
-    if (!unsent && !onScreen() && !opts.back) forgetChoices();
+    if (!before && !onScreen() && !opts.back) forgetChoices();
     if (given) Object.assign(ST, { folder: given, manual: true, guess: null });
     else if (!ST.folder) ST.folder = startFolder(from && F.hereOf(from), recentUsed(), F.ROOT());
     if (account) Object.assign(ST, { acct: account, touched: true });
-    if (!unsent) ST.error = '';
+    ST.error = '';
     saveChoices();
     return text ? joinText(before, String(text).slice(0, 100000)) : before;
   }
@@ -265,16 +217,15 @@ FEAT.newchat = (() => {
     if (!ST.folder) choose(null, '', { back: true });
     renderTermPanel(true); renderChatPane(); renderRail(); navTo();
     if (!ui) build();
-    ui.grow(); showView(ST.view);
+    showView(ST.view);
   }
   function open(view, text, opts = {}) {
     if (UI.drawer) closeDrawer();
     ST.view = view === 'resume' ? 'old' : 'new';
-    if (ST.busy) { if (text || opts.project || opts.here) toast('Another chat is still starting. Try again in a moment.', 'err'); return show(); }
+    if (ST.busy) { if (text || opts.project || opts.here) toast('Another chat is still opening. Try again in a moment.', 'err'); return show(); }
     tab = 'recent'; clearSearch();
     const message = choose(TERM.open && !(IS_PHONE && TERM.showList) ? TERM.active : null, text, opts);
     saveDraft(DRAFT, message);
-    if (ui) ui.ta.value = message;
     show();
     if (text) guess();
   }
@@ -283,8 +234,8 @@ FEAT.newchat = (() => {
     if (ev.key !== 'Escape' || !onScreen() || PAL.open || UI.menuOpen || UI.drawer || modalOpen() || document.body.classList.contains('recording')) return;
     if (!searching() && ST.view === 'new') return;
     ev.preventDefault(); ev.stopPropagation();
-    if (ST.view === 'new') { clearSearch(); renderList(); typeHere(); } else showView('new');
+    if (ST.view === 'new') { clearSearch(); renderList(); findHere(); } else showView('new');
   }, true);
 
-  return { open, show, holds: () => ST.busy || ST.files.length > 0 };
+  return { open, show, holds: () => ST.busy };
 })();
