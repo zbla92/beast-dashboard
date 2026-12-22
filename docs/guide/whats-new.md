@@ -15,6 +15,11 @@
   **Removed:** the project headers, the login letters and the second layout (*Cards*).
 - **A bot never waits forever.** A question or a permission nobody answers in 10 minutes is declined and the bot carries
   on without it. A call that runs an hour past its budget is stopped, and the chat that called it is told.
+- **Easier to read on the phone.** The page fades out behind the buttons at the top, the pinned question and the tab bar
+  instead of running through them, and Code names the tab you are on.
+- **A long message leaves room for the chat.** With the phone keyboard up the message box takes a third of the screen at
+  most and stays scrolled to the cursor.
+- **The iPhone app starts dark with the logo.** Remove it from the Home Screen and add it again to get it.
 
 ## 4.6.2
 

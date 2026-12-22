@@ -52,6 +52,7 @@ you one for free:
 Plain `http://<ip>:8787` keeps working; only push and the installable app need HTTPS.
 
 On iPhone, add the page to the Home Screen (Share → Add to Home Screen): you get a full-screen
-app and notifications.
+app and notifications. The dark launch picture is taken when the app is added: if yours still starts white, remove it from
+the Home Screen and add it again.
 
 <p align="center"><img src="../screenshots/phone-home.png" width="320" alt="Phone: heavy processes, agents, system"></p>
