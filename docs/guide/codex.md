@@ -34,8 +34,8 @@ A folder can allow several logins, Claude and Codex mixed, and each chat picks o
    real file or folder already there is left alone: Codex makes its own `skills` folder on the first start, so move that
    one away first. Through the link Codex keeps its built-in skills in `.system` in your Claude skills folder, where
    Claude Code does not read them. From a terminal: `node bin/agent-rules.js --link`.
-6. **Start a chat.** **＋ Session** → *New chat* in that folder, and pick the Codex login if the folder allows more
-   than one.
+6. **Start a chat.** Press **New chat**, choose that folder, and pick the Codex login if the folder allows more
+   than one. The model and effort menus then list what that login offers.
 
 Common setups:
 

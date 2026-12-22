@@ -713,8 +713,8 @@ const HELP = [
       {
         h: 'Which account a chat uses',
         md: [
-          '- **New chat** guesses the project from your words and uses the account that project usually runs on. Change it in the dialog if needed.',
-          '- Resume lists past conversations of the selected account.',
+          '- **New chat** starts on the account the chosen folder usually runs on. Pick another one next to the model and effort; nothing starts until you send the first message.',
+          '- **Continue an old chat**, on the same screen, lists the past conversations of the account you pick there.',
           '- Usage limits and the 5-hour window are shown per account.',
           '- **Start the 5-hour window** (per account, in the same section) sends one tiny message at a time you set, so the window is already running when your work starts.',
           '- Code filters: All, Personal, Company, Live.',

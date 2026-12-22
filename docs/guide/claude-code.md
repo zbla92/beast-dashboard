@@ -5,8 +5,8 @@ headless `claude -p` that the dashboard drives itself and renders as a conversat
 
 ## Starting one
 
-**＋ Session** offers *New chat* (type the first message), the
-chats already running in a folder, *Resume last chat in this folder* and *Chat in a git
+The large **New chat** button opens an empty chat ([below](#chat-sessions)). The chat menu of a project also offers
+*Resume last chat in this folder* and *Chat in a git
 worktree…* (a new branch and folder under `.claude/worktrees`, so two agents never edit the same
 files). Two Claude Code logins are supported: the default `~/.claude`, and a second one kept in
 `~/.claude-company`, or in the folder `BD_COMPANY_DIR` names if yours lives elsewhere (e.g. `~/.claude-work`: run
@@ -25,15 +25,18 @@ worktrees to show up).
 A chat on a Codex login looks the same but runs the Codex CLI, and a few actions are missing from it. See
 [Codex logins](codex.md#hidden-on-a-codex-chat).
 
-**＋ Session** opens *New session*: type a prompt and press **Start
-chat**. The dashboard starts a small runner in tmux (`claude-chat-<date>-<time>`) that keeps one
-headless `claude -p` process (stream-json) behind a unix socket, in the project it guessed, on the
-account you picked. Messages, Stop, questions Claude asks and permission prompts all go through
+**New chat** opens an empty chat. Choose the folder, login, model and effort at the top, type and press Enter;
+nothing runs before that. It starts in the project of the chat you had open, else in the last folder you used on this
+device. A folder tied to one login shows only that login. An unsent message and its choices survive a reload; attached
+files do not. The first message starts a small runner in tmux (`claude-chat-<date>-<time>`) that keeps one
+headless `claude -p` process (stream-json) behind a unix socket, in that folder, on the
+login, model and effort you picked. Messages, Stop, questions Claude asks and permission prompts all go through
 that socket, so a chat needs no terminal at all, survives a dashboard restart, and is restored
 after a reboot. It writes the same transcript files Claude Code always writes,
-so cost, search and push work unchanged. The guess weighs project names in your
-text (also with case endings), paths, the folder you are in, what you used lately and which account
-a project usually runs on; it costs no tokens. Chats run with `--dangerously-skip-permissions`, like
+so cost, search and push work unchanged. When your text points at another project, *Looks like …* offers to
+switch; it changes nothing until you press it, and never shows once you have picked a folder yourself. It weighs
+project names in the text (also with case endings), paths, the chosen folder and what you used lately, and costs
+no tokens. Chats run with `--dangerously-skip-permissions`, like
 the sessions the dashboard starts.
 
 The chat header shows a **context meter** and a menu: *New chat here*,
@@ -50,7 +53,7 @@ drop it. Claude doesn't answer it; the command and its output go along with your
 the same `<bash-input>` / `<bash-stdout>` form Claude Code uses. A command can wait for input: type a line into its card.
 It works the same in a Codex chat.
 
-**Resume** in New session lists every past conversation of both accounts (title, first and last
+**Continue an old chat** on the New chat screen lists the past conversations of each login (title, first and last
 prompt, the projects it touched, grouped by day) and opens one as a chat.
 **Fork chat** (session menu, when Claude is not in a turn) starts a new chat from the conversation
 so far and leaves the original as it is.
@@ -222,4 +225,4 @@ one click runs `mise upgrade claude` and restarts the session (*Update Claude Co
 
 `⌘K` then `? words` searches every past conversation on the machine; open one
 read-only and use **Continue in chat** to pick it up (same conversation). *Copy prompt link* in the palette makes a URL that opens New chat with
-a prompt (and optionally a project) filled in; nothing runs until you press Start chat.
+a prompt (and optionally a project) filled in; nothing runs until you send it.

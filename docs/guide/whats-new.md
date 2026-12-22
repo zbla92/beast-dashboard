@@ -2,6 +2,10 @@
 
 ## Next
 
+- **New chat opens an empty chat right away.** A large button above the session list, and in the middle of the phone's
+  tab bar. Pick the folder, login, model and effort at the top and type; nothing starts until you send the first
+  message. *Continue an old chat* is on the same screen. **Removed:** the *New session* dialog. The folder no longer
+  changes by itself while you type: *Looks like …* offers the switch.
 - **Your phone buzzes only when a chat waits for you.** While *Run plan to the end* carries on by itself, the end of a
   step sends no push; one comes when the plan is finished or stuck. A message you queued for when Claude is free holds
   the *done* push too, and a problem an agent only reports stays a card in the dashboard.

@@ -43,14 +43,14 @@ Real diffs for every edit, a checkpoint per turn, undo just that turn.
 </td>
 <td width="50%" valign="top">
 
-### Start from a sentence
-Type what you want. The project is guessed from your words.
+### Start in one click
+Pick the folder, login, model and effort, and type. Nothing runs until you send it.
 
 </td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/chat-tools.png" alt="Tool calls opened: diffs and test output"></td>
-<td><img src="docs/screenshots/new-chat.png" alt="New chat with the guessed project"></td>
+<td><img src="docs/screenshots/new-chat.png" alt="New chat with the folder, login, model and effort at the top"></td>
 </tr>
 <tr>
 <td width="50%" valign="top">

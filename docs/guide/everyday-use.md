@@ -13,6 +13,8 @@
   file. Drag its edge to resize it, or switch it to Focus to fill the window; on a phone it is a sheet. See [Claude Code](claude-code.md#what-changed).
 - **Typing in a session** — on an open session nothing needs a click first: start typing (or paste) and
   it goes into the message box. There are no single-key shortcuts.
+- **New chat** — the large button above the session list, and in the middle of the tab bar on the phone. Choose the
+  folder, login, model and effort, type and send. See [Claude Code](claude-code.md#chat-sessions).
 - **Sessions** — the session panel with a list; a tmux session that is not a chat opens as a read-only view of its pane.
 - **Gestures** (phone) — swipe the title of an open chat left for the next chat and right for the previous one, in the
   order of the list; swipe a chat in the list left for *New chat* and *Rename*; hold a message to copy it, ask Claude

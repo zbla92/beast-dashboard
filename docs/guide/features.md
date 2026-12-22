@@ -10,8 +10,8 @@ your projects and it runs your Claude Code sessions as chats you can follow from
 - **Mission Control** is the overview: the machine with every CPU core drawn over time, what is happening now
   (chats working, agents running, spend against a usual day, uncommitted files), a row per Claude login with its
   limits, the spend as a line chart (Day, Week, Month, Year), what is running, and AI health.
-- **Every Claude session is a chat** — a headless Claude run, rendered from the transcript. **＋ Session → New chat**
-  guesses the project from your prompt; **Resume** finds any past conversation and opens it as a chat.
+- **Every Claude session is a chat** — a headless Claude run, rendered from the transcript. **New chat**
+  opens an empty chat right away; *Continue an old chat* on it finds any past conversation and opens it as a chat.
   Chats run on the server, so they keep working **24/7** without your laptop. Busy? **After the turn**
   queues your message and it goes out the moment Claude finishes. Unsent text is kept per chat.
 - **Peek** — a panel beside the chat (a sheet on the phone, or the whole window) with what the last turn
@@ -119,11 +119,12 @@ An image written as Markdown, `![chart](~/Downloads/chart.png)`, shows as a smal
 
 ### Start anywhere, pick up anything
 
-**New chat** — type what you want done. The project is guessed from the words (names, paths, the
-folder you are in, what you used lately) and shown as a chip you can change; the account follows
-the project's usual one. `＋ Session` is the same dialog with a **Resume** tab.
+**New chat** — the large button opens an empty chat over the whole window. The folder, login, model and
+effort stand at the top, your recent projects under them, the message box at the bottom. Nothing starts
+until you send the first message, so changing any of them costs nothing. When your words point at another
+project, a button offers to switch to it. **Continue an old chat** lists past conversations on the same screen.
 
-![New chat dialog: a prompt, the guessed project as a chip, the mic and Start chat](../screenshots/new-chat.png)
+![New chat: the folder, login, model and effort at the top, recent projects, and the message box](../screenshots/new-chat.png)
 
 **Code** — every repo with pending changes or unpushed commits, grouped by org; repos that sit in
 one folder form a set, worktrees of the same branch across repos form a group. Pick a scope to see
