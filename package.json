@@ -1,6 +1,6 @@
 {
   "name": "beast-dash",
-  "version": "4.7.1",
+  "version": "4.7.2",
   "private": true,
   "description": "Dev dashboard for the beast server — projects, processes, docker, git, tunnels.",
   "main": "server.js",
