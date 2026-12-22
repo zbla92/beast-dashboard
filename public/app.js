@@ -230,7 +230,7 @@ function gl(label, size = 14) {
 }
 // Terminal / Chat is ONE global switch for this device (Mac, phone …): every Claude session shows the same way.
 const IS_PHONE = matchMedia('(max-width: 900px)').matches;
-const TERM = { open: false, active: null, showList: false, listKey: '', view: {}, chatEv: {}, chatN: 40, born: new Map() };
+const TERM = { open: false, active: null, draft: false, showList: false, listKey: '', view: {}, chatEv: {}, chatN: 40, born: new Map() };
 let CLAUDE_UPGRADING = false;   // mise upgrade claude in flight (see updateClaude)
 // A chat this tab just started (openTerm(name, { chat: true })) is opened before the state lists it: the server
 // refreshes its session list a tick later. Until then it counts as a chat, so the panel shows the chat at once
@@ -544,10 +544,10 @@ if ((() => { try { return localStorage.getItem(IDLE_KEY) === '1'; } catch { retu
 document.addEventListener('visibilitychange', () => { if (document.hidden) liveStream(null); if (!document.hidden) { renderChatPane(false); if (UI.drawer && String(UI.drawer).startsWith('session:')) renderSessionDrawer(false); } });
 function openTerm(session, o = {}) {   // o.chat: this tab just started it as a chat (see bornChat)
   if (o.chat) TERM.born.set(session, Date.now());
-  TERM.open = true; TERM.showList = false; TERM.active = session;
+  TERM.open = true; TERM.showList = false; TERM.active = session; TERM.draft = false;
   const cl = claudeOf(session); if (cl && unseenOf(cl)) api('claude-seen', { session }).catch(() => {});
   renderTermPanel(true); renderChatPane(true); renderRail();
-  navTo();   // each chat you open is a history entry: Back returns to the one before
+  if (o.replace) retop('nav'); else navTo();   // each chat you open is a history entry: Back returns to the one before
 }
 // phone bugs are invisible from the desk: ship JS errors (with what was open) to the server journal, a few per minute at most
 let clientLogN = 0; setInterval(() => { clientLogN = 0; }, 60000);
@@ -561,7 +561,7 @@ window.addEventListener('unhandledrejection', e => clientLog('rejection: ' + (e.
 // the files on the server changed: reload now unless the user is typing (then a banner offers it)
 function newBuild() { reloadPending = true; maybeReload(); }
 let reloadPending = false;
-function contextUrl() { const u = new URL(location.href); if (TERM.open && TERM.active) u.search = '?term=' + encodeURIComponent(TERM.active) + ''; else if (UI.view !== 'home') u.search = '?view=' + UI.view; else u.search = ''; return u.href; }
+function contextUrl() { const u = new URL(location.href); if (TERM.open && TERM.draft) u.search = '?new=chat&back=1'; else if (TERM.open && TERM.active) u.search = '?term=' + encodeURIComponent(TERM.active) + ''; else if (UI.view !== 'home') u.search = '?view=' + UI.view; else u.search = ''; return u.href; }
 const SHELL = { asking: null, ready: null, failed: null, fails: 0, wipe: false };
 const SHELL_TRIES = 3;
 function maybeReload() {
@@ -614,7 +614,7 @@ document.addEventListener('touchmove', e => {
   if (!TERM.open) return;
   const field = e.target.closest?.('textarea');
   if (field && e.cancelable && e.touches.length === 1 && cannotScroll(field, e.touches[0].clientY - touchY)) { e.preventDefault(); return; }
-  const ok = e.target.closest && e.target.closest('.cscroll, #term-list, .termside, .rail-list, textarea, .tsel, .chpath, .modal .box, .drawer, .sbody, .logbox, .recbar-text, .qchip-rows, #menu');
+  const ok = e.target.closest && e.target.closest('.cscroll, .nc-pick, #term-list, .termside, .rail-list, textarea, .tsel, .chpath, .modal .box, .drawer, .sbody, .logbox, .recbar-text, .qchip-rows, #menu');
   if (!ok || (ok.id === 'menu' && ok.scrollHeight <= ok.clientHeight)) e.preventDefault();
 }, { passive: false });
 // ---------- mobile keyboard vs. terminal panel ----------
@@ -623,7 +623,7 @@ const VV = window.visualViewport, TOUCH = window.matchMedia && window.matchMedia
 const KB_MIN_HEIGHT = 150, KB_WIDTH_SLACK = 2, KB = { base: 0, width: 0, expected: 0, until: 0, leaving: 0 };
 const keyboardUp = (base, seen, typing) => typing && base - seen > KB_MIN_HEIGHT;
 const nextKb = (kb, seen, width, textFocused) => ({ width, base: textFocused && Math.abs(width - kb.width) <= KB_WIDTH_SLACK ? Math.max(kb.base, seen) : seen });
-const KB_KEY = 'bd.kbHeight', KB_WAIT_MS = 700, TEXT_FIELD = 'input, textarea, [contenteditable]', COMPOSING = '#term-chat:not(.hidden) :is(.cbox2, .qchips, .askother)';
+const KB_KEY = 'bd.kbHeight', KB_WAIT_MS = 700, TEXT_FIELD = 'input, textarea, [contenteditable]', COMPOSING = ':is(#term-chat, #term-new):not(.hidden) :is(.cbox2, .qchips, .askother)';
 const kbHeights = () => { try { return JSON.parse(localStorage.getItem(KB_KEY)) || {}; } catch { return {}; } };
 function rememberKeyboard(height) {
   const all = kbHeights(), width = Math.round(VV.width); if (all[width] === height) return;
@@ -697,44 +697,12 @@ function syncPane() {
   if (!name) return;
   pollPane(name); PANE.timer = setInterval(() => pollPane(name), 2000);
 }
-// "+ Terminal": pick a project, account (personal/company) and fresh/resume-last → Claude session in that project;
-// Choices are remembered.
-const NT = { acct: savedAcct(), q: '', org: 'all' };
-function newTerminalModal() {
-  const m = $('#modal'); m.classList.remove('hidden');
-  const close = () => { m.classList.add('hidden'); document.removeEventListener('keydown', esc, true); };
-  const esc = e => { if (e.key === 'Escape' && !m.classList.contains('hidden')) { e.preventDefault(); e.stopPropagation(); close(); } };
-  document.addEventListener('keydown', esc, true);
-  NT.q = ''; const list = h('div', { class: 'ntlist' }); const opts = h('div', { class: 'ntopts' });
-  const renderOpts = () => opts.replaceChildren(
-    h('span', { class: 'ntl' }, 'Account'), h('span', { class: 'seg' }, acctBtns(NT.acct, v => { NT.acct = v; localStorage.setItem('bd.nt.acct', v); renderOpts(); renderList(); })),
-    h('span', { class: 'ntl' }, 'Session'), h('span', { class: 'dim', style: 'font-size:12px' }, 'new chat · headless claude -p'));
-  const runningOn = p => S.runtime.sessions.filter(x => x.project === p.id && x.claude?.mode === 'chat' && (x.claude.account || 'personal') === (acctLock(p.path) || NT.acct));
-  const go = p => { close(); startClaude(p, acctLock(p.path) || NT.acct); };
-  const shown = () => { const q = NT.q.trim().toLowerCase(); return S.projects.filter(p => !p.hidden && (NT.org === 'all' || p.org === NT.org) && (!q || [p.name, p.org, p.dirName, p.group].join(' ').toLowerCase().includes(q))); };
-  const renderList = () => {
-    const r = shown();
-    const onRow = p => {
-      const on = runningOn(p); if (!on.length) return null;
-      return h('span', { class: 'ntrun' }, h('span', { class: 'badge tag acc ' + (acctLock(p.path) || NT.acct) }, `${on.length} running · `, ico('plus', 11), ' new'), h('button', { class: 'btn sm ghost', title: 'open the running one instead: ' + on.map(x => x.name).join(', '), onclick: ev => { ev.stopPropagation(); close(); openTerm(on[0].name); } }, 'open'));
-    };
-    list.replaceChildren(...(r.length ? r.map(p => h('div', { class: 'ntrow', onclick: () => go(p) }, avatar(p.id, 'sm'), h('div', { class: 'ntn' }, h('div', { class: 'ntt' }, p.name), h('div', { class: 'nts' }, [p.org, p.group].filter(Boolean).join(' · '))), onRow(p))) : [h('div', { class: 'tsempty' }, 'No project matches.')]));
-  };
-  const orgs = [...new Set(S.projects.filter(p => !p.hidden).map(p => p.org).filter(Boolean))];
-  const orgChips = h('span', { class: 'chips sm' }, ['all', ...orgs].map(o => h('button', { class: 'chip' + (NT.org === o ? ' on' : ''), onclick: () => { NT.org = o; orgChips.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.o === o)); renderList(); }, 'data-o': o }, o === 'all' ? 'All' : o)));
-  const inp = h('input', { class: 'txt', placeholder: 'Search projects…  (Enter = first match)', oninput: e => { NT.q = e.target.value; renderList(); }, onkeydown: e => { if (e.key === 'Enter') { const r = shown()[0]; if (r) go(r); } } });
-  const box = h('div', { class: 'box ntbox' },
-    h('div', { class: 'sh' }, h('h3', null, gl('＋ New chat')), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost icon', title: 'close (Esc)', onclick: close }, ico('x', 15))),
-    opts, inp, orgs.length > 1 ? orgChips : null, list);
-  m.replaceChildren(box); m.onclick = e => { if (e.target === m) close(); };
-  renderOpts(); renderList(); if (!IS_PHONE) setTimeout(() => inp.focus(), 0);
-}
 const isNewChat = name => /^claude-chat-\d{6}-\d{4}/.test(name || '');
 const withoutLeadingPaths = s => s && (s.replace(/^(?:(?:https?:\/)?\/\S+(?:\s+|$))+/, '') || s.split('/').pop());
 const shortPrompt = s => s && (s.length > 40 ? s.slice(0, 39) + '…' : s);
 const chatTitle = cl => (cl && (cl.label || withoutLeadingPaths(cl.title) || shortPrompt(withoutLeadingPaths(cl.firstPrompt)))) || 'New chat';
 const sessTitle = s => isNewChat(s.name) ? chatTitle(s.claude) : (s.claude?.label || s.rename || (s.project && byId()[s.project]?.name) || s.name);
-const newSessionModal = (tab, text, opts) => FEAT.session ? FEAT.session.open(tab, text, opts) : newTerminalModal();
+const newSessionModal = (tab, text, opts) => FEAT.newchat.open(tab, text, opts);
 function claudeOf(name) { const s = S.runtime.sessions.find(x => x.name === name); return s && s.claude || FEAT.specialists?.phantom(name) || null; }
 const isSpecRun = s => !!s.claude?.specialist;
 const sessCount = () => S.runtime.sessions.filter(s => !isSpecRun(s)).length;
@@ -834,16 +802,17 @@ function renderTermPanel(force) {
   trackVV(300);
   el.classList.toggle('showlist', TERM.showList); el.classList.toggle('focus', TERM.focus); document.body.classList.toggle('focus', !!TERM.focus);
   if (!$('#term-list')) {
-    el.append(h('aside', { class: 'termside' }, h('div', { class: 'termside-head' }, h('span', { class: 'termside-title' }, 'Sessions'), h('span', { class: 'sp' }), h('button', { class: 'btn sm', title: 'new session — new chat (the project is guessed) or resume a past conversation', onclick: () => newSessionModal() }, ico('plus', 13), 'Session')), h('div', { id: 'term-list' })),
-      h('section', { class: 'termmain' }, h('div', { class: 'termbar', id: 'term-bar' }), h('div', { class: 'termframes', id: 'term-frames' }, h('pre', { class: 'termpane', id: 'term-pane' }), h('div', { class: 'chatpane hidden', id: 'term-chat' }))));
+    el.append(h('aside', { class: 'termside' }, h('div', { class: 'termside-head' }, h('span', { class: 'termside-title' }, 'Sessions')), h('button', { class: 'btn primary newchat', type: 'button', onclick: () => newSessionModal('new') }, ico('plus', 18), 'New chat'), h('div', { id: 'term-list' })),
+      h('section', { class: 'termmain' }, h('div', { class: 'termbar', id: 'term-bar' }), h('div', { class: 'termframes', id: 'term-frames' }, h('pre', { class: 'termpane', id: 'term-pane' }), h('div', { class: 'chatpane hidden', id: 'term-chat' }), h('div', { class: 'chatpane hidden', id: 'term-new' }))));
   }
   const S3 = termSessions();
   // The list and the bar are rebuilt only when something they show actually changed. Rebuilding them on every
   // 3-second state tick made the sidebar flicker.
-  const key = JSON.stringify([TERM.active, TERM.showList && Math.floor(Date.now() / 60000), TERM.view[TERM.active] || '', TERM.focus, S3.all.map(x => [x.name, x.claude?.mode, x.claude?.state, stateKey(x.claude), pillKey(x.claude, x.name), x.claude?.title, x.claude?.label, x.rename, x.claude?.firstPrompt, (x.claude?.projects || []).join(), x.claude?.model, x.claude?.effort, x.claude?.branch, x.claude?.worktree?.name, x.claude?.since, x.claude?.settled?.at, x.claude?.version, x.claude?.wantVersion, (S.settings.muted || []).includes(x.name), x.ports.map(p => p.port)]), S.claude?.installed, S.claude?.update?.version, CLAUDE_UPGRADING, S.runtime.sessions.filter(s => s.name === TERM.active).map(s => s.project + (gitOf(byId()[s.project] || {})?.dirty || 0) + '|' + (s.claude?.ctx ? Math.round(s.claude.ctx.used / 1000) + '/' + s.claude.ctx.window + '/' + s.claude.ctx.compactAt : '')), feat('termBarKey', TERM.active)]);
+  const key = JSON.stringify([TERM.active, TERM.draft, TERM.showList && Math.floor(Date.now() / 60000), TERM.view[TERM.active] || '', TERM.focus, S3.all.map(x => [x.name, x.claude?.mode, x.claude?.state, stateKey(x.claude), pillKey(x.claude, x.name), x.claude?.title, x.claude?.label, x.rename, x.claude?.firstPrompt, (x.claude?.projects || []).join(), x.claude?.model, x.claude?.effort, x.claude?.branch, x.claude?.worktree?.name, x.claude?.since, x.claude?.settled?.at, x.claude?.version, x.claude?.wantVersion, (S.settings.muted || []).includes(x.name), x.ports.map(p => p.port)]), S.claude?.installed, S.claude?.update?.version, CLAUDE_UPGRADING, S.runtime.sessions.filter(s => s.name === TERM.active).map(s => s.project + (gitOf(byId()[s.project] || {})?.dirty || 0) + '|' + (s.claude?.ctx ? Math.round(s.claude.ctx.used / 1000) + '/' + s.claude.ctx.window + '/' + s.claude.ctx.compactAt : '')), feat('termBarKey', TERM.active)]);
   const chatOn = TERM.active && chatMode(TERM.active);
   $('#term-pane').classList.toggle('on', !!TERM.active && !chatOn);
   $('#term-chat').classList.toggle('hidden', !chatOn);
+  $('#term-new').classList.toggle('hidden', !TERM.draft);
   syncPane();
   feat('termShown');
   if (!FEAT.railflat || (!force && key === TERM.listKey)) return;
@@ -873,7 +842,7 @@ function renderTermPanel(force) {
   const actAcc = act && (cl || isClaudeSession(act)) ? (cl?.account || acctOfName(act.name)) : null;
   const actLock = act && acctLock(act.cwd);
   const accTag = () => actAcc ? h('span', { class: 'tacc ' + actAcc, title: (isCodexLogin(actAcc) ? 'Codex login: ' : 'Claude Code account: ') + acct(actAcc) }, acctName(actAcc)) : null;
-  const mobName = act ? sessTitle(act) : (FEAT.specialists?.termTitle(TERM.active) || TERM.active || 'Sessions');
+  const mobName = act ? sessTitle(act) : (FEAT.specialists?.termTitle(TERM.active) || TERM.active || (TERM.draft ? 'New chat' : 'Sessions'));
   const toList = () => { TERM.showList = true; renderTermPanel(true); retop(); };
   barAdd(h('button', { class: 'btn sm ghost mob icon', title: 'back to the sessions (they keep running)', onclick: toList }, ico('back', 17)),
     h('button', { class: 'mob msess', title: 'switch session', onclick: toList }, act ? avatar(act.project, 'sm') : FEAT.specialists?.termTile(TERM.active), h('span', { class: 'nm' }, mobName), accTag(), instNum(act, TERM.active) ? h('span', { class: 'grp' }, '#' + instNum(act, TERM.active)) : null, cl && IS_PHONE ? stateBadge(cl, true, TERM.active) : null));
@@ -881,8 +850,9 @@ function renderTermPanel(force) {
   const actName = act ? sessTitle(act) : (FEAT.specialists?.termTitle(TERM.active) || TERM.active);
   const isChatS = cl && cl.mode === 'chat'; const logOn = isChatS && TERM.view[TERM.active] === 'term';
   const updatePending = !!cl && !isCodexChat(cl) && (!!S.claude?.update || needsRestart(cl));
-  if (TERM.active) barAdd(h('button', { class: 'btn sm ghost icon desk', title: 'back to the dashboard — every session keeps running  (Esc)', onclick: closeTermPanel }, ico('back', 15)),
-    h('button', { class: 'btn sm ghost icon desk' + (TERM.focus ? ' on' : ''), title: TERM.focus ? 'show the rail again' : 'focus mode — hide the rail with every session (screen sharing)', onclick: () => setFocus(!TERM.focus) }, ico('sidebar', 15)),
+  const deskBtns = () => [h('button', { class: 'btn sm ghost icon desk', title: 'back to the dashboard — every session keeps running  (Esc)', onclick: closeTermPanel }, ico('back', 15)),
+    h('button', { class: 'btn sm ghost icon desk' + (TERM.focus ? ' on' : ''), title: TERM.focus ? 'show the rail again' : 'focus mode — hide the rail with every session (screen sharing)', onclick: () => setFocus(!TERM.focus) }, ico('sidebar', 15))];
+  if (TERM.active) barAdd(...deskBtns(),
     h('span', { class: 'tid desk' }, act ? avatar(act.project, 'sm') : FEAT.specialists?.termTile(TERM.active),
       h('span', { class: 'tname' + (act ? ' can-rename' : ''), title: act ? 'click to rename · ' + TERM.active : TERM.active, onclick: act ? () => renameDialog(TERM.active) : null }, actName, instNum(act, TERM.active) ? h('span', { class: 'grp' }, ' #' + instNum(act, TERM.active)) : null),
       gone ? h('span', { class: 'dim tgone' }, 'This session has ended.') : null,
@@ -896,6 +866,7 @@ function renderTermPanel(force) {
     ...feat('termBar', TERM.active),
     cl && !chatMode(TERM.active) ? ctxMeter(TERM.active, cl) : null,
     h('button', { class: 'btn sm tmore', title: 'session options — model, folder, project, update, new chat, compact, rename, kill…', onclick: ev => sessMenu(ev, TERM.active) }, ico('sliders', 15), h('span', { class: 'desk' }, 'Options'), ico('chevronDown', 13), updatePending ? h('i', { class: 'tdot' }) : null));
+  else if (TERM.draft) barAdd(...deskBtns(), h('span', { class: 'tid desk' }, h('span', { class: 'tname' }, 'New chat')), h('span', { class: 'sp' }));
   else barAdd(h('span', { class: 'dim' }, 'Pick a session.'), h('span', { class: 'sp' }));
   fillCtx($('#term-chat'));
 }
@@ -1210,8 +1181,7 @@ async function sendSlash(name, cmd, doing) {
 const compactSession = name => sendSlash(name, '/compact', 'Compacting…');
 const clearSession = name => sendSlash(name, '/clear', 'Context cleared');
 function newChatHere(name) {
-  if (!FEAT.session) return newTerminalModal();
-  FEAT.session.open('new', '', { here: name });
+  newSessionModal('new', '', { here: name });
 }
 const MODEL_OPTS = [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku'], ['fable', 'Fable'], ['default', 'Default']];
 const EFFORT_OPTS = ['low', 'medium', 'high', 'xhigh', 'max'].map(e => [e, e]);
@@ -2263,7 +2233,8 @@ function keysStayOnPage(frame) {
   return frame;
 }
 const OVERLAY_OPEN = { drawer: () => !!UI.drawer, modal: modalOpen, palette: () => PAL.open, tip: () => !!FEAT.help?.tipOpen(), help: () => !!FEAT.help?.layerOpen(), peek: () => !!FEAT.peek?.sheetOpen() };   // the Code steps are judged by FEAT.code
-function curLoc() { return { v: UI.view, t: TERM.open ? (IS_PHONE && TERM.showList ? '' : TERM.active || '') : null }; }
+const NEW_CHAT = '+new';
+function curLoc() { return { v: UI.view, t: TERM.open ? (IS_PHONE && TERM.showList ? '' : TERM.draft ? NEW_CHAT : TERM.active || '') : null }; }
 const sameLoc = (a, b) => !!a && !!b && a.v === b.v && a.t === b.t;
 const isEntry = s => !!s && typeof s === 'object' && typeof s.depth === 'number' && typeof s.bd === 'string';
 const isPage = st => !!st && (st.bd === 'nav' || st.bd === 'base');
@@ -2343,7 +2314,7 @@ function settleLayers() { if (busy()) return; const q = LAYERS.queue.splice(0); 
 function syncModalLayer() { const open = modalOpen(); if (busy() || open === LAYERS.modal) return; LAYERS.modal = open; if (open) pushLayer('modal'); else popLayer(); }
 new MutationObserver(syncModalLayer).observe($('#modal'), { attributes: true, attributeFilter: ['class'] });
 // a chat that has ended since: its entry shows the page without it
-const goneChat = t => !!t && S.runtime.sessions.length > 0 && !S.runtime.sessions.some(s => s.name === t);
+const goneChat = t => !!t && t !== NEW_CHAT && S.runtime.sessions.length > 0 && !S.runtime.sessions.some(s => s.name === t);
 // put an entry's place back: the page, then the chat (or the phone's session list, or no panel)
 function applyLoc(loc) {
   if (!loc) return;
@@ -2352,6 +2323,7 @@ function applyLoc(loc) {
     if (VIEWS.includes(loc.v) && loc.v !== UI.view) setView(loc.v);
     if (loc.t == null || goneChat(loc.t)) closeTermPanel(false);
     else if (loc.t === '') { if (!TERM.open || !TERM.showList) { TERM.open = true; TERM.showList = true; renderTermPanel(true); renderRail(); } }
+    else if (loc.t === NEW_CHAT) FEAT.newchat.show();
     else if (!TERM.open || TERM.active !== loc.t || TERM.showList) openTerm(loc.t);
   } finally { LAYERS.restoring--; }
 }
@@ -2673,17 +2645,19 @@ function ding(state) {
   } catch {}
 }
 for (const b of document.querySelectorAll('#nav .navb')) b.onclick = () => { if (TERM.open) closeTermPanel(false); if (UI.drawer) closeDrawer(); goView(b.dataset.view); };
-if ($('#btn-newterm')) $('#btn-newterm').onclick = () => newSessionModal();
+$('#btn-newterm').onclick = () => newSessionModal('new');
 if ($('#btn-downloads-m')) $('#btn-downloads-m').onclick = () => downloadsModal();
 function markTab() {
   const layer = TERM.open && TERM.showList ? 'sessions' : null;
   for (const b of document.querySelectorAll('#tabbar .tb')) b.classList.toggle('on', layer ? b.dataset.act === layer : b.dataset.view === UI.view);
+  $('#btn-newterm').classList.toggle('on', TERM.open && TERM.draft);
 }
 for (const b of document.querySelectorAll('#tabbar .tb')) b.onclick = () => {
   if (b.dataset.view) { if (TERM.open) closeTermPanel(false); else if (UI.view === b.dataset.view) window.scrollTo({ top: 0, behavior: 'smooth' }); goView(b.dataset.view); return; }
+  if (b.dataset.act === 'new') return newSessionModal('new');
   if (b.dataset.act === 'sessions') { TERM.open = true; TERM.showList = true; renderTermPanel(true); navTo(); }
 };
-$('#btn-shell').onclick = () => { if (TERM.open) return closeTermPanel(); TERM.open = true; if (!TERM.active) { const c = S.runtime.sessions.find(x => x.name.startsWith('claude-')) || S.runtime.sessions[0]; if (c) TERM.active = c.name; } renderTermPanel(); navTo(); };
+$('#btn-shell').onclick = () => { if (TERM.open) return closeTermPanel(); TERM.open = true; if (!TERM.active && !TERM.draft) { const c = S.runtime.sessions.find(x => x.name.startsWith('claude-')) || S.runtime.sessions[0]; if (c) TERM.active = c.name; } renderTermPanel(); navTo(); };
 $('#btn-settings').onclick = settingsModal;
 $('#btn-settings-rail').onclick = settingsModal;
 // ---------- downloads (~/Downloads on the server) ----------
@@ -2745,7 +2719,7 @@ document.addEventListener('keydown', e => {
   if (PAL.open) return;   // the palette handles its own keys
   if (e.key === 'Escape') { if (!$('#modal').classList.contains('hidden')) $('#modal').classList.add('hidden'); else if (UI.menuOpen) closeMenu(); else if (UI.drawer) closeDrawer(); else if (TERM.open) closeTermPanel(); else if (UI.view === 'code' && FEAT.code?.back(true)) {} else if (UI.view !== 'home') goView('home'); } // drawer before term: the Changes drawer can sit on top of the terminal
   if (typing || !TERM.open || UI.drawer || UI.menuOpen || (IS_PHONE && TERM.showList) || document.body.classList.contains('recording') || !$('#modal').classList.contains('hidden')) return;
-  const pane = $('#term-chat'); const reply = pane && !pane.classList.contains('hidden') && pane.dataset.chat === TERM.active && pane.querySelector('.creply');
+  const pane = $(TERM.draft ? '#term-new' : '#term-chat'); const reply = pane && !pane.classList.contains('hidden') && (TERM.draft || pane.dataset.chat === TERM.active) && pane.querySelector('.creply');
   if (!reply || reply.disabled) return;
   if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 'v' || e.key === 'V')) { reply.focus(); return; }
   if (e.key === ' ' && ae && ae.closest('button, a, [role=button]')) return;
@@ -2762,8 +2736,8 @@ function paletteItems() {
   for (const it of S3.claude) items.push({ kind: 'claude', label: isNewChat(it.name) ? chatTitle(it.claude) : it.project + (it.name.match(/-wt-([^-]+)/) ? ' · ' + it.name.match(/-wt-([^-]+)/)[1] : '') + (instNum(it) ? ' #' + instNum(it) : ''), sub: (it.claude ? (STATE_LABEL[it.claude.state] || '') + (it.claude.title ? ' · ' + it.claude.title : '') : '') || it.name, tag: it.account, icon: STATE_ICON[it.claude?.state] || '✦', cls: 'st-' + (it.claude?.state || 'unknown'), hay: [it.project, it.name, it.claude?.label, it.claude?.title, it.claude?.firstPrompt, it.claude?.lastPrompt, it.account].join(' '), run: () => openTerm(it.name), rank: 1 });
   for (const it of S3.dev) items.push({ kind: 'dev', label: (it.rename || it.project) + ' · ' + it.label, sub: it.ports.map(p => ':' + p.port).join(' ') || it.name, icon: '▶', hay: [it.rename, it.project, it.label, it.name].join(' '), run: () => openTerm(it.name), rank: 10 });
   for (const it of S3.other) items.push({ kind: 'other', label: it.rename || it.name, sub: it.rename ? it.name + ' · ' + it.cwd : it.cwd, icon: '⌨', hay: [it.rename, it.name, it.cwd].join(' '), run: () => openTerm(it.name), rank: 11 });
-  items.push({ kind: 'action', label: 'New chat', sub: 'type right away — the project is guessed', icon: '＋', hay: 'new chat session claude start', run: () => newSessionModal('new'), rank: 28 },
-    { kind: 'action', label: 'Resume a conversation', sub: 'past conversations, with search', icon: '↺', hay: 'resume history past conversation old chat', run: () => newSessionModal('resume'), rank: 28 },
+  items.push({ kind: 'action', label: 'New chat', sub: 'pick a folder and type the first message', icon: '＋', hay: 'new chat session claude start', run: () => newSessionModal('new'), rank: 28 },
+    { kind: 'action', label: 'Continue an old chat', sub: 'past conversations, with search', icon: '↺', hay: 'resume history past conversation old chat', run: () => newSessionModal('resume'), rank: 28 },
     { kind: 'action', label: 'Terminals panel', sub: 'full-screen terminal view', icon: '⛶', hay: 'terminals panel', run: () => $('#btn-shell').click(), rank: 31 },
     { kind: 'action', label: 'Tunnels', sub: 'exposed ports', icon: '⇄', hay: 'tunnels ports expose socat', run: () => { UI.showTunnels = true; renderTunnels(); }, rank: 32 },
     { kind: 'action', label: 'Code', sub: 'files, diffs, git', icon: '‹›', hay: 'code view files diff git', run: () => goView('code'), rank: 29 },
@@ -2869,7 +2843,7 @@ function firstState() {
   if (!location.search && LAYERS.boot) applyLoc(LAYERS.boot.loc);   // a reload: the page and chat this entry showed
   else if (t) { history.replaceState(history.state, '', location.pathname); openTerm(t); }
   else if (sess && q.get('view') !== 'code') { history.replaceState(history.state, '', location.pathname); openSession(sess, q.get('tab') || 'transcript'); }
-  else if (['chat', 'resume'].includes(q.get('new'))) { history.replaceState(history.state, '', location.pathname); newSessionModal(q.get('new') === 'chat' ? 'new' : 'resume', q.get('text') || '', { project: q.get('project') || null, account: q.get('account') || null }); }
+  else if (['chat', 'resume'].includes(q.get('new'))) { history.replaceState(history.state, '', location.pathname); newSessionModal(q.get('new') === 'chat' ? 'new' : 'resume', q.get('text') || '', { project: q.get('project') || null, account: q.get('account') || null, back: q.has('back') }); }
   else if (['home', 'bots'].includes(q.get('view'))) { history.replaceState(history.state, '', location.pathname); setView(q.get('view')); retop(); }
   else if (q.get('settings')) { history.replaceState(history.state, '', location.pathname); settingsModal(); }
   else if (q.get('downloads')) { history.replaceState(history.state, '', location.pathname); downloadsModal(); }
@@ -2953,6 +2927,7 @@ function safeToReload() {
   const a = document.activeElement; if (a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT') && a.value && a.value.trim()) return false;
   for (const t of document.querySelectorAll('textarea:not(.creply)')) if (t.value && t.value.trim()) return false;   // unsent text outside a chat (chat drafts are saved per chat and come back)
   if (!$('#modal')?.classList.contains('hidden')) return false;
+  if (FEAT.newchat?.holds()) return false;
   if (typeof PAL !== 'undefined' && PAL.open) return false;
   if (typeof FILES !== 'undefined' && FILES.editing) return false;
   for (const t of document.querySelectorAll('input.cmsg')) if (t.value && t.value.trim()) return false;

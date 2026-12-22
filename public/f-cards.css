@@ -24,7 +24,7 @@
   --card-blur: none;
 }
 
-.tile, .hm-now, .hm-mach, .hm-cl, .an, .runwrap, .tunnels, .wtx-card, .fp2-sec, .fp2-qrow, .chfile, .ibx-row, .sa-row, .sa-result, .rail-card, .ban, .tcard, .hp-ver, .su-card, .fp2-auto {
+.tile, .hm-now, .hm-mach, .hm-cl, .an, .runwrap, .tunnels, .wtx-card, .fp2-sec, .fp2-qrow, .chfile, .ibx-row, .sa-row, .sa-result, .rail-card, .ban, .tcard, .hp-ver, .su-card, .fp2-auto, .nc-set, .nc-rec {
   background: var(--card-fill); border-color: var(--card-edge); box-shadow: var(--card-rim), var(--card-lift);
   backdrop-filter: var(--card-blur); -webkit-backdrop-filter: var(--card-blur);
 }
@@ -129,7 +129,6 @@
 
   .termside-head { position: absolute; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 2; padding: 6px 8px; }
   .termside-head > .btn { padding: 0 14px; }
-  .termpanel.showlist #term-list { padding-top: 58px; }
 
   .maincol > .top { isolation: isolate; }
   #term-bar::before, .maincol > .top::before, .termside-head::before { content: ''; position: absolute; inset: 0 0 -12px; z-index: -1; pointer-events: none; background: linear-gradient(to bottom, var(--bar-fade) 72%, transparent); }

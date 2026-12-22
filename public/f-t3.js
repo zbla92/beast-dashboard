@@ -66,7 +66,7 @@
     const box = h('div', { class: 'box settings t3-link' },
       h('div', { class: 'sh' }, h('h3', null, 'Prompt link'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost icon', onclick: close }, ico('x', 15))),
       h('div', { class: 'sbody' },
-        h('p', { class: 'dim t3-note' }, 'Opens New chat with this prompt filled in. Nothing runs until you press Start chat.'),
+        h('p', { class: 'dim t3-note' }, 'Opens New chat with this prompt filled in. Nothing runs until you send it.'),
         h('div', { class: 'sg' }, h('div', { class: 'sg-t' }, 'Project'), sel),
         h('div', { class: 'sg' }, h('div', { class: 'sg-t' }, 'Prompt'), ta),
         h('div', { class: 'sg' }, h('div', { class: 'sg-t' }, 'Link'), out)),

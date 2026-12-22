@@ -13,7 +13,7 @@ const marked = (term, view) => {
   const tabs = [{ dataset: { view: 'home' } }, { dataset: { act: 'sessions' } }, { dataset: { view: 'code' } }];
   const on = new Set();
   for (const t of tabs) t.classList = { toggle: (_, yes) => { if (yes) on.add(t.dataset.view || t.dataset.act); } };
-  const ctx = vm.createContext({ TERM: term, UI: { view }, document: { querySelectorAll: () => tabs } });
+  const ctx = vm.createContext({ TERM: term, UI: { view }, $: () => ({ classList: { toggle() {} } }), document: { querySelectorAll: () => tabs } });
   vm.runInContext(markTabSrc + ';markTab();', ctx);
   return [...on];
 };

@@ -77,8 +77,6 @@ kbd { font-family: var(--mono); font-size: var(--fs-2xs); border: 1px solid var(
 .rail-t { flex: 1; display: flex; align-items: center; gap: 7px; border: 0; background: none; padding: 4px 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; text-align: left; }
 .rail-t:hover { color: var(--text); }
 .rail-t .n { color: var(--dim); font-weight: 500; }
-.rail-add { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: var(--r-sm); background: var(--fill); color: var(--muted); cursor: pointer; }
-.rail-add:hover { background: var(--fill2); color: var(--text); }
 .rail-list { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 2px 4px 8px; overscroll-behavior: contain; scrollbar-width: none; }
 .rail-list::-webkit-scrollbar { display: none; }
 .rempty { font-size: var(--fs-sm); color: var(--dim); padding: 8px 10px; }
@@ -607,9 +605,6 @@ main { padding: 8px 28px 60px; }
 .btn.danger.solid:hover { background: color-mix(in srgb, var(--red) 86%, #fff); }
 /* + new session */
 .modal .box.ntbox { width: min(580px, 94vw); max-height: 86vh; display: flex; flex-direction: column; gap: 12px; }
-.ntopts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ntl { font-size: var(--fs-sm); color: var(--dim); }
-.ntopts .ntl:not(:first-child) { margin-left: 8px; }
 .ntlist { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; min-height: 120px; }
 .modal .box.ntbox > :not(.ntlist) { flex: none; }
 .ntrow { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: var(--r); cursor: pointer; }
@@ -971,7 +966,6 @@ body.term-open .rail .navb.on .ico { color: inherit; opacity: .85; }
 .cmenu-opts .cmenu-opt.cur { border-color: color-mix(in srgb, var(--signal) 55%, transparent); }
 .cmenu-esc { display: flex; }
 
-.ntrun { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .badge.tag.chat { color: var(--indigo); border-color: color-mix(in srgb, var(--indigo) 40%, transparent); }
 .turn.live .ltools { display: flex; flex-direction: column; gap: 3px; }
 .turn.live .ltools:empty { display: none; }

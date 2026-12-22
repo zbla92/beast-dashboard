@@ -67,6 +67,7 @@
 <link rel="stylesheet" href="/f-glass.css">
 <link rel="stylesheet" href="/f-views.css">
 <link rel="stylesheet" href="/f-chat.css">
+<link rel="stylesheet" href="/f-newchat.css">
 <link rel="stylesheet" href="/f-cards.css">
 <link rel="stylesheet" href="/f-specialists.css">
 <link rel="stylesheet" href="/f-spec-ask.css">
@@ -104,9 +105,9 @@
   <div class="nav nav2">
     <button class="navb" id="btn-downloads" title="Downloads on the server (~/Downloads) — files Claude drops for you"><svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg><span class="nl">Downloads</span></button>
   </div>
+  <button class="btn primary newchat" id="btn-newterm" type="button" title="Start a new chat, or continue an old one"><svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New chat</button>
   <div class="rail-head">
     <button class="rail-t" id="btn-shell" title="Open the sessions: terminal / chat for every tmux session">Sessions <span class="n" id="term-count">0</span></button>
-    <button class="rail-add" id="btn-newterm" title="New session — new chat or resume a past conversation" aria-label="New session"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
   </div>
   <div class="rail-list" id="rail-list"></div>
   <div class="rail-card"><div class="rail-usage" id="rail-usage"></div><div class="rail-foot" id="rail-foot"></div></div>
@@ -143,6 +144,7 @@
 <nav class="tabbar" id="tabbar" aria-label="Sections">
   <button class="tb on" data-view="home"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c3 2.2 4.5 5.3 4.5 9v4.5h-9V12c0-3.7 1.5-6.8 4.5-9z"/><circle cx="12" cy="10" r="1.6"/><path d="M7.5 12.5 5 15.5V19l2.5-1.5M16.5 12.5l2.5 3V19l-2.5-1.5M10.5 19.5v1.8M13.5 19.5v1.8"/></svg><span>Mission</span></button>
   <button class="tb" data-act="sessions"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3M13 15h4"/></svg><span>Sessions</span><i class="tbn hidden" id="tb-sess"></i></button>
+  <button class="tb tb-new" data-act="new"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New chat</span></button>
   <button class="tb" data-view="code"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg><span>Code</span></button>
   <button class="tb" data-view="bots"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13v1.5M15 13v1.5M2.5 13v2M21.5 13v2"/><circle cx="12" cy="3.5" r="0.8"/></svg><span>Bots</span></button>
 </nav>
@@ -163,6 +165,7 @@
 <script src="/f-worktrees.js"></script>
 <script src="/f-subagents.js"></script>
 <script src="/f-session.js"></script>
+<script src="/f-newchat.js"></script>
 <script src="/f-wip.js"></script>
 <script src="/f-newproj.js"></script>
 <script src="/f-code.js"></script>
