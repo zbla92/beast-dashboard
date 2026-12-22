@@ -20,7 +20,7 @@ const FAKE_ARGS = path.join(tmp, 'fake-args.jsonl'), FAKE_INPUT = path.join(tmp,
 const SECRET = 'example-dummy-token-7f3a9c';
 const TOKEN = 'tok-abcdef123';
 const SHORT = 'abc1234';
-const KNOWN = "this message contains one of the bot's credentials; set credentials in the bot's settings";
+const KNOWN = "this message contains one of the bot's credentials; the bot asks for a credential on a card, never type one into the chat";
 process.env.FAKE_ARGS = FAKE_ARGS;
 process.env.FAKE_INPUT = FAKE_INPUT;
 process.env.FAKE_ENV_SHOW = 'DB_URL,BD_ACCESSES';
@@ -130,8 +130,8 @@ test('generated settings: chat and call files hold deny rules on // paths and ne
   assert.strictEqual(store.botSettings(p, 'call'), path.join(p.dir, '.bd', 'call-settings.json'));
   const chat = JSON.parse(fs.readFileSync(path.join(p.dir, '.bd', 'settings.json'), 'utf8'));
   const callSettings = JSON.parse(fs.readFileSync(path.join(p.dir, '.bd', 'call-settings.json'), 'utf8'));
-  assert.deepStrictEqual(chat, { permissions: { deny: chatDeny(p.dir) } });
-  assert.deepStrictEqual(callSettings, { permissions: { deny: callDeny(p.dir) }, env: { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' } });
+  assert.deepStrictEqual(chat, { permissions: { allow: ['Bash(bd-secret *)'], deny: chatDeny(p.dir) } });
+  assert.deepStrictEqual(callSettings, { permissions: { allow: ['Bash(bd-secret *)'], deny: callDeny(p.dir) }, env: { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' } });
   assert.ok(chat.permissions.deny.includes(`Read(/${p.dir}/.secrets/**)`) && chat.permissions.deny[0].startsWith('Read(//'));
   assert.ok(!chat.permissions.deny.some(r => /CLAUDE\.md|style\.md|knowledge|examples/.test(r)));
   for (const f of ['settings.json', 'call-settings.json']) {
@@ -177,7 +177,7 @@ test('a teaching run uses the chat settings.json with --accesses, its values onl
   assert.deepStrictEqual([s, taught.state, taught.kind, taught.callerCwd], [200, 'done', 'teach', '/work/repo']);
   const a = fakeArgs().slice(n0).find(x => x.cwd === p.dir);
   assert.deepStrictEqual(settingsOf(a.argv), ownSettings(path.join(p.dir, '.bd', 'settings.json')));
-  assert.deepStrictEqual(ownSettings(path.join(p.dir, '.bd', 'settings.json')), { permissions: { deny: chatDeny(p.dir) } });
+  assert.deepStrictEqual(ownSettings(path.join(p.dir, '.bd', 'settings.json')), { permissions: { allow: ['Bash(bd-secret *)'], deny: chatDeny(p.dir) } });
   assert.deepStrictEqual([flagOf(a.argv, '--model'), flagOf(a.argv, '--effort')], ['sonnet', 'high']);
   assert.ok(a.argv.includes('--dangerously-skip-permissions'));
   assert.strictEqual(a.env.DB_URL, SECRET);
@@ -316,7 +316,7 @@ test('adopting a live own chat that started without --settings updates its recor
   const tmux = store.threadName(p.name, 'personal');
   const chatFile = path.join(p.dir, '.bd', 'settings.json');
   await until(() => fakeArgs().find(x => x.cwd === p.dir));
-  const { settings, accesses: dir, ...old } = claude.get(tmux).runner;
+  const { settings, accesses: dir, agent, ...old } = claude.get(tmux).runner;
   assert.deepStrictEqual([settings, dir], [chatFile, p.dir]);
   claude.setRunner(tmux, old);
   assert.ok(!('settings' in claude.get(tmux).runner) && !('accesses' in claude.get(tmux).runner));
@@ -324,7 +324,10 @@ test('adopting a live own chat that started without --settings updates its recor
   const [s2, again] = await call('POST', `/api/specialist/${p.name}/chat`, {});
   assert.deepStrictEqual([s2, again.started], [200, false]);
   const rec = claude.get(tmux).runner;
-  assert.deepStrictEqual([rec.settings, rec.accesses, rec.permissionMode], [chatFile, p.dir, old.permissionMode]);
+  assert.deepStrictEqual([rec.settings, rec.accesses, rec.agent, rec.permissionMode], [chatFile, p.dir, agent, old.permissionMode]);
+  claude.setRunner(tmux, { ...old, settings, accesses: dir });
+  await call('POST', `/api/specialist/${p.name}/chat`, {});
+  assert.strictEqual(claude.get(tmux).runner.agent, agent);
   assert.ok(alive(tmux));
   assert.strictEqual(pidOf(tmux), pid);
   assert.strictEqual(fakeArgs().slice(n0).filter(x => x.cwd === p.dir).length, 0);

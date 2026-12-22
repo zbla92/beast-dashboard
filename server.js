@@ -80,7 +80,7 @@ const accesses = require('./lib/accesses');
 const credentialRefusal = (session, texts) => { try { accesses.refuseInSession(session, texts); return null; } catch (e) { return { status: e.status || 500, error: e.message }; } };
 const specialistSkills = require('./lib/specialist-skill').createSkills({ store: specialists });
 const training = require('./lib/training').createTraining({ store: specialists, headless, tmuxHas: actions.sessionExists, claudeGet: claude.get, skills: specialistSkills });
-const specialistRuns = require('./lib/specialist-runs').createRuns({ store: specialists, headless, tmuxHas: actions.sessionExists, claudeGet: claude.get, setRunner: claude.setRunner, training, skills: specialistSkills, agents: subagents, sessionOf: id => Object.entries(claude.all()).find(([, r]) => r.sessionId === id)?.[0] || null, raiseProblem: p => problems.raise(p), endSession: async tmux => { await actions.stop(tmux); claude.forget(tmux); }, liveSessions: async () => { const r = await run('tmux', ['list-sessions', '-F', '#{session_name}']); if (!r.ok && !/no server running|error connecting to/.test(r.stderr || '')) throw new Error('tmux list-sessions failed'); return r.ok ? r.stdout.split('\n').filter(Boolean) : []; } });
+const specialistRuns = require('./lib/specialist-runs').createRuns({ store: specialists, headless, tmuxHas: actions.sessionExists, claudeGet: claude.get, setRunner: claude.setRunner, training, skills: specialistSkills, agents: subagents, sessionOf: id => Object.entries(claude.all()).find(([, r]) => r.sessionId === id)?.[0] || null, raiseProblem: p => problems.raise(p), onArchived: name => problems.closeCards(name), endSession: async tmux => { await actions.stop(tmux); claude.forget(tmux); }, liveSessions: async () => { const r = await run('tmux', ['list-sessions', '-F', '#{session_name}']); if (!r.ok && !/no server running|error connecting to/.test(r.stderr || '')) throw new Error('tmux list-sessions failed'); return r.ok ? r.stdout.split('\n').filter(Boolean) : []; } });
 const specialistApi = require('./lib/specialist-api').createSpecialistApi({ store: specialists, runs: specialistRuns, training, skills: specialistSkills, readBody, caller: req => secrets.caller(req), onChange: () => setTimeout(tick, 200) });
 claude.setProjects(p => history.projectFor(p, projects));
 roots.init({ projects: () => projects });
@@ -241,6 +241,10 @@ async function restartChat(name) {
     return { ...rest, version: headless.liveVersion(live, pathVersion()) };
   } finally { SWITCHING.delete(name); setTimeout(tick, 500); setTimeout(tick, 3000); }
 }
+async function chatIdle(name) {
+  const L = await headless.status(name);
+  return !L || (['idle', 'exited'].includes(L.state) && !L.turn && !(L.pending || []).length && !(L.inbox || []).length);
+}
 async function oldRunnerUpgrade(name) {
   const r = await restartChat(name);
   if (r.ok) console.log(`chat upgrade ${name}: its runner predates live upgrades, restarted it on the current runner`);
@@ -255,12 +259,14 @@ const authLogin = require('./lib/authlogin').createAuthLogin({
   sessionAccount: name => { const rec = claude.get(name); return rec?.mode === 'chat' && !providers.isApi(rec.runner?.provider) ? headless.recordAccount(rec) || 'personal' : null; },
   restart: name => restartChat(name),
   send: (name, text) => chatSend(name, text),
-  idle: async name => { const L = await headless.status(name); return !L || (['idle', 'exited'].includes(L.state) && !L.turn && !(L.pending || []).length && !(L.inbox || []).length); },
+  idle: name => chatIdle(name),
   onChange: () => pushStateLater(),
 });
 headless.onEvent((name, o) => authLogin.onEvent(name, o));
 const secrets = require('./lib/secrets').createSecrets({
   sessionOf: name => isChat(name) && !claude.get(name).gone ? claude.get(name) : null,
+  isBot: name => botAccess.isBot(name),
+  askBot: (...a) => botAccess.ask(...a),
   onChange: () => pushState(true),
   onAsk: card => secretAsked(card),
 });
@@ -268,9 +274,24 @@ const problems = require('./lib/problems').createProblems({
   file: path.join(STATE, 'problems.json'),
   caller: req => secrets.caller(req),
   fromChat: req => secrets.fromChat(req),
+  onSave: (p, values) => botAccess.save(p, values),
+  onLoggedIn: p => botAccess.loggedIn(p),
+  onSeen: p => botAccess.settled(p),
   onChange: () => pushState(true),
   onReport: p => problemReported(p),
 });
+const botAccess = require('./lib/bot-access').createBotAccess({
+  store: specialists,
+  training,
+  claudeGet: claude.get,
+  raise: p => problems.raise(p),
+  hasOpenCard: (session, bot) => problems.hasOpenCard(session, bot),
+  openChat: bot => specialistRuns.chat(bot, {}),
+  isIdle: async name => await chatIdle(name) && !hookBusy(name) && !runsToolShells(name) && !((headless.live(name) || {}).tasks || []).length,
+  restart: name => restartChat(name),
+  send: (name, text) => chatSend(name, text),
+});
+headless.onEvent((name, o) => { if (o.ev === 'result' && o.subtype === 'success') botAccess.chatAnswered(name, o.text); });
 const SETUP_HOME = process.env.BD_SKILLS_HOME ? path.resolve(process.env.BD_SKILLS_HOME) : TEST ? path.join(STATE, 'test-home') : HOME;
 const setupScan = require('./lib/setupscan').createScan({
   file: path.join(STATE, 'setup-scan.json'),
@@ -694,9 +715,9 @@ function secretAsked(card) {
   broadcast('ding', { tmux: card.session, state: 'permission', title });
 }
 function problemReported(p) {
-  if (p.kind !== 'login') return;
+  if (!p.login && !p.access) return;
   const who = whoOf({ ...(claude.get(p.session) || {}), tmux: p.session });
-  if (!pushGate.blocked(p.session, 'problem', Date.now()) && pushAllowed('problem', p.session)) pushOrHold('problem-' + p.id, { who, session: p.session, kind: 'problem', gate: 'problem', push: { title: `${who} · reported a problem`, body: oneLine(p.text.split('\n')[0], 80), url: `/?term=${encodeURIComponent(p.session)}`, tag: 'problem-' + p.id, session: p.session, kind: 'problem' }, check: { type: 'seen', session: p.session, at: p.at } });
+  if (!pushGate.blocked(p.session, 'problem', Date.now()) && pushAllowed('problem', p.session)) pushOrHold('problem-' + p.id, { who, session: p.session, kind: 'problem', gate: 'problem', push: { title: `${who} · ${p.login ? 'needs a login' : 'needs a key'}`, body: oneLine(p.text.split('\n')[0], 80), url: `/?term=${encodeURIComponent(p.session)}`, tag: 'problem-' + p.id, session: p.session, kind: 'problem' }, check: { type: 'seen', session: p.session, at: p.at } });
 }
 headless.onEvent((name, o) => { if (o.ev === 'pending') chatAskPush(name, o.req); });
 headless.onEvent((name, o) => claude.onRunner(name, o));

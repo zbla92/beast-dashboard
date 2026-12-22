@@ -2,14 +2,15 @@
 .prtext { font-size: var(--fs-md); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .prwhen { font-size: var(--fs-sm); white-space: nowrap; }
 .prcard .ibx-btn[hidden] { display: none; }
-.prlogin { display: grid; grid-template-columns: auto 1fr 1fr auto; gap: 8px; align-items: center; }
-.prsite { font-size: var(--fs-sm); }
-@media (max-width: 700px) {
-  .prlogin { grid-template-columns: 1fr; }
-  .prlogin .btn { height: 40px; }
-}
+.prneed { border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 5%, var(--bg2)); }
 .prmark { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, transparent); }
 .prdialog .sbody { padding: 14px; }
+.prdialog .prcard { display: flex; flex-direction: column; padding: 12px 14px; border-width: 1px; border-style: solid; }
+.prdialog .prcard + .prcard { margin-top: 10px; }
+.prdialog .rq-h { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; }
+.prcard .rq-t { min-width: 0; overflow-wrap: anywhere; }
+.prcard .ibx-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.prcard .ibx-acts .sp { flex: 1; }
 .unnote { margin-bottom: 6px; font-size: var(--fs-sm); }
 .unnote summary { cursor: pointer; color: rgba(222,232,255,.78); font-weight: 600; min-height: 24px; }
 .unnote-t { margin-top: 6px; padding: 8px 10px; border-radius: var(--r-sm); background: rgba(9,10,12,.3); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }

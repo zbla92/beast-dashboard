@@ -56,7 +56,7 @@ test('bug E2: the chat request list is the only place an ask shows, one entry pe
   const { secret } = boot([card, sudo]);
   assert.deepStrictEqual(plain(secret.requests('claude-a').map(r => [r.id, r.at])), [['s:abc', 5]]);
   assert.deepStrictEqual(plain(secret.requests('claude-x')), []);
-  assert.deepStrictEqual(Object.keys(secret), ['requests']);
+  assert.deepStrictEqual(Object.keys(secret), ['requests', 'field']);
 });
 
 test('bug E3: the session drawer gets a row that points to the chat, never a second input', () => {

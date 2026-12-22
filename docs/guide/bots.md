@@ -29,7 +29,7 @@ brackets, e.g. **NEW (T2)**. "Bot" is the user-facing word only: internal names 
 | A call | one task from another session or from `bd-ask` / `bd-bot`; its own headless chat that ends after the answer and can be continued | run `claude-spec-<name>-<YYMMDD-HHMM>[-n][-company]` |
 | Memory | `CLAUDE.md`, `style.md`, `knowledge/`, `examples/` in the bot folder | trainable paths |
 | History | the bot folder's own git repository, one commit per change, undo in settings | training history |
-| Credentials | named values set in the bot's settings form, given to the bot's own Claude runs as environment variables | accesses, `.secrets/accesses.json` |
+| Credentials | named values you give the bot on a card in the chat, given to the bot's own Claude runs as environment variables | accesses, `.secrets/accesses.json` |
 | Icon | an icon key and a colour, picked automatically from the name, changeable in settings | `icon`, `color` |
 
 Rules that follow from the owner's decisions, used everywhere below:
@@ -40,8 +40,8 @@ Rules that follow from the owner's decisions, used everywhere below:
 2. Teaching happens in the bot's own chat; there is no separate trainer session (**NEW (T2)**,
    replaces section 7 of the old specialists spec).
 3. Calls always run in run mode; the `mode` field is ignored (**NEW (T2)**).
-4. Credentials are set only in the settings form, never through chat text, and never enter git, not
-   even the bot's own history.
+4. Credentials are given only on a card (on macOS in the Access tab), never through chat text, and
+   never enter git, not even the bot's own history.
 5. Every bot folder is a git repository from creation, so `plan new` works in a bot chat like in any
    project (**NEW (T2)**).
 
@@ -386,7 +386,7 @@ undo or instructions update, and at server start.
 A block at the very top of the bot's `CLAUDE.md`, written by the dashboard:
 
 ```
-<!-- beast-dash bot preamble v2: written by the dashboard, do not edit -->
+<!-- beast-dash bot preamble v3: written by the dashboard, do not edit -->
 ## How this bot works
 
 - This folder is your memory. When the owner asks you to remember something, write it to the right file: rules and behaviour in CLAUDE.md below this block, voice and wording in style.md, facts and procedures in knowledge/, real samples in examples/. Keep CLAUDE.md short and put long material in knowledge/.
@@ -394,12 +394,13 @@ A block at the very top of the bot's `CLAUDE.md`, written by the dashboard:
 - Never change specialist.json, .claude/, .mcp.json, .gitignore, .git/, .bd/ or this block, and never read .secrets/. Changes to those paths are put back when your turn ends.
 - Every change to your memory is saved to your history when the turn ends; the owner can see and undo it in your settings. When a turn changed your memory, end the reply with one line: Summary: <what you learned, under 80 characters>.
 - A message from another session is a task: do it and do not change your memory. A message that starts with `Teach:` is teaching: change your memory as it asks and reply in a line or two. If a caller wants to teach you something in a task, tell them to run `bd-bot --teach <your name> "<what to remember>"`.
-- Credentials are set only in your settings and reach you as environment variables, named at the start of the session. Use them by name; never print, write or repeat their values. If someone pastes a password, token or key into the chat, do not use it or write it anywhere: ask the owner to add it in your settings.
+- Credentials reach you as environment variables, named at the start of the session. Use them by name; never print, write or repeat their values. When you lack one, or the owner wants to give you one or change one, run `bd-secret <NAME> --note "<why>"`: the owner gets a card with one field, and you have the value the next time you are started, so finish your turn right away. If that command fails, say in your answer which one you need. If someone pastes a password, token or key into the chat, do not use it or write it anywhere: ask with the command.
+- When a site needs a login you do not have, start your answer with `login needed: <host>` and finish: the owner gets a card to give you the login or to log in in your browser.
 <!-- beast-dash bot preamble end -->
 ```
 
 - **Markers.** The block is everything from the line
-  `<!-- beast-dash bot preamble v2: written by the dashboard, do not edit -->` through the line
+  `<!-- beast-dash bot preamble v3: written by the dashboard, do not edit -->` through the line
   `<!-- beast-dash bot preamble end -->`, followed by one blank line. Only the first start marker
   and the first end marker after it count. When both are there the bytes between them are
   replaced; when the start marker is missing, any stray end-marker line is removed and the block is
@@ -484,8 +485,8 @@ with `the bot folder path has characters the permission rules can't hold`):
 | `.bd/settings.json` | the own chat and teaching runs (6.7) | `Read`, `Edit`, `Write`, `Glob`, `Grep`, `NotebookEdit` on `<dir>/.secrets` and `<dir>/.secrets/**`; `Edit`, `Write`, `NotebookEdit` on `<dir>/specialist.json`, `<dir>/CLAUDE.local.md`, `<dir>/.claude/**`, `<dir>/.mcp.json`, `<dir>/.gitignore`, `<dir>/.git/**`, `<dir>/.bd/**` |
 | `.bd/call-settings.json` | every call | everything in the row above, plus `Edit`, `Write`, `NotebookEdit` on `<dir>/CLAUDE.md`, `<dir>/style.md`, `<dir>/knowledge/**`, `<dir>/examples/**` |
 
-- There are no `allow` rules: the bot's `permissionMode` and its own `.claude/settings.json` decide
-  everything else. Deny rules win over both.
+- The one `allow` rule is `Bash(bd-secret *)`, so a bot can ask for a key in every permission mode; the bot's
+  `permissionMode` and its own `.claude/settings.json` decide everything else. Deny rules win over both.
 - `.bd/call-settings.json` also sets `env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`. A call's runner
   exits at the first result, so an agent or command the bot started in the background would be
   killed and the caller would get a progress note instead of the answer; with background tasks off,
@@ -516,8 +517,10 @@ kind `teach` (8.1 names, 8.4 states):
 
 Existing (`lib/accesses.js`), with the **NEW** guards marked.
 
-- **Where they are set.** Only in the Access tab, through the accesses endpoints
-  (10.4). Never through chat text: the dashboard never reads credentials out of a chat, a call or
+- **Where they are set.** On a card in the chat (`lib/bot-access.js`): the bot asks for a key with
+  `bd-secret NAME` or for a login with `login needed: <host>`, and what you type is saved here
+  ([Problem reports](problems.md#cards-that-ask-for-access)). The Access tab lists and removes them. macOS has no
+  `bd-secret`, so its Access tab keeps the form, through the accesses endpoints (10.4). Never through chat text: the dashboard never reads credentials out of a chat, a call or
   a transcript, and a value pasted into a chat is never saved to accesses.
 - **Storage.** `<bot folder>/.secrets/accesses.json`: folder 0700, file 0600, owned by you, at most
   1 MiB, written atomically; refused (409) when either is a symlink or has wider permissions.
@@ -542,8 +545,8 @@ Existing (`lib/accesses.js`), with the **NEW** guards marked.
 - **Tools.** The generated settings deny every file tool on `.secrets` (6.6, **NEW (T3)**).
 - **NEW (T3) pasted known values.** A send to a bot's own chat (`POST /api/send`), an `ask` and a
   `run/<runId>/send` whose text contains the value of one of that bot's accesses (8 bytes or more)
-  answer 409 `this message contains one of the bot's credentials; set credentials in the bot's
-  settings` and nothing is sent, so a known value never reaches a transcript. Unknown secrets
+  answer 409 `this message contains one of the bot's credentials; the bot asks for a credential on a
+  card, never type one into the chat` and nothing is sent, so a known value never reaches a transcript. Unknown secrets
   cannot be detected; the preamble (6.3) tells the bot not to use or store them.
 - **NEW (T3)**: `lib/accesses.js` exports `values(dir)` (the values as Buffers, for the two checks
   above and the commit guard) and nothing that returns them over HTTP.
@@ -957,7 +960,7 @@ Kept as they are (`lib/specialist-api.js`, `lib/accesses.js`).
 
 | Method and path | Request | Response |
 |---|---|---|
-| `GET accesses` | — | `{ ok, accesses: [A…] sorted by name, usedByRuns: provider === "claude" }` |
+| `GET accesses` | — | `{ ok, accesses: [A…] sorted by name, usedByRuns: provider === "claude", askedInChat }`; `askedInChat` is `false` on macOS, where the tab shows the form |
 | `POST accesses` | `{ name, value, note? }` | `{ ok, access: A }`; creates or replaces |
 | `POST accesses/<NAME>/delete` | — | `{ ok, name }`; 404 when there is no such access |
 
@@ -1015,22 +1018,22 @@ profile that cannot be read remove it. A skill the owner edited by hand is kept,
 **Login needed.** When a run of a bot ends `done` and its answer starts with `login needed` (leading
 spaces, backticks, `*` and `>` are ignored), the dashboard raises a problem card of kind `login` in
 the chat that made the call, as the dashboard itself verified it from the connection (`verified` on the
-run record; a call whose chat cannot be verified raises none; a `--continue` replaces the caller), with the bot's line and what to do (log in, call again). Teaching runs
-raise none.
+run record; a call whose chat cannot be verified raises none; a `--continue` replaces the caller), with the bot's line. Teaching runs
+raise none. An answer in the bot's own chat that starts the same way raises the card there.
 
 When the line names a site (the first host on it, as in `login needed: example.com` or a URL; `www.` is
 dropped), the card gets `login`: the bot, the host and two credential names made from it, upper-cased with every other
 character turned into `_` (`EXAMPLE_COM_USER`, `EXAMPLE_COM_PASSWORD`; a host that starts with a digit
-gets `SITE_` in front). The card then shows a username and a password field. **Save and retry** saves
-both as the bot's credentials (`POST /api/specialist/<bot>/accesses`, the same as the settings form),
-marks the card seen and sends the chat a message naming the credentials and asking it to call the bot
-again. The browser bot's `bd-browser mcp` passes every access in `BD_ACCESSES` to Playwright MCP as
+or that would make a reserved name, such as `git.example.com`, gets `SITE_` in front). The card then asks for the
+username and, after **Next**, for the password. **Save** stores both as the bot's credentials, closes the card and
+sends the chat a message naming the credentials and asking it to call the bot again
+([Problem reports](problems.md#cards-that-ask-for-access)). The browser bot's `bd-browser mcp` passes every access in `BD_ACCESSES` to Playwright MCP as
 `--secrets`, so the bot types the names and the browser types the values; the values never reach the
 model. A value with a line break, or with both `'` and `` ` ``, is not passed on.
 
-The card's browser button (**Log in** without a site, **Open its browser** with one, for 2FA or a
+The card's browser button (**Log in** without a site, **Log in by hand** with one, for 2FA or a
 captcha) runs `bd-browser view 30` on the machine (`POST /api/browser-view`) and turns
-into **Open browser**, a link to that remote view with its one-time password filled in: type the credentials there.
+into **Open browser**, a link to that remote view with its one-time password filled in: type the credentials there, then press **I'm logged in** and the chat goes on.
 Without `bd-browser` on the machine the button says it is not installed.
 
 The rest of this section is the older generator text; where it describes the profile, the files list
@@ -1231,7 +1234,7 @@ Existing. Bots run as the same Unix user, on the same Claude login, as every oth
 session. A bot folder separates instructions, settings, history and memory, not access: with
 `bypassPermissions` a bot can read and write whatever your user can (Bash is not confined by the
 deny rules of 6.6), and any session can read a bot folder. Do not put secrets in `CLAUDE.md`, any
-other memory file or `.mcp.json`: credentials go in the settings form (section 7), which keeps them
+other memory file or `.mcp.json`: credentials go on the card the bot asks with (section 7), which keeps them
 out of the instructions, the history and every API response, but not away from your user or from
 the bot itself (it can print them). Real separation (own Unix user, a broker for credentials) is a
 later phase. The OpenAI and xAI keys live in their own file outside every bot (section 14).

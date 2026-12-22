@@ -191,6 +191,10 @@ json /api/state
 [ "$(jq_ 'd.setupScan.state==="done"&&Object.keys(d.setupScan).join()==="state,at,version"')" = true ] && ok "state carries setupScan done" || fail "state setupScan -> $(jq_ 'JSON.stringify(d.setupScan)')"
 r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{"text":"x","kind":"gate-nope"}' "$B/api/problem") $(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' "$B/api/problem/gate-nope/seen")"
 { [ "$r" = "400 404" ] || [ "$r" = "400 403" ]; } && ok "POST problem bad kind -> 400, seen unknown report -> 404, or 403 from inside a chat" || fail "POST problem / seen -> $r"
+r=""; for a in save logged-in; do r="$r $(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{"values":{"GATE_KEY":"made-up"}}' "$B/api/problem/gate-nope/$a")"; done
+{ [ "$r" = " 404 404" ] || [ "$r" = " 403 403" ]; } && ok "POST problem save / logged-in on an unknown card -> 404, or 403 from inside a chat" || fail "POST problem save / logged-in ->$r"
+r=""; for a in save logged-in; do r="$r $(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'Sec-Fetch-Site: cross-site' -H 'content-type: application/json' -d '{}' "$B/api/problem/gate-nope/$a")"; done
+[ "$r" = " 403 403" ] && ok "POST problem save / logged-in from another site -> 403" || fail "POST problem save / logged-in cross-site ->$r"
 out="$(BEAST_DASH_PORT="$PORT" "$TMP/bin/bd-report" --list 2>&1)"; rc=$?
 [ $rc = 0 ] && [ "$out" = "no reports" ] && ok "bd-report --list on a fresh state -> no reports" || fail "bd-report --list -> rc=$rc $out"
 r=""; for d in '{"text":"x","cwd":"/etc"}' '{"text":"x","cwd":"relative/dir"}' '{"text":"x","cwd":"/nope/gate-gone"}' '{"empty":true,"cwd":7}'; do r="$r $(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d "$d" "$B/api/chat-new")"; done
@@ -278,7 +282,7 @@ r="$r $(hlpost send '{"session":"claude-spec-gate-lost","text":"hi"}')"
 r="$(hlpost schedule "{\"session\":\"claude-spec-gate-lost\",\"at\":$(( $(date +%s) * 1000 + 3600000 )),\"prompts\":[\"use gate-lost-s3cret-value\"]}")"; GJ="$(jq1 'j.job.id')"
 r="$r $(sp specialist/gate-lost/accesses '{"name":"GATE_LOST","value":"gate-lost-s3cret-value"}') $(hlpost schedule-now "{\"id\":\"$GJ\"}") $(jq1 'j.error')"
 json /api/state >/dev/null
-[ "$r" = "200 200 409 this message contains one of the bot's credentials; set credentials in the bot's settings" ] && [ "$(jq_ 'd.claude.schedule.some(j=>j.session==="claude-spec-gate-lost")')" = false ] && ok "POST schedule-now of a job holding a bot credential -> 409 and the job is not queued again" || fail "POST schedule-now credential -> $r"
+[ "$r" = "200 200 409 this message contains one of the bot's credentials; the bot asks for a credential on a card, never type one into the chat" ] && [ "$(jq_ 'd.claude.schedule.some(j=>j.session==="claude-spec-gate-lost")')" = false ] && ok "POST schedule-now of a job holding a bot credential -> 409 and the job is not queued again" || fail "POST schedule-now credential -> $r"
 r="$(hlpost claude-resume "{\"cwd\":\"$GL\"}") $(jq1 'j.error') $(hlpost claude-resume "{\"cwd\":\"$TMP/specialists\"}")"
 [ "$r" = "409 a bot chat stays with its bot 409" ] && ok "POST claude-resume in a bot folder or the specialists root -> 409" || fail "POST claude-resume bot folder -> $r $(head -c 200 /tmp/gate-$$.body)"
 r="$(hlpost send '{"session":"claude-chat-gate-plain","text":"hi"}') $(jq1 'j.error')"

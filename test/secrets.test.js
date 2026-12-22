@@ -518,6 +518,28 @@ test('parse keeps sudo flags only before the command', () => {
   assert.throws(() => parse(['--file', 'x', 'ls'], true), /unknown flag/);
 });
 
+test('in a bot, an ask for a secret is handed over and answered at once, without a waiting card', { skip: process.platform === 'darwin' }, async t => {
+  const dir = tmpDir(t);
+  const got = [];
+  const reply = { r: { status: 200, body: { ok: true, bot: 'writer', name: 'API_KEY' } } };
+  const d = await dash(t, dir, { isBot: n => n === 'chat-a', askBot: (...a) => { got.push(a); if (reply.r instanceof Error) throw reply.r; return reply.r; } });
+  const o = ask(d.port, { kind: 'secret', name: 'API_KEY', file: '/anywhere/.env', note: ' for   the list ' });
+  await until(() => o.ended);
+  assert.deepEqual([o.status, o.events], [200, [{ state: 'asked', name: 'API_KEY', bot: 'writer' }]]);
+  assert.deepEqual(got, [['chat-a', dir, 'API_KEY', 'for the list']]);
+  assert.deepEqual([d.s.pending(), d.asked], [[], []]);
+  for (const [r, status, error] of [[{ status: 409, body: { ok: false, error: 'nobody is watching' } }, 409, 'nobody is watching'], [Object.assign(new Error('no bot'), { status: 404 }), 404, 'no bot'], [new Error('inner detail'), 500, 'could not ask']]) {
+    reply.r = r;
+    const bad = ask(d.port, { kind: 'secret', name: 'API_KEY' });
+    await until(() => bad.ended);
+    assert.deepEqual([bad.status, bad.events[0].error], [status, error]);
+  }
+  const sudo = ask(d.port, { kind: 'sudo', argv: ['true'] });
+  await until(() => sudo.events.length);
+  assert.equal(d.s.pending()[0].kind, 'sudo');
+  sudo.req.destroy();
+});
+
 test('bd-secret posts the name and file and prints only where it saved', async t => {
   const d = await fakeStream(t, 200, [{ state: 'pending', id: 'a'.repeat(16) }, { state: 'saved', file: '/work/repo/.env' }]);
   const o = io();
@@ -547,6 +569,9 @@ test('declined, timeout, refused, dropped and unreachable map to their exit code
   assert.equal(await main(['K'], envOf(await fakeStream(t, 200, [{ state: 'pending' }, { state: 'declined' }])), dec, 'bd-secret'), 5);
   assert.deepEqual(dec.outs, ['declined']);
   assert.equal(await main(['true'], envOf(await fakeStream(t, 200, [{ state: 'timeout' }])), io(), 'bd-sudo'), 4);
+  const bot = io();
+  assert.equal(await main(['API_KEY'], envOf(await fakeStream(t, 200, [{ state: 'asked', name: 'API_KEY', bot: 'writer' }])), bot, 'bd-secret'), 0);
+  assert.match(bot.outs.join('\n'), /asked for API_KEY on a card.*finish your turn now/);
   const ref = io();
   assert.equal(await main(['K'], envOf(await fakeStream(t, 403, { ok: false, error: 'run this from a chat the dashboard runs' })), ref, 'bd-secret'), 1);
   assert.match(ref.errs.join('\n'), /bd-secret: run this from a chat/);

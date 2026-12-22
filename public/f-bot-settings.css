@@ -28,7 +28,11 @@
 .bs-list { display: flex; flex-direction: column; }
 .bs-listbox .sp-none { padding: 9px 10px; }
 .bs-reload { margin-left: 8px; }
-.bsbox .sp-accform { grid-template-columns: 1fr 1fr 1.4fr auto; }
+.bsbox .sp-acc { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.bsbox .sp-acc + .sp-acc { border-top: 1px solid var(--line); }
+.bsbox .sp-cm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bsbox .sp-cacts { display: flex; flex: none; align-items: center; gap: 8px; }
+.bsbox .sp-accform { display: grid; gap: 8px; grid-template-columns: 1fr 1fr 1.4fr auto; }
 .bsbox .sp-foot { margin-top: auto; }
 @media (max-width: 760px) {
   .modal .box.bsbox { width: 100vw; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; padding: var(--sp-4); }

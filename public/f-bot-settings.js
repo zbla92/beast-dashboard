@@ -133,20 +133,20 @@ FEAT.botSettings = (() => {
     const err = h('div', { class: 'ns-status hidden' });
     const form = h('div', { class: 'sp-accform' }, name, value, note, save);
     const help = h('div', { class: 'dim sp-note' });
-    const C = { items: [], ask: null, usable: true };
+    const C = { items: [], ask: null, usable: true, asked: true };
     const paint = () => {
-      help.replaceChildren(C.usable
-        ? 'Credentials stay on this machine in the bot\'s private folder, are never committed and are given only to this bot. A saved value is never shown again; to change one, type a new value.'
-        : 'OpenAI and xAI bots do not get credentials.');
-      form.classList.toggle('hidden', !C.usable);
+      help.replaceChildren(!C.usable ? 'OpenAI and xAI bots do not get credentials.'
+        : 'Credentials stay on this machine in the bot\'s private folder, are never committed and are given only to this bot. A saved value is never shown again. '
+          + (C.asked ? 'When the bot lacks a login or a key, it asks for it on a card in the chat. To give or change one now, tell the bot in its chat which one.' : 'To change one, type a new value.'));
+      form.classList.toggle('hidden', !C.usable || C.asked);
       list.replaceChildren(...(C.items.length ? C.items.map(a => h('div', { class: 'sp-acc' },
         h('div', { class: 'sp-cm' }, h('div', { class: 'sp-ct mono' }, a.name), h('div', { class: 'dim sp-cs' }, a.note || 'No note', ' · value saved')),
         h('div', { class: 'sp-cacts' }, C.ask === a.name
           ? [h('span', { class: 'dim' }, 'Remove it?'), h('button', { class: 'btn sm danger solid', type: 'button', onclick: () => remove(a) }, 'Remove'), h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { C.ask = null; paint(); } }, 'Cancel')]
-          : [h('button', { class: 'btn sm', type: 'button', onclick: () => { name.value = a.name; note.value = a.note || ''; value.value = ''; value.focus(); } }, 'Replace'), h('button', { class: 'btn sm danger', type: 'button', onclick: () => { C.ask = a.name; paint(); } }, 'Remove')]))) : [h('div', { class: 'dim sp-none' }, 'No credentials yet.')]));
+          : [C.asked ? null : h('button', { class: 'btn sm', type: 'button', onclick: () => { name.value = a.name; note.value = a.note || ''; value.value = ''; value.focus(); } }, 'Replace'), h('button', { class: 'btn sm danger', type: 'button', onclick: () => { C.ask = a.name; paint(); } }, 'Remove')]))) : [h('div', { class: 'dim sp-none' }, 'No credentials yet.')]));
     };
     const load = async () => {
-      try { const r = await api(url('/accesses')); C.items = r.accesses || []; C.usable = r.usedByRuns !== false; fail(err, ''); } catch (e) { fail(err, e.message); }
+      try { const r = await api(url('/accesses')); C.items = r.accesses || []; C.usable = r.usedByRuns !== false; C.asked = r.askedInChat !== false; fail(err, ''); } catch (e) { fail(err, e.message); }
       paint();
     };
     const remove = async a => {

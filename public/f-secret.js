@@ -16,19 +16,25 @@ FEAT.secret = (() => {
     setTimeout(() => { d.left = true; paintRequests(c.session); }, ms);
   }
 
+  function field(label, hint, shown) {
+    const input = h('input', { class: 'txt scinput', type: shown ? 'text' : 'password', autocomplete: shown ? 'off' : 'new-password', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'aria-label': label, placeholder: hint });
+    const toggle = shown ? null : h('button', { class: 'btn sm ghost scshow', type: 'button', onclick: () => { const hidden = input.type === 'password'; input.type = hidden ? 'text' : 'password'; toggle.textContent = hidden ? 'Hide' : 'Show'; } }, 'Show');
+    const clear = () => { input.value = ''; if (toggle) { input.type = 'password'; toggle.textContent = 'Show'; } };
+    return { input, toggle, clear, el: h('div', { class: 'scfield' }, input, toggle) };
+  }
+
   function build(c) {
     const sudo = c.kind === 'sudo';
     let busy = false;
-    const input = h('input', { class: 'txt scinput', type: 'password', autocomplete: 'new-password', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'aria-label': sudo ? 'sudo password' : c.name, placeholder: sudo ? 'sudo password' : 'Value' });
-    const toggle = h('button', { class: 'btn sm ghost scshow', type: 'button', onclick: () => { const hidden = input.type === 'password'; input.type = hidden ? 'text' : 'password'; toggle.textContent = hidden ? 'Hide' : 'Show'; } }, 'Show');
+    const { input, toggle, clear, el } = field(sudo ? 'sudo password' : c.name, sudo ? 'sudo password' : 'Value');
     const saveBtn = h('button', { class: 'btn sm primary scbtn', type: 'button', onclick: () => send() }, sudo ? 'Send' : 'Save');
     const declineBtn = h('button', { class: 'btn sm scbtn', type: 'button', onclick: () => decline() }, 'Decline');
-    const lock = on => { busy = on; for (const el of [input, toggle, saveBtn, declineBtn]) el.disabled = on; };
+    const lock = on => { busy = on; for (const b of [input, toggle, saveBtn, declineBtn]) b.disabled = on; };
     const send = async () => {
       if (busy || !input.value) return;
       lock(true);
       const sending = api(`secret/${c.id}/answer`, { value: input.value });
-      input.value = ''; input.type = 'password'; toggle.textContent = 'Show';
+      clear();
       try { await sending; settle(c, sudo ? 'sent' : 'saved', KEEP_MS); } catch (e) {
         if (answeredElsewhere(e)) return settle(c, ELSEWHERE, ELSEWHERE_MS);
         toast(e.message, 'err'); lock(false); input.focus();
@@ -47,7 +53,7 @@ FEAT.secret = (() => {
       sudo ? h('div', { class: 'cmenu-q mono sccmd' }, c.command) : null,
       c.note ? h('div', { class: 'scnote' }, c.note) : null,
       h('div', { class: 'scwhere dim' }, sudo ? 'Runs in ' + c.cwd : 'Saved to ' + c.file),
-      h('div', { class: 'scform' }, h('div', { class: 'scfield' }, input, toggle), h('div', { class: 'scacts' }, saveBtn, declineBtn)));
+      h('div', { class: 'scform' }, el, h('div', { class: 'scacts' }, saveBtn, declineBtn)));
   }
 
   const row = c => frame(c, h('div', { class: 'scrow' }, h('span', { class: 'dim' }, 'Waiting for you in the chat'),
@@ -66,5 +72,5 @@ FEAT.secret = (() => {
     return shown.filter(c => c.session === name).map(c => ({ id: 's:' + c.id, at: c.at, sig: done.get(c.id)?.text || '', settled: done.has(c.id), card: box => cardFor(c, box) }));
   }
 
-  return { requests };
+  return { requests, field };
 })();

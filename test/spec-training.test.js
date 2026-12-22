@@ -217,7 +217,7 @@ test('profile tab: an instructions update is its own commit once history exists;
 
 test('accesses: validated, kept 0600 in .secrets, never returned, logged in history or committed', async () => {
   const p = fresh();
-  assert.deepStrictEqual(await call('GET', `/api/specialist/${p.name}/accesses`), [200, { ok: true, accesses: [], usedByRuns: true }]);
+  assert.deepStrictEqual(await call('GET', `/api/specialist/${p.name}/accesses`), [200, { ok: true, accesses: [], usedByRuns: true, askedInChat: process.platform !== 'darwin' }]);
   const [c, made] = await call('POST', `/api/specialist/${p.name}/accesses`, { name: 'DB_URL', value: SECRET, note: 'read replica' });
   assert.strictEqual(c, 200);
   assert.deepStrictEqual(Object.keys(made.access), ['name', 'note', 'bytes', 'updatedAt']);
@@ -342,7 +342,7 @@ test('own chat: a new bot is a repository with the preamble; teaching turns comm
   const dir = made.specialist.dir;
   const commits = async () => (await call('GET', `/api/specialist/${name}/train/history`))[1].commits;
   assert.deepStrictEqual((await commits()).map(x => [x.source, x.message]), [['start', 'Starting point']]);
-  assert.ok(gitIn(dir, 'show', 'HEAD:CLAUDE.md').startsWith('<!-- beast-dash bot preamble v2: written by the dashboard, do not edit -->\n'));
+  assert.ok(gitIn(dir, 'show', 'HEAD:CLAUDE.md').startsWith('<!-- beast-dash bot preamble v3: written by the dashboard, do not edit -->\n'));
   assert.deepStrictEqual(gitIn(dir, 'ls-files').trim().split('\n'), ['CLAUDE.md']);
   const [o, opened] = await call('POST', `/api/specialist/${name}/chat`, {});
   const tmux = `claude-spec-${name}`;

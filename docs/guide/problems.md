@@ -52,7 +52,28 @@ A report:
 | `kind` | `missing-file`, `credential`, `tool`, `task` or `other` |
 | `text` | the report, trimmed, at most 2000 characters (longer text is cut); line breaks are kept |
 | `seen` | `false` until you mark it seen in the dashboard |
-| `login` | only on `login` cards a bot run raised whose answer named a site: `{ bot, site, user, password }`, the last two being credential names (bots, section 7) |
+| `login` | only on a card that asks for a login: `{ bot, site, user, password }`, the last two being credential names (bots, section 7), or `{ bot, site: null }` when the bot named no site |
+| `access` | only on a card that asks for a key: `{ bot, name }` |
+
+## Cards that ask for access
+
+When a bot lacks a login or a key, the dashboard raises a card in the bot's own chat, or in the chat that called the
+bot. The bot asks for a key with `bd-secret NAME` ([Secrets](secrets.md)) and for a login by starting its answer with
+`login needed: <host>` ([Bots](bots.md)). The card has `login` or `access`, and one unseen card per chat for the same
+login or key: asking again returns the open one.
+
+- A key: one field, the name filled in.
+- A login: the username, then the password, one field at a time. **Log in by hand** opens the bot's browser instead,
+  for 2FA or a captcha. Without a site there is only that button.
+- **Not now** closes the card (`seen`).
+
+What you type goes from the browser to the server and into the bot's credentials. It is not kept in
+`state/problems.json`, not returned, logged or put in a message. Then the chat goes on by itself: the bot's own chat is
+restarted when its turn is over, so it has the new value, and told to go on; a chat that called the bot is told to call
+it again. While another card of the same bot is open in that chat nothing is sent: the message comes once, after the
+last one is answered or closed, and names everything you gave. A bot's chat with a command still running in the
+background is waited for, at most 10 minutes. When the message cannot be delivered a report says so; a dashboard
+restart in that wait loses it. Archiving a bot closes its cards.
 
 ## CLI side
 
@@ -94,16 +115,16 @@ time, kind, chat and `seen` or `unseen`, then the text indented by two spaces. W
 the unseen reports only, each in the shape above (`seen` is always `false` there). A report leaves the list when it
 is marked seen.
 
-A report sends no push: the agent carries on and nothing waits for you. Only a `login` card, which a bot run raises
-when a site needs you to log in, sends one: `kind: "problem"`, tag `problem-<id>`, link
-`/?term=<session>`, title `<chat> · reported a problem`, body the first line of the text (at most 80 characters).
+A report sends no push: the agent carries on and nothing waits for you. Only a card that asks for access sends one:
+`kind: "problem"`, tag `problem-<id>`, link `/?term=<session>`, title `<chat> · needs a login` or
+`<chat> · needs a key`, body the first line of the text (at most 80 characters).
 It follows the same switches as the other pushes (Settings → notify, where `notify.problem: false` turns it off,
 muted chats, side chats, quiet hours), at most one per chat in 30 seconds, and while you are at the dashboard it is
 held like a done push and dropped if you open that chat before it goes out.
 
 ### Routes
 
-Both are same-origin; the guards in `server.js` (Host allow-list, Origin check, `Sec-Fetch-Site`) apply as to every
+All are same-origin; the guards in `server.js` (Host allow-list, Origin check, `Sec-Fetch-Site`) apply as to every
 `/api` route.
 
 `GET /api/problems`: 200 `{ "ok": true, "problems": [ <report>... ] }`, every kept report, seen or not, newest
@@ -117,3 +138,15 @@ first.
 | 403 | `{"ok":false,"error":"..."}` | the caller is inside a chat, or where it runs cannot be checked: only the dashboard marks reports seen |
 | 404 | `{"ok":false,"error":"..."}` | no kept report with that id |
 | 405 | `{"ok":false,"error":"POST only"}` | |
+
+`POST /api/problem/<id>/save` with `{ "values": { "<NAME>": "<text>" } }`: exactly the names on the card, each with a
+value. `POST /api/problem/<id>/logged-in` with `{}`: you logged in by hand, nothing is saved.
+
+| status | body | |
+|---|---|---|
+| 200 | `{"ok":true}` | done, the card is marked seen and the chat goes on |
+| 400 | `{"ok":false,"error":"..."}` | body not a JSON object, a missing, extra or empty value, or a card that asks for nothing of the kind |
+| 403 | `{"ok":false,"error":"..."}` | as for `seen`: agents can't answer cards |
+| 404 | `{"ok":false,"error":"..."}` | no such card, or it was already answered (another device, or an answer on its way) |
+| 409 | `{"ok":false,"error":"..."}` | the credentials file refused it (bots, section 7) or the bot is gone; the card stays |
+| 500 | `{"ok":false,"error":"could not save it"}` | anything else; the card stays |

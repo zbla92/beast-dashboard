@@ -5,16 +5,16 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'f-problems.js'), 'utf8');
+const secretSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'f-secret.js'), 'utf8');
 const textOf = n => n == null || n === false ? '' : typeof n !== 'object' ? String(n) : Array.isArray(n) ? n.map(textOf).join('') : n.kids.map(textOf).join('');
 const findAll = (n, pred, out = []) => {
   if (Array.isArray(n)) for (const x of n) findAll(x, pred, out);
   else if (n && typeof n === 'object') { if (pred(n)) out.push(n); findAll(n.kids, pred, out); }
   return out;
 };
-const el = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids, disabled: false, remove() { this.removed = true; } });
-const boot = problems => {
+const el = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids, disabled: false, value: '', remove() { this.removed = true; }, replaceChildren(...k) { this.kids = k; }, addEventListener() {}, focus() {} });
+const boot = (problems, over = {}) => {
   const calls = [];
-  const opened = [];
   const painted = [];
   const ctx = {
     FEAT: { inbox: { close() {} } },
@@ -26,13 +26,15 @@ const boot = problems => {
     toast() {},
     mdLite: t => t,
     $: () => ({ classList: { add() {}, remove() {} }, replaceChildren() {} }),
-    openTerm: name => opened.push(name),
     api: async (ep, body) => { calls.push(ep); bodies.push(body); return { ok: true }; },
     paintRequests: name => painted.push(name),
+    ...over,
   };
   const bodies = [];
-  vm.runInNewContext(src, ctx);
-  return { problems: ctx.FEAT.problems, calls, bodies, opened, painted, state: ctx.S };
+  vm.createContext(ctx);
+  vm.runInContext(secretSrc, ctx);
+  vm.runInContext(src, ctx);
+  return { problems: ctx.FEAT.problems, calls, bodies, painted, state: ctx.S };
 };
 const report = { id: 'p1', at: 1, session: 'claude-a', cwd: '/p', kind: 'missing-file', text: 'no .env here', seen: false };
 const HEADER = '[unattended run] started 2026-04-09 14:05, budget 60 min, finish by 2026-04-09 15:05 (local time)';
@@ -49,48 +51,97 @@ test('a chat gets one request per unseen report of its own, oldest first, and se
   assert.deepStrictEqual(problems.requests('claude-a').map(r => [r.id, r.at]), [['p:p2', 5], ['p:p1', 1]]);
   assert.strictEqual(problems.count(), 3);
   const card = problems.requests('claude-a')[1].card();
-  assert.ok(!textOf(card).includes('Open chat'));
   await findAll(card, n => n.tag === 'button' && textOf(n) === 'Seen')[0].attrs.onclick();
   assert.deepStrictEqual(state.problems.map(r => r.id), ['p2', 'p3']);
   assert.deepStrictEqual(painted, ['claude-a']);
 });
 
-test('Seen posts to the seen route and Open chat opens the chat', async () => {
-  const { problems, calls, opened } = boot([report]);
+test('Seen posts to the seen route', async () => {
+  const { problems, calls } = boot([report]);
   const card = problems.card(report);
   await findAll(card, n => n.tag === 'button' && textOf(n) === 'Seen')[0].attrs.onclick();
   assert.deepStrictEqual(calls, ['problem/p1/seen']);
-  findAll(card, n => n.tag === 'button' && textOf(n) === 'Open chat')[0].attrs.onclick();
-  assert.deepStrictEqual(opened, ['claude-a']);
 });
 
-test('a login card with a site saves the username and password as the bot\'s credentials, marks it seen and tells the chat to call the bot again', async () => {
-  const login = { id: 'p2', at: 1, session: 'claude-a', cwd: '/p', kind: 'login', text: 'browser needs a login', seen: false, login: { bot: 'browser', site: 'example.com', user: 'EXAMPLE_COM_USER', password: 'EXAMPLE_COM_PASSWORD' } };
-  const { problems, calls, bodies } = boot([login]);
+const LOGIN = { id: 'p2', at: 1, session: 'claude-a', cwd: '/p', kind: 'login', text: 'browser needs a login: login needed on example.com', seen: false, login: { bot: 'browser', site: 'example.com', user: 'EXAMPLE_COM_USER', password: 'EXAMPLE_COM_PASSWORD' } };
+const KEY = { id: 'p4', at: 1, session: 'claude-a', cwd: '/p', kind: 'credential', text: 'browser needs API_KEY: for the list', seen: false, access: { bot: 'browser', name: 'API_KEY' } };
+const button = (card, label) => findAll(card, n => n.tag === 'button' && textOf(n) === label)[0];
+const input = card => { const all = findAll(card, n => n.tag === 'input'); assert.strictEqual(all.length, 1); return all[0]; };
+
+test('a login card asks for one thing at a time and saves both under the names it was given', async () => {
+  const { problems, calls, bodies } = boot([LOGIN]);
   let closed = 0;
-  const card = problems.card(login, () => closed++);
-  const who = findAll(card, n => n.tag === 'input' && n.attrs.type !== 'password')[0];
-  const pass = findAll(card, n => n.tag === 'input' && n.attrs.type === 'password')[0];
-  const save = findAll(card, n => n.tag === 'button' && textOf(n) === 'Save and retry')[0];
-  assert.ok(findAll(card, n => n.tag === 'button' && textOf(n) === 'Open its browser').length);
-  who.value = ' me@example.com '; pass.value = '';
-  await save.onclick();
+  const card = problems.card(LOGIN, () => closed++);
+  assert.ok(textOf(card).includes('browser needs a login') && textOf(card).includes('Username for example.com'));
+  assert.strictEqual(input(card).attrs.type, 'text');
+  await button(card, 'Next').attrs.onclick();
+  assert.ok(textOf(card).includes('Username for example.com'));
+  input(card).value = ' me@example.com ';
+  await button(card, 'Next').attrs.onclick();
+  assert.ok(textOf(card).includes('Password for example.com'));
+  const pass = input(card);
+  assert.strictEqual(pass.attrs.type, 'password');
+  await button(card, 'Save').attrs.onclick();
   assert.deepStrictEqual(calls, []);
   pass.value = 'pw-dummy';
-  await save.onclick();
-  assert.deepStrictEqual(calls, ['specialist/browser/accesses', 'specialist/browser/accesses', 'problem/p2/seen', 'send']);
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(bodies.slice(0, 2))), [{ name: 'EXAMPLE_COM_USER', value: 'me@example.com', note: 'example.com login' }, { name: 'EXAMPLE_COM_PASSWORD', value: 'pw-dummy', note: 'example.com password' }]);
-  assert.strictEqual(bodies[3].session, 'claude-a');
-  assert.ok(!bodies[3].text.includes('pw-dummy') && bodies[3].text.includes('EXAMPLE_COM_PASSWORD'));
+  await button(card, 'Save').attrs.onclick();
+  assert.deepStrictEqual(calls, ['problem/p2/save']);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(bodies[0])), { values: { EXAMPLE_COM_USER: 'me@example.com', EXAMPLE_COM_PASSWORD: 'pw-dummy' } });
   assert.strictEqual(pass.value, '');
   assert.strictEqual(closed, 1);
 });
 
-test('a login card without a site has no form, only the browser button', () => {
-  const login = { id: 'p3', at: 1, session: 'claude-a', cwd: '/p', kind: 'login', text: 'browser needs a login', seen: false };
-  const card = boot([login]).problems.card(login);
+test('Back returns to the username that was typed', async () => {
+  const card = boot([LOGIN]).problems.card(LOGIN);
+  input(card).value = 'me';
+  await button(card, 'Next').attrs.onclick();
+  button(card, 'Back').attrs.onclick();
+  assert.strictEqual(input(card).value, 'me');
+});
+
+test('a key card has one field, the name is filled in and the card says why', async () => {
+  const { problems, calls, bodies } = boot([KEY]);
+  const card = problems.card(KEY);
+  const text = textOf(card);
+  assert.ok(text.includes('browser needs API_KEY') && text.includes('for the list') && text.includes('Only the browser bot gets it'));
+  assert.ok(!button(card, 'Log in') && !button(card, 'Log in by hand'));
+  input(card).value = ' key dummy ';
+  await button(card, 'Save').attrs.onclick();
+  assert.deepStrictEqual([calls, JSON.parse(JSON.stringify(bodies))], [['problem/p4/save'], [{ values: { API_KEY: ' key dummy ' } }]]);
+});
+
+test('a refused save keeps the card and empties the field, an answered card closes', async () => {
+  for (const [status, closes] of [[500, 0], [409, 0], [404, 1]]) {
+    let closed = 0;
+    const { problems } = boot([KEY], { api: async () => { throw Object.assign(new Error('no'), { status }); } });
+    const card = problems.card(KEY, () => closed++);
+    const field = input(card);
+    field.value = 'dummy';
+    await button(card, 'Save').attrs.onclick();
+    assert.deepStrictEqual([closed, field.value], [closes, '']);
+  }
+});
+
+test('a login card without a site has no field, only the browser button, and then I am logged in', async () => {
+  const card0 = { ...LOGIN, id: 'p3', login: { bot: 'browser', site: null } };
+  const { problems, calls } = boot([card0]);
+  const card = problems.card(card0);
   assert.strictEqual(findAll(card, n => n.tag === 'input').length, 0);
-  assert.ok(findAll(card, n => n.tag === 'button' && textOf(n) === 'Log in').length);
+  await button(card, 'Log in').attrs.onclick();
+  assert.strictEqual(button(card, "I'm logged in").hidden, false);
+  await button(card, "I'm logged in").attrs.onclick();
+  assert.deepStrictEqual(calls, ['browser-view', 'problem/p3/logged-in']);
+});
+
+test('Not now closes a card without an answer', async () => {
+  const { problems, calls } = boot([KEY]);
+  await button(problems.card(KEY), 'Not now').attrs.onclick();
+  assert.deepStrictEqual(calls, ['problem/p4/seen']);
+});
+
+test('a chat that only waits for access says so in its header', () => {
+  assert.strictEqual(textOf(boot([KEY, LOGIN]).problems.chatBar('claude-a')), 'Needs access');
+  assert.strictEqual(textOf(boot([KEY, report]).problems.chatBar('claude-a')), '2 problems');
 });
 
 test('a chat with an unseen report gets a marker in its header, other chats get none', () => {

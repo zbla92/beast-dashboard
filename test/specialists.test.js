@@ -57,14 +57,14 @@ test('create writes the profile with defaults and the blank template', t => {
   assert.strictEqual(onDisk.name, 'helper');
   assert.strictEqual(onDisk.description, 'Answers questions');
   assert.strictEqual(sp.readInstructions('helper'), sp.placePreamble('# helper\n\nAnswers questions\n'));
-  assert.match(sp.readInstructions('helper'), /^<!-- beast-dash bot preamble v2: written by the dashboard, do not edit -->\n## How this bot works\n[\s\S]*\n<!-- beast-dash bot preamble end -->\n\n# helper\n\nAnswers questions\n$/);
+  assert.match(sp.readInstructions('helper'), /^<!-- beast-dash bot preamble v3: written by the dashboard, do not edit -->\n## How this bot works\n[\s\S]*\n<!-- beast-dash bot preamble end -->\n\n# helper\n\nAnswers questions\n$/);
   assert.deepStrictEqual(fs.readdirSync(root), ['helper']);
 });
 
 test('the preamble sits at the top once, keeps the owner text and is not written for api bots', t => {
   tmpRoot(t);
   const block = sp.placePreamble('');
-  const [start, end] = ['<!-- beast-dash bot preamble v2: written by the dashboard, do not edit -->', '<!-- beast-dash bot preamble end -->'];
+  const [start, end] = ['<!-- beast-dash bot preamble v3: written by the dashboard, do not edit -->', '<!-- beast-dash bot preamble end -->'];
   assert.ok(block.startsWith(start + '\n') && block.endsWith(end + '\n\n'));
   assert.ok(!/^When to use:/m.test(block) && !block.includes('@'));
   const own = '# Bot\n\nWhen to use: replies.\n';

@@ -260,10 +260,10 @@ test('send into a run that is still live goes to the same runner; a final run is
 });
 
 test('own chat: opened once and resumed when gone, fresh starts a new conversation, calls stay runs, archive ends an idle chat only with endChat', async () => {
-  const ended = [];
+  const ended = [], archived = [];
   const pid = name => +fs.readFileSync(path.join(procs, name + '.pid'), 'utf8');
   const endSession = async tmux => { ended.push(tmux); process.kill(pid(tmux), 'SIGTERM'); await until(() => !alive(tmux)); };
-  const runs = createRuns({ store, headless, tmuxHas, claudeGet: claude.get, endSession, goneMs: 50 });
+  const runs = createRuns({ store, headless, tmuxHas, claudeGet: claude.get, endSession, onArchived: name => archived.push(name), goneMs: 50 });
   const p = fresh({ mode: 'thread', title: 'Helper' });
   const tmux = `claude-spec-${p.name}`;
   const launches = () => fakeArgs().filter(a => a.cwd === p.dir);
@@ -312,8 +312,9 @@ test('own chat: opened once and resumed when gone, fresh starts a new conversati
   await assert.rejects(runs.archive(p.name, { endChat: 1 }), status(400));
   await assert.rejects(runs.archive(p.name, { other: true }), status(400));
   await idle();
+  assert.deepStrictEqual(archived, []);
   assert.strictEqual((await runs.archive(p.name, { endChat: true })).name, p.name);
-  assert.deepStrictEqual(ended, [tmux]);
+  assert.deepStrictEqual([ended, archived], [[tmux], [p.name]]);
 });
 
 function fakeHeadless() {
@@ -715,7 +716,7 @@ test('fake runner: an answer that says a login is needed raises a login problem 
   };
   await answer({ from: 'claude-other-261111-0000' }, 'Login needed on example.com\nrun it', who);
   assert.deepStrictEqual(raised.map(r => [r.session, r.cwd, r.kind]), [['claude-chat-261111-0912', '/work/repo', 'login']]);
-  assert.ok(raised[0].text.startsWith(`${p.name} needs a login: Login needed on example.com. Enter it below`));
+  assert.strictEqual(raised[0].text, `${p.name} needs a login: Login needed on example.com`);
   assert.deepStrictEqual(raised[0].login, { bot: p.name, site: 'example.com', user: 'EXAMPLE_COM_USER', password: 'EXAMPLE_COM_PASSWORD' });
   await answer({}, '  > **`login needed` on example.com', who);
   assert.strictEqual(raised.length, 2);
@@ -728,8 +729,7 @@ test('fake runner: an answer that says a login is needed raises a login problem 
   assert.strictEqual(raised[4].login.user, 'TEAM_TRACKER_APP_NET_USER');
   raised.pop();
   await answer({}, 'login needed for the admin page of v1.2. Sign in first', who);
-  assert.strictEqual(raised[4].login, null);
-  assert.ok(raised[4].text.includes('Tap Log in to open its browser'));
+  assert.deepStrictEqual(raised[4].login, { bot: p.name, site: null });
   await answer({ from: 'claude-chat-261111-0912' }, 'all good, no login needed', who);
   await answer({ from: 'claude-chat-261111-0912', callerCwd: '/work/repo' }, 'login needed on example.com');
   await answer({}, 'treba login on example.com', who);

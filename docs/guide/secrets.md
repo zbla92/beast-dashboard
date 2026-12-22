@@ -16,6 +16,11 @@ Both block until you answer, for at most 10 minutes. Give the Bash call a timeou
 off earlier. `./install.sh` links both commands into `~/.local/bin` next to `bd-chat`. Every chat the dashboard runs
 knows both commands from its system prompt, even when the `dashboard` agent rules are not set.
 
+**In a bot** `bd-secret NAME` does not write a file and does not wait. The bot gets the value as a credential of its
+own, so the dashboard puts a card in the bot's chat, or in the chat that called the bot, and the command ends at once
+([Problem reports](problems.md#cards-that-ask-for-access)). The card stays until you answer it. `--file` is ignored there, and `bd-sudo` works
+as in any chat.
+
 This page is the contract between the server (`lib/secrets.js`, the routes in `server.js`), the two commands and
 the card in the UI. Change it only on purpose, and all of them together.
 
@@ -73,6 +78,11 @@ line:
 | `{"state":"declined"}` | you said no (last line) |
 | `{"state":"timeout"}` | no answer in 10 minutes (last line) |
 | `{"state":"error","error":"<text>"}` | the write or the start of sudo failed (last line) |
+| `{"state":"asked","name":"<NAME>","bot":"<bot>"}` | a secret asked for by a bot: its card is shown (first and last line) |
+
+A bot's ask is refused with 400 when the name is not one a credential can have ([Bots](bots.md#7-credentials)), and
+with 409 when the bot is not a Claude bot or when no chat is watching the call: a terminal, a schedule, another bot.
+The error then tells the bot to finish and name the key in its answer.
 
 One ask, one card: an ask from the same chat with the same kind, name and file (for sudo: the same command and
 folder) while a card for it is open joins that card instead of adding one. It gets the same `pending` line with the
@@ -88,6 +98,7 @@ which passes it on to the command (the server cannot signal a root process itsel
 | | `bd-secret` | `bd-sudo` |
 |---|---|---|
 | saved / ran | 0, prints `saved NAME to <file>` | the command's exit code (128 + signal number when killed) |
+| asked, in a bot | 0, prints `asked for NAME on a card` and that the bot should finish its turn | |
 | declined | 5, prints `declined` | 5, prints `declined` |
 | refused or failed | 1 | 1 |
 | usage | 2 | 2 |

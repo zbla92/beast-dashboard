@@ -80,6 +80,72 @@ test('raise keeps a login problem for a named chat without a request and pushes 
   assert.equal(d.changes.n, 1);
 });
 
+test('an open card for the same login or key is kept instead of adding a second, a new one comes after it was answered', async t => {
+  const d = await dash(t, tmpDir(t));
+  const card = { session: 'chat-a', cwd: '/work/a', kind: 'credential', text: 'writer needs API_KEY', access: { bot: 'writer', name: 'API_KEY' } };
+  const id = d.p.raise(card);
+  assert.equal(d.p.raise({ ...card, text: 'writer needs API_KEY: again' }), id);
+  assert.notEqual(d.p.raise({ ...card, session: 'chat-b' }), id);
+  assert.notEqual(d.p.raise({ ...card, access: { bot: 'writer', name: 'OTHER_KEY' } }), id);
+  assert.equal(d.reported.length, 3);
+  d.peer.pids = [9000];
+  await post(d.port, `/api/problem/${id}/seen`, {});
+  assert.notEqual(d.p.raise(card), id);
+});
+
+test('closing the last card of a bot is told on, and an archived bot loses its cards', { skip: process.platform === 'darwin' }, async t => {
+  const told = [];
+  const d = await dash(t, tmpDir(t), { onSeen: p => told.push([p.access && p.access.name, d.p.hasOpenCard('chat-a', 'writer')]), onSave: async () => { throw Object.assign(new Error('no specialist "writer"'), { status: 404 }); } });
+  const raise = (name, bot = 'writer') => d.p.raise({ session: 'chat-a', cwd: '/work/a', kind: 'credential', text: 'x', access: { bot, name } });
+  const [one, two] = [raise('ONE_KEY'), raise('TWO_KEY')];
+  d.peer.pids = [9000];
+  assert.equal((await post(d.port, `/api/problem/${one}/save`, { values: { ONE_KEY: 'x'.repeat(65536) } })).status, 409);
+  await post(d.port, `/api/problem/${one}/seen`, {});
+  await post(d.port, `/api/problem/${two}/seen`, {});
+  await post(d.port, `/api/problem/${two}/seen`, {});
+  assert.deepEqual(told, [['ONE_KEY', true], ['TWO_KEY', false]]);
+  raise('THREE_KEY');
+  const other = raise('A_KEY', 'reader');
+  d.p.closeCards('writer');
+  assert.deepEqual(d.p.unseen().map(p => p.id), [other]);
+  assert.equal(told.length, 2);
+});
+
+test('a card is answered once, only from the dashboard, and the value is neither kept nor returned', { skip: process.platform === 'darwin' }, async t => {
+  const saved = [], loggedIn = [];
+  const hold = {};
+  const d = await dash(t, tmpDir(t), {
+    onSave: async (p, values) => { if (hold.wait) await hold.wait; if (hold.error) throw hold.error; saved.push([p.id, values]); return { status: 200, body: { ok: true } }; },
+    onLoggedIn: async p => { loggedIn.push(p.id); return { status: 200, body: { ok: true } }; },
+  });
+  const card = { session: 'chat-a', cwd: '/work/a', kind: 'credential', text: 'writer needs API_KEY', access: { bot: 'writer', name: 'API_KEY' } };
+  const id = d.p.raise(card), body = { values: { API_KEY: 'value-example-5d7e' } };
+  for (const act of ['save', 'logged-in']) assert.equal((await post(d.port, `/api/problem/${id}/${act}`, body)).status, 403);
+  d.peer.pids = null;
+  assert.equal((await post(d.port, `/api/problem/${id}/save`, body)).status, 403);
+  d.peer.pids = [9000];
+  assert.equal((await post(d.port, `/api/problem/${id}/save`, '{"values":')).status, 400);
+  assert.equal((await post(d.port, '/api/problem/aaaaaaaaaaaaaaaa/save', body)).status, 404);
+  hold.error = Object.assign(new Error('value-example-5d7e leaked'), {});
+  assert.deepEqual(await post(d.port, `/api/problem/${id}/save`, body), { status: 500, body: { ok: false, error: 'could not save it' } });
+  hold.error = Object.assign(new Error('a specialist can have at most 50 accesses'), { status: 409 });
+  assert.deepEqual(await post(d.port, `/api/problem/${id}/save`, body), { status: 409, body: { ok: false, error: 'a specialist can have at most 50 accesses' } });
+  assert.equal(d.p.unseen().length, 1);
+  hold.error = null;
+  hold.wait = new Promise(r => { hold.go = r; });
+  const both = [post(d.port, `/api/problem/${id}/save`, body), post(d.port, `/api/problem/${id}/save`, body)];
+  await Promise.race(both);
+  hold.go();
+  assert.deepEqual((await Promise.all(both)).map(r => r.status).sort(), [200, 404]);
+  assert.deepEqual(saved, [[id, body.values]]);
+  assert.equal((await post(d.port, `/api/problem/${id}/save`, body)).status, 404);
+  assert.deepEqual(d.p.unseen(), []);
+  assert.ok(!fs.readFileSync(d.file, 'utf8').includes('value-example'));
+  const login = d.p.raise({ session: 'chat-a', cwd: '/work/a', kind: 'login', text: 'x', login: { bot: 'writer', site: null } });
+  assert.equal((await post(d.port, `/api/problem/${login}/logged-in`, {})).status, 200);
+  assert.deepEqual([loggedIn, d.p.unseen()], [[login], []]);
+});
+
 test('bot calls and scheduled fresh chats can report like any chat', { skip: process.platform === 'darwin' }, async t => {
   const d = await dash(t, tmpDir(t));
   d.peer.pids = [6000];

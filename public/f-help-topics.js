@@ -521,6 +521,7 @@ const HELP = [
           '- A key is written into the project\'s `.env` (or the file the agent named) with mode 0600. The sudo password goes straight to `sudo`.',
           '- The box clears the moment you send. The value is never shown again, stored in the browser or logged.',
           '- A card you do not answer expires after 10 minutes. If the agent asks again for the same thing, it waits on the same card.',
+          '- A card from a bot stays until you answer it. The value goes to that bot\'s Access, and the chat goes on by itself.',
         ].join('\n'),
       },
     ],
@@ -529,7 +530,7 @@ const HELP = [
     id: 'problems',
     title: 'Problem reports',
     icon: 'alert',
-    short: 'A run nobody watches can tell you that something around its task is broken, and carry on. The report waits in the Inbox.',
+    short: 'A run nobody watches can tell you that something around its task is broken, and carry on. The report waits in its chat.',
     docs: 'docs/guide/problems.md',
     sections: [
       {
@@ -537,9 +538,9 @@ const HELP = [
         md: [
           'An agent runs `bd-report "<what is wrong>"` when a file is missing, a credential fails, a tool fails without an error or the task cannot be done as written. It returns at once and the agent carries on.',
           '',
-          '- A card appears in the **Inbox** with the chat, the kind, the time and the text. **Open chat** goes to the chat, **Seen** removes the card.',
+          '- A card appears in the chat with the kind, the time and the text. **Seen** removes it.',
           '- A chat with an unseen report shows a **Problem** button in its header that opens the same text.',
-          '- You also get a push with the chat name and the first line of the report, unless you turned it off.',
+          '- When a bot needs a login or a key, the chat shows **Needs access** and a card with one field, or a button that opens the bot\'s browser. You get a push for these, unless you turned it off; a plain report sends none.',
           '- Scheduled runs and bot calls can report too, not only chats you type in.',
           '- The newest 200 reports are kept on disk; `bd-report --list` prints them.',
         ].join('\n'),
@@ -680,7 +681,8 @@ const HELP = [
       {
         h: 'Credentials and limits',
         md: [
-          '- Keys and passwords go only under Access, never in chat. They are stored in a private folder of that bot, never committed, and only that bot gets them as environment variables.',
+          '- When a bot needs a login or a key, it asks on a card in the chat. Never type one into a message. To change one, tell the bot which one and it asks again.',
+          '- They are stored in a private folder of that bot, never committed, and only that bot gets them. **Access** lists them and removes them; on a Mac you also type them in there.',
           '- A message that contains one of the bot\'s known credentials is refused.',
           '- Four calls of one bot can run at a time.',
           '- A bot chat stays with its bot: it cannot be forked, moved or handed off.',

@@ -42,6 +42,9 @@
   four step intro; the `?` on the Bots page opens Help on bots.
 - **Expert agents are bots like the others.** A bot that Claude runs as a subagent has a chat, and its numbers and calls
   come from the chats that used it in the last 7 days.
+- **A bot asks for its login or key in the chat.** One card, one field, the name already filled in; or a button that
+  opens the bot's browser, where you log in yourself. After you save, the chat goes on without you. The value never
+  enters the conversation. The Access tab now shows and removes; on a Mac it keeps the form.
 
 ## 4.6.2
 

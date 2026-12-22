@@ -28,7 +28,7 @@ const settle = async () => { for (const _ of Array(8)) await new Promise(r => se
 
 const profile = (o = {}) => ({ name: 'db', title: 'Db', description: 'reads the db', icon: 'auto', color: null, provider: 'claude', model: 'sonnet', effort: null, account: 'personal', permissionMode: 'dontAsk', use: 'skill', updatedAt: 'T1', instructions: 'be brief', iconKey: 'database', iconGlyph: null, iconColor: '#123456', ...o });
 
-const build = (p, extra = {}) => {
+const build = (p, extra = {}, askedInChat = false) => {
   const calls = [];
   const modal = node('div', {}, []);
   const sandbox = {
@@ -43,7 +43,7 @@ const build = (p, extra = {}) => {
       if (path === 'specialists') return { ok: true, iconKeys: ['database', 'chat', 'mail'], palette: ['#4f7cff', '#64748b'] };
       if (path === 'specialist/db') return { ok: true, specialist: p };
       if (path === 'specialist/db/teach') return { ok: true, state: 'done', text: 'Noted: use the replica.' };
-      if (path === 'specialist/db/accesses' && !body) return { ok: true, usedByRuns: true, accesses: [{ name: 'DB_URL', note: 'replica', bytes: 12, updatedAt: 'x' }] };
+      if (path === 'specialist/db/accesses' && !body) return { ok: true, usedByRuns: true, askedInChat, accesses: [{ name: 'DB_URL', note: 'replica', bytes: 12, updatedAt: 'x' }] };
       if (path.startsWith('specialist/db/train/history')) return { ok: true, more: false, commits: [
         { id: 'a'.repeat(40), short: 'aaaaaaa', message: 'Use the replica', source: 'chat', at: 1762850040000, undone: false, files: [{ path: 'knowledge/replica.md', change: 'added' }] },
         { id: 'b'.repeat(40), short: 'bbbbbbb', message: 'Starting point', source: 'start', at: 1762850000000, undone: false, files: [] },
@@ -58,8 +58,8 @@ const build = (p, extra = {}) => {
   return sandbox;
 };
 
-const opened = async (p, sec, extra) => {
-  const sb = build(p, extra);
+const opened = async (p, sec, extra, askedInChat) => {
+  const sb = build(p, extra, askedInChat);
   await sb.FEAT.botSettings.open('db', sec);
   await settle();
   return sb;
@@ -113,6 +113,14 @@ test('a bad credential name or empty value is refused before any request', async
   press(buttonByText(pane, 'Save'));
   await settle();
   assert.strictEqual(posts(sb).length, 0);
+});
+
+test('where bots ask in the chat, the Access tab only shows and removes', async () => {
+  const sb = await opened(profile(), 'access', {}, true);
+  const pane = section(sb.shown, 'access');
+  assert.match(text(pane), /DB_URL/);
+  assert.match(text(pane), /asks for it on a card in the chat/);
+  assert.ok(!buttonByText(pane, 'Replace') && buttonByText(pane, 'Remove'));
 });
 
 test('removing a credential asks first and posts the delete', async () => {
