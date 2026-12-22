@@ -10,7 +10,8 @@ const { createBundle } = require('./lib/ui-bundle');
 const settings = require('./lib/settings');
 const whatsnew = require('./lib/whatsnew');
 const SETTINGS_FILE = path.join(STATE, 'settings.json');
-if (settings.get().seenVersion === undefined) settings.update({ seenVersion: fs.existsSync(SETTINGS_FILE) || corrupted().some(c => c.file === SETTINGS_FILE) ? '4.2.1' : '' });
+const firstrun = require('./lib/firstrun');
+if (settings.get().seenVersion === undefined) settings.update(fs.existsSync(SETTINGS_FILE) || corrupted().some(c => c.file === SETTINGS_FILE) ? { seenVersion: '4.2.1' } : { seenVersion: '', firstRun: firstrun.begin() });
 const logins = require('./lib/accounts');
 const codexcall = require('./lib/codexcall');
 const discovery = require('./lib/discovery');
@@ -229,6 +230,7 @@ async function newChat(b) {
   if (bad) return { status: 400, body: { ok: false, error: bad } };
   const runner = { model: b.model === 'default' ? null : b.model, effort: b.effort };
   const r = b.empty === true ? await headless.startEmptyChat(cwd, b.account, runner) : await headless.startChat(cwd, b.account, b.text, runner);
+  if (r.ok) await firstRun.mark('chat');
   setTimeout(tick, 300);
   return { status: r.ok ? 200 : r.status || 400, body: r };
 }
@@ -324,7 +326,7 @@ let lastStateJson = '';
 function stateObj() {
   icons.poll(projects);
   const s = settings.get();
-  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { version: VERSION, update: dashUpdate.status(), test: TEST, nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, devRootIssue, user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), planAuto: planAuto.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), problems: problems.unseen(), setupScan: setupScan.brief(), stats: sys.latest(), statsHistory: sys.history() };
+  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { version: VERSION, update: dashUpdate.status(), test: TEST, nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, devRootIssue, firstRun: firstRun.status(), user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), planAuto: planAuto.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), problems: problems.unseen(), setupScan: setupScan.brief(), stats: sys.latest(), statsHistory: sys.history() };
 }
 let ACCTS = null, acctsAt = 0;
 const nameSuffix = () => new RegExp('-(' + [...new Set([...accounts(), 'company'])].filter(a => a !== 'personal').join('|') + ')$');
@@ -336,6 +338,7 @@ let BUILD = 0, buildAt = 0;
 function build() { if (Date.now() - buildAt > 5000) { buildAt = Date.now(); try { BUILD = Math.max(...fs.readdirSync(path.join(__dirname, 'public')).map(f => fs.statSync(path.join(__dirname, 'public', f)).mtimeMs)); } catch {} } return Math.round(BUILD); }
 const STARTED_AT = Date.now();
 const VERSION = readJson(path.join(ROOT, 'package.json'), {}).version;
+const firstRun = firstrun.createFirstRun({ home: require('os').homedir(), version: VERSION, settings: settings.get, save: saveSettings });
 const WHATS_NEW = path.join(ROOT, 'docs', 'guide', 'whats-new.md');
 const whatsNewBody = () => whatsnew.body(fs.existsSync(WHATS_NEW) ? fs.readFileSync(WHATS_NEW, 'utf8') : '', VERSION, settings.get().seenVersion);
 
@@ -1045,6 +1048,7 @@ async function api(req, res, url) {
   if (await secrets.handle(req, res, parts, json)) return;
   if (await problems.handle(req, res, parts, json)) return;
   if (await setup.handle(req, res, parts, json)) return;
+  if (await firstRun.handle(req, res, parts, json)) return;
   if (m === 'POST' && parts[0] === 'setup' && parts[1] === 'scan' && !parts[2]) { req.resume(); const r = setupScan.start(); return r.ok ? json(res, 200, setup.status()) : json(res, 409, { error: r.error }); }
   if (m === 'GET' && parts[0] === 'state') return json(res, 200, stateObj());
   if (m === 'GET' && parts[0] === 'whats-new' && !parts[1]) return json(res, 200, whatsNewBody());

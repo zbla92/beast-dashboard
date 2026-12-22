@@ -143,10 +143,11 @@ else
 fi
 echo "A MacBook sleeps when the lid closes, and the agents stop with it. Keep it open or on a display while they work."
 echo
-DEV_CHECK="$(node -e "const s=require('./lib/settings').get(),d=require('./lib/discovery');d.scan().then(p=>console.log(d.devRootIssue(s.devRoot,p.length)||'ok',s.devRoot))" || true)"
+DEV_CHECK="$(node -e "const s=require('./lib/settings').get(),d=require('./lib/discovery');d.scan().then(p=>console.log(s.firstRun?'first':d.devRootIssue(s.devRoot,p.length)||'ok',s.devRoot))" || true)"
 case "$DEV_CHECK" in
-  missing\ *) printf '\033[1;31mWARNING: the projects folder %s does not exist, so the dashboard will show no projects.\033[0m\n         Nothing was lost: set Settings > Connection > Dev root to your projects folder.\n\n' "${DEV_CHECK#* }" ;;
-  empty\ *) printf '\033[1;31mWARNING: the projects folder %s has no projects, so the dashboard will show none.\033[0m\n         Nothing was lost: set Settings > Connection > Dev root to your projects folder.\n\n' "${DEV_CHECK#* }" ;;
+  first\ *) printf 'Open it and follow the four steps: sign in, projects folder, first chat, phone.\n\n' ;;
+  missing\ *) printf '\033[1;31mWARNING: the projects folder %s does not exist, so the dashboard will show no projects.\033[0m\n         Nothing was lost: set Settings > Connection > Projects folder.\n\n' "${DEV_CHECK#* }" ;;
+  empty\ *) printf '\033[1;31mWARNING: the projects folder %s has no projects, so the dashboard will show none.\033[0m\n         Nothing was lost: set Settings > Connection > Projects folder.\n\n' "${DEV_CHECK#* }" ;;
 esac
 [ -z "${BD_UPDATED:-}" ] || echo "Updated. Features listed under Removed in docs/guide/whats-new.md were removed on purpose: do not restore them."
 [ -z "${BD_UPDATED:-}" ] || echo "Open the dashboard: Help shows what's new."

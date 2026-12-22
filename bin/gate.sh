@@ -162,6 +162,9 @@ json /api/whats-new
 [ "$(jq_ 'typeof d.version==="string"&&d.fresh===false&&d.seen==="4.2.1"&&Array.isArray(d.sections)&&d.sections.length>0')" = true ] && ok "GET /api/whats-new -> version, seen, sections" || fail "GET /api/whats-new shape -> $(head -c 200 /tmp/gate-$$.body)"
 r="$(curl -s -m 5 -o /tmp/gate-$$.body -w '%{http_code}' -X POST "$B/api/whats-new/seen") $(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'Sec-Fetch-Site: cross-site' "$B/api/whats-new/seen")"
 [ "$r" = "200 403" ] && [ "$(jq_ 'd.pending===false&&d.seen===d.version')" = true ] && ok "POST whats-new/seen -> 200 and seen, cross-site -> 403" || fail "POST whats-new/seen -> $r $(head -c 200 /tmp/gate-$$.body)"
+fr() { local op="$1"; shift; curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' "$@" -d '{"path":"~/gate-first-run"}' "$B/api/first-run/$op"; }
+r="$(fr folder) $(fr finish) $(fr folder -H 'Sec-Fetch-Site: cross-site') $(fr folder -H 'Origin: https://evil.example')"
+[ "$r" = "409 409 403 403" ] && [ ! -e "$HOME/gate-first-run" ] && ok "POST first-run/* on a set up install -> 409, foreign origin -> 403, nothing made" || fail "POST first-run/* -> $r"
 json /api/setup
 [ "$(SKH="$SKH" jq_ 'd.features.map(f=>f.id).join()==="plans,pastedGuard,autoResume,autoRestore,claudeAutoUpdate,chatAutoUpgrade"&&d.features.every(f=>f.label&&typeof f.on==="boolean")&&d.rules.length===1&&d.rules[0].file===process.env.SKH+"/.claude/CLAUDE.md"&&Object.values(d.rules[0].sets).join()==="absent,absent,absent,absent"&&d.prefs.clearAfter==="step"&&d.prefs.maxSubagents===0&&d.scan.state==="idle"')" = true ] && ok "GET /api/setup -> features, rules of the test home only, prefs, idle scan" || fail "GET /api/setup shape -> $(head -c 300 /tmp/gate-$$.body)"
 sa() { local d="$1"; shift; curl -s -m 15 -o /tmp/gate-$$.body -w '%{http_code}' -X POST -H 'content-type: application/json' "$@" -d "$d" "$B/api/setup/apply"; }

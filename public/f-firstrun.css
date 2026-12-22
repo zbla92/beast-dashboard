@@ -1,0 +1,32 @@
+body.first-run :is(#stats, #feat-home, .hm-two, .au-hdr) { display: none; }
+.fr-card { max-width: 640px; margin: 24px auto; padding: 18px 20px 14px; border: 1px solid var(--card-edge); border-radius: var(--r-lg); }
+.fr-top { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.fr-top h2 { margin: 0; font-size: var(--fs-xl); font-weight: 600; }
+.fr-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.fr-step { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line2); color: var(--dim); }
+.fr-step:first-child { border-top: 0; }
+.fr-step.open, .fr-step.done { color: var(--text); }
+.fr-n { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--fill2); font-size: var(--fs-sm); font-weight: 600; }
+.fr-step.open .fr-n { background: var(--primary); color: var(--on-primary); }
+.fr-step.done .fr-n { background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--green); }
+.fr-main { flex: 1; min-width: 0; }
+.fr-h { display: flex; align-items: center; gap: 10px; min-height: 24px; font-size: var(--fs-md); }
+.fr-h .btn { margin: -6px 0; }
+.fr-h b { flex: none; font-weight: 600; }
+.fr-res { min-width: 0; color: var(--dim); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-say { margin: 6px 0 12px; color: var(--muted); font-size: var(--fs-md); line-height: 1.5; }
+.fr-say code { font-family: var(--mono); font-size: var(--fs-sm); color: var(--text); }
+.fr-row { display: flex; align-items: center; gap: 8px; }
+.fr-row .fr-path { flex: 1; min-width: 0; font-family: var(--mono); }
+.fr-code { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 4px 4px 4px 12px; border-radius: var(--r); background: var(--fill2); }
+.fr-code code { flex: 1; min-width: 0; font-family: var(--mono); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.fr-err { margin: 10px 0 0; color: var(--red); font-size: var(--fs-md); }
+.fr-end { justify-content: flex-end; padding: 12px 0 4px; border-top: 1px solid var(--line2); }
+@media (max-width: 900px) {
+  .fr-card { margin: 8px 0; padding: 14px 16px 10px; }
+  .ban.fr-empty { flex-wrap: wrap; }
+  .ban.fr-empty > span:first-child { flex-basis: 100%; }
+  .fr-row .btn { min-height: 44px; }
+  .fr-row:has(.fr-path) { flex-wrap: wrap; }
+  .fr-row .fr-path { flex-basis: 100%; min-height: 44px; }
+}

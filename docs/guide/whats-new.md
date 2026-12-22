@@ -45,6 +45,10 @@
 - **A bot asks for its login or key in the chat.** One card, one field, the name already filled in; or a button that
   opens the bot's browser, where you log in yourself. After you save, the chat goes on without you. The value never
   enters the conversation. The Access tab now shows and removes; on a Mac it keeps the form.
+- **A new install sets itself up in four steps.** Sign in, projects folder, first chat, phone: one card on Mission
+  Control, each step ticked when it is really done. **Skip setup** closes it. An install you already use never shows it.
+- **Settings lists only the logins you have.** The *Company* row is gone when there is no second login. *Dev root* is
+  now called **Projects folder**, and an empty one offers **New project** instead of a red warning.
 
 ## 4.6.2
 

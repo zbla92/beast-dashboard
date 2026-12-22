@@ -210,7 +210,7 @@ FEAT.setup = (() => {
   }
 
   function onState() {
-    if (!D.auto && S.host?.version && !S.host.test) {
+    if (!D.auto && S.host?.version && !S.host.test && !S.host.firstRun) {
       D.auto = true;
       autoOpen().catch(() => {});
     }

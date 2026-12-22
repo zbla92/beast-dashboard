@@ -24,7 +24,7 @@
   --card-blur: none;
 }
 
-.tile, .hm-now, .hm-mach, .hm-cl, .an, .runwrap, .tunnels, .wtx-card, .fp2-sec, .fp2-qrow, .chfile, .ibx-row, .sa-row, .sa-result, .rail-card, .ban, .tcard, .hp-ver, .su-card, .fp2-auto, .nc-set, .nc-list, .nc-find {
+.tile, .hm-now, .hm-mach, .hm-cl, .an, .runwrap, .tunnels, .wtx-card, .fp2-sec, .fp2-qrow, .chfile, .ibx-row, .sa-row, .sa-result, .rail-card, .ban, .tcard, .hp-ver, .su-card, .fr-card, .fp2-auto, .nc-set, .nc-list, .nc-find {
   background: var(--card-fill); border-color: var(--card-edge); box-shadow: var(--card-rim), var(--card-lift);
   backdrop-filter: var(--card-blur); -webkit-backdrop-filter: var(--card-blur);
 }

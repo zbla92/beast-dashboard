@@ -1446,8 +1446,12 @@ function renderBanner() {
   }
   parts.push(...feat('banner'));
   const dri = S.host.devRootIssue;
-  if (dri && UI.view === 'home') parts.push(h('div', { class: 'ban err' }, h('span', null, h('b', null, ico('alert', 14), ` ${S.host.devRoot.startsWith(S.host.home + '/') ? '~' + S.host.devRoot.slice(S.host.home.length) : S.host.devRoot} ${dri === 'missing' ? 'does not exist' : 'has no projects'}`), ' — the dashboard scans this folder for projects. Nothing was lost; point Dev root at your projects folder.'),
-    h('span', { style: 'flex:1' }), h('button', { class: 'btn sm primary', onclick: () => { settingsModal('connection'); $('#modal input[data-k="devRoot"]')?.focus(); } }, 'Open Dev root')));
+  if (dri && UI.view === 'home' && !S.host.firstRun) {
+    const root = S.host.devRoot.startsWith(S.host.home + '/') ? '~' + S.host.devRoot.slice(S.host.home.length) : S.host.devRoot, empty = dri === 'empty';
+    parts.push(h('div', { class: empty ? 'ban fr-empty' : 'ban err' }, h('span', null, h('b', null, ico(empty ? 'folder' : 'alert', 14), empty ? ` ${root} has no projects yet` : ` ${root} does not exist`), empty ? ' — start one, or choose the folder your projects are in.' : ' — your projects are looked for in this folder. Nothing was lost; choose the folder they are in.'),
+      h('span', { style: 'flex:1' }), h('button', { class: 'btn sm' + (empty ? '' : ' primary'), onclick: () => { settingsModal('connection'); $('#modal input[data-k="devRoot"]')?.focus(); } }, 'Choose folder'),
+      empty ? h('button', { class: 'btn sm primary', onclick: () => FEAT.newproj.open() }, 'New project') : null));
+  }
   const newVer = cv && !cv.error && !cv.checking && cv.current && cv.using === cv.current ? cv.current : null;
   if (ts && ts.online === false) parts.push(h('div', { class: 'ban err' }, h('b', null, gl('⚠ Tailscale is offline on the server')), ' (' + (ts.backend || '') + '). ' + (ts.health || []).join(' ')));
   // dev servers started from the dashboard that died with a non-zero exit in the last 15 minutes
@@ -2504,7 +2508,7 @@ function settingsModal(section) {
         row('Plans', 'Agents keep plans outside repos; show them on sessions', sw(!!s.plans, { 'data-f': 'plans' }))),
       FEAT.setup.pane(),
       sect('accounts', 'Claude accounts', 'sparkle', 'var(--indigo)',
-        ...[...new Set(['personal', 'company', ...acctIds()])].flatMap(a => [row(acctName(a) + (a === 'personal' ? ' (~/.claude)' : a === 'company' ? ' (~/.claude-company)' : ''), a === 'personal' ? 'name shown on cards and badges' : a === 'company' ? 'second login via CLAUDE_CONFIG_DIR — leave as is if you only use one' : 'name shown on cards and badges', h('input', { class: 'txt', value: s.accountLabels?.[a] ?? acct(a), 'data-acct': a })), wsRow(a)]),
+        ...acctIds().flatMap(a => [row(acctName(a) + (a === 'personal' ? ' (~/.claude)' : a === 'company' ? ' (~/.claude-company)' : ''), a === 'personal' ? 'name shown on cards and badges' : a === 'company' ? 'second login via CLAUDE_CONFIG_DIR — leave as is if you only use one' : 'name shown on cards and badges', h('input', { class: 'txt', value: s.accountLabels?.[a] ?? acct(a), 'data-acct': a })), wsRow(a)]),
         row('More logins', 'another Claude or Codex login: a short id (letters and digits), the kind and its config folder, e.g. work and ~/.claude-work (Codex: ~/.codex-work)', h('button', { class: 'btn sm', onclick: () => accList.append(accRow()) }, 'Add')),
         accList,
         row('Folder logins', 'every session in this folder and below uses that login, or one you tick under also; the longest matching folder wins', h('button', { class: 'btn sm', onclick: () => lockList.append(lockRow()) }, 'Add')),
@@ -2513,7 +2517,7 @@ function settingsModal(section) {
         row('SSH host alias', 'as in ~/.ssh/config on your laptop · used for VS Code links and copied ssh commands', txt('sshHost', { placeholder: 'myserver' })),
         row('SSH user', 'empty if the alias sets it', txt('sshUser')),
         row('Public host for port links', `empty = ${S.host.tsIp || 'tailscale IP'}${S.host.tsName ? ' · "' + S.host.tsName + '" if MagicDNS works' : ''}`, txt('publicHost', { placeholder: S.host.tsIp || '' })),
-        row('Dev root', 'folder scanned for projects', txt('devRoot')),
+        row('Projects folder', 'where your projects are looked for', txt('devRoot')),
         row('Scan depth', '', txt('scanDepth', { type: 'number', class: 'txt sm' })))
   ].filter(Boolean);
   const KEY = 'bd.settingsSection';
