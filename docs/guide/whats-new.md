@@ -20,6 +20,8 @@
 - **A long message leaves room for the chat.** With the phone keyboard up the message box takes a third of the screen at
   most and stays scrolled to the cursor.
 - **The iPhone app starts dark with the logo.** Remove it from the Home Screen and add it again to get it.
+- **Settings knows the iPhone app.** Inside the app, the Push row says the app handles notifications. They need an Apple
+  push key on the server first: see [Access](access.md#the-iphone-app-and-apple-notifications).
 
 ## 4.6.2
 

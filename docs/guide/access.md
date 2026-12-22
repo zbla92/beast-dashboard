@@ -56,3 +56,27 @@ app and notifications. The dark launch picture is taken when the app is added: i
 the Home Screen and add it again.
 
 <p align="center"><img src="../screenshots/phone-home.png" width="320" alt="Phone: heavy processes, agents, system"></p>
+
+## The iPhone app and Apple notifications
+
+The iPhone app shows this same dashboard over your tailnet. It is built from its own project, on a Mac, and is not
+part of this repository. Web push does not work inside it, so its notifications go through Apple (APNs), and nothing
+is sent that way until the server has an Apple push key:
+
+1. In your Apple Developer account, create a key for Apple Push Notifications and download the `.p8` file.
+2. Put these in `state/apns.env`, readable only by you (mode `0600`):
+
+   | Name | Value |
+   |---|---|
+   | `APNS_KEY_B64` | the `.p8` file as one base64 line |
+   | `APNS_KEY_ID` | the id of that key |
+   | `APNS_TEAM_ID` | your Apple team id |
+   | `APNS_TOPIC` | the bundle id the app was built with |
+
+**What Apple sees:** which device gets a notification and when, its size, your app's bundle id, a hash that groups
+the notifications of one chat, and the generic text *Beast Dash · Open the app*. **What it cannot see:** the real
+title and text and the commands. The server encrypts them with a key made on the phone. The hash is made from the chat's
+id, so somebody who guesses that id can check the guess.
+
+If the same phone also has web push on for the Home Screen page, every notification comes twice. Open that page →
+⚙ Settings → **Push → Disable**.
