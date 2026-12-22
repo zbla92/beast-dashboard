@@ -26,7 +26,7 @@ features that are gone (from before 4.0) stay in the file and are ignored:
 | `folderAccounts` | `[]` | the logins a folder and everything under it may use: `{"path": "~/dev/work", "account": "work"}` uses only `work`; add `"accounts": ["work", "cx"]` to allow a set, with `account` the default for a new chat — see [Codex logins](codex.md#folder-logins) |
 | `pushContact` | `mailto:admin@example.com` | VAPID contact sent to push services — set it to yours |
 | `orgColors` | `{}` | colour per org folder, e.g. `{"work": "#82a8f5"}` (hex or `var(--…)`); unset orgs get one from the palette |
-| `orgAccounts` | `{}` | Claude account an org uses in Code filters, e.g. `{"work": "company"}` |
+| `orgAccounts` | `{}` | login **New project** suggests for an org, e.g. `{"work": "company"}` |
 | `claudeAttach` | `''` | template for *Copy attach command* in the session menu, e.g. `cs {c}{name}` (`{c}` = `-c ` for company sessions, `{name}` = session name without `claude-`) |
 | `attachVia` | `ssh` | `ssh` or `mosh` for the copied attach command of other sessions |
 | `sleepButton` | `false` | show the Sleep button ([below](#sleep-button-optional)) |
@@ -49,6 +49,22 @@ Nightly and before an update, `state/` is tarred into `state-backups/` (also git
 The Apple push key (`apns.env`) and the iPhones registered for it (`push-ios.json`) are left out: keep the `.p8` file.
 **Keep both folders out of git**: `state/push.json` holds the VAPID private key and your push
 subscriptions.
+
+## Tunnels
+
+**Settings → Tools → Tunnels.** Ports that running projects bind on `127.0.0.1` are forwarded onto the Tailscale IP with
+`socat`, so `http://100.x.y.z:5173` opens from any of your devices. **Rebuild all** helps after a resume, and any other
+port can be exposed by hand. For the rare service that must be `localhost` on your laptop, `mac/beast-tunnel.sh` opens an
+`ssh -L` from there.
+
+## Full screen
+
+In desktop Chrome or Edge over HTTPS, the first click in a full screen window hands Esc to the page: a short Esc closes
+dialogs, Downloads and previews and says *Press Esc again to leave full screen*; a second Esc within a few seconds leaves.
+
+## macOS menubar
+
+`mac/beast-menubar.sh` is an xbar/SwiftBar plugin that shows in the menubar how many sessions need you.
 
 ## Process probe (optional)
 

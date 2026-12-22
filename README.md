@@ -20,7 +20,7 @@ Close the laptop. The agents keep working. Your phone tells you when one needs y
 <td width="50%" valign="top">
 
 ### Know who needs you
-Every session at a glance: *working*, *done*, *needs permission*. The ones waiting on you are warm and on top.
+Every session at a glance: *working*, *done*, *needs permission*. The ones waiting on you light up, and none of them ever moves.
 
 </td>
 <td width="50%" valign="top">
@@ -32,7 +32,7 @@ Claude's turn in order: what it said, what it ran, what it changed. Reply, steer
 </tr>
 <tr>
 <td><img src="docs/screenshots/home.png" alt="Mission Control"></td>
-<td><img src="docs/screenshots/chat.png" alt="A chat with a working session"></td>
+<td><img src="docs/screenshots/chat.png" alt="A chat: a request, the work folded into one line, the answer"></td>
 </tr>
 <tr>
 <td width="50%" valign="top">
@@ -61,14 +61,14 @@ Phases and tasks tick off live beside the chat. Questions for you wait on top.
 </td>
 <td width="50%" valign="top">
 
-### Open what Claude names
-A file path in a reply opens a preview. Code blocks copy in one tap.
+### Review beside the chat
+The changes open next to the conversation. Click a line to comment on it.
 
 </td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/plan-panel.png" alt="A chat with the Plans panel and an open question"></td>
-<td><img src="docs/screenshots/chat-preview.png" alt="A file named in a chat opened in the preview"></td>
+<td><img src="docs/screenshots/changes.png" alt="The changed files beside the chat"></td>
 </tr>
 </table>
 
@@ -76,7 +76,7 @@ A file path in a reply opens a preview. Code blocks copy in one tap.
 
 ### Made for the phone, too
 
-<img src="docs/screenshots/phone-strip.png" alt="Phone: home, chat, the plan, a diff, Downloads" width="100%">
+<img src="docs/screenshots/phone-strip.png" alt="On the phone: Mission Control, sessions, a chat, the changes" width="100%">
 
 </div>
 
@@ -103,7 +103,7 @@ git clone https://github.com/zbla92/beast-dashboard.git ~/beast-dash
 cd ~/beast-dash && ./install.sh
 ```
 
-Open the URL it prints (`http://<tailscale-ip>:8787`), set your projects folder in ⚙ Settings. Done.
+Open the URL it prints (`http://<tailscale-ip>:8787`). Four steps on the first page do the rest: sign in to Claude, projects folder, first chat, phone.
 
 Needs Linux with systemd (or macOS), Node 18+, tmux (used under the hood, you never touch it) and Claude Code; Tailscale to reach it from your devices.
 On a Mac, run `./install-mac.sh` instead; see [macOS](docs/guide/macos.md).
@@ -113,17 +113,11 @@ To update: `./install.sh --update` (`./install-mac.sh --update` on a Mac) from t
 
 ## Learn more
 
-[**Features & tour**](docs/guide/features.md) ·
+**[The guide](docs/guide/everyday-use.md)**: ten minutes, everything you need every day.
+
 [Install](docs/guide/install.md) ·
-[macOS](docs/guide/macos.md) ·
-[Access & phone](docs/guide/access.md) ·
-[Claude Code](docs/guide/claude-code.md) ·
-[Plans](docs/guide/plans.md) ·
-[Bots](docs/guide/bots.md) ·
-[Agent rules](docs/guide/agent-rules.md) ·
-[Everyday use](docs/guide/everyday-use.md) ·
-[Configuration](docs/guide/configuration.md) ·
-[How it works](docs/guide/architecture.md) ·
-[What's new](docs/guide/whats-new.md)
+[Access](docs/guide/access.md) ·
+[What's new](docs/guide/whats-new.md) ·
+[Reference](docs/guide/README.md#reference), for when you need one detail
 
 <sub>MIT licensed.</sub>

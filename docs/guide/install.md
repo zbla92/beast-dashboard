@@ -50,20 +50,20 @@ Claude Code hooks, offers the three opt-in sets of [agent rules](agent-rules.md)
 `ufw` are both present — allows the tailnet interface through the firewall. It prints the URL at
 the end, normally `http://<tailscale-ip>:8787`.
 
-Open it, click ⚙ **Settings**:
+Open it. A card on Mission Control takes you through the rest:
 
-1. **Projects folder** (`devRoot`) — where to scan. Default `~/dev`. The first folder level below
-   it becomes the "org" grouping (`~/dev/acme/web` → org *acme*, project *web*).
-2. **SSH host alias** — the name of this server in `~/.ssh/config` on your laptop. It makes the
-   *VS Code* button open the folder over Remote-SSH and the *copy ssh command* actions work.
+1. **Sign in to Claude**, with your own account.
+2. **Projects folder** — where your repositories are, normally `~/dev`. The first folder level below it becomes the
+   grouping (`~/dev/acme/web` → org *acme*, project *web*).
+3. **First chat** — write what you want done and watch it work.
+4. **Your phone** — the address to open on it. Read [Access](access.md) first.
 
-Then start a **New chat**, type what you want done, and watch it work.
+That is the whole setup. Everything else has defaults, and [the guide](everyday-use.md) shows the rest in ten minutes.
 
-That is the whole setup. Everything else has defaults.
+Optional: **Settings → Connection → SSH host alias** is the name of this server in `~/.ssh/config` on your laptop. It
+makes the *VS Code* button open the folder over Remote-SSH and the *copy ssh command* actions work.
 
 To try it without installing anything: `node server.js` and open `http://localhost:8787`.
-
-Before you open it to other devices, read [Access](access.md).
 
 ### The ssh config block
 
@@ -116,7 +116,7 @@ When both folders have state, it asks you to choose: `--keep` runs from this fol
 takes the other folder's `state/` after moving this one aside to `state-backups/moved-<date>`.
 
 If Mission Control says the projects folder does not exist or has no projects, nothing was lost: set Settings → Connection →
-Dev root.
+Projects folder.
 
 ## Uninstall
 

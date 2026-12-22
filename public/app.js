@@ -1409,7 +1409,7 @@ function renderTunnels() {
       h('div', { class: 'row', style: 'border-top:0;padding-top:0' }, h('span', null, 'Expose manually:'), inp, h('button', { class: 'btn sm', onclick: doExpose }, 'expose'), h('span', { class: 'note', style: 'margin:0' }, 'Manual ports are pinned: they stay forwarded until you remove them, even if nothing listens yet.')),
       h('div', { id: 'tun-rows' }),
       h('div', { class: 'note', id: 'tun-other' }),
-      h('div', { class: 'note' }, 'Links use ' + (S.host.publicHost || '') + ':PORT. For localhost:PORT on your laptop see docs/guide/everyday-use.md (mac/beast-tunnel.sh).'));
+      h('div', { class: 'note' }, 'Links use ' + (S.host.publicHost || '') + ':PORT. For localhost:PORT on your laptop see docs/guide/configuration.md (mac/beast-tunnel.sh).'));
   }
   $('#tun-ip').textContent = S.host.tsIp || '?'; $('#tun-auto').checked = !!S.settings.autoExpose;
   const ex = S.runtime.exposures; const manual = new Set((S.runtime.manual || []).map(m => m.port));

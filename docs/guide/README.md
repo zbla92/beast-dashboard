@@ -1,21 +1,39 @@
-# Beast Dash guide
+# Beast Dash documentation
 
-- [Features](features.md) — everything it does, with a screenshot tour
-- [Install](install.md) — who it is for, requirements, quick start, AI-agent setup, uninstall
-- [Access](access.md) — who can reach it, SSH tunnel, VPS, HTTPS, push notifications and the phone
-- [Claude Code](claude-code.md) — chats, Peek, checkpoints, work in progress, hooks, queue, cost and limits
-- [Everyday use](everyday-use.md) — Mission Control, rail, Peek, typing in a session, tunnels, menubar
-- [Analytics](analytics.md) — the AI health card in Mission Control: the eight KPIs, their formulas and thresholds, the alarm rules and the routes
-- [Configuration](configuration.md) — settings, process probe, project icons, Sleep button, voice input
-- [Codex logins](codex.md) — a login on Codex instead of Claude Code, folders that allow several logins, and the contract of the Codex runner
-- [Plans](plans.md) — plans outside repos: the `plan` command, the file format, the hook and the API
-- [Session waste report](cost-report.md) — `bin/cost-report`: where transcripts spent tokens that a cheaper model, a fresh start or a smaller read would have saved
-- [Bots](bots.md) — standing agents with their own chat, memory, credentials and calls: the model, the icon rule, teaching and the API (formerly Specialists)
-- [Secrets and sudo](secrets.md) — `bd-secret` and `bd-sudo`: a chat asks for a key or the sudo password on a card, and the value never enters the conversation
-- [Problem reports](problems.md) — `bd-report`: a chat, often a run nobody watches, reports a missing file, a failing credential or a broken tool to the dashboard and carries on
-- [Diagnostics](diagnostics.md) — one file to send when something goes wrong: what is in it, what is left out and how to read it
-- [Unattended runs](unattended.md) — bot calls: the note in front of the prompt, the clock hook and the time budget
-- [Agent rules](agent-rules.md) — three opt-in sets for your `CLAUDE.md`: dashboard, context, code
+**Read [the guide](everyday-use.md).** Ten minutes: the first run, chats, changes and undo, plans, bots and the phone.
+That is all you need.
+
+To set it up: [Install](install.md), then [Access](access.md) before other devices open it.
+
+## Reference
+
+Not for reading through. Open a page when you need that one thing.
+
+**Using it**
+
+- [Claude Code](claude-code.md) — chats in detail, Peek, checkpoints, Code, the queue, cost and limits, versions
+- [Plans](plans.md) — the `plan` command, the file format, the hook and the API
+- [Bots](bots.md) — memory, access, calls, icons and the API
+- [Codex logins](codex.md) — a login on Codex instead of Claude Code
+- [Secrets and sudo](secrets.md) — `bd-secret` and `bd-sudo`: a value goes to a chat without entering the conversation
+- [Agent rules](agent-rules.md) — the opt-in rule sets for your `CLAUDE.md`
+
+**Setting it up**
+
+- [Install](install.md) — requirements, install, update, uninstall
+- [Access](access.md) — who can reach it, SSH tunnel, VPS, HTTPS, push
+- [macOS](macos.md) — what differs on a Mac
+- [Configuration](configuration.md) — every setting, tunnels, icons, Sleep, voice input, full screen, menubar
+
+**When something is off**
+
+- [Diagnostics](diagnostics.md) — one file to send, and what is in it
+- [Problem reports](problems.md) — `bd-report`: a chat reports a missing file, a failing login or a broken tool
+- [What's new](whats-new.md) — the changes by version
+
+**How it works inside**
+
 - [How it fits together](architecture.md) — the code layout
-- [What's new](whats-new.md) — the changes by version and the upgrade note
-- [macOS](macos.md) — the installer, launchd agent and what differs from Linux
+- [Analytics](analytics.md) — the numbers in AI health: formulas, thresholds, alarms
+- [Session waste report](cost-report.md) — `bin/cost-report`: where tokens went that could have been saved
+- [Unattended runs](unattended.md) — bot calls: the note, the clock and the time budget

@@ -92,7 +92,7 @@ like one you started. The folder defaults to the current one and must be inside 
 defaults to the login the shell runs under (`CLAUDE_CONFIG_DIR`). The port comes from `BEAST_DASH_PORT`, which every
 session the dashboard starts has. `./install.sh` links the command into `~/.local/bin`, and `--remove` takes it out.
 
-To hand a task to a [bot](bots.md) and get back only its answer, use `bd-ask`:
+To hand a task to a [bot](bots.md) and get back only its answer, use `bd-bot` (`bd-ask` is its older name):
 
 ```bash
 bd-bot --list
@@ -144,7 +144,7 @@ modified or untracked files, a merge or rebase in progress, or commits not pushe
 A folder that holds two or more git repos is a *set*; the same branch checked out as a worktree in
 several repos is a *group*. Choose a scope (everything, a set, a group, a repo, or one session's
 repos) to get its changes and recent commits, a diff and file viewer, and which Claude sessions have edited each file, read from their transcripts and
-subagents. Filters: All · Personal · Company · Live.
+subagents.
 The brief of any scope can be added to a session's message. `?view=code` opens it directly.
 
 ## Knowing what it's doing
@@ -165,6 +165,26 @@ own status line (`✻ Testing… 4m 08s · ↓ 7.5k tokens`) plus ■ Stop. *Fil
 diffs. Drop or paste files (or tap 📎) to attach them — they land in `<devRoot>/.pasted/<project>` and their paths go into
 your message; a big paste (32 KB and more) is attached as a file instead of flooding the box. ■ Stop interrupts a turn. *Runner log* in the session's Options menu shows the runner's
 terminal output.
+
+Reading a long chat:
+
+- **Focus**, in the Options menu, hides the tool rows and leaves the conversation.
+- The question a long reply answers stays pinned at the top while you scroll; a click goes back to its start.
+- **Ctrl/Cmd+F** or **Find in chat** searches the conversation and loads older turns as needed; Enter and Shift+Enter
+  step through the matches.
+- A thin line marks where the model changed between turns. A turn that ended in an error or a usage limit shows its
+  failure line, with the tool calls it finished folded into one row above it.
+
+Pictures:
+
+- An image Claude reads (PNG, JPG, GIF, WebP) shows as a thumbnail in its tool row. A click opens it, and the left and
+  right arrow keys step through every image of the chat.
+- `![chart](~/Downloads/chart.png)` in a reply shows as a small picture, from a project, Downloads or uploads. A picture
+  named only by its path keeps the link and shows small under that line, in your own messages too; a path in a table or
+  a code block stays text.
+
+In the message box, **↑** on the first line brings back what you sent before (also from before a /clear), **↓** goes
+forward again. On an open session you can start typing or paste without clicking the box first.
 
 ## Uploaded files
 

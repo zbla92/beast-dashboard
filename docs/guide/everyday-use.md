@@ -1,38 +1,185 @@
-# Everyday use
+# The guide
 
-- **Mission Control** — the machine (every CPU core over the last minutes, memory, GPU, network, disk), what is
-  happening now, the limits of each login, the spend chart (Day, Week, Month, Year; *Models* under it for the cost by
-  model), heavy processes, and what is running (dev servers, processes, containers) with ports, CPU, memory and stop.
-  **AI health** shows eight numbers on how well the AI setup works this week, with its alarms behind a button
-  (see [Features](features.md#see-how-well-the-ai-is-working)).
-- **Rail** (desktop) — every live session, one line each, in a fixed order (alphabetical by name — positions
-  never jump), with the icon of its project and its state; a session opens beside it. The focus button in the
-  session bar hides the rail for screen sharing.
-- **Code** — work in progress across repos and worktrees (see [Claude Code](claude-code.md#work-in-progress)); opens from the menu, or from the uncommitted files in Mission Control.
-- **Peek** — the panel beside a chat: the last turn's changes or the uncommitted changes of its repos, and any
-  file. Drag its edge to resize it, or switch it to Focus to fill the window; on a phone it is a sheet. See [Claude Code](claude-code.md#what-changed).
-- **Typing in a session** — on an open session nothing needs a click first: start typing (or paste) and
-  it goes into the message box. There are no single-key shortcuts.
-- **New chat** — the large button above the session list, and in the middle of the tab bar on the phone. Choose the
-  folder, login, model and effort, type and send. See [Claude Code](claude-code.md#chat-sessions).
-- **Sessions** — the session panel with a list; a tmux session that is not a chat opens as a read-only view of its pane.
-- **Gestures** (phone) — swipe the title of an open chat left for the next chat and right for the previous one, in the
-  order of the list; swipe a chat in the list left for *New chat* and *Rename*; hold a message to copy it, ask Claude
-  about it or select its text. The buttons and menus do the same without a gesture. In the iPhone app, dragging the chat
-  down closes the keyboard.
-- **Help** — opens by itself on **What's new** after an update or a fresh install, once per version for the whole
-  install.
-- **Settings** — every switch, in one place. **How Claude works** adds the agent rules to each Claude login and sets how
-  Claude works with you; a scan suggests what to turn on and applies nothing until you press its button. See
-  [Agent rules](agent-rules.md).
-- **⌘K / Ctrl+K** — jump to any session or project, start a chat, run actions, search conversations.
-- **Full screen** (desktop Chrome / Edge over HTTPS) — when the window is full screen, the first
-  click hands Esc to the page: a short Esc closes dialogs, Downloads and previews and says *Press Esc
-  again to leave full screen*; a second Esc within a few seconds leaves.
+Ten minutes, and you know everything you need every day. Details are in the [reference](README.md#reference); you can
+skip it until you miss something. The same help is in the app: press **?**.
 
-- **Tunnels** (⚙ → Tunnels) — loopback-only ports of running projects are forwarded onto the
-  Tailscale IP automatically; *Rebuild all* after a resume; manual expose for anything else.
-  `mac/beast-tunnel.sh` is the optional laptop-side `ssh -L` helper for the rare service that
-  must be `localhost`.
-- **Menubar** — `mac/beast-menubar.sh` is an xbar/SwiftBar plugin: how many agents need you,
-  right in the macOS menubar.
+## What it is
+
+Beast Dash runs your Claude Code chats on a machine that stays on, and shows them on your laptop and your phone. A chat
+keeps working when you close the laptop. When it needs you, your phone tells you.
+
+Four words cover most of it:
+
+- **Session**: one chat with Claude, in one project. It lives on the server, not in your browser.
+- **Mission Control**: the page you start on. The machine, your limits, and what is running.
+- **Plan**: work too big for one chat, kept as a list of steps.
+- **Bot**: a helper you teach once and ask from any chat.
+
+## First run
+
+[Install](install.md) it, then open the address the installer prints. Mission Control shows a card with four steps, and
+each one is ticked when it is really done:
+
+1. **Sign in to Claude.** Press the button, sign in on the page that opens, paste the code back.
+2. **Projects folder.** The folder your repositories are in, usually `~/dev`.
+3. **First chat.** Write what you want done.
+4. **Your phone.** Install Tailscale on it and open the address on the card. Push needs HTTPS, see [below](#on-the-phone).
+
+**Skip setup** closes the card. You can still sign in later with the **Authenticate** button at the top, and choose the
+folder in **Settings → Connection**.
+
+## Mission Control
+
+![Mission Control: the machine, what is happening now, limits, spend, what is running and AI health](../screenshots/home.png)
+
+From top to bottom:
+
+- **The machine.** Each row in the CPU picture is one core over the last minutes; bright means busy. Next to it are
+  memory, GPU, network and disk. A click on a tile shows the last 24 hours.
+- **Now.** How many chats are working, how many need you, what you spent today against a usual day, and what is not
+  committed yet.
+- **Limits and spend.** How much of the 5-hour and weekly limits is used. The small mark on the bar is how much of the
+  time has passed: if the bar is behind the mark, you are fine.
+- **Running.** Dev servers and containers with their ports. Click a port to open it, the square to stop it.
+- **AI health.** Eight numbers that show whether the work with Claude goes better or worse than last week. Click one to
+  see what is behind it.
+
+## The session list
+
+On a laptop it is always on the left. On the phone it is the **Sessions** tab. Every session is one line: the project's
+icon, the name, and either a word or how long it has been in that state.
+
+| You see | It means |
+|---|---|
+| **Answer** or **Allow** | Claude has a question, or needs your yes |
+| **Done** | finished, and you have not looked yet |
+| **Error** or **Limit** | it stopped: something failed, or the usage limit was reached |
+| a blue dot | Claude is working |
+| no dot, only the time | quiet |
+
+The order never changes, so a session is always in the same place. Right-click one to rename it,
+mute it or put it aside; on the phone open it first and press the sliders button at the top. **Settle** dims it until it
+needs you, **Snooze** keeps it quiet for an hour or until the morning.
+
+## Start a chat
+
+![New chat: the folder, login, model and effort at the top, project search with recent projects, and the message box](../screenshots/new-chat.png)
+
+Press the large **New chat** button, choose the folder, write what you want done in your own words and send it. Nothing
+runs before that, so you can change the folder, login, model and effort as often as you like. When your words point at
+another project, *Looks like …* offers to switch.
+
+To carry on with something older, press **Continue an old chat** on the same screen: every past conversation is there. Or
+press **⌘K** (Ctrl+K), which jumps to any session or project; `? words` searches in all conversations.
+
+## Read it and answer
+
+![A chat: your message, what Claude did, and its answer](../screenshots/chat.png)
+
+Your messages are on the right, Claude's on the left, in the order it happened. What Claude ran and edited is folded
+into one line; click it to see every step, and a step to see its diff or output.
+
+**While Claude works** you have three choices:
+
+- **After the turn**: your message waits and goes out when Claude is done.
+- **Send now**: Claude reads it at its next step. Good for "stop, not that file".
+- **Stop** (or Esc): ends the turn. Say what to do instead.
+
+**When Claude needs something** a card appears in the chat, and there is always one thing to do on it: allow or deny a
+command, choose an answer, or type a key. A key or a password you type on such a card never becomes part of the
+conversation. Never paste one into a message.
+
+Useful in the message box:
+
+- Drop or paste a file to attach it, or press the clip. The mic takes dictation.
+- `!git status` runs the command right there and gives Claude the output with your next message.
+- **↑** brings back what you sent before.
+- Select text in a reply and press **Ask Claude** to ask about exactly that part.
+
+For a quick question that should not disturb the work, open a **side chat** (the fork button, or Ctrl/⌘+Shift+L). It
+knows the conversation but changes nothing. **Put into chat** brings its answer back.
+
+Under the message box you choose the model and how hard it thinks. The ring at the bottom right shows how full Claude's memory of this chat is. When a piece of work is done, start a new
+chat for the next one: it is faster and cheaper than one endless chat.
+
+## See what changed, and undo it
+
+![The changes beside the chat](../screenshots/changes.png)
+
+The folder button opens the changes next to the chat. Click a line of a diff to comment on it; the comments collect at
+the bottom of the screen and go to Claude as one message.
+
+Under every turn that edited files there is a line such as *3 files changed +42 −7* with **Diff** and **Undo**. Undo puts
+back only the files that turn changed, and **Redo** brings them back. If you edited one of them yourself in the
+meantime, that edit goes too; the question before it says so.
+
+**Code** in the menu shows the same for all your repositories at once: what is not committed, what is not pushed. You can
+stage, commit and push from there.
+
+## Bigger work: plans
+
+![A plan beside the chat: steps, and one open question](../screenshots/plan-panel.png)
+
+For work that takes several chats, turn on **Settings → Plans** and ask Claude to make a plan. You see the steps next to
+the chat, ticked as they are done, and questions for you on top.
+
+After a step the chat offers two buttons:
+
+- **Continue once** clears the chat and does the next step.
+- **Run plan to the end** does that by itself until all steps are done. Claude then decides small things on its own,
+  writes them down and lists them at the end. Your phone stays quiet until the plan is finished or stuck.
+
+## Bots
+
+A bot is worth making when you explain the same thing for the third time. Open **Bots → New bot** and write one sentence
+about what it should do.
+
+- **Teach it by talking**: "remember that we always use UTC". What it learned is under **Knowledge**, where you can also
+  take it back.
+- **Use it from any chat**: "ask the db bot how many people signed up today". Only the answer comes back.
+- **When it needs a login or a key** it asks on a card in the chat. **Access** shows what it has and removes it.
+
+## On the phone
+
+![On the phone: Mission Control, sessions, a chat, the changes](../screenshots/phone-strip.png)
+
+Everything is there, with four tabs at the bottom and **New chat** in the middle of them. Three gestures save taps: swipe
+the title of an open chat for the next or the previous one, swipe a chat in the list to the left for *New chat* and
+*Rename*, and hold a message to copy it or ask about it.
+
+To get messages when a chat finishes or needs you:
+
+1. On the server run `./bin/enable-https.sh` once and open the HTTPS address it prints on the phone.
+2. On an iPhone, add the page to the Home Screen and open it from there.
+3. **Settings → Notifications → Push → Enable**.
+
+You get a push when a chat finished or waits for you, unless you are looking at the dashboard, and when the machine is in
+trouble: too hot, out of memory, a dev server that died. The same page in Settings chooses which ones and sets quiet
+hours, and each chat can be muted on its own.
+
+To get a file onto the phone, tell Claude to put it in Downloads and open **Downloads** at the top of the page.
+
+## Settings worth knowing
+
+Everything has a default that works. These are the ones people change:
+
+| Setting | What it does |
+|---|---|
+| **How Claude works** | rules and preferences for all your chats; the scan suggests what to turn on |
+| **Sessions → Bring chats back after a reboot** | off by default; a banner offers it instead |
+| **Sessions → Continue after a usage limit** | the chat goes on by itself when the limit resets |
+| **Tools → Stop idle services** | stops dev servers nobody used for hours |
+| **Claude accounts** | a second login, for example one for work, and which folders use it |
+
+## When something is wrong
+
+| What you see | What to do |
+|---|---|
+| *Can't reach beast* | check that Tailscale is on, on this device and on the server |
+| no projects | **Settings → Connection → Projects folder** points to the wrong folder |
+| a chat does not move | Options → **Runner log** shows what it is doing; **Stop**, then write again |
+| a session says **Limit** | wait until the limit resets, or turn on *Continue after a usage limit* |
+| the page looks broken on one device | **Settings → Tools → Cached app → Clear** |
+| anything else | **Settings → Tools → Diagnostics → Download** makes one file you can send; it has no messages and no keys in it |
+
+A new version shows a window with what is new. **Update now** lets Claude install it in a chat you can watch.

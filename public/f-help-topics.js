@@ -337,8 +337,8 @@ const HELP = [
     id: 'files',
     title: 'Files and Code view',
     icon: 'folderOpen',
-    short: 'Browse and edit project files, read diffs and see which Claude touched what: in a project, in a chat side panel and in the Code view.',
-    docs: 'docs/guide/features.md#terminals-git-and-files',
+    short: 'Browse and edit project files, read diffs and see which Claude touched what: beside a chat and in Code.',
+    docs: 'docs/guide/claude-code.md#what-changed',
     sections: [
       {
         h: 'Where to find files',
@@ -350,7 +350,7 @@ const HELP = [
       {
         h: 'Good to know',
         md: [
-          '- The Files tab of a project reads and edits files; it does not delete them. Only Downloads has delete.',
+          '- **Files**, beside a chat and in Code, reads and edits files; it does not delete them. Only Downloads has delete.',
           '- A path in a chat opens in the preview instead; see File preview.',
           '- Git worktrees of a repo are not projects of their own: a session in one counts for its repo.',
         ].join('\n'),
@@ -419,12 +419,11 @@ const HELP = [
       {
         h: 'What counts',
         md: [
-          'Code lists every repo under your dev folder, worktrees included, that has staged, modified or untracked files, a merge or rebase in progress, or commits that are not pushed. They are grouped by org.',
+          'Code lists every repo under your projects folder, worktrees included, that has staged, modified or untracked files, a merge or rebase in progress, or commits that are not pushed. They are grouped by org.',
           '',
           '- A folder that holds two or more git repos is a **set**. The same branch checked out as a worktree in several repos is a **group**.',
           '- Pick a scope (everything, a set, a group, a repo, one session\'s repos) to see its changes, recent commits and a diff and file viewer.',
           '- Each file shows which Claude sessions have edited it, read from their transcripts and subagents.',
-          '- Filters: All, Personal, Company, Live.',
         ].join('\n'),
       },
       {
@@ -448,7 +447,7 @@ const HELP = [
           'In the new chat menu of a project, **Chat in a git worktree…** makes a new branch and folder under `.claude/worktrees` and starts a chat there. Use it when several agents work on one repo.',
           '',
           '- Worktrees are not listed as projects. A session in one counts for its repo, and the Code view shows the number of extra worktrees.',
-          '- The repo has to be inside your dev folder for its worktrees to show.',
+          '- The repo has to be inside your projects folder for its worktrees to show.',
         ].join('\n'),
       },
       {
@@ -582,7 +581,7 @@ const HELP = [
           '- Your question runs in a fork of the session, in plan mode, so it reads and answers but does not change files. Nothing is written back to the main chat.',
           '- **Put into chat** adds the whole answer to the main message box as a quote. Select text in the answer and **Put selection into chat** adds only that part.',
           '- **X** hides the side chat and keeps it; opening it again shows the same conversation. **Discard** deletes it after you confirm.',
-          '- A side chat never appears in the chat list, Inbox or push notifications. Its cost still counts in usage.',
+          '- A side chat never appears in the session list or push notifications. Its cost still counts in usage.',
           '- It is removed on its own when the main chat is gone, or after six idle hours.',
         ].join('\n'),
       },
@@ -714,7 +713,6 @@ const HELP = [
           '- **Continue an old chat**, on the same screen, lists the past conversations of the account you pick there.',
           '- Usage limits and the 5-hour window are shown per account.',
           '- **Start the 5-hour window** (per account, in the same section) sends one tiny message at a time you set, so the window is already running when your work starts.',
-          '- Code filters: All, Personal, Company, Live.',
         ].join('\n'),
       },
     ],
@@ -724,7 +722,7 @@ const HELP = [
     title: 'Downloads',
     icon: 'download',
     short: 'The Downloads folder of the server, in a file explorer. Ask Claude to drop a file there and grab it from your phone.',
-    docs: 'docs/guide/features.md',
+    docs: 'docs/guide/everyday-use.md',
     sections: [
       {
         h: 'Using it',
@@ -739,7 +737,7 @@ const HELP = [
       {
         h: 'Good to know',
         md: [
-          '- Downloads is the one place where you can delete files from the dashboard. The Files tab of a project cannot.',
+          '- Downloads is the one place where you can delete files from the dashboard.',
           '- A path to a Downloads file in a chat opens the same preview.',
           '- The folder is created if the server has none.',
         ].join('\n'),
@@ -751,7 +749,7 @@ const HELP = [
     title: 'Connection and ports',
     icon: 'link',
     short: 'What the connection bar means, and how project ports reach your laptop or phone: tunnels, port links and the SSH settings.',
-    docs: 'docs/guide/everyday-use.md',
+    docs: 'docs/guide/configuration.md#tunnels',
     sections: [
       {
         h: 'The connection bar',
@@ -781,7 +779,7 @@ const HELP = [
     title: 'Full screen and Esc',
     icon: 'full',
     short: 'In a full screen browser window, a short Esc closes dialogs and previews. A second Esc within a few seconds leaves full screen.',
-    docs: 'docs/guide/everyday-use.md',
+    docs: 'docs/guide/configuration.md#full-screen',
     sections: [
       {
         h: 'How Esc behaves',

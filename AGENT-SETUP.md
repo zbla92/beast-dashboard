@@ -33,8 +33,8 @@ configuration is done in the ⚙ Settings UI, which writes `state/settings.json`
    to call them and set `accountLabels` in Settings.
 4. **Do they want plans?** Agents keep multi-step plans outside the repos and the dashboard shows them
    live. It is off by default. See *Plans* below.
-5. **Do they want the agent rules in their `CLAUDE.md`?** They choose in the dashboard: Help → Your
-   setup. Don't walk them through every option in the terminal; ask only if they would rather do it
+5. **Do they want the agent rules in their `CLAUDE.md`?** They choose in the dashboard: Settings →
+   How Claude works. Don't walk them through every option in the terminal; ask only if they would rather do it
    there. See *Agent rules* below. Never add any without a yes.
 
 ## Requirements
@@ -122,9 +122,12 @@ from the repo directory (it reads `$(pwd)`).
 
 ## Configure
 
-Open the dashboard and use ⚙ Settings; it writes `state/settings.json`. Worth setting:
+On a new install Mission Control shows a card with four steps: sign in to Claude, projects folder, first chat, phone.
+Leave them to the user: the sign-in is theirs, and each step ticks itself when it is done. **Skip setup** closes the card.
 
-- `devRoot` — where projects are scanned (default `~/dev`), and `scanDepth` (default 4).
+The rest is in ⚙ Settings, which writes `state/settings.json`. Worth setting:
+
+- **Projects folder** (`devRoot`) — where projects are scanned (default `~/dev`), and `scanDepth` (default 4).
 - `sshHost` / `sshUser` — the client's `~/.ssh/config` alias, which turns the VS Code button into a
   working `vscode://vscode-remote/ssh-remote+<host>/<path>` link. Left empty, the button is useless.
   [docs/guide/install.md](docs/guide/install.md#the-ssh-config-block) has a matching ssh config block.
@@ -231,7 +234,7 @@ Rules for the update:
   fast-forward), or anything is missing afterwards (projects, sessions, a feature): STOP and ask the user, quoting
   the installer's message.
 - A feature listed under **Removed** in What's new is removed on purpose: never restore it.
-- An empty dashboard after an update means a wrong Dev root (Settings → Connection) or the wrong folder, not a
+- An empty dashboard after an update means a wrong Projects folder (Settings → Connection) or the wrong folder, not a
   broken release.
 - If the installer says both folders have state, ask the user which one to keep; never pick `--keep` or `--move`
   yourself.
@@ -239,12 +242,12 @@ Rules for the update:
 ## Verification checklist
 
 - [ ] The service is `active (running)` after a reboot (this is what linger is for).
-- [ ] The dashboard loads from the client machine and Home shows the machine and the limits card.
+- [ ] The dashboard loads from the client machine and Mission Control shows the machine and the limits.
 - [ ] A New chat in a project folder starts, answers a prompt, and its state in the rail changes.
 - [ ] `~/.claude/settings.json` has `bin/pasted-guard.sh` under `PreToolUse`, unless the user turned it off.
 - [ ] Only if the user wanted plans: `plan help` works in a new shell.
 - [ ] Only if the user wanted rules: `node bin/agent-rules.js --status` says `current` for every set they chose.
-- [ ] Only if HTTPS is set up: Settings → Push → Enable on this device, then trigger a notification (send a
+- [ ] Only if HTTPS is set up: Settings → Notifications → Push → Enable, then trigger a notification (send a
   prompt in a chat and leave the tab).
 
 ## Things worth knowing before the user asks

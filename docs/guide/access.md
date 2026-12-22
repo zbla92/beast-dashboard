@@ -47,7 +47,7 @@ you one for free:
 1. Once, in the Tailscale admin console: **DNS → HTTPS Certificates → Enable**.
 2. On the server: `./bin/enable-https.sh` — sets up `tailscale serve` so that
    `https://<server>.<tailnet>.ts.net/` is the dashboard. Tailnet-only; nothing is published to the internet.
-3. Open the HTTPS URL on the phone and laptop → ⚙ Settings → **Push → Enable on this device**.
+3. Open the HTTPS URL on the phone and laptop → ⚙ **Settings → Notifications → Push → Enable**.
 
 Plain `http://<ip>:8787` keeps working; only push and the installable app need HTTPS.
 
@@ -55,7 +55,7 @@ On iPhone, add the page to the Home Screen (Share → Add to Home Screen): you g
 app and notifications. The dark launch picture is taken when the app is added: if yours still starts white, remove it from
 the Home Screen and add it again.
 
-<p align="center"><img src="../screenshots/phone-home.png" width="320" alt="Phone: heavy processes, agents, system"></p>
+<p align="center"><img src="../screenshots/phone-home.png" width="320" alt="Mission Control on the phone"></p>
 
 ## The iPhone app and Apple notifications
 
