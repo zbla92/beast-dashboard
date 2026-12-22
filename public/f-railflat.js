@@ -39,7 +39,9 @@
     const word = WORD[pillKey(cl, it.name)];
     if (word) return h('span', { class: 'rst' }, word);
     if (cl?.state === 'ended') return h('span', { class: 'rst' }, 'Exited');
-    return cl?.since && displayState(cl) !== 'unknown' ? h('span', { class: 'rage' }, ago(cl.since).replace(/\.\d+/, '')) : null;
+    const age = cl?.since ? ago(cl.since).replace(/\.\d+/, '') : '';
+    if (cl?.state === 'working') return h('span', { class: 'rst' }, `Working ${age}`.trim());
+    return age && displayState(cl) !== 'unknown' ? h('span', { class: 'rage' }, age) : null;
   }
 
   function tip(it, kind) {

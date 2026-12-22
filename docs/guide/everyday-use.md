@@ -54,8 +54,9 @@ icon, the name, and either a word or how long it has been in that state.
 | **Answer** or **Allow** | Claude has a question, or needs your yes |
 | **Done** | finished, and you have not looked yet |
 | **Error** or **Limit** | it stopped: something failed, or the usage limit was reached |
-| a blue dot | Claude is working |
+| **Working** and a turning ring around the icon | Claude is working, and for how long |
 | no dot, only the time | quiet |
+| a small gray circle | how far the chat's plan is; an amber dot on it means the plan waits for you |
 
 The order never changes, so a session is always in the same place. Right-click one to rename it,
 mute it or put it aside; on the phone open it first and press the sliders button at the top. **Settle** dims it until it

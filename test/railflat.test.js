@@ -78,7 +78,9 @@ test('the right side says what to do, or how long it has been', () => {
   const { status } = boot();
   assert.deepStrictEqual([...status(item('a', { state: 'permission', pill: 'perm', since: 1 })).kids], ['Allow']);
   assert.deepStrictEqual([...status(item('a', { state: 'permission', pill: 'input', since: 1 })).kids], ['Answer']);
-  assert.deepStrictEqual([...status(item('a', { state: 'working', pill: 'working', since: 4 })).kids], ['4m']);
+  assert.deepStrictEqual([...status(item('a', { state: 'working', pill: 'working', since: 4 })).kids], ['Working 4m']);
+  assert.deepStrictEqual([...status(item('a', { state: 'working', pill: 'working' })).kids], ['Working']);
+  assert.deepStrictEqual([...status(item('a', { state: 'idle', since: 4 })).kids], ['4m']);
   assert.deepStrictEqual([...status(item('a', { state: 'ended', since: 4 })).kids], ['Exited']);
   assert.strictEqual(status(item('a', { state: 'unknown', since: 4 })), null);
   assert.strictEqual(status(item('a', null)), null);

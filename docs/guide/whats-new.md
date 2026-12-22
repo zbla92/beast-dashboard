@@ -1,5 +1,11 @@
 # What's new
 
+## 4.7.3
+
+- **You see at a glance which chat is working.** In the session list its row is tinted, a ring turns around the icon and
+  it says **Working** with the time. The circle that shows how far a plan is was blue and looked like a spinner; now it
+  is gray.
+
 ## 4.7.2
 
 - **New chat: choose, open, then type.** The screen is only for choosing the project, login, model and effort. **Open
