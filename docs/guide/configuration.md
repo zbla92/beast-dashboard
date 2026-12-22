@@ -45,7 +45,8 @@ device, so the page paints at once and a new version is fetched in the backgroun
 into it when idle, as before). If one device looks broken: ⚙ Settings → **Cached app on this device →
 Clear**, or open `/?reset-cache`. Plain HTTP has no service worker and loads from the server as always.
 
-Nightly, `state/` is tarred into `state-backups/` (also gitignored) — download from Settings.
+Nightly and before an update, `state/` is tarred into `state-backups/` (also gitignored) — download the latest from Settings.
+The Apple push key (`apns.env`) and the iPhones registered for it (`push-ios.json`) are left out: keep the `.p8` file.
 **Keep both folders out of git**: `state/push.json` holds the VAPID private key and your push
 subscriptions.
 

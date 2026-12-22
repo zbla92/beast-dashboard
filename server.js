@@ -50,6 +50,7 @@ let POWER_OFF = null;   // { at, error }: the last Shut down; error is set when 
 const UPLOAD_MAX = 100e6;   // /api/paste-image: any file up to this, into <devRoot>/.pasted
 const pastedDir = () => path.join(settings.get().devRoot, '.pasted');
 const push = require('./lib/push');
+const apns = require('./lib/apns');
 // Feature routes: plans, worktrees, subagents (stable API)
 const planStore = require('./lib/plans2').createPlanStore({ askedFile: path.join(STATE, 'plan-asked.json') });
 const planOps = require('./lib/planops').createPlanOps({ store: planStore, startChat: b => newChat(b) });
@@ -559,7 +560,7 @@ function backupState() {
   const day = dayWindow(0).key; if (lastBackupDay === day) return; lastBackupDay = day;
   const dir = path.join(__dirname, 'state-backups'); fs.mkdirSync(dir, { recursive: true });
   const out = path.join(dir, `state-${day}.tar.gz`); if (fs.existsSync(out)) return;
-  run('tar', ['-czf', out, '-C', path.join(__dirname, 'state'), '--exclude=logs', '--exclude=usage-cache.json', '--exclude=claude-lkg', '.'], { timeout: 60000 }).then(r => {
+  run('tar', ['-czf', out, '-C', path.join(__dirname, 'state'), '--exclude=logs', '--exclude=usage-cache.json', '--exclude=claude-lkg', '--exclude=*apns.env*', '--exclude=push-ios.json*', '.'], { timeout: 60000 }).then(r => {
     if (!r.ok && r.code !== 1) return console.error('backup failed', r.stderr);
     const files = fs.readdirSync(dir).filter(f => f.startsWith('state-')).sort(); while (files.length > 7) { try { fs.unlinkSync(path.join(dir, files.shift())); } catch {} }
   }).catch(e => console.error('backup:', e.message));
@@ -1590,6 +1591,8 @@ async function api(req, res, url) {
       return json(res, 400, { error: 'not a chat session' }); }
     case 'push-subscribe': { const r = push.subscribe(b.subscription, b.label); pushState(true); return json(res, r.ok ? 200 : 400, r); }
     case 'push-unsubscribe': { const r = push.unsubscribe(b.endpoint); pushState(true); return json(res, 200, r); }
+    case 'push-ios-subscribe': { const r = apns.subscribe(b || {}); return json(res, r.ok ? 200 : r.status, r); }
+    case 'push-ios-unsubscribe': return json(res, 200, apns.unsubscribe(b?.token));
     case 'push-test': { const r = await push.notify({ title: 'Beast Dash', body: 'Push works. Claude sessions will buzz you here when they need you.', url: '/', tag: 'test' }); return json(res, 200, r); }
     case 'restart': {
       const runs = rt.loadRuns(); const rec = runs[b.session]; if (!rec) return json(res, 404, { error: 'unknown session' });

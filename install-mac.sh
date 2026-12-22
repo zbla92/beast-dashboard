@@ -60,7 +60,7 @@ if [ "${1:-}" = "--update" ]; then
     log "backing up state/"
     mkdir -p state-backups
     BACKUP="state-backups/state-$(date +%F)-update-$(date +%H%M%S).tar.gz"
-    tar -czf "$BACKUP" -C state --exclude=logs --exclude=usage-cache.json --exclude=claude-lkg . || true
+    tar -czf "$BACKUP" -C state --exclude=logs --exclude=usage-cache.json --exclude=claude-lkg '--exclude=*apns.env*' '--exclude=push-ios.json*' . || true
     tar -tzf "$BACKUP" >/dev/null || { echo "Backing up state/ failed: ask the user."; exit 1; }
     echo "  $BACKUP"
   fi

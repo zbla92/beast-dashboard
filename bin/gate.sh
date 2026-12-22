@@ -323,6 +323,24 @@ r="$(pp poweroff '{"confirm":true}')"; [ "$r" = 409 ] && ok "poweroff in a test 
 json /api/state; [ "$(jq_ '"powerOff" in d.host && d.host.powerOff === null && d.settings.shutdownButton === true')" = true ] && ok "state: host.powerOff null until a shutdown was tried" || fail "state host.powerOff / settings.shutdownButton"
 r="$(pp settings '{"shutdownButton":false}')"; [ "$r" = 200 ] || fail "settings shutdownButton:false -> $r"
 
+echo "== iPhone push (off without state/apns.env; a test copy never sends to Apple)"
+IT="$(printf 'ab%.0s' $(seq 1 32))"; IK="$(node -e 'console.log(Buffer.alloc(32, 7).toString("base64"))')"
+IB="{\"token\":\"$IT\",\"key\":\"$IK\",\"env\":\"sandbox\",\"label\":\"gate phone\"}"
+r="$(pp push-ios-subscribe "$IB")"; [ "$r" = 409 ] && [ ! -e "$TMP/state/push-ios.json" ] && ok "push-ios-subscribe without credentials -> 409, nothing stored" || fail "push-ios-subscribe without credentials -> $r"
+node -e 'const k=require("crypto").generateKeyPairSync("ec",{namedCurve:"P-256"}).privateKey.export({type:"pkcs8",format:"pem"});require("fs").writeFileSync(process.argv[1],`APNS_KEY_B64=${Buffer.from(k).toString("base64")}\nAPNS_KEY_ID=GATEKEYID\nAPNS_TEAM_ID=GATETEAMID\nAPNS_TOPIC=com.example.gate\n`,{mode:0o600})' "$TMP/state/apns.env"
+for d in '{}' '{"token":"xyz"}' "{\"token\":\"$IT\",\"key\":\"c2hvcnQ=\",\"env\":\"sandbox\"}" "{\"token\":\"$IT\",\"key\":\"$IK\",\"env\":\"nope\"}"; do
+  r="$(pp push-ios-subscribe "$d")"; [ "$r" = 400 ] && ok "push-ios-subscribe $(printf '%s' "$d" | head -c 40) -> 400" || fail "push-ios-subscribe $d -> $r"
+done
+for h in "Origin: https://evil.example" "Sec-Fetch-Site: cross-site"; do
+  r="$(pp push-ios-subscribe "$IB" -H "$h") $(pp push-ios-unsubscribe "{\"token\":\"$IT\"}" -H "$h")"; [ "$r" = "403 403" ] && ok "push-ios-subscribe / -unsubscribe with $h -> 403" || fail "push-ios-* with $h -> $r"
+done
+r="$(pp push-ios-subscribe "$IB") $(jq_ 'd.ok+" "+d.count') $(pp push-ios-subscribe "$IB") $(jq_ 'd.count')"
+[ "$r" = "200 true 1 200 1" ] && [ "$(node -p '(require("fs").statSync(process.argv[1]).mode & 0o777).toString(8)' "$TMP/state/push-ios.json")" = 600 ] && ok "push-ios-subscribe twice -> one device, file mode 600" || fail "push-ios-subscribe -> $r"
+r="$(pp push-test '{}')"; [ "$r" = 200 ] && [ "$(jq_ 'd.test===true&&d.sent===0')" = true ] && ok "push-test with an iPhone in a test copy sends nothing" || fail "push-test -> $r $(head -c 200 /tmp/gate-$$.body)"
+for p in /api/state /api/diagnostics; do json "$p"; grep -qE "$IT|$IK|GATEKEYID|GATETEAMID" /tmp/gate-$$.body && fail "$p shows iPhone push data" || ok "$p has no iPhone token, key or credentials"; done
+r="$(pp push-ios-unsubscribe "{\"token\":\"$IT\"}") $(jq_ 'd.ok+" "+d.count')"; [ "$r" = "200 true 0" ] && ok "push-ios-unsubscribe -> 200, no devices left" || fail "push-ios-unsubscribe -> $r"
+rm -f "$TMP/state/apns.env"
+
 echo "== dashboard update (a test copy never asks GitHub and never updates itself)"
 r="$(pp dash-update '{}')"; [ "$r" = 400 ] && ok "dash-update without op -> 400" || fail "dash-update without op -> $r"
 r="$(pp dash-update '{"op":"start"}')"; [ "$r" = 409 ] && ok "dash-update start without a new release -> 409" || fail "dash-update start without a new release -> $r $(head -c 200 /tmp/gate-$$.body)"
