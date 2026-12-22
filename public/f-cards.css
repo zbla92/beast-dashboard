@@ -109,7 +109,7 @@
 }
 
 @media (max-width: 900px) {
-  :root { --card-blur: blur(18px) saturate(50%); --tb-h: calc(48px + env(safe-area-inset-top, 0px)); --bar-tint: var(--glass-solid); --bar-blur: none; --pill: 40px; }
+  :root { --card-blur: blur(18px) saturate(50%); --tb-h: calc(48px + env(safe-area-inset-top, 0px)); --bar-tint: var(--glass-solid); --bar-blur: none; --bar-fade: rgba(10,11,15,.98); --pill: 40px; }
   body.kb-open { --tb-h: 0px; }
   .chatpane > .cscroll { padding-top: calc(12px + var(--chat-inset)); }
   .cv-sec { background: var(--card-fill); backdrop-filter: var(--card-blur); -webkit-backdrop-filter: var(--card-blur); }
@@ -130,6 +130,14 @@
   .termside-head { position: absolute; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 2; padding: 6px 8px; }
   .termside-head > .btn { padding: 0 14px; }
   .termpanel.showlist #term-list { padding-top: 58px; }
+
+  .maincol > .top { isolation: isolate; }
+  #term-bar::before, .maincol > .top::before, .termside-head::before { content: ''; position: absolute; inset: 0 0 -12px; z-index: -1; pointer-events: none; background: linear-gradient(to bottom, var(--bar-fade) 72%, transparent); }
+  .termside-head::before { top: calc(-1 * env(safe-area-inset-top, 0px)); }
+  body::after { content: ''; position: fixed; z-index: 39; left: 0; right: 0; bottom: 0; height: calc(var(--tab-h) + env(safe-area-inset-bottom) + 20px); pointer-events: none; background: linear-gradient(to top, var(--bar-fade) 60%, transparent); }
+  body:not(.kb-open) .chatpane:has(> .qpin:not(.hidden))::before { content: ''; position: absolute; z-index: 1; top: 0; left: 0; right: 0; height: calc(var(--chat-inset) + 54px); pointer-events: none; background: linear-gradient(to bottom, var(--bar-fade) 78%, transparent); }
+  body.sess-list::after { z-index: 45; }
+  body.term-open:not(.sess-list)::after { display: none; }
 
   .dh { padding: 6px 8px 0; }
   .dh .row1 { padding-right: 48px; }

@@ -3,7 +3,7 @@
 .fnd-n { flex: none; min-width: 3.5em; text-align: right; font-size: var(--fs-sm); white-space: nowrap; }
 .fnd-tools[aria-pressed="true"] { background: var(--fill2); color: var(--text); }
 @media (max-width: 900px) {
-  .fnd { left: 12px; right: 12px; width: auto; }
+  .fnd { top: calc(var(--chat-inset, 0px) + 10px); left: 12px; right: 12px; width: auto; }
   .fnd .btn.sm { height: 36px; }
   .fnd .btn.sm.icon { width: 36px; }
 }

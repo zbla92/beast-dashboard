@@ -334,7 +334,8 @@ a.cv-ib { color: var(--dim); }
   .cv-root { height: calc(100dvh - var(--top-h) - var(--tab-h) - env(safe-area-inset-bottom) - env(safe-area-inset-top)); padding: 0; }
   .cv-pane { border-radius: 0; box-shadow: none; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .cv-vh { padding-left: 6px; }
-  .cv-vbody { padding: 0 8px 8px; }
+  .cv-vbody { padding: 0 8px 20px; }
+  .cv-tree, .cv-root .cvd-lines.cvd-file { padding-bottom: 20px; }
   .cv-cta, .cv-cta-more { min-height: 44px; }
   .cv-msg { font-size: 16px; }
   .cv-search { font-size: 16px; }

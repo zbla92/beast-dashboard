@@ -311,7 +311,7 @@ body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .
   .cfield .cfoot .mpill { height: 32px; padding: 0 10px; font-size: var(--fs-sm); }
   .cctx .ctxm { height: 32px; font-size: var(--fs-sm); }
   .qstack, .qchips { padding: 6px 10px 0; }
-  .qpin { --pin-side: 12px; font-size: 14px; }
+  .qpin { --pin-side: 12px; background: color-mix(in srgb, var(--chat-user) 78%, var(--bg)); font-size: 14px; }
   .conv .reqs > .rq { padding: 12px; }
   .conv .reqs > .rq .btn { min-height: 44px; }
   .conv .reqs > .rq .askrow { flex-wrap: wrap; }
