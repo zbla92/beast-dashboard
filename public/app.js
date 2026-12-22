@@ -662,7 +662,7 @@ function fitLayer(el, open, view) {
   const inset = el.id === 'termpanel' && matchMedia('(min-width: 901px)').matches ? parseInt(getComputedStyle(el).getPropertyValue('--glass-gap')) || 0 : 0;
   const hgt = Math.round(view.height) - inset * 2, top = Math.round(view.top) + inset;
   if (!(hgt > 0)) return;
-  if (el.style.height !== hgt + 'px') el.style.height = hgt + 'px';
+  if (el.style.height !== hgt + 'px') { el.style.height = hgt + 'px'; el.style.setProperty('--layer-h', hgt + 'px'); }
   if (el.style.top !== top + 'px') el.style.top = top + 'px';
   el.style.bottom = 'auto';
 }
@@ -1693,11 +1693,17 @@ function dropZone(box, el) {
   el.addEventListener('dragleave', ev => { if (!box.contains(ev.relatedTarget)) box.classList.remove('cdrop'); });
   el.addEventListener('drop', ev => { if (!hasFiles(ev)) return; ev.preventDefault(); box.classList.remove('cdrop'); const c = box.querySelector('.cbox2'); if (c && c._c) c._c.attachFiles(ev.dataTransfer.files); });
 }
+function showCursor(ta) {
+  const at = h('span', null, '\u200b'), copy = h('div', { class: ta.className, style: `position:absolute;visibility:hidden;height:auto;max-height:none;white-space:pre-wrap;overflow-wrap:break-word;width:${ta.clientWidth}px` }, ta.value.slice(0, ta.selectionEnd), at);
+  ta.after(copy); const top = at.offsetTop, bottom = top + at.offsetHeight; copy.remove();
+  if (top < ta.scrollTop) ta.scrollTop = top; else if (bottom > ta.scrollTop + ta.clientHeight) ta.scrollTop = bottom - ta.clientHeight;
+}
 function composer(box, name, cl, conv, scroller, o, busy, justSent, jobs, prevDraft, compKey) {
   const stop = async () => { if (cl.mode !== 'chat') { toast('stop it in its terminal'); return; } const waiting = waitingIn(liveOf(name)).length; try { await api('key', { session: name, key: 'esc' }); } catch {} ta.focus(); toast(waiting ? `stopped — ${waiting} waiting message${waiting > 1 ? 's go' : ' goes'} to Claude next` : 'stopped'); setTimeout(o.refresh, 600); };
   // reply box: textarea that grows to 6 lines; Enter sends, Shift+Enter = newline; Esc button interrupts Claude
   const ta = h('textarea', { class: 'creply', rows: 1, placeholder: cl.mode === 'chat' && cl.state === 'permission' ? 'answer above, or type a message…' : cl.state === 'permission' ? 'y / n, or type…' : isCodexChat(cl) ? 'Message Codex…' : 'Message Claude…', title: 'Enter sends · Shift+Enter = new line', name: 'chatsearch', autocomplete: 'off', autocapitalize: 'sentences', spellcheck: true });
   ta.value = prevDraft;
+  if (IS_PHONE) new ResizeObserver(() => { if (document.activeElement === ta && document.body.classList.contains('kb-open')) showCursor(ta); }).observe(ta);
   let syncAct = () => {};
   const grow = () => { ta.style.height = '0px'; ta.style.height = Math.min(Math.max(IS_PHONE ? 48 : 56, ta.scrollHeight), 10 * 24 + 12) + 'px'; saveDraft(name, ta.value); syncAct(); };   // every change goes through grow() -> the draft is saved
   const shellMode = () => cl.mode === 'chat' && !!FEAT.shell && FEAT.shell.is(ta.value);
