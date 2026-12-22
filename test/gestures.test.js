@@ -99,3 +99,10 @@ test('code, links and buttons keep their own hold, and Select text gives the tex
   assert.match(read('f-gestures.css'), /\.gs-msg:not\(\.gs-pick\) > \.ttext \{ -webkit-user-select: none/);
   assert.match(read('f-gestures.css'), /\.gs-msg pre, .*user-select: text/);
 });
+
+test('dragging the chat down closes the keyboard, in the iPhone app only', () => {
+  const { hidesKeys } = boot();
+  assert.deepStrictEqual([[0, 40], [30, 60]].map(d => hidesKeys(...d)), [true, true]);
+  assert.deepStrictEqual([[0, 39], [0, -80], [60, 50]].map(d => hidesKeys(...d)), [false, false, false]);
+  assert.match(src, /FEAT\.native\?\.inApp && el\.closest\('\.cscroll'\)/);
+});

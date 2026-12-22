@@ -1,6 +1,6 @@
 'use strict';
 FEAT.gestures = (() => {
-  const EDGE = 24, SLOP = 10, SWITCH = 60, FOLLOW = 36, HOLD_MS = 500, BACK_MS = 220;
+  const EDGE = 24, SLOP = 10, SWITCH = 60, FOLLOW = 36, HOLD_MS = 500, BACK_MS = 220, KEYS_DOWN = 40;
   const HOLD_ON = '.gs-msg.user, .gs-msg > .ttext', HOLD_OFF = 'pre, .mcode, a, button, input, textarea, select, summary, .mpath, .gs-pick';
   const on = IS_PHONE && TOUCH, NARROW = window.matchMedia('(max-width: 900px)');
   const ui = { stop: null, row: null, pick: null };
@@ -11,6 +11,7 @@ FEAT.gestures = (() => {
   const switches = dx => Math.abs(dx) >= SWITCH;
   const follow = (dx, free) => Math.max(-FOLLOW, Math.min(FOLLOW, dx * (free ? .4 : .15)));
   const rowOffset = (from, dx, width) => Math.max(-width, Math.min(0, from + dx));
+  const hidesKeys = (dx, dy) => dy >= KEYS_DOWN && dy > Math.abs(dx);
   const staysOpen = (offset, width) => -offset > width / 2;
 
   const haptic = () => { try { window.webkit?.messageHandlers?.haptic?.postMessage(null); } catch {} };
@@ -114,11 +115,22 @@ FEAT.gestures = (() => {
     ui.stop = cancel;
   }
 
+  function dragKeys(ev) {
+    const el = ev.target, at = ev.touches[0];
+    const move = e => {
+      const t = e.touches[0];
+      if (hidesKeys(t.clientX - at.clientX, t.clientY - at.clientY)) { document.activeElement.blur(); done(); }
+    };
+    const done = () => { el.removeEventListener('touchmove', move); el.removeEventListener('touchend', done); el.removeEventListener('touchcancel', done); };
+    el.addEventListener('touchmove', move, { passive: true }); el.addEventListener('touchend', done); el.addEventListener('touchcancel', done);
+  }
+
   function start(ev) {
     ui.stop?.();
     const el = ev.target;
     if (UI.menuOpen) { if (!el.closest('#menu') && !UI.menuAnchor?.contains(el)) closeMenu(); return; }
     if (ev.touches.length > 1 || el.closest('.gs-acts') || !NARROW.matches || document.body.classList.contains('recording')) return;
+    if (FEAT.native?.inApp && el.closest('.cscroll') && document.activeElement.matches('textarea')) dragKeys(ev);
     if (ui.pick && el.closest('.cscroll') && !ui.pick.contains(el)) unpick();
     const row = el.closest('#term-list .titem'), edge = inEdge(ev.touches[0].clientX);
     if (ui.row) {
@@ -135,7 +147,7 @@ FEAT.gestures = (() => {
   if (on) document.addEventListener('touchstart', start, { passive: true });
 
   return {
-    inEdge, axisOf, neighbour, switches, follow, rowOffset, staysOpen,
+    inEdge, axisOf, neighbour, switches, follow, rowOffset, hidesKeys, staysOpen,
     termRows() {
       const el = ui.row && rowOf(ui.row.name);
       if (!el) { ui.row = null; return; }

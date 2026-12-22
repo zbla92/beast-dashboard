@@ -26,6 +26,7 @@
   to the left for *New chat* and *Rename*.
 - **Hold a message on the phone for its menu.** Copy it, ask Claude about it or select a part of it. Code and links still
   select the usual way.
+- **Drag the chat down to close the keyboard** in the iPhone app.
 
 ## 4.6.2
 

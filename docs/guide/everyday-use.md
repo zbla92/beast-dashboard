@@ -16,7 +16,8 @@
 - **Sessions** — the session panel with a list; a tmux session that is not a chat opens as a read-only view of its pane.
 - **Gestures** (phone) — swipe the title of an open chat left for the next chat and right for the previous one, in the
   order of the list; swipe a chat in the list left for *New chat* and *Rename*; hold a message to copy it, ask Claude
-  about it or select its text. The buttons and menus do the same without a gesture.
+  about it or select its text. The buttons and menus do the same without a gesture. In the iPhone app, dragging the chat
+  down closes the keyboard.
 - **Help** — opens by itself on **What's new** after an update or a fresh install, once per version for the whole
   install. **Your setup** switches features, adds the agent rules to each Claude login and sets how Claude works with
   you; a scan suggests what to turn on and applies nothing until you press its button. See [Agent rules](agent-rules.md).

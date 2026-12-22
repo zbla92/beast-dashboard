@@ -607,6 +607,7 @@ const HELP = [
           '- **Swipe the title** of an open chat: left is the next chat, right the previous one, in the order of the list.',
           '- **Swipe a chat in the list** to the left: **New chat** and **Rename** appear. Tap elsewhere, scroll or swipe back to close them.',
           '- **Hold a message** for half a second: copy it, ask Claude or a bot about it, or **Select text** to pick a part of it.',
+          '- **Drag the chat down** while you type to close the keyboard (iPhone app only).',
         ].join('\n'),
       },
       {

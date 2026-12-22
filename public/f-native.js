@@ -11,5 +11,5 @@ FEAT.native = (() => {
 
   const pushRow = row => inApp ? row('Push', 'the iPhone app handles notifications, not the browser · the server needs an Apple push key first, see docs/guide/access.md', null) : null;
 
-  return { pushRow };
+  return { inApp, pushRow };
 })();
