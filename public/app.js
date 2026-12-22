@@ -852,19 +852,20 @@ function renderTermPanel(force) {
   const L = FEAT.railflat;
   const item = (it, kind) => {
     const n = L.names(it, kind);
-    return h('div', { class: 'titem ' + L.css(it, kind, TERM.active === it.name), onclick: () => openTerm(it.name), title: it.name },
+    const acts = btn => [
+      kind === 'claude' && it.pid ? { label: 'Another Claude on this project', short: 'New chat', icon: 'plus', onclick: () => plusClaude({ currentTarget: btn, stopPropagation() {} }, it.pid) } : null,
+      { label: 'Rename', icon: 'pencil', onclick: () => renameDialog(it.name) },
+    ].filter(Boolean);
+    const row = h('div', { class: 'titem ' + L.css(it, kind, TERM.active === it.name), onclick: () => openTerm(it.name), title: it.name, 'data-session': it.name },
       L.icon(it, kind),
       h('div', { class: 'tt' }, h('div', { class: 'tn' }, n.name), h('div', { class: 'ts' }, L.status(it), n.where ? h('em', null, n.where) : null)),
       ...feat('termItem', it.name),
-      h('button', { class: 'tmore', title: 'session actions', 'aria-label': 'session actions', onclick: ev => {
-        ev.stopPropagation(); const btn = ev.currentTarget;
-        openMenu(ev, [
-          kind === 'claude' && it.pid ? { label: 'Another Claude on this project', icon: 'plus', onclick: () => plusClaude({ currentTarget: btn, stopPropagation() {} }, it.pid) } : null,
-          { label: 'Rename', icon: 'pencil', onclick: () => renameDialog(it.name) },
-        ].filter(Boolean));
-      } }, ico('dots', 16)));
+      h('button', { class: 'tmore', title: 'session actions', 'aria-label': 'session actions', onclick: ev => { ev.stopPropagation(); openMenu(ev, acts(ev.currentTarget)); } }, ico('dots', 16)));
+    row._acts = acts;
+    return row;
   };
   for (const s of L.sections(S3)) list.append(...(s.title ? [h('div', { class: 'tsec' }, s.title)] : []), h('div', { class: 'tcard' }, ...s.items.map(it => item(it, s.kind))));
+  feat('termRows');
   if (!sessCount()) list.append(h('div', { class: 'note', style: 'padding:12px' }, 'No tmux sessions. Start a Claude session from a project card (', ico('sparkle', 13), ' Claude ', ico('chevronDown', 11), ') or a dev server (', ico('play', 12), ').'));
   const bar = $('#term-bar'); bar.innerHTML = '';
   const barAdd = (...xs) => bar.append(...xs.filter(x => x != null && x !== false)); // Element.append() would render a literal "null" for sessions without a project

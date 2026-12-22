@@ -22,6 +22,10 @@
 - **The iPhone app starts dark with the logo.** Remove it from the Home Screen and add it again to get it.
 - **Settings knows the iPhone app.** Inside the app, the Push row says the app handles notifications. They need an Apple
   push key on the server first: see [Access](access.md#the-iphone-app-and-apple-notifications).
+- **Swipe on the phone.** Swipe the title of an open chat for the next or the previous one, and swipe a chat in the list
+  to the left for *New chat* and *Rename*.
+- **Hold a message on the phone for its menu.** Copy it, ask Claude about it or select a part of it. Code and links still
+  select the usual way.
 
 ## 4.6.2
 

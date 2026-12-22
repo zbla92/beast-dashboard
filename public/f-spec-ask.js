@@ -338,11 +338,12 @@ FEAT.specAsk = (() => {
     el._sax = true;
     who.append(h('button', { class: 'sax-msg', type: 'button', title: 'ask a bot about this message', 'aria-label': 'Ask a bot about this message', onclick: ev => { ev.stopPropagation(); openPicker({ session: name, text: messageText(el._turn), around: turnsAround(el) }); } }, ico('chat', 12), h('span', null, 'Specialist')));
   };
+  const messageMenu = (name, el, text) => el._sax && lists.items.length ? { label: 'Ask a bot…', icon: ico('chat', 15), onclick: () => openPicker({ session: name, text, around: turnsAround(el) }) } : null;
 
   const resume = name => { for (const c of load(name)) { if (c.runId && !cardFinal(c)) watch(name, c.id); else markCardSeen(c); } };
 
   return {
-    capCards, parseCards, fromRun, createLimiter, touchIndex, backoff, messageText, taskFor, buildContext, composeTask, takesFiles, fileSuffix, materialBudget, follow: followSelection, ask, open: openPicker,
+    capCards, parseCards, fromRun, createLimiter, touchIndex, backoff, messageText, taskFor, buildContext, composeTask, takesFiles, fileSuffix, materialBudget, follow: followSelection, ask, open: openPicker, messageMenu,
     convTail(name) { resume(name); return load(name).map(elFor); },
     conversation(name, conv) { ensureList(); for (const el of conv.children) decorate(name, el); },
     sessMenu(name, sess, cl) { return cl ? { label: 'Ask a bot…', icon: ico('chat', 15), title: 'send a task to a bot; the answer comes back as a card here', onclick: () => openPicker({ session: name, text: '' }) } : null; },

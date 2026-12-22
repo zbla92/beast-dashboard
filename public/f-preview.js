@@ -141,6 +141,6 @@ FEAT.preview = (() => {
     return thumb;
   }
 
-  return { toolImage };
+  return { toolImage, copyText };
 
 })();

@@ -185,6 +185,7 @@ const HELP = [
         h: 'Using it',
         md: [
           '- Select text in the conversation. An **Ask Claude** button appears next to the selection; press it.',
+          '- On a phone hold the message: **Ask Claude** quotes all of it, **Select text** lets you pick a part first.',
           '- A quote chip appears above the message box with an **Ask about this…** field. Write what you want to know, or leave it empty.',
           '- You can add several quotes. A tray label counts them, and a chip can be opened to read the whole quote or removed with ×.',
           '- On Send, each quote goes out as a Markdown blockquote followed by its question, then your message.',
@@ -589,6 +590,32 @@ const HELP = [
           '- **X** hides the side chat and keeps it; opening it again shows the same conversation. **Discard** deletes it after you confirm.',
           '- A side chat never appears in the chat list, Inbox or push notifications. Its cost still counts in usage.',
           '- It is removed on its own when the main chat is gone, or after six idle hours.',
+        ].join('\n'),
+      },
+    ],
+  },
+  {
+    id: 'gestures',
+    title: 'Phone gestures',
+    icon: 'phone',
+    short: 'Swipe between chats, swipe a chat in the list for its actions, hold a message for its menu.',
+    docs: 'docs/guide/everyday-use.md',
+    sections: [
+      {
+        h: 'Using it',
+        md: [
+          '- **Swipe the title** of an open chat: left is the next chat, right the previous one, in the order of the list.',
+          '- **Swipe a chat in the list** to the left: **New chat** and **Rename** appear. Tap elsewhere, scroll or swipe back to close them.',
+          '- **Hold a message** for half a second: copy it, ask Claude or a bot about it, or **Select text** to pick a part of it.',
+        ].join('\n'),
+      },
+      {
+        h: 'Good to know',
+        md: [
+          '- A swipe never ends or deletes a chat.',
+          '- The left edge of the screen stays with the back swipe of the phone, so start a little further in.',
+          '- Code and links in a message have no menu on hold; there the phone selects text as usual.',
+          '- Everything is also there without a gesture: tap the title for the list, and the dots on a chat for its actions.',
         ].join('\n'),
       },
     ],

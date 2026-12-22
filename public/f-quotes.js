@@ -283,11 +283,18 @@ FEAT.quotes = (() => {
     if (!got) return;
     const chip = add(got.name, got.text, startOffset(got.sc.querySelector(':scope > .conv'), got.range));
     getSelection().removeAllRanges();
-    const host = got.box.isConnected && got.box.querySelector(':scope > .qchips');
-    if (!host) return;
-    reshape(got.name, host, () => { host._active = chip.id; host.classList.remove('open'); });
-    host._els.get(chip.id)?._input.focus({ preventScroll: true });
+    if (got.box.isConnected) askAbout(got.name, got.box, chip);
   }
+  const askAbout = (name, box, chip) => {
+    const host = box.querySelector(':scope > .qchips');
+    if (!host) return;
+    reshape(name, host, () => { host._active = chip.id; host.classList.remove('open'); });
+    host._els.get(chip.id)?._input.focus({ preventScroll: true });
+  };
+  const messageMenu = (name, el, text) => {
+    const box = boxesOf(name).find(composerOf);
+    return box ? { label: 'Ask Claude', icon: 'chat', onclick: () => askAbout(name, box, add(name, text)) } : null;
+  };
 
   document.addEventListener('selectionchange', () => {
     if (ui.pressing) return;
@@ -328,5 +335,5 @@ FEAT.quotes = (() => {
     paint(name);
   });
 
-  return { capQuote, blockquote, compose, parse, pillPos, dockPos, quotesLabel, trayLabel, needleOf, nearestMatch, pointAt, chipEl, load, has, message, add, addAnswer, answerOf, answerMark, keepAnswers, setAsk, remove, take, restore, reveal, composerShown(box) { mount(box); if (ui.reveal === box.dataset.chat) reveal(ui.reveal); schedule(); marksSoon(); } };
+  return { capQuote, blockquote, compose, parse, pillPos, dockPos, quotesLabel, trayLabel, needleOf, nearestMatch, pointAt, chipEl, load, has, message, add, addAnswer, answerOf, answerMark, keepAnswers, setAsk, remove, take, restore, reveal, messageMenu, composerShown(box) { mount(box); if (ui.reveal === box.dataset.chat) reveal(ui.reveal); schedule(); marksSoon(); } };
 })();

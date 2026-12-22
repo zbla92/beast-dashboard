@@ -1,0 +1,11 @@
+@media (max-width: 900px) and (pointer: coarse) {
+  .titem, #term-bar > .msess { touch-action: pan-y; }
+  .gs-back { transition: transform .2s var(--ease); }
+  #term-bar > .gs-go { color: var(--accent); }
+  .tcard:has(> .gs-row) { overflow: clip; }
+  .gs-row { position: relative; }
+  .gs-acts { position: absolute; top: 0; bottom: 0; left: 100%; display: flex; gap: 6px; padding-left: 6px; }
+  .gs-acts > button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 78px; padding: 0; border: 0; border-radius: var(--r); background: color-mix(in srgb, #fff 12%, var(--glass-solid)); color: var(--text); font: inherit; font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }
+}
+.turn.user.gs-msg:not(.gs-pick), .gs-msg:not(.gs-pick) > .ttext { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.gs-msg pre, .gs-msg .mcode, .gs-msg a { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
