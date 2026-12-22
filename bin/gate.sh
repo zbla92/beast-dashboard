@@ -11,6 +11,7 @@ PORT="${1:?usage: bin/gate.sh <port>}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 LIVE="$(node -e 'try{console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).port||8787)}catch{console.log(8787)}' "$REPO/state/settings.json")"
 [ "$PORT" = "$LIVE" ] && { echo "gate: $LIVE is the live dashboard — pick another port" >&2; exit 2; }
+(exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null && { echo "gate: something already listens on $PORT — pick another port" >&2; exit 2; }
 FAIL=0; fail() { echo "FAIL  $*"; FAIL=1; }; ok() { echo "ok    $*"; }
 
 echo "== syntax"

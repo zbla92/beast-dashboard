@@ -24,6 +24,11 @@ test('root comes from BD_SPECIALISTS_DIR or ~/.beast/specialists', () => {
   assert.strictEqual(sp.root({ HOME: '/home/demo' }), '/home/demo/.beast/specialists');
 });
 
+test('a test copy keeps its bots in its own state, never in the home folder', () => {
+  assert.strictEqual(sp.root({ BD_TEST: '1', HOME: '/home/demo' }), path.join(__dirname, '..', 'state', 'specialists'));
+  assert.strictEqual(sp.root({ BD_TEST: '1', BD_SPECIALISTS_DIR: '/tmp/y' }), '/tmp/y');
+});
+
 test('names: lowercase slug, no -company ending, no date stamp, run is reserved', () => {
   for (const ok of ['writer', 'a', 'code-reviewer', 'x1', 'a'.repeat(32)]) assert.strictEqual(sp.nameError(ok), null, ok);
   for (const bad of ['', 'Writer', '-a', 'a-', 'a_b', 'a.b', '../x', 'a/b', 'a'.repeat(33), 'x-company', 'x-251111-0930', '251111-0930-x', 'run', 7, null]) {
