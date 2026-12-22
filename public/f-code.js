@@ -1583,7 +1583,7 @@ FEAT.code = (() => {
       const pickTab = key => { if (phone() && C.step === 'view') { closeView(); dropViewLayer(); } setTab(key); paint(); };
       D.seg = h('div', { class: 'cv-seg', role: 'tablist', 'aria-label': 'Code sections' }, TABS.map(([key, label, icon]) => h('button', {
         class: 'cv-segb', role: 'tab', title: label, 'aria-label': label, 'data-tab': key, onclick: () => pickTab(key),
-      }, ic(icon, 17))));
+      }, ic(icon, 17), h('span', { class: 'cv-segt' }, label))));
       return h('div', { class: 'cv-lhead' }, h('div', { class: 'cv-reporow' }, D.backChat, D.repoBtn), D.branchBtn, D.seg);
     }
 
