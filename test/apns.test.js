@@ -264,3 +264,13 @@ test('push.notify reaches iPhones without web subscriptions, and a failing APNs 
   assert.strictEqual((await push.notify(DATA)).sent, 1);
   assert.strictEqual(hits, 2);
 });
+
+test('a push carries what is needed to answer only for a single question with one choice', () => {
+  const { askOf } = require('../lib/push');
+  const one = { question: 'Which database?', options: [{ label: 'Postgres', description: 'x' }, { label: 'SQLite' }] };
+  const req = { kind: 'question', rid: 'r1', questions: [one] };
+  assert.deepStrictEqual(askOf(req), { ask: { rid: 'r1', question: 'Which database?', options: ['Postgres', 'SQLite'] } });
+  assert.deepStrictEqual(askOf({ ...req, questions: [{ question: 'Name it' }] }), { ask: { rid: 'r1', question: 'Name it', options: [] } });
+  for (const x of [{ kind: 'permission' }, { questions: undefined }, { questions: [] }, { questions: [one, one] }, { questions: [{ ...one, multiSelect: true }] }, { questions: [{ ...one, question: 'č'.repeat(700) }] }])
+    assert.deepStrictEqual(askOf({ ...req, ...x }), {});
+});

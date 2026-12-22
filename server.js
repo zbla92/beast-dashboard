@@ -673,7 +673,7 @@ function chatAskPush(name, req) {
   if (question && planGoesOn(name)) return;
   const title = question ? `${who} · question` : `${who} · needs permission`;
   const body = oneLine(question ? (req.questions?.[0]?.question || req.what || 'Claude asks you something') : (req.what || req.tool || 'wants to run a tool'), 80);
-  if (!pushGate.blocked(name, 'permission', now) && pushAllowed('permission', name)) pushOrHold(name, { who, session: name, kind: 'permission', gate: 'permission', push: { title, body, url: `/?term=${encodeURIComponent(name)}`, tag: name, session: name, kind: question ? 'question' : 'permission', since: req.at }, check: { type: 'ask', session: name, rid: req.rid, at: req.at } });
+  if (!pushGate.blocked(name, 'permission', now) && pushAllowed('permission', name)) pushOrHold(name, { who, session: name, kind: 'permission', gate: 'permission', push: { title, body, url: `/?term=${encodeURIComponent(name)}`, tag: name, session: name, kind: question ? 'question' : 'permission', since: req.at, ...push.askOf(req) }, check: { type: 'ask', session: name, rid: req.rid, at: req.at } });
   broadcast('ding', { tmux: name, state: 'permission', title });
 }
 function secretAsked(card) {
