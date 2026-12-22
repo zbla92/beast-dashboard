@@ -46,12 +46,26 @@ FEAT.setup = (() => {
     paint();
   }
 
+  const statesOf = (kind, name) => (kind === 'rules' ? D.data.rules.map(r => r.sets?.[name]) : D.data.codex.flatMap(c => Object.values(c.links)));
+
+  function doneText(kind, name, value, before) {
+    const want = value === 'install' ? 'current' : 'absent';
+    const changed = statesOf(kind, name).filter((s, i) => s === want && s !== before[i]).length;
+    if (!changed) return null;
+    const verb = value === 'remove' ? 'removed' : before.includes('absent') ? 'added' : 'updated';
+    if (kind === 'links') return `Codex rules and skills ${verb}`;
+    return `${SETS.find(s => s[0] === name)[1]} rules ${verb}${changed > 1 ? ` on ${changed} logins` : ''}`;
+  }
+
   async function apply(action) {
+    const [kind, name, value] = action.split(':');
+    const before = kind === 'rules' || kind === 'links' ? statesOf(kind, name) : null;
     const { log, ...data } = await api('setup/apply', { action });
     D.data = data;
-    const [kind, name, value] = action.split(':');
     const box = kind === 'feature' && $(`#modal input[data-f="${name}"]`);
     if (box) box.checked = value === 'on';
+    const done = before && doneText(kind, name, value, before);
+    if (done) toast(done, 'ok');
     for (const line of log.filter(l => /^(left alone|skip|warning)\b/.test(l))) toast(line);
   }
 
@@ -77,8 +91,7 @@ FEAT.setup = (() => {
     const [kind, name, value] = action.split(':');
     if (kind === 'feature') return D.data.features.some(f => f.id === name && f.on === (value === 'on'));
     if (kind === 'pref') return String(D.data.prefs[name]) === value;
-    const states = kind === 'rules' ? D.data.rules.filter(r => r.sets).map(r => r.sets[name]) : D.data.codex.flatMap(c => Object.values(c.links));
-    return !states.some(s => s === 'outdated' || s === (value === 'install' ? 'absent' : 'current'));
+    return !statesOf(kind, name).some(s => s === 'outdated' || s === (value === 'install' ? 'absent' : 'current'));
   }
 
   const scanAction = action => (isDone(action) ? h('span', { class: 'badge su-st current' }, '✓ Done') : actionBtn(actionLabel(action), action));

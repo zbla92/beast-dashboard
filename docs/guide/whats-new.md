@@ -1,5 +1,10 @@
 # What's new
 
+## 4.7.1
+
+- **Settings says when the rules are saved.** *Add*, *Update* and *Remove* in **How Claude works** did their job without
+  a word. Now a short message says what changed and on how many logins.
+
 ## 4.7.0
 
 - **New chat opens an empty chat right away.** A large button above the session list, and in the middle of the phone's

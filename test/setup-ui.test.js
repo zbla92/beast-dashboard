@@ -252,6 +252,24 @@ test('apply failures toast and leave the page rendered', async () => {
   assert.equal(body.find('su-item').length, 3);
 });
 
+test('Add, Update and Remove say what changed and on how many logins, and nothing when nothing did', async () => {
+  const login = (name, code) => ({ login: name, file: `/${name}`, error: null, sets: { dashboard: 'current', context: 'absent', code, prefs: 'current' } });
+  const withRules = (...codes) => ({ ...setupData(), rules: codes.map((c, i) => login('l' + i, c)) });
+  const say = async (before, after, set, label) => {
+    const { body, env, data } = await render(before);
+    data.current = after;
+    const row = body.find('sr').find(r => r.find('sr-k')[0].text() === set);
+    await row.button(label).fire('click');
+    return env.toasts;
+  };
+  assert.deepStrictEqual(await say(withRules('outdated', 'outdated', 'current'), withRules('current', 'current', 'current'), 'Code', 'Update'), [['Code rules updated on 2 logins', 'ok']]);
+  assert.deepStrictEqual(await say(withRules('absent'), withRules('current'), 'Code', 'Add'), [['Code rules added', 'ok']]);
+  assert.deepStrictEqual(await say(withRules('current'), withRules('absent'), 'Code', 'Remove'), [['Code rules removed', 'ok']]);
+  assert.deepStrictEqual(await say(withRules('outdated'), withRules('outdated'), 'Code', 'Update'), []);
+  const linked = { ...setupData(), codex: [{ login: 'cx', dir: '/cx', links: { agents: 'current', skills: 'current' } }] };
+  assert.deepStrictEqual(await say({ ...setupData(), codex: codexLogins() }, linked, 'Rules and skills', 'Add'), [['Codex rules and skills added', 'ok']]);
+});
+
 test('apply shows the lines about rules it left alone, skipped or could not write', async () => {
   const { body, env, data } = await render();
   data.log = ['wrote /x', 'left alone /y: the code rules markers are missing or doubled, fix them by hand', 'skip /z: not valid JSON', 'warning: could not write /w: EACCES'];
