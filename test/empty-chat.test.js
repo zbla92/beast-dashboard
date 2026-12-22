@@ -46,6 +46,15 @@ test('startEmptyChat: anything but company is personal; a missing folder fails',
   assert.strictEqual((await headless.startEmptyChat(path.join(tmp, 'gone'), 'personal')).ok, false);
 });
 
+test('startEmptyChat: starts with the model and effort asked for, and with neither flag when none is', async () => {
+  const dir = path.join(tmp, 'proj6'); fs.mkdirSync(dir);
+  const launched = name => fs.readFileSync(log, 'utf8').split('\n').find(l => l.startsWith('new-session') && l.includes(name + ' '));
+  const picked = launched((await headless.startEmptyChat(dir, 'personal', { model: 'sonnet', effort: 'high' })).name);
+  assert.match(picked, /--model'?\W+'?sonnet\b/); assert.match(picked, /--effort'?\W+'?high\b/);
+  const plain = launched((await headless.startEmptyChat(dir, 'personal', { model: null, effort: undefined })).name);
+  assert.ok(plain && !/--model|--effort/.test(plain), plain);
+});
+
 test('startChat still refuses an empty message (a blank prompt sent by mistake must not leave an idle chat behind)', async () => {
   for (const t of ['', '   ', null, undefined]) assert.deepStrictEqual(await headless.startChat(tmp, 'personal', t), { ok: false, error: 'empty message' });
 });

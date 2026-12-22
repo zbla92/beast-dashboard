@@ -195,6 +195,8 @@ out="$(BEAST_DASH_PORT="$PORT" "$TMP/bin/bd-report" --list 2>&1)"; rc=$?
 [ $rc = 0 ] && [ "$out" = "no reports" ] && ok "bd-report --list on a fresh state -> no reports" || fail "bd-report --list -> rc=$rc $out"
 r=""; for d in '{"text":"x","cwd":"/etc"}' '{"text":"x","cwd":"relative/dir"}' '{"text":"x","cwd":"/nope/gate-gone"}' '{"empty":true,"cwd":7}'; do r="$r $(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d "$d" "$B/api/chat-new")"; done
 [ "$r" = " 400 400 400 400" ] && ok "POST chat-new with a cwd outside the dev folder -> 400" || fail "POST chat-new bad cwd ->$r"
+r=""; for d in '{"text":"x","target":{"kind":"root"},"model":"gate-nope"}' '{"text":"x","target":{"kind":"root"},"effort":"gate-nope"}' '{"empty":true,"target":{"kind":"root"},"model":7}'; do r="$r $(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d "$d" "$B/api/chat-new")"; done
+[ "$r" = " 400 400 400" ] && ok "POST chat-new with an unknown model or effort -> 400" || fail "POST chat-new bad model ->$r"
 out="$(cd / && BEAST_DASH_PORT="$PORT" "$TMP/bin/bd-chat" new --cwd /etc 'gate' 2>&1)"; rc=$?
 [ $rc = 1 ] && [[ "$out" == *"inside the dev folder"* ]] && ok "bd-chat new outside the dev folder -> refused by the dashboard" || fail "bd-chat new /etc -> rc=$rc $out"
 sp() { local p="$1" d="$2"; shift 2; curl -s -m 10 -o /tmp/gate-$$.body -w '%{http_code}' -X POST -H 'content-type: application/json' "$@" -d "$d" "$B/api/$p"; }

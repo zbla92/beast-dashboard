@@ -214,11 +214,21 @@ const chatSend = async (name, text) => {
 const isBotSession = name => { const rec = claude.get(name); return !!((rec && rec.specialist) || specialists.specialistOfTmux(name)); };
 const BOT_STAYS = specialists.BOT_STAYS;
 const botFolder = cwd => specialists.inBotRoot(cwd);
+const MODELS = ['default', 'opus', 'sonnet', 'haiku', 'fable'], EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'], CODEX_EFFORTS = [...EFFORTS, 'ultra'];
+function modelProblem(codex, model, effort) {
+  if (model != null && !(codex ? typeof model === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(model) : MODELS.includes(model))) return codex ? 'model must be a Codex model id' : 'model must be one of ' + MODELS.join(', ');
+  if (effort != null && !(codex ? typeof effort === 'string' && /^[a-z]{3,10}$/.test(effort) : EFFORTS.includes(effort))) return codex ? 'effort must be a Codex effort level' : 'effort must be one of ' + EFFORTS.join(', ');
+  return null;
+}
 async function newChat(b) {
   const cwd = b.cwd === undefined ? targetCwd(b.target) : typeof b.cwd === 'string' && path.isAbsolute(b.cwd) && path.resolve(b.cwd) === __dirname ? __dirname : roots.chatFolder(b.cwd, settings.get().devRoot, projects.map(p => p.path));
   if (!cwd) return { status: 400, body: { ok: false, error: b.cwd !== undefined ? 'cwd must be an existing folder inside the dev folder or the Beast Dash folder' : 'unknown target' } };
   if (botFolder(cwd)) return { status: 409, body: { ok: false, error: BOT_STAYS } };
-  const r = b.empty === true ? await headless.startEmptyChat(cwd, b.account) : await headless.startChat(cwd, b.account, b.text);
+  const codex = logins.providerOf(logins.pick(b.account, cwd, settings.get()), settings.get()) === 'codex';
+  const bad = modelProblem(codex, b.model, b.effort) || (codex && b.effort != null && !CODEX_EFFORTS.includes(b.effort) ? 'effort must be one of ' + CODEX_EFFORTS.join(', ') : null);
+  if (bad) return { status: 400, body: { ok: false, error: bad } };
+  const runner = { model: b.model === 'default' ? null : b.model, effort: b.effort };
+  const r = b.empty === true ? await headless.startEmptyChat(cwd, b.account, runner) : await headless.startChat(cwd, b.account, b.text, runner);
   setTimeout(tick, 300);
   return { status: r.ok ? 200 : r.status || 400, body: r };
 }
@@ -1527,10 +1537,9 @@ async function api(req, res, url) {
     case 'plan-complete': { const r = await planOps.complete(b); return json(res, r.status, r.body); }
     case 'claude-model': {
       const codex = codexChat(b.session);
-      const MODELS = ['default', 'opus', 'sonnet', 'haiku', 'fable'], EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
       if (typeof b.session !== 'string' || (b.model == null && b.effort == null)) return json(res, 400, { error: 'session + model and/or effort' });
-      if (b.model != null && !(codex ? /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(b.model) : MODELS.includes(b.model))) return json(res, 400, { error: codex ? 'model must be a Codex model id' : 'model must be one of ' + MODELS.join(', ') });
-      if (b.effort != null && !(codex ? /^[a-z]{3,10}$/.test(b.effort) : EFFORTS.includes(b.effort))) return json(res, 400, { error: codex ? 'effort must be a Codex effort level' : 'effort must be one of ' + EFFORTS.join(', ') });
+      const bad = modelProblem(codex, b.model, b.effort);
+      if (bad) return json(res, 400, { error: bad });
       if (SWITCHING.has(b.session)) return json(res, 409, { error: 'busy' });
       if (isChat(b.session)) {
         for (const [k, fn] of [['model', headless.setModel], ['effort', headless.setEffort]]) {
