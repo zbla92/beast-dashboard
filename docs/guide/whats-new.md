@@ -13,6 +13,9 @@
 - **A finished plan no longer offers to continue.** *Continue once* and *Run plan to the end* stood under *Plan finished*
   although no step was left.
 
+- **Opening a commit in Code shows its changes again.** A click on a commit under *History* said *No changes*, or left
+  what was there before.
+
 ## 4.7.2
 
 - **New chat: choose, open, then type.** The screen is only for choosing the project, login, model and effort. **Open
