@@ -10,6 +10,9 @@
   it says **Working** with the time. The circle that shows how far a plan is was blue and looked like a spinner; now it
   is gray.
 
+- **A finished plan no longer offers to continue.** *Continue once* and *Run plan to the end* stood under *Plan finished*
+  although no step was left.
+
 ## 4.7.2
 
 - **New chat: choose, open, then type.** The screen is only for choosing the project, login, model and effort. **Open

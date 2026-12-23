@@ -1884,6 +1884,13 @@ test('no Clear and continue card for a turn that did not move the plan, or while
   assert.strictEqual(freshCard(loose, conv(runs('plan done T10'))), '');
 });
 
+test('no Clear and continue card once every step of the plan is done', async () => {
+  for (const over of [{ complete: true }, { finished: true }]) {
+    const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'], ...over })], claude: { state: 'idle', mode: 'chat' } });
+    assert.strictEqual(freshCard(t, conv(runs('plan done T18'), says('All done. Run /clear'))), '');
+  }
+});
+
 const task = (id, status) => ({ id, title: id, status, model: 'Sonnet' });
 const twoPhases = (mtime = 1) => ({
   phases: [

@@ -258,7 +258,7 @@
 
   function clearCard(name, lv, t, auto) {
     const p = planFor(ST.sums, name); const cl = claudeOf(name);
-    if (!p || !cl || cl.mode !== 'chat' || !restingState(cl) || (lv && lv.turn) || clearJob(name)) return [];
+    if (!p || allDone(p) || !cl || cl.mode !== 'chat' || !restingState(cl) || (lv && lv.turn) || clearJob(name)) return [];
     if (auto ? !autoStuck(name, lv, auto) : !clearDue(p, t)) return [];
     return [h('div', { class: 'fp2-fc' },
       h('div', { class: 'fp2-fc-h' }, ico('play', 14), h('b', null, 'Fresh context, same plan')),
