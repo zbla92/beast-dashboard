@@ -1400,7 +1400,7 @@ FEAT.code = (() => {
       stamp.empty = key;
     }
 
-
+    const bigSkel = () => [h('div', { class: 'cv-skel big' }, skelBars(10, 30, 60))];
 
     function paintChangesView() {
       const d = detail();
