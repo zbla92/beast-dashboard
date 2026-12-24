@@ -44,6 +44,39 @@ is split and each part starts with the beginning of the prompt. Events are found
 
 There is no word index: the text of a thousand chats is a few dozen MB at most, so every search reads all of it on all cores.
 
+## Ask
+
+1. Haiku turns the question into up to 16 weighted search words, in English and in the language of the question. If that
+   fails, the words of the question are used.
+2. `query` finds up to 40 passages; the best ones, 60,000 characters at most, go to Sonnet.
+3. Sonnet writes a short answer with numbered sources. A number that was not among the passages is dropped, and a quote the
+   passage does not hold is replaced by what the passage says. An answer without a valid source is *not found*.
+
+Both calls run without tools, settings, MCP servers or a saved session, and count toward the limits of the login that asks.
+
+**Which chats.** `memoryScope` in the settings: `own` (default) reads the chats of the login that asks, `all` reads every
+login, so Claude on one login may read text from another.
+
+**Secrets.** What looks like a key, a token or a password becomes `[hidden]` before a model or a chat sees it
+(`lib/mask.js`). It knows the common shapes, so an unusual one can get through.
+
+**Old text is not trusted.** Passages go in as quotes between tags with a random name, and the model is told not to
+follow them. Bots cannot use Memory.
+
+| Route | |
+|---|---|
+| `GET /api/memory/status` | `{search:{mode, reason, ready, files, messages, syncedAt, lastError}, scope, accounts, asks:[{id, q, account, at, state, found}]}`, newest first |
+| `POST /api/memory/ask {q, account?}` | `{id}`; the same question while it is being answered, or within 5 seconds, gives the same id |
+| `GET /api/memory/ask/<id>` | `{id, q, account, at, doneAt, state, answer, sources, error}` |
+| `POST /api/memory/forget {id}` | removes a question and its answer |
+| `POST /api/memory/passages {q, cwd?, days?, limit?, account?}` | `{passages}` as in `query`, without a model; 6 by default, at most 20 |
+
+- `state` is `searching`, `writing`, `done` or `failed`. `done` with `answer: null` means not found.
+- A source is `{n, account, file, sessionId, uuid, title, cwd, ts, role, quote}`; `[n]` in the answer points to it.
+- `account` is the login that asks, `personal` when left out. For a chat the dashboard works it out itself.
+- A chat may use `passages` only. A question is 3 to 1,000 characters.
+- Questions are answered one at a time. The last 50 are kept in `memory.json` in the state folder (0600), not in the backup.
+
 ## The process
 
 `beast-recall --state <dir>` reads one JSON object per line on stdin and answers each with one line on stdout, in order.

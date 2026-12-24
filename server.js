@@ -315,6 +315,13 @@ const recall = require('./lib/recall').createRecall({
   roots: () => Object.entries(search.roots()).filter(([, dir]) => fs.existsSync(dir)).map(([account, dir]) => ({ account, dir })),
   skip: () => [specialists.root(), specialists.realRoot(false), require('os').tmpdir(), '/tmp', '/private/tmp'].filter(Boolean),
 });
+const memory = require('./lib/memory').createMemory({
+  file: path.join(STATE, 'memory.json'),
+  recall,
+  settings: settings.get,
+  logins: () => logins.list(settings.get()).filter(a => logins.providerOf(a.id, settings.get()) === 'claude').map(a => a.id),
+  bin: () => TEST ? path.join(__dirname, 'test', 'fixtures', 'fake-claude-memory') : claudever.bin(),
+});
 const analytics = require('./lib/analytics').createScanner({ limits: () => ({ accounts: limits.all() }), problems: problems.all });
 headless.onEvent(() => { if (!chatPushTimer) chatPushTimer = setTimeout(() => { chatPushTimer = null; tick(); }, 150); });
 
@@ -1088,7 +1095,7 @@ async function saveSettings(b) {
   if (b.idleStopHours !== undefined && !idlestop.validHours(b.idleStopHours)) return { error: 'idleStopHours: 0 (off) or 1 to 72 hours' };
   const plansBefore = !!settings.get().plans;
   const checked = settings.checkLogins(b, b.accounts ? specialists.list().filter(x => x.name.includes('-')).map(x => x.name.split('-').pop()) : []); if (checked.error) return { error: checked.error };
-  const navError = settings.checkNav(b); if (navError) return { error: navError };
+  const navError = settings.checkNav(b) || settings.checkMemory(b); if (navError) return { error: navError };
   const known = (settings.get().accounts || []).map(a => a.id), added = (checked.patch.accounts || []).map(a => a.id).filter(id => !known.includes(id));
   for (const id of added) { const error = logins.addFolder(id, checked.patch); if (error) return { error }; }
   const ids = ['personal', 'company', ...(checked.patch.accounts || settings.get().accounts || []).map(a => a.id)];
@@ -1334,6 +1341,19 @@ async function api(req, res, url) {
     });
     res.writeHead(200, { 'content-type': 'application/json', 'content-disposition': `attachment; filename="beast-dash-diagnostics-${dayWindow(0).key}.json"` });
     return res.end(JSON.stringify(out, null, 1));
+  }
+  if (parts[0] === 'memory') {
+    const who = await secrets.caller(req);
+    if (who ? isBotSession(who.session) : await secrets.fromChat(req)) return json(res, 403, { error: 'bots cannot read old chats' });
+    if (who && parts[1] !== 'passages') return json(res, 403, { error: 'a chat reads old chats with bd-recall' });
+    if (m === 'GET' && parts[1] === 'status') return json(res, 200, memory.status());
+    if (m === 'GET' && parts[1] === 'ask' && parts[2]) { const a = memory.get(parts[2]); return json(res, a ? 200 : 404, a || { error: 'no such question' }); }
+    if (m !== 'POST') return json(res, 404, { error: 'not found' });
+    const b = await body(req);
+    if (parts[1] === 'ask') { const r = memory.ask(b); return json(res, r.status || 200, r); }
+    if (parts[1] === 'forget') return json(res, memory.forget(b.id) ? 200 : 404, { ok: true });
+    if (parts[1] === 'passages') { const r = await memory.passages(b, who ? (claude.get(who.session) || {}).account : b.account); return json(res, r.status || 200, r); }
+    return json(res, 404, { error: 'not found' });
   }
   if (m === 'GET' && parts[0] === 'search') {
     const ctl = new AbortController(); res.on('close', () => ctl.abort());
