@@ -4,7 +4,7 @@ const zlib = require('zlib');
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { run, readBody, corrupted, readJson, writeJson, dayWindow, STATE, ROOT, HOME } = require('./lib/util');
+const { run, readBody, corrupted, readJson, writeJson, flushCaches, dayWindow, STATE, ROOT, HOME } = require('./lib/util');
 const { createWhisper } = require('./lib/whisper');
 const { createBundle } = require('./lib/ui-bundle');
 const settings = require('./lib/settings');
@@ -1865,5 +1865,6 @@ function logStray(kind, e) {
     push.notify({ title: '⚠️ Dashboard error, still running', body: oneLine(text, 80), url: '/?view=home', tag: 'sys-stray' }).catch(() => {});
   } catch {}
 }
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(sig, () => { flushCaches(); process.kill(process.pid, sig); });
 process.on('uncaughtException', e => logStray('uncaught exception', e));
 process.on('unhandledRejection', e => logStray('unhandled rejection', e));

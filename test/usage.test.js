@@ -200,7 +200,23 @@ test('summary splits yesterday and today into hours, and the hours add up to the
   assert.ok(p.hours[24 + new Date(now - 1000).getHours()] > 0);
 });
 
-test('the day history outlives the lookback: an old transcript is counted once by the backfill', async () => {
+test('a save in the middle of a scan never holds a half-read transcript', async () => {
+  const { flushCaches } = require(path.join(tmp, 'lib', 'util.js'));
+  const fp = path.join(dir, 'sess-long.jsonl');
+  fs.writeFileSync(fp, Array.from({ length: 20000 }, (_, i) => line('long-' + i, now - 1000, {})).join(''));
+  const saved = () => { flushCaches(); return JSON.parse(fs.readFileSync(path.join(tmp, 'state', 'usage-cache.json'), 'utf8')).files[fp]; };
+  const orig = JSON.parse; let seen = 0, half = null;
+  JSON.parse = s => { const v = orig(s); if (v && v.requestId === 'long-9000') { seen++; half = usage.bySession('sess-long'); } return v; };
+  try { await usage.scan(); } finally { JSON.parse = orig; }
+  assert.strictEqual(seen, 1);
+  assert.strictEqual(half, null);
+  const rec = saved();
+  assert.strictEqual(rec.requests, 20000);
+  assert.strictEqual(rec.offset, fs.statSync(fp).size);
+  fs.rmSync(fp);
+});
+
+test('the day history outlives the lookback:an old transcript is counted once by the backfill', async () => {
   const at = ANCIENT_AT;
   const day = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const want = usage.costOf({ input_tokens: 1000, output_tokens: 100 }, 'claude-opus-5-5');

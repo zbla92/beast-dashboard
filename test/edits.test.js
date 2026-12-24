@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const edits = require('../lib/edits');
+const { flushCaches } = require('../lib/util');
 
 const toolUse = (name, input) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'x', name, input }] } }) + '\n';
 const schema = JSON.stringify({ tools: [{ name: 'Edit', description: 'edits', input_schema: { type: 'object' } }] }) + '\n';
@@ -147,7 +148,7 @@ test('the index survives a restart and only the appended bytes are scanned', asy
   edits.init({ grep: g.bin, file });
   await edits.scan(main);
   assert.strictEqual(g.calls(), 1);
-  await new Promise(r => setTimeout(r, 5200));
+  flushCaches();
   assert.ok(fs.existsSync(file));
   edits.init({ grep: g.bin, file });
   const again = await edits.scan(main);
@@ -169,7 +170,7 @@ test('a persisted entry for a shrunk or missing file is dropped and the file is 
   edits.init({ file });
   await edits.scan(main);
   await edits.scan(gone);
-  await new Promise(r => setTimeout(r, 5200));
+  flushCaches();
   assert.deepStrictEqual(Object.keys(JSON.parse(fs.readFileSync(file, 'utf8')).files).sort(), [gone, main].sort());
   fs.rmSync(gone);
   fs.writeFileSync(main, toolUse('Write', { file_path: '/r/only.js' }));
