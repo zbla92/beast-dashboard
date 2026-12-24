@@ -1208,6 +1208,7 @@ async function api(req, res, url) {
     return json(res, r.ok ? 200 : 400, r);
   }
   if (m === 'GET' && parts[0] === 'push' && parts[1] === 'key') return json(res, 200, { key: push.publicKey(), subs: push.subscriptions().length });
+  if (m === 'GET' && parts[0] === 'push' && parts[1] === 'devices') return json(res, 200, { devices: push.devices() });
   if (m === 'GET' && parts[0] === 'usage') return json(res, 200, usage.summary());
   if (m === 'GET' && parts[0] === 'temps') return json(res, 200, sys.tempsHistory(Number(url.searchParams.get('days')) || 1));
   if (m === 'GET' && parts[0] === 'claude' && parts[1] === 'sessions') return json(res, 200, claude.all());
@@ -1641,7 +1642,12 @@ async function api(req, res, url) {
     case 'push-unsubscribe': { const r = push.unsubscribe(b.endpoint); pushState(true); return json(res, 200, r); }
     case 'push-ios-subscribe': { const r = apns.subscribe(b || {}); return json(res, r.ok ? 200 : r.status, r); }
     case 'push-ios-unsubscribe': return json(res, 200, apns.unsubscribe(b?.token));
-    case 'push-test': { const r = await push.notify({ title: 'Beast Dash', body: 'Push works. Claude sessions will buzz you here when they need you.', url: '/', tag: 'test' }); return json(res, 200, r); }
+    case 'push-remove': { if (!push.remove(b?.id)) return json(res, 404, { error: 'unknown device' }); pushState(true); return json(res, 200, { ok: true }); }
+    case 'push-test': {
+      if (b?.id !== undefined && !push.devices().some(d => d.id === b.id)) return json(res, 404, { error: 'unknown device' });
+      const r = await push.notify({ title: 'Beast Dash', body: 'Push works. Claude sessions will buzz you here when they need you.', url: '/', tag: 'test' }, b?.id);
+      return json(res, 200, r);
+    }
     case 'restart': {
       const runs = rt.loadRuns(); const rec = runs[b.session]; if (!rec) return json(res, 404, { error: 'unknown session' });
       const p = proj(rec.project); if (!p) return json(res, 404, { error: 'no project' });

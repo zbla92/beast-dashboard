@@ -348,6 +348,12 @@ r="$(pp push-ios-subscribe "$IB") $(jq_ 'd.ok+" "+d.count') $(pp push-ios-subscr
 [ "$r" = "200 true 1 200 1" ] && [ "$(node -p '(require("fs").statSync(process.argv[1]).mode & 0o777).toString(8)' "$TMP/state/push-ios.json")" = 600 ] && ok "push-ios-subscribe twice -> one device, file mode 600" || fail "push-ios-subscribe -> $r"
 r="$(pp push-test '{}')"; [ "$r" = 200 ] && [ "$(jq_ 'd.test===true&&d.sent===0')" = true ] && ok "push-test with an iPhone in a test copy sends nothing" || fail "push-test -> $r $(head -c 200 /tmp/gate-$$.body)"
 for p in /api/state /api/diagnostics; do json "$p"; grep -qE "$IT|$IK|GATEKEYID|GATETEAMID" /tmp/gate-$$.body && fail "$p shows iPhone push data" || ok "$p has no iPhone token, key or credentials"; done
+json /api/push/devices; ID="$(jq_ 'd.devices[0].id')"
+[ "$(jq_ 'd.devices.length===1&&d.devices[0].kind==="app"&&d.devices[0].label==="gate phone"&&d.devices[0].addedAt>0')" = true ] && ! grep -qE "$IT|$IK" /tmp/gate-$$.body && ok "push/devices lists the iPhone without its token or key" || fail "push/devices $(head -c 200 /tmp/gate-$$.body)"
+r="$(pp push-test "{\"id\":\"$ID\"}") $(pp push-test '{"id":"nope"}') $(pp push-remove '{"id":"nope"}') $(pp push-remove "{\"id\":\"$ID\"}" -H 'Sec-Fetch-Site: cross-site')"
+[ "$r" = "200 404 404 403" ] && ok "push-test / push-remove by id, unknown id -> 404, cross-site -> 403" || fail "push by id -> $r"
+r="$(pp push-remove "{\"id\":\"$ID\"}")"; json /api/push/devices; [ "$r" = 200 ] && [ "$(jq_ 'd.devices.length')" = 0 ] && ok "push-remove -> device gone" || fail "push-remove -> $r"
+pp push-ios-subscribe "$IB" >/dev/null
 r="$(pp push-ios-unsubscribe "{\"token\":\"$IT\"}") $(jq_ 'd.ok+" "+d.count')"; [ "$r" = "200 true 0" ] && ok "push-ios-unsubscribe -> 200, no devices left" || fail "push-ios-unsubscribe -> $r"
 rm -f "$TMP/state/apns.env"
 

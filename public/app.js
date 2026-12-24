@@ -2453,6 +2453,33 @@ function settingsModal(section) {
   const row = (label, hint, ctl, cls = '') => h('div', { class: 'sr ' + cls }, h('div', { class: 'sr-l' }, h('div', { class: 'sr-k' }, label), hint ? h('div', { class: 'sr-h' }, hint) : null), h('div', { class: 'sr-c' }, ctl));
   const sw = (checked, attrs = {}) => h('label', { class: 'sw' }, h('input', { type: 'checkbox', checked, ...attrs }), h('i'));
   const txt = (k, extra = {}) => { const i = h('input', { class: 'txt', value: s[k] ?? '', ...extra }); i.dataset.k = k; return i; };
+  const devHead = row('Registered devices', 'loading…', null);
+  devHead.tabIndex = -1;
+  let devRows = [];
+  const paintDevices = async () => {
+    const { devices } = await api('push/devices');
+    const mine = await pushDeviceId();
+    const day = t => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+    const time = t => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    devHead.querySelector('.sr-h').textContent = (devices.length ? 'remove the ones you no longer use' : 'none yet') + (mine && !devices.some(d => d.id === mine) ? ' · this browser is missing: Disable, then Enable' : '');
+    for (const el of devRows) el.remove();
+    devRows = devices.map(d => {
+      const name = d.kind === 'web' ? /iPhone|iPad|Android|Macintosh|Windows|Linux/.exec(d.label)?.[0].replace('Macintosh', 'Mac') || d.label || 'Browser' : d.label || 'iPhone';
+      const here = d.id === mine, about = `${name}, ${d.kind}, added ${day(d.addedAt)}`;
+      const remove = async () => {
+        if (!confirm(`Remove ${name}${here ? ' (this device)' : ''}?` + (d.kind === 'app' ? ' The app adds itself again the next time it is started.' : ''))) return;
+        if (here) return disablePush().then(() => m.classList.add('hidden'));
+        await api('push-remove', { id: d.id });
+        await paintDevices();
+        devHead.focus();
+      };
+      return row(name + (here ? ' · this device' : ''), `${d.kind} · added ${day(d.addedAt)} · ` + (d.deliveredAt ? 'last delivered ' + time(d.deliveredAt) : 'nothing delivered yet'), h('span', { class: 'qh' },
+        h('button', { class: 'btn sm ghost', 'aria-label': 'Send test to ' + about, onclick: () => api('push-test', { id: d.id }).then(r => { toast(r.sent ? 'test sent to ' + name : 'test not delivered to ' + name, r.sent ? 'ok' : 'err'); return paintDevices(); }).catch(e => toast(e.message, 'err')) }, 'Send test'),
+        h('button', { class: 'btn sm', 'aria-label': 'Remove ' + about, onclick: () => remove().catch(e => toast(e.message, 'err')) }, 'Remove')));
+    });
+    devHead.after(...devRows);
+  };
+  paintDevices().catch(e => { devHead.querySelector('.sr-h').textContent = e.message; });
   const auto = h('input', { type: 'checkbox', checked: s.autoExpose, onchange: e => { if (e.target.checked && !s.autoExpose && !confirm(AUTO_EXPOSE_WARN)) e.target.checked = false; } });
   const n = s.notify || {};
   const ncb = (k, l, hint) => row(l, hint, sw(n[k] !== false && (k !== 'digest' || n.digest), { 'data-n': k }));
@@ -2491,6 +2518,7 @@ function settingsModal(section) {
         row('Sound', 'ding on this device when a session needs you', sw(SOUND.on, { onchange: e => { SOUND.on = e.target.checked; localStorage.setItem('bd.sound', SOUND.on ? '1' : '0'); if (SOUND.on) ding('done'); } })),
         feat('pushRow', row)[0] || row('Push', PUSH.supported ? `${S.host.pushSubs || 0} device(s) subscribed · ` + (PUSH.sub ? 'enabled here' : 'not enabled on this device') : 'needs HTTPS (service worker) — open via https://' + (S.host.tsName || '<magicdns-name>'),
           PUSH.supported ? h('span', { class: 'qh' }, PUSH.sub ? h('button', { class: 'btn sm', onclick: () => disablePush().then(() => m.classList.add('hidden')) }, 'Disable') : h('button', { class: 'btn sm primary', onclick: () => enablePush().then(() => m.classList.add('hidden')) }, 'Enable'), h('button', { class: 'btn sm ghost', onclick: () => api('push-test', {}).then(r => toast(`test sent to ${r.sent || 0} device(s)`)) }, 'Test')) : null),
+        devHead,
         (s.muted || []).length ? row('Muted sessions', s.muted.join(', '), h('span', { class: 'dim', style: 'font-size:11.5px' }, 'bell in the terminal bar')) : null),
       s.sleepButton || s.shutdownButton ? sect('power', 'Power', 'power', 'var(--red)',
         s.sleepButton && row('Sleep', 'suspend the server now — it wakes itself ' + (S.host.nextWake ? 'on ' + new Date(S.host.nextWake).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' (Mon–Fri 07:00)' : 'at 07:00 on weekdays'), h('button', { class: 'btn sm', onclick: sleepModal }, gl('☾ Sleep…'))), ...feat('powerRows', row)) : null,
@@ -2829,6 +2857,11 @@ function clearDeliveredPushes() {
 }
 clearDeliveredPushes();
 document.addEventListener('visibilitychange', clearDeliveredPushes);
+async function pushDeviceId() {
+  const sub = await pushStatus(); if (!sub) return null;
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sub.endpoint));
+  return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+}
 async function enablePush() {
   if (!PUSH.supported) { toast('Push needs HTTPS — see docs/guide/access.md (bin/enable-https.sh).', 'err'); return; }
   try {

@@ -274,3 +274,84 @@ test('a push carries what is needed to answer only for a single question with on
   for (const x of [{ kind: 'permission' }, { questions: undefined }, { questions: [] }, { questions: [one, one] }, { questions: [{ ...one, multiSelect: true }] }, { questions: [{ ...one, question: 'č'.repeat(700) }] }])
     assert.deepStrictEqual(askOf({ ...req, ...x }), {});
 });
+
+const ids = list => list.map(d => d.id);
+const hashId = s => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
+
+test('a new token for the same app install replaces the old one and keeps its date', t => {
+  const clock = { t: 1000 }, r = rig(t, 'http://127.0.0.1:1', { now: () => clock.t }), d = device();
+  r.apns.subscribe(d);
+  clock.t = 2000;
+  assert.deepStrictEqual(r.apns.subscribe({ ...d, token: OTHER }), { ok: true, count: 1 });
+  assert.deepStrictEqual(r.stored().map(x => [x.token, x.addedAt]), [[OTHER, 1000]]);
+});
+
+test('entries stored twice for one key become one on load, entries without a key stay', t => {
+  const r = rig(t, 'http://127.0.0.1:1'), key = newKey(), [c, d, e] = ['c3', 'd4', 'e5'].map(x => x.repeat(32));
+  const entry = (token, extra) => ({ token, env: 'sandbox', label: 'Phone', addedAt: 1, ...extra });
+  fs.writeFileSync(r.file, JSON.stringify({ devices: [entry(TOKEN, { key }), entry(c), entry(OTHER, { key }), entry(d)] }));
+  assert.deepStrictEqual(ids(r.apns.list()), [c, OTHER, d].map(hashId));
+  r.apns.subscribe(device({ token: e }));
+  assert.deepStrictEqual(r.stored().map(x => x.token), [c, OTHER, d, e]);
+});
+
+test('a write that fails leaves the registered devices as they were', t => {
+  const r = rig(t, 'http://127.0.0.1:1'), d = device();
+  r.apns.subscribe(d);
+  t.mock.method(fs, 'renameSync', () => { throw new Error('disk full'); });
+  assert.throws(() => r.apns.subscribe({ ...d, token: OTHER }), /disk full/);
+  assert.throws(() => r.apns.remove(hashId(TOKEN)), /disk full/);
+  assert.deepStrictEqual(ids(r.apns.list()), [hashId(TOKEN)]);
+  assert.deepStrictEqual(r.stored().map(x => x.token), [TOKEN]);
+  assert.deepStrictEqual(fs.readdirSync(path.dirname(r.file)).sort(), ['apns.env', 'push-ios.json']);
+});
+
+test('one device is removed or tested by its id, and the list shows no token or key', async t => {
+  const a = await apple(t), r = rig(t, a.url), one = device(), two = device({ token: OTHER });
+  r.apns.subscribe(one); r.apns.subscribe(two);
+  const seen = JSON.stringify(r.apns.list());
+  for (const secret of [TOKEN, OTHER, one.key, two.key]) assert.ok(!seen.includes(secret));
+  assert.deepStrictEqual(await r.apns.notify(DATA, hashId(OTHER)), { sent: 1, dropped: 0 });
+  assert.deepStrictEqual(a.got.map(g => g.headers[':path']), ['/3/device/' + OTHER]);
+  assert.strictEqual(r.apns.remove('nope'), false);
+  assert.strictEqual(r.apns.remove(hashId(TOKEN)), true);
+  assert.deepStrictEqual(r.stored().map(x => x.token), [OTHER]);
+});
+
+test('last delivered is recorded only on success and written once, later', async t => {
+  const clock = { t: 5000 }, a = await apple(t, h => h[':path'].endsWith(OTHER) ? [500, 'InternalServerError'] : [200]);
+  const r = rig(t, a.url, { now: () => clock.t, flushMs: 200 });
+  r.apns.subscribe(device()); r.apns.subscribe(device({ token: OTHER }));
+  const writes = t.mock.method(fs, 'renameSync');
+  await r.apns.notify(DATA); clock.t = 6000; await r.apns.notify(DATA);
+  assert.strictEqual(writes.mock.callCount(), 0);
+  assert.deepStrictEqual(r.apns.list().map(d => d.deliveredAt), [6000, undefined]);
+  await new Promise(ok => setTimeout(ok, 400));
+  assert.strictEqual(writes.mock.callCount(), 1);
+  assert.deepStrictEqual(r.stored().map(d => d.deliveredAt), [6000, undefined]);
+});
+
+test('web and app devices are listed without endpoints, and only a delivered web push is dated', async t => {
+  const dir = tmpDir(t);
+  fs.cpSync(path.join(__dirname, '..', 'lib'), path.join(dir, 'lib'), { recursive: true });
+  const push = require(path.join(dir, 'lib', 'push.js'));
+  const keys = () => ({ p256dh: crypto.createECDH('prime256v1').generateKeys('base64url'), auth: crypto.randomBytes(16).toString('base64url') });
+  const good = { endpoint: 'https://push.example/good-secret', keys: keys() }, bad = { endpoint: 'https://push.example/bad-secret', keys: keys() };
+  push.subscribe(good, 'iPhone'); push.subscribe(bad, 'Mac');
+  t.mock.method(https, 'request', (o, cb) => ({
+    on() {}, setTimeout() {},
+    end() { cb({ statusCode: o.path === '/good-secret' ? 201 : 500, on(e, f) { if (e === 'end') queueMicrotask(f); } }); },
+  }));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await push.notify(DATA);
+  const seen = JSON.stringify(push.devices());
+  for (const secret of ['secret', good.keys.auth, good.keys.p256dh]) assert.ok(!seen.includes(secret));
+  assert.deepStrictEqual(push.devices().map(d => [d.id, d.kind, d.label, typeof d.deliveredAt]), [[hashId(good.endpoint), 'web', 'iPhone', 'number'], [hashId(bad.endpoint), 'web', 'Mac', 'undefined']]);
+  const stored = () => JSON.parse(fs.readFileSync(path.join(dir, 'state', 'push.json'), 'utf8')).subs;
+  assert.strictEqual(stored()[0].deliveredAt, undefined);
+  t.mock.timers.tick(60e3);
+  assert.strictEqual(stored()[0].deliveredAt, push.devices()[0].deliveredAt);
+  assert.strictEqual(push.remove('nope'), false);
+  assert.strictEqual(push.remove(hashId(good.endpoint)), true);
+  assert.deepStrictEqual(stored().map(x => x.endpoint), [bad.endpoint]);
+});
