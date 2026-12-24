@@ -1591,11 +1591,11 @@ function chatOffline(box, on) {
 const hhmm = ts => ts ? h('span', { class: 'dim mono' }, ' ' + new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : null;
 const modelMark = (from, to) => h('div', { class: 'tmodel' }, h('span', null, modelName(from) + ' → ' + modelName(to)));
 const userBody = text => FEAT.problems.userBody(text) || h('div', { class: 'ttext', html: mdLite(text) });
-function convTurn(turn, name) {
+function convTurn(turn, name, ctx = { session: name }) {
     // not something you typed: a background agent finished, you interrupted, … -> one quiet line between the turns
     if (turn.role === 'event') return h('div', { class: 'tevent' + (turn.status === 'failed' || turn.status === 'killed' ? ' bad' : '') }, h('span', { class: 'ic' }, ico(turn.status === 'interrupted' ? 'stop' : turn.status === 'compacted' ? 'shrink' : turn.status === 'completed' ? 'check' : turn.status === 'failed' || turn.status === 'killed' ? 'x' : 'gear', 13)), h('span', { class: 'tx' }, turn.status === 'interrupted' ? 'interrupted' : turn.text), turn.ts ? h('span', { class: 'dim mono' }, new Date(turn.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : null);
     if (turn.role === 'shell') return h('div', { class: 'turn user shell' }, h('div', { class: 'who' }, gl('❯ you · shell'), hhmm(turn.ts)), h('pre', { class: 'mcode small' }, '! ' + turn.text), turn.out ? h('details', { class: 'ttools' }, h('summary', null, 'output'), h('pre', { class: 'mcode small' }, turn.out)) : null);
-    if (turn.role === 'assistant') return assistantTurn(turn, { session: name });
+    if (turn.role === 'assistant') return assistantTurn(turn, ctx);
     return h('div', { class: 'turn ' + turn.role + (turn.queued ? ' midturn' : '') }, h('div', { class: 'who' }, gl('❯ you'), hhmm(turn.ts), turn.queued ? h('span', { class: 'steer', title: 'Sent while Claude was working — it read this mid-turn and kept going, so the answer may come later in the turn' }, ico('redo', 12), ' Steer') : null),
       turn.text ? userBody(turn.text) : null);
 }
@@ -1619,15 +1619,16 @@ function renderConversation(box, name, t, o) {
   if (!same) box.innerHTML = '';
   const scroller = same ? box.querySelector('.cscroll') : h('div', { class: 'cscroll' });
   const conv = same ? scroller.querySelector('.conv') : h('div', { class: 'conv' });
-  const bar = h('div', { class: 'logbar cbar' }, h('span', { class: 'dim' }, `${t.turns.length} of ${t.total}${t.more ? '+' : ''} turns`), h('span', { style: 'flex:1' }),
-    t.total > t.turns.length || (t.more && o.n < 200) ? h('button', { class: 'btn sm', onclick: o.more }, gl('↑ older')) : null,
+  const past = FEAT.past.merge(box, name, t, o, !!same);
+  const bar = h('div', { class: 'logbar cbar' }, h('span', { class: 'dim' }, `${past.count}${past.more ? '+' : ''} turns`), h('span', { style: 'flex:1' }),
+    past.more ? h('button', { class: 'btn sm colder', onclick: () => FEAT.past.load(box) }, gl('↑ older')) : null,
     ...feat('chatBar', name), h('button', { class: 'btn sm', onclick: o.refresh }, gl('↻')));
   const old = new Map(); for (const el of conv.children) if (el.dataset.h) old.set(el.dataset.h, el);
-  const items = [];
+  const items = past.el ? [past.el] : [];
   const lv = lv0;
   const inbox = lv && !lv.stale ? lv.inbox || [] : [];
   const starts = m => !turnAt(lv) || m.at <= turnAt(lv) + 1500;
-  const shownTurns = lv && lv.turn ? t.turns.filter(x => !(x.role === 'assistant' && (x.ts || 0) >= lv.turn.startedAt - 3000)) : t.turns;
+  const shownTurns = lv && lv.turn ? past.turns.filter(x => !(x.role === 'assistant' && (x.ts || 0) >= lv.turn.startedAt - 3000)) : past.turns;
   const withModel = shownTurns.filter(x => x.model);
   const switched = new Map(withModel.slice(1).map((x, i) => [x, withModel[i].model]).filter(([x, from]) => modelName(x.model) !== modelName(from)));
   for (const turn of shownTurns) { if (switched.has(turn)) items.push(modelMark(switched.get(turn), turn.model)); let el = turn.h && old.get(turn.h); if (!el) { el = convTurn(turn, name); if (turn.h) el.dataset.h = turn.h; } el._turn = turn; items.push(el); }
@@ -1652,7 +1653,7 @@ function renderConversation(box, name, t, o) {
   syncChildren(conv, items);
   feat('conversation', name, conv, box, o, t);
   if (same) scroller.firstElementChild.replaceWith(bar);
-  else { scroller.append(bar, conv); dropZone(box, scroller); followChat(scroller, conv); }
+  else { scroller.append(bar, conv); dropZone(box, scroller); followChat(scroller, conv); FEAT.past.watch(box, scroller); }
   if (!keptComp) box.append(scroller, C.el);
   else if (keptComp !== C.el) keptComp.replaceWith(C.el);
   const stk = FEAT.queue ? FEAT.queue.stack(name, { waiting: inbox.filter(m => !starts(m)), jobs: queued, C, refresh: o.refresh }) : null, oldStk = box.querySelector(':scope > .qstack');
@@ -1662,7 +1663,7 @@ function renderConversation(box, name, t, o) {
   box.classList.remove('cdrop');
   if (C.el !== keptComp) { C.grow(); if (hadFocus) C.ta.focus({ preventScroll: true }); }
   if (atBottom) scroller.scrollTop = scroller.scrollHeight;
-  setTimeout(() => pinBottom(scroller), 0);
+  setTimeout(() => { pinBottom(scroller); FEAT.past.check(box); }, 0);
 }
 const hasFiles = ev => [...(ev.dataTransfer?.types || [])].includes('Files');
 function dropZone(box, el) {

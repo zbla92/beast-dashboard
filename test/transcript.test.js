@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { tail, prompts } = require('../lib/transcript');
+const { tail, prompts, older } = require('../lib/transcript');
 
 const T0 = Date.parse('2026-10-29T10:00:00Z');
 const at = s => new Date(T0 + s * 1000).toISOString();
@@ -204,4 +204,50 @@ test('a turn that ended in an API error keeps its tool calls and a separate fail
 
 test('prompts of a missing transcript is empty', () => {
   assert.deepStrictEqual(prompts(['/nonexistent/s.jsonl']), []);
+});
+
+function chatFiles(convs) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-older-'));
+  return convs.map(([sid, recs]) => { const f = path.join(dir, sid + '.jsonl'); if (recs) fs.writeFileSync(f, recs.map(r => JSON.stringify(r)).join('\n') + '\n'); return f; });
+}
+const talk = (tag, n, from) => Array.from({ length: n }, (_, i) => [
+  user(tag + 'u' + i, i ? tag + 'a' + (i - 1) : null, tag + ' ' + i, from + i * 2), said(tag + 'a' + i, tag + 'u' + i, 're ' + i, from + i * 2 + 1),
+]).flat();
+const ids = p => p.turns.map(x => x.id);
+
+test('older pages back through one conversation, then on into the one before the /clear', () => {
+  const files = chatFiles([['new', talk('n', 3, 100)], ['old', talk('o', 2, 0)]]);
+  const a = older(files, { sid: 'new', before: 'nu2', n: 3 });
+  assert.deepStrictEqual([ids(a), a.more, a.file], [['na0', 'nu1', 'na1'], true, files[0]]);
+  const b = older(files, { sid: 'new', before: 'na0', n: 3 });
+  assert.deepStrictEqual([ids(b), b.more], [['nu0'], true]);
+  const c = older(files, { sid: 'new', before: 'nu0', n: 3 });
+  assert.deepStrictEqual([ids(c), c.more, c.file], [['oa0', 'ou1', 'oa1'], true, files[1]]);
+  const d = older(files, { sid: 'old', before: 'oa0', n: 3 });
+  assert.deepStrictEqual([ids(d), d.more], [['ou0'], false]);
+  assert.deepStrictEqual(older(files, { sid: 'old', before: 'ou0', n: 3 }), { turns: [], more: false });
+});
+
+test('older: a cleared chat with no file yet, a missing file and a copy under another login are skipped', () => {
+  const files = chatFiles([['new', null], ['gone', null], ['old', talk('o', 1, 0)]]);
+  const [copy] = chatFiles([['old', talk('o', 1, 0)]]);
+  const p = older([...files, copy], { sid: 'new', n: 5 });
+  assert.deepStrictEqual([ids(p), p.more, p.file], [['ou0', 'oa0'], false, files[2]]);
+  assert.deepStrictEqual(older(files, { sid: '../old', n: 5 }), { turns: [], more: false });
+});
+
+test('older: a call left open in an earlier conversation does not look like it is running', () => {
+  const files = chatFiles([['new', null], ['old', [user('u1', null, 'go', 0), toolUse('a1', 'u1', 't1', 1)]]]);
+  assert.strictEqual(older(files, { sid: 'new' }).turns[1].steps[0].stale, true);
+});
+
+test('older: reads past the last 3 MB, and gives back whole a turn that the chat shows only the end of', () => {
+  const big = 'x'.repeat(1.5 * 1024 * 1024), recs = [user('u0', null, 'first', 0), said('a0', 'u0', 'ok', 1), user('u1', 'a0', 'long', 2)];
+  for (let i = 0; i < 4; i++) recs.push(toolUse('t' + i, i ? 'r' + (i - 1) : 'u1', 'call' + i, 3 + i * 2), { ...toolResult('r' + i, 't' + i, 'call' + i, 4 + i * 2), pad: big });
+  recs.push(user('u2', 'r3', 'next', 20));
+  const files = chatFiles([['s', recs]]), t = tail(files[0]);
+  assert.strictEqual(t.more, true); assert.notStrictEqual(t.turns[0].id, 't0');
+  const p = older(files, { sid: 's', before: t.turns[0].id, ts: t.turns[0].ts });
+  assert.deepStrictEqual([ids(p), p.cover, p.cut, p.more], [['u0', 'a0', 'u1', 't0'], true, false, false]);
+  assert.strictEqual(p.turns[3].steps.length, 4);
 });

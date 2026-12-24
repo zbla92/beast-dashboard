@@ -1222,7 +1222,7 @@ async function api(req, res, url) {
       return json(res, 200, await wip.workspace({ sessionId: sid, live: liveOf(sid), transcripts: [path.resolve(file)] }));
     }
     const r = claude.get(name); if (!r) return json(res, 404, { error: 'no session' });
-    return json(res, 200, await wip.workspace({ session: name, sessionId: r.sessionId || null, live: r.gone ? null : name, cwd: r.cwd || null, transcripts: claude.transcriptsOf(name) }));
+    return json(res, 200, await wip.workspace({ session: name, sessionId: r.sessionId || null, live: r.gone ? null : name, cwd: r.cwd || null, transcripts: claude.transcriptsOf(name).slice(0, 21) }));
   }
   if (m === 'GET' && parts[0] === 'wip-brief') {
     const set = url.searchParams.get('set'); const root = url.searchParams.get('root');
@@ -1243,7 +1243,12 @@ async function api(req, res, url) {
     const n = Math.min(200, +url.searchParams.get('n') || 40); let ver = null;
     try { const st = fs.statSync(r.transcriptPath); ver = [st.ino, st.size, st.mtimeMs, Date.now() - st.mtimeMs < 30 * 60e3, n, (r.touched || []).length, r.touched && r.touched[0] && r.touched[0].at, r.cwd, r.sessionId].join(':'); } catch {}
     if (ver && url.searchParams.get('v') === ver) return json(res, 200, { same: true });
-    return json(res, 200, { ...transcript.tail(r.transcriptPath || '', n), touched: r.touched || [], cwd: r.cwd, sessionId: r.sessionId, ver });
+    return json(res, 200, { ...transcript.tail(r.transcriptPath || '', n), touched: r.touched || [], cwd: r.cwd, sessionId: r.sessionId, file: r.transcriptPath || null, past: claude.transcriptsOf(sess).length > 1, ver });
+  }
+  if (m === 'GET' && parts[0] === 'transcript-past' && parts[1]) { // the turns before ?before=<turn id>&ts= of conversation ?sid=, also from before a /clear
+    const sess = decodeSeg(parts[1]); if (sess === null) return json(res, 400, { error: 'bad name' });
+    const q = url.searchParams;
+    return json(res, 200, transcript.older(claude.transcriptsOf(sess), { sid: q.get('sid') || '', before: q.get('before'), ts: +q.get('ts') || 0, n: Math.min(200, Math.max(1, +q.get('n') || 40)) }));
   }
   if (m === 'GET' && parts[0] === 'prompts' && parts[1]) {
     const sess = decodeSeg(parts[1]); if (sess === null) return json(res, 400, { error: 'bad name' });

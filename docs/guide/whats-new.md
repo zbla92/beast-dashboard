@@ -1,5 +1,11 @@
 # What's new
 
+## 4.7.4
+
+- **A `/clear` no longer empties the chat.** Scroll up and older messages load by themselves, through every conversation
+  before it. A line marks where each new one starts; what is above the last line is dimmed, Claude does not see it and
+  it costs no tokens.
+
 ## 4.7.3
 
 - **The chat's title bar says where things stand.** Next to the title: working or done with the time, the plan step, and
