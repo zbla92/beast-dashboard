@@ -46,7 +46,7 @@ body.chat-wide { --chat-col: 100%; --chat-user-max: 100%; }
 
 .conv { gap: 14px; }
 .turn { font-size: 14px; line-height: 1.6; }
-@supports (overflow-anchor: auto) { .conv > .turn:not(.live):not(.pending):not(.ask):not(:nth-last-child(-n+8)) { content-visibility: auto; contain-intrinsic-size: auto 120px; } }
+@supports (overflow-anchor: auto) { .conv > .turn.sized:not(.live):not(.pending):not(.ask):not(:nth-last-child(-n+8)), .cpast > .turn.sized { content-visibility: auto; } }
 .turn .who { font-size: var(--fs-xs); color: var(--dim); }
 .turn .who .mono { font-family: inherit; font-variant-numeric: tabular-nums; }
 

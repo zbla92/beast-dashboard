@@ -1,6 +1,5 @@
-.cpast { display: flex; flex-direction: column; gap: inherit; min-width: 0; }
-.cpast .ttext, .cpast .trow, .cpast .tgroup, .cpast .mcode { opacity: .6; }
-.cpast .tgroup .trow, .cpast .trow .mcode, .cpast .trow .ttext, .cpast .ttext .mcode { opacity: 1; }
+.cpast { --chat-bubble: #1d1f25; --chat-user: #1f3f5e; display: flex; flex-direction: column; gap: inherit; min-width: 0; }
+.cpast .turn.assistant > .ttext, .cpast .turn.user, .cpast .tqa, .cpast .ttodo { backdrop-filter: none; -webkit-backdrop-filter: none; color: var(--muted); }
+.cpast .tlab { color: var(--muted); }
 .cpast-line { display: flex; align-items: center; gap: 10px; color: var(--dim); font-size: var(--fs-xs); text-align: center; }
 .cpast-line::before, .cpast-line::after { content: ""; flex: 1; height: 1px; min-width: 12px; background: var(--line2); }
-@supports (overflow-anchor: auto) { .cpast > .turn { content-visibility: auto; contain-intrinsic-size: auto 120px; } }

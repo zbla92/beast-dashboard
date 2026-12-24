@@ -1,9 +1,10 @@
 'use strict';
-// F: older messages load as you scroll up, also those from before a /clear. Registers FEAT.past { merge, load, check, watch }.
+// F: older messages load as you scroll up, also those from before a /clear. Registers FEAT.past { merge, load, check, measure, watch }.
 FEAT.past = (() => {
-  const PAGE = 40, AHEAD = 1.5, KEEP = 80, RETRY_MS = 10000;
+  const PAGE = 12, AHEAD = 3, KEEP = 80, RETRY_MS = 10000, REST_MS = 150, TRIM_MS = 15000;
+  const ANCHORS = CSS.supports('overflow-anchor', 'auto');
   const sidOf = file => String(file || '').split('/').pop().replace(/\.jsonl$/, '');
-  const start = name => ({ name, file: null, own: [], win: [], groups: [], more: false, loaded: false, cursor: null, cover: null, cut: false, loading: false, retryAt: 0 });
+  const start = name => ({ name, file: null, own: [], win: [], groups: [], more: false, loaded: false, cursor: null, cover: null, cut: false, loading: false, retryAt: 0, scrolledAt: 0 });
   const restart = st => Object.assign(st, { own: [], groups: [], loaded: false, cursor: null, cover: null, cut: false });
   const size = st => st.own.length + st.groups.reduce((a, g) => a + g.turns.length, 0);
 
@@ -52,7 +53,7 @@ FEAT.past = (() => {
     if (!t.file) return { turns: t.turns, el: null, more: false, count: t.turns.length };
     const scroller = same && box.querySelector('.cscroll');
     follow(st, t);
-    if (scroller && !st.loading && following(scroller) && size(st) > KEEP && scroller.scrollTop > scroller.clientHeight * AHEAD) restart(st);
+    if (scroller && !st.loading && Date.now() - st.scrolledAt > TRIM_MS && following(scroller) && size(st) > KEEP && scroller.scrollTop > scroller.clientHeight * AHEAD) restart(st);
     if (!st.loaded && !st.groups.length) st.more = t.total > t.turns.length || !!t.more || !!t.past;
     return { turns: [...st.own, ...st.win], el: view(st, scroller && scroller.querySelector('.conv')), more: st.more, count: size(st) + st.win.length };
   }
@@ -82,12 +83,19 @@ FEAT.past = (() => {
     if (anchor?.isConnected && !following(scroller)) scroller.scrollTop += anchor.getBoundingClientRect().top - was;
   }
 
+  // Without scroll anchoring (Safari) moving scrollTop stops a flick, so there the page waits until the scroll rests.
+  async function atRest(box, st) {
+    const scroller = box.querySelector('.cscroll');
+    while (scroller?.isConnected && (scroller._touch != null || Date.now() - st.scrolledAt < REST_MS)) await new Promise(r => setTimeout(r, 50));
+  }
+
   async function load(box) {
     const st = box._past; if (!st || st.loading || !st.more) return;
     const at = oldest(st), btn = box.querySelector('.colder');
     st.loading = true; if (btn) btn.textContent = 'loading…';
     try {
       const page = await api(`transcript-past/${encodeURIComponent(st.name)}?sid=${encodeURIComponent(at.sid)}&before=${encodeURIComponent(at.before)}&ts=${at.ts}&n=${PAGE}`);
+      if (!ANCHORS) await atRest(box, st);
       const now = oldest(st);
       if (box._past !== st || now.sid !== at.sid || now.before !== at.before || document.body.classList.contains('recording')) return;
       if (page.turns.length) add(st, at, page);
@@ -98,13 +106,19 @@ FEAT.past = (() => {
     }
   }
 
+  const measure = scroller => requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (!scroller.clientHeight) return;
+    const sizes = [...scroller.querySelectorAll('.conv > .turn:not(.sized), .cpast > .turn:not(.sized)')].map(el => [el, el.getBoundingClientRect().height]);
+    for (const [el, height] of sizes) { el.style.containIntrinsicBlockSize = `auto ${height}px`; el.classList.add('sized'); }
+  }));
+
   function check(box) {
     const st = box._past, scroller = box.querySelector('.cscroll');
     if (!st || !st.more || st.loading || Date.now() < st.retryAt || !scroller || !scroller.clientHeight || document.body.classList.contains('recording')) return;
     if (scroller.scrollTop < scroller.clientHeight * AHEAD) load(box);
   }
 
-  const watch = (box, scroller) => scroller.addEventListener('scroll', () => check(box), { passive: true });
+  const watch = (box, scroller) => scroller.addEventListener('scroll', () => { if (box._past) box._past.scrolledAt = Date.now(); check(box); }, { passive: true });
 
-  return { merge, load, check, watch };
+  return { merge, load, check, measure, watch };
 })();

@@ -1663,7 +1663,7 @@ function renderConversation(box, name, t, o) {
   box.classList.remove('cdrop');
   if (C.el !== keptComp) { C.grow(); if (hadFocus) C.ta.focus({ preventScroll: true }); }
   if (atBottom) scroller.scrollTop = scroller.scrollHeight;
-  setTimeout(() => { pinBottom(scroller); FEAT.past.check(box); }, 0);
+  setTimeout(() => { pinBottom(scroller); FEAT.past.check(box); FEAT.past.measure(scroller); }, 0);
 }
 const hasFiles = ev => [...(ev.dataTransfer?.types || [])].includes('Files');
 function dropZone(box, el) {
