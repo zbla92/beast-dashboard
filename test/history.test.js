@@ -166,6 +166,31 @@ test('broken state files: bad records are re-read, non-string labels dropped', a
   assert.strictEqual(h.labelOf(ID(3)), null);
 });
 
+test('a conversation that goes on is counted on from the saved place; a shorter or replaced file from the start', async t => {
+  const e = setup(t);
+  const shop = path.join(e.dev, 'acme', 'shop'), api = path.join(shop, 'api'), app = path.join(e.dev, 'beta', 'app');
+  const f = e.write('personal', 'a', ID(21), [user('one', 1000, { cwd: shop }), tool(path.join(app, 'x.js'), 1500)]);
+  e.start();
+  const rec = async () => (await h.refresh(true)).files[f];
+  assert.deepStrictEqual([(await rec()).entry.prompts, (await rec()).entry.projects], [1, ['acme--shop', 'beta--app']]);
+  const from = (await rec()).scanned;
+  assert.strictEqual(from, fs.statSync(f).size);
+  const lines = [tool(path.join(api, 'a.js'), 2000), tool(path.join(api, 'b.js'), 2100), user('two', 3000, { cwd: shop })].join('\n') + '\n';
+  const reads = [], open = fs.promises.open;
+  t.mock.method(fs.promises, 'open', async (...a) => { const fh = await open(...a); const read = fh.read.bind(fh); fh.read = (...r) => { reads.push(r[3]); return read(...r); }; return fh; });
+  fs.appendFileSync(f, lines.slice(0, -10));
+  assert.strictEqual((await rec()).entry.prompts, 1);
+  fs.appendFileSync(f, lines.slice(-10));
+  const grown = await rec();
+  assert.deepStrictEqual([grown.entry.prompts, new Map(grown.dirs).get(api), new Map(grown.dirs).get(shop)], [2, 2, 2]);
+  assert.ok(reads.length && reads.every(at => at >= from));
+  fs.writeFileSync(f, user('only', 5000, { cwd: app }) + '\n');
+  assert.deepStrictEqual([(await rec()).entry.prompts, (await rec()).dirs], [1, [[app, 1]]]);
+  fs.writeFileSync(f + '.new', [user('a', 6000, { cwd: shop }), user('b', 7000, { cwd: shop }), user('c', 8000, { cwd: shop })].join('\n') + '\n');
+  fs.renameSync(f + '.new', f);
+  assert.deepStrictEqual([(await rec()).entry.prompts, (await rec()).dirs], [3, [[shop, 3]]]);
+});
+
 test('latestFor: newest conversation whose folder is exactly the given one, per account', async t => {
   const e = setup(t);
   const shop = path.join(e.dev, 'acme', 'shop'), api = path.join(shop, 'api');

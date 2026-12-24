@@ -161,6 +161,31 @@ test('the index survives a restart and only the appended bytes are scanned', asy
   assert.strictEqual(g.calls(), 1);
 });
 
+test('a large addition is read from the saved place in blocks, also when a line crosses two of them', async t => {
+  const { dir, main } = setup(t);
+  const g = countingGrep(dir);
+  fs.writeFileSync(main, bigLine() + toolUse('Edit', { file_path: '/r/a.js' }));
+  edits.init({ grep: g.bin });
+  await edits.scan(main);
+  const wide = '/r/' + 'č'.repeat(500) + '.js', half = toolUse('Write', { file_path: '/r/half.js' });
+  let more = '';
+  for (let i = 0; i < 1200; i++) more += toolUse('Edit', { file_path: wide, new_string: 'x'.repeat(i) });
+  fs.appendFileSync(main, more + half.slice(0, 60));
+  const grown = await edits.scan(main);
+  assert.deepStrictEqual(Object.fromEntries(grown.map(x => [x.path, x.count])), { '/r/a.js': 1, [wide]: 1200 });
+  fs.appendFileSync(main, half.slice(60));
+  assert.strictEqual((await edits.scan(main)).find(x => x.path === '/r/half.js').count, 1);
+  assert.strictEqual(g.calls(), 1);
+});
+
+test('when grep fails the file is read in blocks instead', async t => {
+  const { main } = setup(t);
+  fs.writeFileSync(main, bigLine({ cwd: '/r/a' }) + toolUse('Edit', { file_path: '/r/a.js' }));
+  edits.init({ grep: '/nonexistent/grep' });
+  assert.deepStrictEqual((await edits.scan(main)).map(x => x.path), ['/r/a.js']);
+  assert.deepStrictEqual(await edits.cwdsOf(main), [{ dir: '/r/a', count: 1 }]);
+});
+
 test('a persisted entry for a shrunk or missing file is dropped and the file is read again from the start', async t => {
   const { dir, main } = setup(t);
   const file = path.join(dir, 'edits-index.json');
