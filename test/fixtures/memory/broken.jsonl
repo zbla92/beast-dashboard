@@ -1,0 +1,7 @@
+{"parentUuid":null,"isSidechain":false,"type":"user","message":{"role":"user","content":"Before the broken line"},"uuid":"00000000-0000-4000-8000-000000000012","timestamp":"2026-01-02T03:04:12.000Z","origin":{"kind":"human"},"cwd":"/w/garden","sessionId":"s"}
+{"type":"user","message":{"role":"user","content":"never closed
+
+[1,2
+null
+{"type":"user"}
+{"parentUuid":null,"isSidechain":false,"message":{"id":"m12","role":"assistant","content":[{"type":"text","text":"After the broken line"}]},"type":"assistant","uuid":"00000000-0000-4000-8000-000000000013","timestamp":"2026-01-02T03:04:13.000Z","cwd":"/w/garden","sessionId":"s"}

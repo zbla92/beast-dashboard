@@ -1,0 +1,194 @@
+{
+ "broken.jsonl": {
+  "title": null,
+  "cwd": "/w/garden",
+  "messages": [
+   {
+    "role": "user",
+    "uuid": "00000000-0000-4000-8000-000000000012",
+    "ts": 1767323052000,
+    "text": "Before the broken line"
+   },
+   {
+    "role": "assistant",
+    "uuid": "00000000-0000-4000-8000-000000000013",
+    "ts": 1767323053000,
+    "text": "After the broken line"
+   }
+  ]
+ },
+ "half.jsonl": {
+  "title": null,
+  "cwd": "/w/garden",
+  "messages": [
+   {
+    "role": "user",
+    "uuid": "00000000-0000-4000-8000-000000000010",
+    "ts": 1767323050000,
+    "text": "First question about compost"
+   },
+   {
+    "role": "assistant",
+    "uuid": "00000000-0000-4000-8000-000000000011",
+    "ts": 1767323051000,
+    "text": "Turn it weekly."
+   }
+  ]
+ },
+ "kinds.jsonl": {
+  "title": null,
+  "cwd": "/w/garden",
+  "messages": [
+   {
+    "role": "shell",
+    "uuid": "00000000-0000-4000-8000-000000000019",
+    "ts": 1767323059000,
+    "text": "$ git status"
+   },
+   {
+    "role": "shell",
+    "uuid": "00000000-0000-4000-8000-000000000020",
+    "ts": 1767323060000,
+    "text": "clean tree\none warning"
+   },
+   {
+    "role": "shell",
+    "uuid": "00000000-0000-4000-8000-000000000021",
+    "ts": 1767323061000,
+    "text": "$ npm test\n12 passed"
+   },
+   {
+    "role": "user",
+    "uuid": "00000000-0000-4000-8000-000000000021",
+    "ts": 1767323061000,
+    "text": "All good?"
+   },
+   {
+    "role": "assistant",
+    "uuid": "00000000-0000-4000-8000-000000000022",
+    "ts": 1767323062000,
+    "text": "Yes."
+   },
+   {
+    "role": "user",
+    "uuid": "00000000-0000-4000-8000-000000000023",
+    "ts": 1767323063000,
+    "text": "/plant two rows"
+   },
+   {
+    "role": "event",
+    "uuid": "00000000-0000-4000-8000-000000000026",
+    "ts": 1767323066000,
+    "text": "Agent \"dig\" finished"
+   },
+   {
+    "role": "event",
+    "uuid": "00000000-0000-4000-8000-000000000027",
+    "ts": 1767323067000,
+    "text": "from a machine"
+   },
+   {
+    "role": "user",
+    "uuid": "00000000-0000-4000-8000-000000000029",
+    "ts": 1767323069000,
+    "text": "pasted words explain"
+   },
+   {
+    "role": "user",
+    "uuid": "00000000-0000-4000-8000-000000000033",
+    "ts": 1767323073000,
+    "text": "also paint the fence"
+   },
+   {
+    "role": "assistant",
+    "uuid": "00000000-0000-4000-8000-000000000035",
+    "ts": 1767323075000,
+    "text": "Plain string answer"
+   }
+  ]
+ },
+ "letters.jsonl": {
+  "title": null,
+  "cwd": "/w/garden",
+  "messages": [
+   {
+    "role": "user",
+    "uuid": "00000000-0000-4000-8000-000000000008",
+    "ts": 1767323048000,
+    "text": "Kako čuvamo đubrivo i žbunje?"
+   },
+   {
+    "role": "assistant",
+    "uuid": "00000000-0000-4000-8000-000000009001",
+    "ts": 1767323101250,
+    "text": "U šupi, tab\there, quote \" slash / back \\ smile 😀 lone � end"
+   },
+   {
+    "role": "assistant",
+    "uuid": "00000000-0000-4000-8000-000000000009",
+    "ts": 1767323049000,
+    "text": "Šećer, Ćilim, Žaba, Đak — 日本 ✅"
+   }
+  ]
+ },
+ "long.jsonl": {
+  "title": null,
+  "cwd": "/w/garden",
+  "messages": [
+   {
+    "role": "user",
+    "uuid": "00000000-0000-4000-8000-000000000014",
+    "ts": 1767323054000,
+    "text": "Read the long log"
+   },
+   {
+    "role": "assistant",
+    "uuid": "00000000-0000-4000-8000-000000000016",
+    "ts": 1767323056000,
+    "text": "The log is fine."
+   },
+   {
+    "role": "user",
+    "uuid": "00000000-0000-4000-8000-000000000017",
+    "ts": 1767323057000,
+    "text": "What is on this picture?"
+   },
+   {
+    "role": "assistant",
+    "uuid": "00000000-0000-4000-8000-000000000018",
+    "ts": 1767323058000,
+    "text": "A shovel."
+   }
+  ]
+ },
+ "normal.jsonl": {
+  "title": "Watering the garden",
+  "cwd": "/w/garden",
+  "messages": [
+   {
+    "role": "user",
+    "uuid": "00000000-0000-4000-8000-000000000001",
+    "ts": 1767323041000,
+    "text": "How do we water the tomatoes?"
+   },
+   {
+    "role": "assistant",
+    "uuid": "00000000-0000-4000-8000-000000000005",
+    "ts": 1767323045000,
+    "text": "Use the drip valve in lib/water.js, function openValve."
+   },
+   {
+    "role": "user",
+    "uuid": "00000000-0000-4000-8000-000000000006",
+    "ts": 1767323046000,
+    "text": "And in winter?"
+   },
+   {
+    "role": "assistant",
+    "uuid": "00000000-0000-4000-8000-000000000007",
+    "ts": 1767323047000,
+    "text": "Close it.\nDrain the hose too."
+   }
+  ]
+ }
+}
