@@ -15,7 +15,7 @@
 .sax-note { font-size: var(--fs-xs); }
 .sax-cut { font-size: var(--fs-xs); }
 .sax-none .sax-msg, .sax-none .sax-pill { display: none; }
-.sax-msg { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 0 6px; height: 20px; border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; font-size: var(--fs-xs); cursor: pointer; opacity: 0; transition: opacity .12s; }
+.sax-msg { display: inline-flex; align-items: center; gap: 4px; margin: -2px 0 -2px auto; padding: 0 6px; height: 20px; border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; font-size: var(--fs-xs); cursor: pointer; opacity: 0; transition: opacity .12s; }
 .turn:hover .sax-msg, .sax-msg:focus-visible { opacity: .85; }
 .sax-msg:hover { background: var(--fill); opacity: 1; }
 .sax-pill { position: fixed; z-index: 55; display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-3); border: 1px solid var(--line2); border-radius: var(--r); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; cursor: pointer; box-shadow: var(--shadow); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
@@ -33,7 +33,7 @@
 .sax-foot .sp { flex: 1; }
 @media (max-width: 900px), (pointer: coarse) {
   .sax-pill { height: 40px; padding: 0 var(--sp-4); font-size: var(--fs-md); }
-  .sax-msg { opacity: .7; height: 28px; }
+  .sax-msg { opacity: .7; height: 28px; margin-block: -6px; }
   .sax-x { width: 36px; height: 36px; }
   .sax-pick, .sax-task-in { font-size: 16px; }
   .sax-ov { align-items: end; padding: 0; }

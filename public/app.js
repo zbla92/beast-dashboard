@@ -290,8 +290,8 @@ async function renderChatPane(force) {
   pane.classList.toggle('hidden', !on);
   if (!on) return;
   const opening = pane.dataset.name !== name;
-  if (opening) { pane.innerHTML = ''; delete pane.dataset.chat; pane.append(h('div', { class: 'dim', style: 'padding:20px' }, 'loading…')); pane.dataset.name = name; TERM.chatEv.key = ''; }
-  if (TERM.chatEv.inflight && !force) return;
+  if (opening) { pane.innerHTML = ''; delete pane.dataset.chat; pane.dataset.name = name; TERM.chatEv.key = ''; setTimeout(() => { if (pane.dataset.name === name && !pane.firstChild) pane.append(h('div', { class: 'dim', style: 'padding:20px' }, 'loading…')); }, 150); }
+  if (TERM.chatEv.inflight && !force && !opening) return;
   const req = TERM.chatEv.req = (TERM.chatEv.req || 0) + 1; TERM.chatEv.inflight = req;
   const run = cachedFirst(pane, name, opening ? TERM.chatN : 0, () => TERM.active === name && pane.dataset.name === name, ct => renderConversation(pane, name, ct, { n: TERM.chatN, more: () => { TERM.chatN = Math.min(200, TERM.chatN * 2); renderChatPane(true); }, refresh: () => renderChatPane(false) }));
   const t = await transcriptOf(name, TERM.chatN);
@@ -1566,17 +1566,22 @@ const loadDraft = n => { try { return localStorage.getItem(draftKey(n)) || ''; }
 const saveDraft = (n, v) => { try { if (v && v.trim()) localStorage.setItem(draftKey(n), v); else localStorage.removeItem(draftKey(n)); } catch {} };
 const NO_TRANSCRIPT = { total: 0, turns: [], size: 0, pending: null, empty: true };
 const CHAT_FIRST_N = 40, CHAT_READ_CAP_MS = 300;
-const TVER = new Map();
+const TVER = new Map(), TVER_MAX = 10;
 async function fetchTranscript(name, n) {
   const k = name + '|' + n; const had = TVER.get(k);
   const t = await api(`transcript/${encodeURIComponent(name)}?n=${n}${had ? '&v=' + encodeURIComponent(had.ver) : ''}`);
+  const got = t.same ? had : t;
+  TVER.delete(k);
+  if (got.ver) TVER.set(k, got);
+  if (TVER.size > TVER_MAX) TVER.delete(TVER.keys().next().value);
   if (t.same) return had;
-  if (t.ver) TVER.set(k, t); else TVER.delete(k);
   if (n === CHAT_FIRST_N && window.CHATS) CHATS.save(name, t, MY_VER);
   return t;
 }
 function cachedFirst(box, name, n, still, paint) {
-  const run = { open: !!window.CHATS && n === CHAT_FIRST_N, shown: false };
+  const held = TVER.get(name + '|' + n);
+  const run = { open: !held && !!window.CHATS && n === CHAT_FIRST_N, shown: !!held };
+  if (held) paint(held);
   if (run.open) CHATS.load(name, CHAT_READ_CAP_MS).then(ct => {
     if (!run.open || !ct || !still() || box.dataset.chat === name) return;
     try { paint(ct); } catch { CHATS.drop(name); box.replaceChildren(); delete box.dataset.chat; return; }
