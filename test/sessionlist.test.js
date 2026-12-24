@@ -1,0 +1,107 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const read = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
+const app = read('app.js'), railflat = read('f-railflat.js');
+const part = (from, to) => app.slice(app.indexOf(from), app.indexOf(to));
+const line = name => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
+const fn = name => app.match(new RegExp(`^function ${name}\\(.*?^\\}$`, 'ms'))?.[0] || '';
+
+class El {
+  constructor(tag) { this.tag = tag; this.nodeType = 1; this.childNodes = []; this.attrs = {}; this.className = ''; this.title = ''; this.style = {}; this.parent = null; this.on = {}; }
+  get children() { return this.childNodes.filter(c => c instanceof El); }
+  get classList() {
+    const list = () => this.className.split(' ').filter(Boolean);
+    return Object.assign(list(), { add: c => { if (!list().includes(c)) this.className = [...list(), c].join(' '); }, remove: c => { this.className = list().filter(x => x !== c).join(' '); } });
+  }
+  setAttribute(k, v) { if (k === 'title') this.title = v; else this.attrs[k] = v; }
+  addEventListener(type, f) { this.on[type] = f; }
+  append(...k) { for (const c of k) this.insertBefore(c, null); }
+  insertBefore(c, ref) { c.remove?.(); if (c instanceof El) c.parent = this; const i = ref ? this.childNodes.indexOf(ref) : -1; this.childNodes.splice(i < 0 ? this.childNodes.length : i, 0, c); }
+  remove() { if (!this.parent) return; this.parent.childNodes.splice(this.parent.childNodes.indexOf(this), 1); this.parent = null; }
+  replaceChildren(...k) { for (const c of this.children) c.parent = null; this.childNodes = []; this.append(...k); }
+  get outerHTML() { return `<${this.tag} class="${this.className}" title="${this.title}" ${JSON.stringify(this.attrs)}>${this.childNodes.map(c => c instanceof El ? c.outerHTML : c.text).join('')}</${this.tag}>`; }
+  querySelector(sel) { for (const c of this.children) { if (c.className.split(' ').includes(sel.slice(1))) return c; const d = c.querySelector(sel); if (d) return d; } return null; }
+}
+
+const boot = ({ narrow = false } = {}) => {
+  const rail = new El('div'), list = new El('div');
+  const media = { matches: narrow };
+  const ctx = vm.createContext({
+    FEAT: {}, S: { settings: {}, projects: [], runtime: { sessions: [] } }, TERM: { open: false, active: null, focus: false, showList: true }, PHONE_MQ: media, matchMedia: () => media,
+    document: { createElement: t => new El(t), createTextNode: text => ({ text }) }, $: s => s === '#rail-list' ? rail : list,
+    isNewChat: () => false, chatTitle: cl => cl.label, instOf: () => ({ wt: null, n: null }), home: p => p, ago: () => '1m', withoutLeadingPaths: s => s, orgGroups: items => [{ org: '', items }],
+    ico: () => new El('svg'), avatar: () => new El('span'), feat: () => [], openTerm: name => { ctx.opened.push(name); }, railMenu() {}, openMenu() {}, plusClaude() {}, renameDialog() {}, multiAcct: () => false, sessCount: () => ctx.S.runtime.sessions.length, opened: [],
+    termSessions: () => { const claude = ctx.S.runtime.sessions.map(s => ({ name: s.name, pid: 'p', project: 'proj', ports: [], claude: s.claude })); return { claude, dev: [], other: [], all: claude }; },
+  });
+  const h = part('const h = (tag', 'const esc =');
+  const words = line('plural') + '\n' + part('const STATUS_WORDS', '// which Claude on a project');
+  const kept = part('function syncChildren', 'const elapsedTxt');
+  vm.runInContext([h, words, kept, part("let railKey = ''", '// ---------- events ----------'), fn('renderSessionList'), railflat].join('\n'), ctx);
+  const chat = (name, key, label = name) => ({ name, claude: { label, state: 'working', since: 1, status: { key, agents: 0, commands: 0, queued: 0 } } });
+  return { ctx, rail, list, chat, show: (...sessions) => { ctx.S.runtime.sessions = sessions; vm.runInContext('renderRail()', ctx); } };
+};
+const rows = box => box.children.filter(c => c.className.split(' ').includes('rrow'));
+
+test('a changed chat leaves the other rows and its own unchanged parts in place', () => {
+  const { rail, show, chat } = boot();
+  show(chat('claude-a', 'working'), chat('claude-b', 'working'));
+  const [a, b] = rows(rail);
+  const icon = b.children[0], nameOfB = b.children[1], status = b.children[2], inside = [...a.children];
+  show(chat('claude-a', 'working'), chat('claude-b', 'permission'));
+  assert.strictEqual(rows(rail)[0], a);
+  assert.strictEqual(rows(rail)[1], b);
+  assert.deepStrictEqual(a.children, inside);
+  assert.strictEqual(b.children[0], icon);
+  assert.strictEqual(b.children[1], nameOfB);
+  assert.notStrictEqual(b.children[2], status);
+  assert.match(b.className, /st-permission/);
+});
+
+test('rows follow the given order, leave with their chat and open it', () => {
+  const { ctx, rail, show, chat } = boot();
+  show(chat('claude-b', 'working'));
+  const [b] = rows(rail);
+  show(chat('claude-a', 'working'), chat('claude-b', 'working'));
+  assert.strictEqual(rows(rail)[1], b);
+  show(chat('claude-a', 'working'));
+  assert.strictEqual(rows(rail).length, 1);
+  rows(rail)[0].on.click();
+  assert.deepStrictEqual([...ctx.opened], ['claude-a']);
+  show();
+  assert.deepStrictEqual(rail.children.map(c => c.className.split(' ')[0]), ['rempty']);
+});
+
+test('the hidden rail is not drawn, and is drawn when it shows again', () => {
+  const phone = boot({ narrow: true });
+  phone.show(phone.chat('claude-a', 'working'));
+  assert.strictEqual(phone.rail.children.length, 0);
+  const focus = boot();
+  Object.assign(focus.ctx.TERM, { open: true, focus: true });
+  focus.show(focus.chat('claude-a', 'working'));
+  assert.strictEqual(focus.rail.children.length, 0);
+  focus.ctx.TERM.focus = false;
+  focus.show(focus.chat('claude-a', 'working'));
+  assert.strictEqual(rows(focus.rail).length, 1);
+});
+
+test('a swiped row of the session list keeps its buttons through an update', () => {
+  const { ctx, list, chat } = boot({ narrow: true });
+  const draw = (...sessions) => { ctx.S.runtime.sessions = sessions; vm.runInContext('renderSessionList(termSessions())', ctx); };
+  draw(chat('claude-a', 'working'));
+  const card = list.children[0], row = card.children[0];
+  const swiped = new El('div'); swiped.className = 'gs-acts'; row.append(swiped); row.classList.add('gs-row');
+  draw(chat('claude-a', 'permission'));
+  assert.strictEqual(list.children[0], card);
+  assert.strictEqual(card.children[0], row);
+  assert.strictEqual(row.children.at(-1), swiped);
+  assert.match(row.className, /st-permission.* gs-row/);
+});
+
+test('the session list is drawn only while it shows on a narrow screen', () => {
+  assert.match(app, /if \(TERM\.showList && PHONE_MQ\.matches && \(force \|\| key !== TERM\.rowsKey\)\) \{ TERM\.rowsKey = key; renderSessionList\(S3\); \}/);
+  assert.match(app, /PHONE_MQ\.addEventListener\('change', \(\) => render\(\)\);/);
+});

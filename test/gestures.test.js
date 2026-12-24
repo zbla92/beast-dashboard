@@ -90,7 +90,7 @@ test('the row buttons come from the row menu, which cannot end a session', () =>
   assert.doesNotMatch(acts, /killSession|closeView/);
   assert.match(app, /openMenu\(ev, acts\(ev\.currentTarget\)\)/);
   assert.match(app, /row\._acts = acts;/);
-  assert.match(app, /list\.append\(.*\n  feat\('termRows'\);/);
+  assert.match(app, /keepRows\(\$\('#term-list'\), rows\);\n  feat\('termRows'\);/);
 });
 
 test('code, links and buttons keep their own hold, and Select text gives the text back', () => {

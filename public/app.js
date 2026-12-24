@@ -230,6 +230,8 @@ function gl(label, size = 14) {
 }
 // Terminal / Chat is ONE global switch for this device (Mac, phone …): every Claude session shows the same way.
 const IS_PHONE = matchMedia('(max-width: 900px)').matches;
+const PHONE_MQ = matchMedia('(max-width: 900px)');
+PHONE_MQ.addEventListener('change', () => render());
 const TERM = { open: false, active: null, draft: false, showList: false, listKey: '', view: {}, chatEv: {}, chatN: 40, born: new Map() };
 let CLAUDE_UPGRADING = false;   // mise upgrade claude in flight (see updateClaude)
 // A chat this tab just started (openTerm(name, { chat: true })) is opened before the state lists it: the server
@@ -240,7 +242,7 @@ const isChatSess = name => (claudeOf(name) || {}).mode === 'chat' || bornChat(na
 const chatMode = name => { const cl = claudeOf(name); return (cl ? cl.mode === 'chat' : bornChat(name)) && TERM.view[name] !== 'term'; };
 // Focus: hide the session list in the terminal panel (screen sharing) — per device, remembered
 TERM.focus = localStorage.getItem('bd.focus') === '1' && !IS_PHONE;   // focus mode is a desktop thing; on the phone the list must always be reachable
-function setFocus(on) { TERM.focus = on; localStorage.setItem('bd.focus', on ? '1' : '0'); document.body.classList.toggle('focus', on); renderTermPanel(true); }
+function setFocus(on) { TERM.focus = on; localStorage.setItem('bd.focus', on ? '1' : '0'); document.body.classList.toggle('focus', on); renderTermPanel(true); renderRail(); }
 // Full-width chat (Settings → Sessions): the chat spans the whole pane instead of the --chat-col column — per device,
 // remembered, and set before the first render so a wide chat never flashes narrow
 const chatWide = () => localStorage.getItem('bd.chatWide') === '1';
@@ -794,6 +796,31 @@ function claudeGroups(list) {
 function plusClaude(ev, pid) { ev.stopPropagation(); const p = pid && byId()[pid]; if (!p) return toast('no project for this session', 'err'); claudeMenu(ev, p); }
 // branch / worktree tag: a worktree gets its own colour and the path on hover
 const nice = n => n.startsWith('claude-') ? n.replace(/^claude-/, '').replace(new RegExp(acctSuffix() + '$'), m => m ? ' (' + acctL(m.slice(1)) + ')' : m) : n.startsWith('bd_') ? n.replace(/^bd_/, '').replace('__', ' · ') : n;
+function renderSessionList(S3) {
+  const L = FEAT.railflat;
+  const item = (it, kind) => {
+    const n = L.names(it, kind);
+    const sub = [quietText(it.claude), n.where].filter(Boolean).join(' · ');
+    const acts = btn => [
+      kind === 'claude' && it.pid ? { label: 'Another Claude on this project', short: 'New chat', icon: 'plus', onclick: () => plusClaude({ currentTarget: btn, stopPropagation() {} }, it.pid) } : null,
+      { label: 'Rename', icon: 'pencil', onclick: () => renameDialog(it.name) },
+    ].filter(Boolean);
+    const row = h('div', { class: 'titem ' + L.css(it, kind, TERM.active === it.name), onclick: () => openTerm(it.name), title: it.name, 'data-session': it.name },
+      L.icon(it, kind),
+      h('div', { class: 'tt' }, h('div', { class: 'tn' }, n.name), h('div', { class: 'ts' }, L.status(it), sub ? h('em', null, sub) : null)),
+      ...feat('termItem', it.name),
+      h('button', { class: 'tmore', title: 'session actions', 'aria-label': 'session actions', onclick: ev => { ev.stopPropagation(); openMenu(ev, acts(ev.currentTarget)); } }, ico('dots', 16)));
+    row._acts = acts;
+    return Object.assign(row, { _key: [kind, it.name, it.pid].join(), _status: statusKey(it.claude) });
+  };
+  const rows = L.sections(S3).flatMap(s => [
+    s.title ? Object.assign(h('div', { class: 'tsec' }, s.title), { _key: 'sec:' + s.title }) : null,
+    Object.assign(h('div', { class: 'tcard' }), { _key: 'card:' + s.kind + s.title, _rows: s.items.map(it => item(it, s.kind)) }),
+  ]).filter(Boolean);
+  if (!sessCount()) rows.push(Object.assign(h('div', { class: 'note', style: 'padding:12px' }, 'No tmux sessions. Start a Claude session from a project card (', ico('sparkle', 13), ' Claude ', ico('chevronDown', 11), ') or a dev server (', ico('play', 12), ').'), { _key: 'empty' }));
+  keepRows($('#term-list'), rows);
+  feat('termRows');
+}
 function renderTermPanel(force) {
   const el = $('#termpanel'); const live = sessCount(); $('#term-count').textContent = live;
   if (TERM.open && !document.body.classList.contains('term-open')) TERM.pageY = window.scrollY;   // body goes position:fixed -> remember where the page was
@@ -816,28 +843,10 @@ function renderTermPanel(force) {
   $('#term-new').classList.toggle('hidden', !TERM.draft);
   syncPane();
   feat('termShown');
-  if (!FEAT.railflat || (!force && key === TERM.listKey)) return;
+  if (!FEAT.railflat) return;
+  if (TERM.showList && PHONE_MQ.matches && (force || key !== TERM.rowsKey)) { TERM.rowsKey = key; renderSessionList(S3); }
+  if (!force && key === TERM.listKey) return;
   TERM.listKey = key;
-  const list = $('#term-list'); list.innerHTML = '';
-  const L = FEAT.railflat;
-  const item = (it, kind) => {
-    const n = L.names(it, kind);
-    const sub = [quietText(it.claude), n.where].filter(Boolean).join(' · ');
-    const acts = btn => [
-      kind === 'claude' && it.pid ? { label: 'Another Claude on this project', short: 'New chat', icon: 'plus', onclick: () => plusClaude({ currentTarget: btn, stopPropagation() {} }, it.pid) } : null,
-      { label: 'Rename', icon: 'pencil', onclick: () => renameDialog(it.name) },
-    ].filter(Boolean);
-    const row = h('div', { class: 'titem ' + L.css(it, kind, TERM.active === it.name), onclick: () => openTerm(it.name), title: it.name, 'data-session': it.name },
-      L.icon(it, kind),
-      h('div', { class: 'tt' }, h('div', { class: 'tn' }, n.name), h('div', { class: 'ts' }, L.status(it), sub ? h('em', null, sub) : null)),
-      ...feat('termItem', it.name),
-      h('button', { class: 'tmore', title: 'session actions', 'aria-label': 'session actions', onclick: ev => { ev.stopPropagation(); openMenu(ev, acts(ev.currentTarget)); } }, ico('dots', 16)));
-    row._acts = acts;
-    return row;
-  };
-  for (const s of L.sections(S3)) list.append(...(s.title ? [h('div', { class: 'tsec' }, s.title)] : []), h('div', { class: 'tcard' }, ...s.items.map(it => item(it, s.kind))));
-  feat('termRows');
-  if (!sessCount()) list.append(h('div', { class: 'note', style: 'padding:12px' }, 'No tmux sessions. Start a Claude session from a project card (', ico('sparkle', 13), ' Claude ', ico('chevronDown', 11), ') or a dev server (', ico('play', 12), ').'));
   const bar = $('#term-bar'); bar.innerHTML = '';
   const barAdd = (...xs) => bar.append(...xs.filter(x => x != null && x !== false)); // Element.append() would render a literal "null" for sessions without a project
   const act = S.runtime.sessions.find(s => s.name === TERM.active); const cl = act && act.claude;
@@ -1613,6 +1622,23 @@ function convTurn(turn, name, ctx = { session: name }) {
 function syncChildren(parent, items) {
   for (const el of [...parent.children]) if (!items.includes(el)) el.remove();
   items.forEach((el, i) => { if (parent.children[i] !== el) parent.insertBefore(el, parent.children[i] || null); });
+}
+function keepRow(old, row) {
+  const parts = [...row.children], sigs = parts.map(x => x.outerHTML), cls = row.className;
+  if (!old) return Object.assign(row, { _parts: parts, _sigs: sigs, _cls: cls });
+  const next = parts.map((x, i) => old._parts[old._sigs.indexOf(sigs[i])] || x);
+  if (old._cls !== cls) old.className = [cls, ...[...old.classList].filter(c => c.startsWith('gs-'))].join(' ');
+  if (old.title !== row.title) old.title = row.title;
+  syncChildren(old, [...next, ...[...old.children].filter(x => !old._parts.includes(x))]);
+  return Object.assign(old, { _parts: next, _sigs: sigs, _cls: cls, _status: row._status });
+}
+function keepRows(box, rows) {
+  const old = new Map([...box.children].map(x => [x._key, x]));
+  syncChildren(box, rows.map(row => {
+    const was = old.get(row._key), el = keepRow(was, row);
+    if (row._rows) keepRows(el, row._rows);
+    return el;
+  }));
 }
 const elapsedTxt = since => durTxt(Math.max(0, Date.now() - since));
 setInterval(() => { if (!document.hidden) for (const el of document.querySelectorAll('.wtimer[data-since]')) el.textContent = elapsedTxt(+el.dataset.since); }, 1000);
@@ -2691,21 +2717,22 @@ function renderFeatHome() {
 // Rebuilt only when something it shows changes (state, label, the open session, the minute), so hover never flickers.
 let railKey = '';
 function renderRail() {
-  const el = $('#rail-list'); if (!el || !FEAT.railflat) return;
+  const el = $('#rail-list'); if (!el || !FEAT.railflat || PHONE_MQ.matches || (TERM.open && TERM.focus)) return;
   const S3 = termSessions(); const act = TERM.open ? TERM.active : null; const min = Math.floor(Date.now() / 60000);
   const key = JSON.stringify([S.settings?.hiddenNav, act, min, S.projects.length, S3.all.map(x => [x.name, x.pid, x.claude?.state, stateKey(x.claude), x.claude?.needsYou, x.claude?.label, x.rename, x.claude?.title, x.claude?.firstPrompt, x.claude?.since, x.claude?.worktree?.name, x.claude?.settled?.at, x.claude?.settled?.until, x.project, x.label, x.current, x.cwd, x.ports.map(p => p.port)]), feat('termBarKey', act)]);
   if (key === railKey) return; railKey = key;
   const L = FEAT.railflat;
   const row = (it, kind) => {
     const n = L.names(it, kind);
-    return h('button', { class: 'rrow ' + L.css(it, kind, act === it.name), title: L.tip(it, kind), onclick: () => openTerm(it.name), oncontextmenu: ev => { ev.preventDefault(); railMenu(ev, it.name); } },
+    const btn = h('button', { class: 'rrow ' + L.css(it, kind, act === it.name), title: L.tip(it, kind), onclick: () => openTerm(it.name), oncontextmenu: ev => { ev.preventDefault(); railMenu(ev, it.name); } },
       L.icon(it, kind),
       h('span', { class: 'rnm' }, h('b', null, n.name), n.where ? h('em', null, n.where) : null),
       ...feat('termItem', it.name),
       L.status(it));
+    return Object.assign(btn, { _key: [kind, it.name, it.pid].join(), _status: statusKey(it.claude) });
   };
-  const out = L.sections(S3).flatMap(s => [s.title ? h('div', { class: 'rsec' }, s.title) : null, ...s.items.map(it => row(it, s.kind))]).filter(Boolean);
-  el.replaceChildren(...(out.length ? out : [h('div', { class: 'rempty' }, 'No sessions yet.')]));
+  const out = L.sections(S3).flatMap(s => [s.title ? Object.assign(h('div', { class: 'rsec' }, s.title), { _key: 'sec:' + s.title }) : null, ...s.items.map(it => row(it, s.kind))]).filter(Boolean);
+  keepRows(el, out.length ? out : [Object.assign(h('div', { class: 'rempty' }, 'No sessions yet.'), { _key: 'empty' })]);
 }
 
 // ---------- events ----------
