@@ -839,7 +839,7 @@ claude.onChange((ev, r, prev) => {
   setTimeout(tick, 150);
 });
 
-async function statsTick() { try { const s = await sys.sample(); try { const table = await probe.procs(); s.hogs = hogs.sample(Date.now(), table); } catch (e) { s.hogs = []; } sys.tempsSample(s); systemAlerts(s); broadcast('stats', s); } catch (e) { console.error('stats failed', e); } }
+async function statsTick() { try { const s = await sys.sample(); try { const table = await probe.procs(); s.hogs = hogs.sample(Date.now(), table, sys.gpuProcs()); } catch (e) { s.hogs = []; } sys.tempsSample(s); systemAlerts(s); broadcast('stats', s); } catch (e) { console.error('stats failed', e); } }
 // Phone buzz when the machine itself is in trouble: CPU too hot, memory nearly gone, a process pinning many cores for
 // a long time, the battery running low. Each alert at most once per 30 min (per process: once per its life; battery:
 // at 25 % and 10 % once per discharge, lib/batalert.js), under the 'system' toggle and its quiet hours.
