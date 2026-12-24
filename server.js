@@ -310,6 +310,11 @@ const setup = require('./lib/setup').createSetup({
   save: saveSettings,
   scan: () => setupScan.status(),
 });
+const recall = require('./lib/recall').createRecall({
+  state: path.join(STATE, 'recall'),
+  roots: () => Object.entries(search.roots()).filter(([, dir]) => fs.existsSync(dir)).map(([account, dir]) => ({ account, dir })),
+  skip: () => [specialists.root(), specialists.realRoot(false), require('os').tmpdir(), '/tmp', '/private/tmp'].filter(Boolean),
+});
 const analytics = require('./lib/analytics').createScanner({ limits: () => ({ accounts: limits.all() }), problems: problems.all });
 headless.onEvent(() => { if (!chatPushTimer) chatPushTimer = setTimeout(() => { chatPushTimer = null; tick(); }, 150); });
 
@@ -596,7 +601,7 @@ function backupState() {
   const day = dayWindow(0).key; if (lastBackupDay === day) return; lastBackupDay = day;
   const dir = path.join(__dirname, 'state-backups'); fs.mkdirSync(dir, { recursive: true });
   const out = path.join(dir, `state-${day}.tar.gz`); if (fs.existsSync(out)) return;
-  run('tar', ['-czf', out, '-C', path.join(__dirname, 'state'), '--exclude=logs', '--exclude=usage-cache.json', '--exclude=claude-lkg', '--exclude=*apns.env*', '--exclude=push-ios.json*', '.'], { timeout: 60000 }).then(r => {
+  run('tar', ['-czf', out, '-C', path.join(__dirname, 'state'), '--exclude=logs', '--exclude=usage-cache.json', '--exclude=claude-lkg', '--exclude=./recall', '--exclude=./memory.json*', '--exclude=*apns.env*', '--exclude=push-ios.json*', '.'], { timeout: 60000 }).then(r => {
     if (!r.ok && r.code !== 1) return console.error('backup failed', r.stderr);
     const files = fs.readdirSync(dir).filter(f => f.startsWith('state-')).sort(); while (files.length > 7) { try { fs.unlinkSync(path.join(dir, files.shift())); } catch {} }
   }).catch(e => console.error('backup:', e.message));
@@ -1332,7 +1337,8 @@ async function api(req, res, url) {
   }
   if (m === 'GET' && parts[0] === 'search') {
     const ctl = new AbortController(); res.on('close', () => ctl.abort());
-    return json(res, 200, await search.search(url.searchParams.get('q') || '', { signal: ctl.signal }));
+    const q = (url.searchParams.get('q') || '').trim(), found = q.length < 3 ? null : await recall.find(q);
+    return json(res, 200, found ? { q, hits: found.hits, files: found.files } : await search.search(q, { signal: ctl.signal }));
   }
   if (m === 'GET' && parts[0] === 'icon' && parts[1]) {
     let id; try { id = decodeURIComponent(parts[1]); } catch { return json(res, 400, { error: 'bad id' }); }
@@ -1806,6 +1812,7 @@ async function bindTailnet(port) {
   history.refresh(true).catch(e => console.error('history', e));
   specialistRuns.boot().then(() => training.boot()).then(() => specialistSkills.boot()).catch(e => console.error('specialists', e));
   setPace();   // starts at the calm pace; the first client speeds it up
+  recall.begin();
   planStore.watch(ev => { broadcast('plan', ev); planSweep(); });
   eventlog.log('dashboard-started', { version: VERSION, pid: process.pid });
   planSweep();

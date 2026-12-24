@@ -28,7 +28,7 @@ Optional, each one unlocks a feature and is skipped cleanly when missing:
 | `codex` 0.164 (`>= 0.164, < 0.165`) | chats on a Codex login, see [Codex logins](codex.md#setting-one-up). `./install.sh` does not install it; it only offers to link a Codex login's `AGENTS.md` and `skills` to your Claude rules and skills |
 | `jq` | smaller Claude hook payloads (falls back to a size cap) |
 | NVIDIA driver | the GPU tile (read through NVML by the Rust probe, `nvidia-smi` otherwise) |
-| `cargo` 1.78+ (Rust, via rustup) | the faster process probe — see [Configuration](configuration.md#process-probe-optional) |
+| `cargo` 1.82+ (Rust, via rustup) | the faster process probe, see [Configuration](configuration.md#process-probe-optional), and the search in [Memory](memory.md) |
 | `python3` | icon regeneration |
 | `mise` | the update button for a Claude Code that mise installed (`mise outdated claude`) |
 | `sudo` without a password for `rtcwake` and `systemd-run` | only for the optional Sleep button |
