@@ -2101,7 +2101,7 @@ function voiceButton(ta, chatKey) {
   async function wakeWhisper(my) {
     const note = t => { whisperNote = t; if (my === gen && ov) micStatus(!!(mr && mr.state === 'recording')); };
     const turnedOff = x => { if (!x || x.ok !== false) return false; whisperDown(); note(x.installed === false ? 'Whisper is not installed' : 'Whisper did not start'); return true; };
-    let j = null; try { j = await (await fetch('/api/transcribe?warm=1', { cache: 'no-store' })).json(); } catch {}
+    let j = null; try { j = await (await fetch('/api/transcribe/warm', { method: 'POST' })).json(); } catch {}
     if ((j && j.loaded) || turnedOff(j)) return;
     const w0 = Date.now(); note('Whisper waking');
     while (active && my === gen && Date.now() - w0 < 45000) {

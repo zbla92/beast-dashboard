@@ -52,9 +52,9 @@ if [ "${1:-}" = "--update" ]; then
   fi
   if [ -d state ]; then
     log "backing up state/"
-    mkdir -p state-backups
+    mkdir -p state-backups && chmod 700 state-backups
     BACKUP="state-backups/state-$(date +%F)-update-$(date +%H%M%S).tar.gz"
-    tar -czf "$BACKUP" -C state --exclude=logs --exclude=usage-cache.json --exclude=claude-lkg '--exclude=*apns.env*' '--exclude=push-ios.json*' --exclude=./recall . || true
+    tar -czf "$BACKUP" -C state --exclude=logs --exclude=usage-cache.json --exclude=claude-lkg '--exclude=*apns.env*' '--exclude=push-ios.json*' '--exclude=push.json*' --exclude=./recall . || true
     tar -tzf "$BACKUP" >/dev/null || { echo "Backing up state/ failed: ask the user."; exit 1; }
     echo "  $BACKUP"
   fi
@@ -66,7 +66,7 @@ fi
 if [ -n "$OTHER_FOLDER" ] && has_state "$SERVICE_DIR"; then
   if [ "${1:-}" = "--move" ]; then
     if has_state .; then
-      mkdir -p state-backups
+      mkdir -p state-backups && chmod 700 state-backups
       MOVED="state-backups/moved-$(date +%F)-$(date +%H%M%S)"
       mv state "$MOVED"
       echo "  this folder's own state/ is now in $MOVED"

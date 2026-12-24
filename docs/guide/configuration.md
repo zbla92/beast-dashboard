@@ -47,7 +47,8 @@ into it when idle, as before). If one device looks broken: ⚙ Settings → **Ca
 Clear**, or open `/?reset-cache`. Plain HTTP has no service worker and loads from the server as always.
 
 Nightly and before an update, `state/` is tarred into `state-backups/` (also gitignored) — download the latest from Settings.
-The Apple push key (`apns.env`) and the iPhones registered for it (`push-ios.json`) are left out: keep the `.p8` file.
+The Apple push key (`apns.env`) and the devices registered for push (`push-ios.json`, `push.json`) are left out: keep the
+`.p8` file, and turn push on again on each device after restoring a backup. Only your user can read both folders.
 **Keep both folders out of git**: `state/push.json` holds the VAPID private key and your push
 subscriptions.
 

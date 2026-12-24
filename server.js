@@ -4,7 +4,7 @@ const zlib = require('zlib');
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { run, readBody, corrupted, readJson, writeJson, flushCaches, dayWindow, STATE, ROOT, HOME } = require('./lib/util');
+const { run, readBody, corrupted, readJson, writeJson, lockDir, flushCaches, dayWindow, STATE, ROOT, HOME } = require('./lib/util');
 const { createWhisper } = require('./lib/whisper');
 const { createBundle } = require('./lib/ui-bundle');
 const settings = require('./lib/settings');
@@ -610,10 +610,11 @@ async function dailySummary() {
 let lastBackupDay = '';
 function backupState() {
   const day = dayWindow(0).key; if (lastBackupDay === day) return; lastBackupDay = day;
-  const dir = path.join(__dirname, 'state-backups'); fs.mkdirSync(dir, { recursive: true });
+  const dir = path.join(__dirname, 'state-backups'); fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const out = path.join(dir, `state-${day}.tar.gz`); if (fs.existsSync(out)) return;
-  run('tar', ['-czf', out, '-C', path.join(__dirname, 'state'), '--exclude=logs', '--exclude=usage-cache.json', '--exclude=claude-lkg', '--exclude=./recall', '--exclude=*apns.env*', '--exclude=push-ios.json*', '.'], { timeout: 60000 }).then(r => {
+  run('tar', ['-czf', out, '-C', path.join(__dirname, 'state'), '--exclude=logs', '--exclude=usage-cache.json', '--exclude=claude-lkg', '--exclude=./recall', '--exclude=*apns.env*', '--exclude=push-ios.json*', '--exclude=push.json*', '.'], { timeout: 60000 }).then(r => {
     if (!r.ok && r.code !== 1) return console.error('backup failed', r.stderr);
+    fs.chmodSync(out, 0o600);
     const files = fs.readdirSync(dir).filter(f => f.startsWith('state-')).sort(); while (files.length > 7) { try { fs.unlinkSync(path.join(dir, files.shift())); } catch {} }
   }).catch(e => console.error('backup:', e.message));
 }
@@ -1228,8 +1229,8 @@ async function api(req, res, url) {
     return files.zip(p.path, ps, res, ps.length === 1 ? path.basename(ps[0]) + '.zip' : `${p.name || p.id}-${dayWindow(0).key}-${ps.length}-items.zip`);
   }
   if (m === 'GET' && parts[0] === 'file' && !parts[1] && url.searchParams.get('p')) { // an uploaded attachment (only from <devRoot>/.pasted)
-    const base = pastedDir(); const fp = path.resolve(url.searchParams.get('p'));
-    if (!fp.startsWith(base + path.sep) || !fs.existsSync(fp) || !fs.statSync(fp).isFile()) return json(res, 404, { error: 'missing' });
+    let base, fp; try { base = fs.realpathSync(pastedDir()); fp = fs.realpathSync(path.resolve(url.searchParams.get('p'))); } catch { return json(res, 404, { error: 'missing' }); }
+    if (!fp.startsWith(base + path.sep) || !fs.statSync(fp).isFile()) return json(res, 404, { error: 'missing' });
     const ext = path.extname(fp).toLowerCase(); const type = MIME[ext] || ({ '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.pdf': 'application/pdf', '.csv': 'text/csv; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json' })[ext] || 'application/octet-stream';
     // an uploaded .html / .svg must not run script as the dashboard's origin: sandbox it (no scripts, opaque origin)
     res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=3600', ...(type === 'application/octet-stream' ? { 'content-disposition': 'attachment' } : {}), ...(/html|svg/.test(type) ? { 'content-security-policy': 'sandbox' } : {}) }); return fs.createReadStream(fp).on('error', () => res.destroy()).pipe(res);
@@ -1411,11 +1412,13 @@ async function api(req, res, url) {
   }
   if (m === 'GET' && parts[0] === 'version') return json(res, 200, { v: uiVersion(), deviceCache: deviceCache() });
   // speech-to-text: the recorded audio goes straight through to the local Whisper service (beast-whisper, GPU).
-  // It runs on demand: GET ?warm=1 (sent when the mic is pressed) starts it, it loads in ~2 s while you talk, and
+  // It runs on demand: POST /warm (sent when the mic is pressed) starts it, it loads in ~2 s while you talk, and
   // it exits by itself 1 min after the last use so the GPU isn't held at ~9 W all day.
   if (parts[0] === 'transcribe') {
-    if (m === 'GET') {
-      const current = await whisper.status(url.searchParams.get('warm') === '1');
+    const warm = m === 'POST' && parts[1] === 'warm';
+    if (m === 'GET' || warm) {
+      req.resume();
+      const current = await whisper.status(warm);
       return json(res, 200, current.loaded ? { ...current, exitIn: whisperInfo?.exitIn ?? null } : current);
     }
     if (m !== 'POST') return json(res, 405, { error: 'POST audio' });
@@ -1794,7 +1797,13 @@ async function api(req, res, url) {
   }
 }
 
+function pageCsp(req) {
+  const hosts = new Set([hostName(req.headers.host), settings.get().publicHost || TS_IP]);
+  const previews = [...hosts].filter(h => /^[\w.-]+$/.test(h || '')).map(h => ` http://${h}:*`).join('');
+  return ["default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "media-src 'self' blob:", `connect-src 'self'${previews}`, `frame-src 'self'${previews}`, "form-action 'self'", "object-src 'none'", "base-uri 'self'"];
+}
 async function handle(req, res) {
+  res.setHeader('x-content-type-options', 'nosniff');
   if (!allowed(req)) { res.writeHead(403); return res.end('forbidden (not localhost / tailnet)'); }
   if (!hostOk(req)) { res.writeHead(403); return res.end('forbidden (unknown Host — reach it by IP, localhost or *.ts.net, or add this name to allowedHosts in state/settings.json and restart)'); }
   let url; try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); return res.end('bad request'); }
@@ -1803,7 +1812,7 @@ async function handle(req, res) {
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     // nobody frames the dashboard: a hidden iframe on another site would turn clicks into taps on the emulator, merges … (clickjacking).
     // Test copies (BD_TEST) stay frameable — the screenshot kit wraps them in an iframe.
-    const csp = ["script-src 'self'", "object-src 'none'", "base-uri 'self'"];
+    const csp = pageCsp(req);
     if (!TEST || process.env.BD_BIND) { res.setHeader('x-frame-options', 'DENY'); csp.push("frame-ancestors 'none'"); }
     res.setHeader('content-security-policy', csp.join('; '));
     let f = url.pathname === '/' ? '/index.html' : url.pathname;
@@ -1834,6 +1843,7 @@ async function bindTailnet(port) {
 
 (async () => {
   const s = settings.get();
+  lockDir(STATE); lockDir(path.join(__dirname, 'state-backups'));
   await rescan();
   await sys.sample();
   await tick();

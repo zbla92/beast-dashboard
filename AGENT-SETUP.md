@@ -274,4 +274,4 @@ Rules for the update:
 A cleaned, general version of a personal setup: no hostnames, usernames, project names or runtime
 state. Org colours are hashed from the folder name, so any layout gets stable colours. `state/` and
 `state-backups/` are gitignored and must stay that way: `state/push.json` holds the **VAPID private
-key** and the browser push subscriptions, and the backups are tarballs of `state/`.
+key** and the browser push subscriptions, and the backups are tarballs of `state/` without the push files.

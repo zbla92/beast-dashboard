@@ -19,7 +19,7 @@ name="$(tailscale status --json | python3 -c 'import json,sys; print(json.load(s
 S=sudo; PORT=443
 if [ "$(uname)" = Darwin ]; then S=; PORT="${BD_HTTPS_PORT:-8443}"; fi
 if [ "${1:-}" = "off" ]; then
-  if [ "$(uname)" = Darwin ]; then tailscale serve --https="$PORT" --set-path /term off || true; tailscale serve --https="$PORT" off; else sudo tailscale serve reset; fi
+  if [ "$(uname)" = Darwin ]; then tailscale serve --https="$PORT" off; else sudo tailscale serve reset; fi
   echo "serve config removed"; exit 0
 fi
 if [ "$(uname)" = Darwin ]; then
@@ -34,6 +34,7 @@ else
     exit 1
   fi
 fi
+$S tailscale serve --https="$PORT" --set-path /term off >/dev/null 2>&1 || true
 echo "==> tailscale serve: / -> dashboard"
 # serve strips the mount path and prepends the target's path, and routes by Host header (the MagicDNS name)
 $S tailscale serve --bg --https="$PORT" --set-path / http://127.0.0.1:8787 >/dev/null

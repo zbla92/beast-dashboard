@@ -415,8 +415,8 @@ r="$(ap retry '{"session":"bad name;x"}')"; [ "$r" = 400 ] && ok "POST auth/retr
 r="$(ap nope '{}')"; [ "$r" = 404 ] && ok "POST auth/nope -> 404" || fail "POST auth/nope -> $r"
 
 echo "== guards"
-r="$(curl -s -m 5 "$B/api/transcribe?warm=1")"
-[ "$r" = '{"ok":false,"installed":false}' ] && ok "GET transcribe without a venv -> not installed, nothing started" || fail "GET transcribe without a venv -> $r"
+r="$(curl -s -m 5 -X POST "$B/api/transcribe/warm")"
+[ "$r" = '{"ok":false,"installed":false}' ] && ok "POST transcribe/warm without a venv -> not installed, nothing started" || fail "POST transcribe/warm without a venv -> $r"
 r="$(curl -s -m 2 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/octet-stream' -H "Origin: http://127.0.0.1:$PORT" --data-binary 'x' "$B/api/transcribe")"
 [ "$r" = 503 ] && ok "POST transcribe without a venv -> 503 at once" || fail "POST transcribe without a venv -> $r"
 post403() { local r; r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' "$@" -d '{"id":"nope"}' "$B/api/worktree-prune")"; [ "$r" = 403 ]; }

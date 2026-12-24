@@ -255,8 +255,8 @@ test('push.notify reaches iPhones without web subscriptions, and a failing APNs 
   await new Promise(ok => web.listen(0, '127.0.0.1', ok));
   t.after(() => web.close());
   const ecdh = crypto.createECDH('prime256v1');
-  push.subscribe({ endpoint: `https://127.0.0.1:${web.address().port}/x`, keys: { p256dh: ecdh.generateKeys('base64url'), auth: crypto.randomBytes(16).toString('base64url') } });
-  t.mock.method(https, 'request', (o, cb) => realRequest({ ...o, port: web.address().port }, cb));
+  push.subscribe({ endpoint: 'https://web.push.apple.com/x', keys: { p256dh: ecdh.generateKeys('base64url'), auth: crypto.randomBytes(16).toString('base64url') } });
+  t.mock.method(https, 'request', (o, cb) => realRequest({ ...o, hostname: '127.0.0.1', port: web.address().port }, cb));
   apns.notify = async () => { throw new Error('broken'); };
   assert.strictEqual((await push.notify(DATA)).results.length, 1);
   assert.strictEqual(hits, 1);
@@ -336,7 +336,7 @@ test('web and app devices are listed without endpoints, and only a delivered web
   fs.cpSync(path.join(__dirname, '..', 'lib'), path.join(dir, 'lib'), { recursive: true });
   const push = require(path.join(dir, 'lib', 'push.js'));
   const keys = () => ({ p256dh: crypto.createECDH('prime256v1').generateKeys('base64url'), auth: crypto.randomBytes(16).toString('base64url') });
-  const good = { endpoint: 'https://push.example/good-secret', keys: keys() }, bad = { endpoint: 'https://push.example/bad-secret', keys: keys() };
+  const good = { endpoint: 'https://fcm.googleapis.com/good-secret', keys: keys() }, bad = { endpoint: 'https://fcm.googleapis.com/bad-secret', keys: keys() };
   push.subscribe(good, 'iPhone'); push.subscribe(bad, 'Mac');
   t.mock.method(https, 'request', (o, cb) => ({
     on() {}, setTimeout() {},
