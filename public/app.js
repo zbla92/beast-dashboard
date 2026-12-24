@@ -1644,7 +1644,8 @@ function renderConversation(box, name, t, o) {
   const busy = lv ? lv.state === 'working' || !!lv.turn : cl.state === 'working' || cl.state === 'background' || !!t.pending; const justSent = (PENDING[name] || []).length > 0;
   const jobs = (S.claude?.schedule || []).filter(j => j.session === name && j.state !== 'done' && j.state !== 'failed');
   const compKey = [name, cl.account, cl.state, cl.model, cl.effort, canSwitchModel(cl), busy, justSent, jobs.map(j => j.id + j.state).join(','), followUp()].join('|');
-  const keptComp = same && box.querySelector('.cbox2'); const C = keptComp && keptComp.dataset.k === compKey ? keptComp._c : composer(box, name, cl, conv, scroller, o, busy, justSent, jobs, prevDraft, compKey);
+  const keptComp = same && box.querySelector('.cbox2'); const C = keptComp ? keptComp._c : composer(box, name, conv, scroller, prevDraft);
+  C.update(cl, o, busy, justSent, jobs, compKey);
   const queued = (S.claude?.schedule || []).filter(j => j.session === name && j.whenFree && j.state === 'waiting');
   for (const m of inbox.filter(starts)) if (!(lastUser && lastUser.text.trim() === m.text.trim() && (lastUser.ts || 0) >= m.at - 5000)) items.push(h('div', { class: 'turn user pending' }, h('div', { class: 'who' }, gl('❯ you'), hhmm(m.at), h('span', { class: 'dim' }, ' · sent')), userBody(m.text)));
   for (const pm of PENDING[name] || []) items.push(h('div', { class: 'turn user pending' }, h('div', { class: 'who' }, gl('❯ you'), h('span', { class: 'dim' }, ' sent')), userBody(pm.text)));
@@ -1661,13 +1662,12 @@ function renderConversation(box, name, t, o) {
   if (same) scroller.querySelector(':scope > .cbar').replaceWith(bar);
   else { scroller.append(bar, conv); dropZone(box, scroller); followChat(scroller, conv); FEAT.past.watch(box, scroller); }
   if (!keptComp) box.append(scroller, C.el);
-  else if (keptComp !== C.el) keptComp.replaceWith(C.el);
   const stk = FEAT.queue ? FEAT.queue.stack(name, { waiting: inbox.filter(m => !starts(m)), jobs: queued, C, refresh: o.refresh }) : null, oldStk = box.querySelector(':scope > .qstack');
   if (stk) { if (oldStk) oldStk.replaceWith(stk); else C.el.before(stk); } else if (oldStk) oldStk.remove();
   feat('composerShown', box);
   fillCtx(box);
   box.classList.remove('cdrop');
-  if (C.el !== keptComp) { C.grow(); if (hadFocus) C.ta.focus({ preventScroll: true }); }
+  if (!keptComp) { C.grow(); if (hadFocus) C.ta.focus({ preventScroll: true }); }
   if (atBottom) scroller.scrollTop = scroller.scrollHeight;
   setTimeout(() => { pinBottom(scroller); FEAT.past.check(box); FEAT.past.measure(scroller); }, 0);
 }
@@ -1682,10 +1682,11 @@ function showCursor(ta) {
   ta.after(copy); const top = at.offsetTop, bottom = top + at.offsetHeight; copy.remove();
   if (top < ta.scrollTop) ta.scrollTop = top; else if (bottom > ta.scrollTop + ta.clientHeight) ta.scrollTop = bottom - ta.clientHeight;
 }
-function composer(box, name, cl, conv, scroller, o, busy, justSent, jobs, prevDraft, compKey) {
+function composer(box, name, conv, scroller, prevDraft) {
+  let cl, o, busy, justSent, jobs, pick, first, second, shBar, live;
   const stop = async () => { if (cl.mode !== 'chat') { toast('stop it in its terminal'); return; } const waiting = waitingIn(liveOf(name)).length; try { await api('key', { session: name, key: 'esc' }); } catch {} ta.focus(); toast(waiting ? `stopped — ${waiting} waiting message${waiting > 1 ? 's go' : ' goes'} to Claude next` : 'stopped'); setTimeout(o.refresh, 600); };
   // reply box: textarea that grows to 6 lines; Enter sends, Shift+Enter = newline; Esc button interrupts Claude
-  const ta = h('textarea', { class: 'creply', rows: 1, placeholder: cl.mode === 'chat' && cl.state === 'permission' ? 'answer above, or type a message…' : cl.state === 'permission' ? 'y / n, or type…' : isCodexChat(cl) ? 'Message Codex…' : 'Message Claude…', title: 'Enter sends · Shift+Enter = new line', name: 'chatsearch', autocomplete: 'off', autocapitalize: 'sentences', spellcheck: true });
+  const ta = h('textarea', { class: 'creply', rows: 1, title: 'Enter sends · Shift+Enter = new line', name: 'chatsearch', autocomplete: 'off', autocapitalize: 'sentences', spellcheck: true });
   ta.value = prevDraft;
   if (IS_PHONE) new ResizeObserver(() => { if (document.activeElement === ta && document.body.classList.contains('kb-open')) showCursor(ta); }).observe(ta);
   let syncAct = () => {};
@@ -1699,18 +1700,13 @@ function composer(box, name, cl, conv, scroller, o, busy, justSent, jobs, prevDr
     try { const r = await (FEAT.specialists?.sendCall(name, v) || api('send', { session: name, text: v })); if (r && r.id) pm.id = r.id; } catch (e) { toast(e.message, 'err'); echo.remove(); PENDING[name] = PENDING[name].filter(x => x !== pm); ta.value = typed; grow(); FEAT.quotes?.restore(name, chips); FEAT.plan2?.answersBack(chips); }
     for (const ms of [400, 1200, 2500, 5000]) setTimeout(o.refresh, ms); };
   ta.addEventListener('input', grow);
-  const busyNow = isBusy(cl);
   const queue = async () => { if (shellMode()) return runShell(); const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) { toast('type the message first'); ta.focus(); return; } const chips = FEAT.quotes?.take(name, typed); ta.value = ''; grow();
     try { await api('schedule', { session: name, at: Date.now(), prompts: [v], whenFree: true }); toast('queued — goes out when Claude is free', 'ok'); } catch (e) { ta.value = typed; grow(); FEAT.quotes?.restore(name, chips); toast(e.message, 'err'); } };
-  const pick = cl.mode === 'chat' && (busy || busyNow) ? followUp() : null;
-  const sj = jobs.filter(j => !(j.whenFree && j.state === 'waiting'));
-  const first = pick === 'queue' ? queue : send, second = pick === 'queue' ? send : queue;
   ta.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); (pick && ev.altKey ? second : first)(); } else if (ev.key === 'Escape' && (busy || justSent)) { ev.preventDefault(); stop(); } });
   const keepFocus = ev => ev.preventDefault();
-  const sendBtn = h('button', { class: 'btn primary csend', title: pick === 'queue' ? 'queue it for after this turn (Enter)' : pick ? 'send now — Claude reads it at its next step (Enter)' : 'send (Enter)', onmousedown: keepFocus, onclick: first }, ico('send', 16));
-  const stopBtn = busy || busyNow || justSent ? h('button', { class: 'btn csend cstop', title: 'stop Claude (Escape)', onmousedown: keepFocus, onclick: stop }, h('i', { class: 'cstop-sq' })) : null;
-  const shBar = FEAT.shell?.bar(name, cl);
-  syncAct = () => { if (shBar) el.classList.toggle('shellmode', shBar.sync(ta.value)); if (!stopBtn) return; const empty = !ta.value.trim() && !FEAT.quotes?.has(name); stopBtn.classList.toggle('hidden', !empty); sendBtn.classList.toggle('hidden', empty); };
+  const sendBtn = h('button', { class: 'btn primary csend', onmousedown: keepFocus, onclick: () => first() }, ico('send', 16));
+  const stopBtn = h('button', { class: 'btn csend cstop', title: 'stop Claude (Escape)', onmousedown: keepFocus, onclick: stop }, h('i', { class: 'cstop-sq' }));
+  syncAct = () => { el.classList.toggle('shellmode', !!shBar && shBar.sync(ta.value)); const empty = live && !ta.value.trim() && !FEAT.quotes?.has(name); stopBtn.classList.toggle('hidden', !empty); sendBtn.classList.toggle('hidden', empty); };
   // 📎 attach: any file (photo / screenshot downscaled, everything else as-is) -> ~/dev/.pasted -> its path goes into the message (Claude reads it)
   const fileIn = h('input', { type: 'file', multiple: true, style: 'display:none' });
   const drawable = new Map();
@@ -1732,15 +1728,33 @@ function composer(box, name, cl, conv, scroller, o, busy, justSent, jobs, prevDr
   const mic = voiceButton(ta, name);
   conv.classList.toggle('focus', CHAT.focus && !box.closest('#drawer'));
   const keys = h('div', { class: 'ckeys' }, attach, drawBtn, fileIn);
-  const sjobs = sj.length ? h('span', { class: 'sjobs' }, sj.map(j => j.resume ? j.state !== 'waiting' ? null : h('span', { class: 'sjob resume', title: 'sends "continue" when the usage limit resets, if nothing was sent before that' }, ico('clock', 12), ' Resumes at ' + (j.at - Date.now() < 86400e3 ? new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date(j.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })), h('button', { class: 'x', title: 'cancel the auto-resume', onclick: () => api('schedule-remove', { id: j.id }).catch(e => toast(e.message, 'err')) }, 'Cancel')) : h('span', { class: 'sjob', title: j.prompts.join('\n\n') }, ico('clock', 12), ' ', j.whenFree ? 'when free' : new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), j.prompts.length > 1 ? ` ×${j.prompts.length}` : '', j.state === 'running' || j.state === 'sent' ? ' · ' + j.state : '', h('button', { class: 'x', title: 'remove', onclick: () => api('schedule-remove', { id: j.id }) }, ico('x', 11))))) : null;
-  const acctTag = cl.account && multiAcct() ? h('span', { class: 'tacc ' + cl.account, title: (isCodexLogin(cl.account) ? 'Codex login: ' : 'Claude Code account: ') + acct(cl.account) }, acctName(cl.account)) : null;
-  const svc = isCodexChat(cl) ? ['gpt', 'Codex'] : ['claude', 'Claude'];
-  const svcTag = cl.apiProvider ? null : h('span', { class: 'csvc ' + svc[0], role: 'img', title: `this chat runs ${svc[1]}`, 'aria-label': svc[1] }, ico(svc[0], 16));
-  const el = h('div', { class: 'cbox2', 'data-k': compKey }, h('div', { class: 'cfield', onclick: ev => { if (ev.target === ev.currentTarget || ev.target.classList.contains('cline') || ev.target.classList.contains('cfoot')) ta.focus(); } }, shBar && shBar.el,
-    h('div', { class: 'cline' }, keys, ta, h('div', { class: 'cacts' }, mic, stopBtn, sendBtn)),
-    h('div', { class: 'cfoot' }, cl.state ? modelPicker(name, cl) : null, sjobs, svcTag, acctTag, h('span', { class: 'cctx' }))));
-  syncAct();
-  el._c = { el, ta, grow, stop, attachFiles, sync: () => syncAct(), enter: alt => { if (shellMode()) { ta.focus(); return; } (pick && alt ? second : first)(); } };
+  const acts = h('div', { class: 'cacts' }, mic), foot = h('div', { class: 'cfoot' }), ctx = h('span', { class: 'cctx' });
+  const field = h('div', { class: 'cfield', onclick: ev => { if (ev.target === ev.currentTarget || ev.target.classList.contains('cline') || ev.target.classList.contains('cfoot')) ta.focus(); } },
+    h('div', { class: 'cline' }, keys, ta, acts), foot);
+  const el = h('div', { class: 'cbox2' }, field);
+  const update = (nextCl, nextO, nextBusy, nextJustSent, nextJobs, compKey) => {
+    cl = nextCl; o = nextO; busy = nextBusy; justSent = nextJustSent; jobs = nextJobs;
+    if (el.dataset.k === compKey) return;
+    el.dataset.k = compKey;
+    const busyNow = isBusy(cl);
+    pick = cl.mode === 'chat' && (busy || busyNow) ? followUp() : null;
+    first = pick === 'queue' ? queue : send; second = pick === 'queue' ? send : queue;
+    live = busy || busyNow || justSent;
+    delete ta.dataset.spLock; ta.disabled = sendBtn.disabled = stopBtn.disabled = false;
+    ta.placeholder = cl.mode === 'chat' && cl.state === 'permission' ? 'answer above, or type a message…' : cl.state === 'permission' ? 'y / n, or type…' : isCodexChat(cl) ? 'Message Codex…' : 'Message Claude…';
+    sendBtn.title = pick === 'queue' ? 'queue it for after this turn (Enter)' : pick ? 'send now — Claude reads it at its next step (Enter)' : 'send (Enter)';
+    syncChildren(acts, [mic, live ? stopBtn : null, sendBtn].filter(Boolean));
+    shBar?.el.remove(); shBar = FEAT.shell?.bar(name, cl);
+    if (shBar) field.prepend(shBar.el);
+    const sj = jobs.filter(j => !(j.whenFree && j.state === 'waiting'));
+    const sjobs = sj.length ? h('span', { class: 'sjobs' }, sj.map(j => j.resume ? j.state !== 'waiting' ? null : h('span', { class: 'sjob resume', title: 'sends "continue" when the usage limit resets, if nothing was sent before that' }, ico('clock', 12), ' Resumes at ' + (j.at - Date.now() < 86400e3 ? new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date(j.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })), h('button', { class: 'x', title: 'cancel the auto-resume', onclick: () => api('schedule-remove', { id: j.id }).catch(e => toast(e.message, 'err')) }, 'Cancel')) : h('span', { class: 'sjob', title: j.prompts.join('\n\n') }, ico('clock', 12), ' ', j.whenFree ? 'when free' : new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), j.prompts.length > 1 ? ` ×${j.prompts.length}` : '', j.state === 'running' || j.state === 'sent' ? ' · ' + j.state : '', h('button', { class: 'x', title: 'remove', onclick: () => api('schedule-remove', { id: j.id }) }, ico('x', 11))))) : null;
+    const acctTag = cl.account && multiAcct() ? h('span', { class: 'tacc ' + cl.account, title: (isCodexLogin(cl.account) ? 'Codex login: ' : 'Claude Code account: ') + acct(cl.account) }, acctName(cl.account)) : null;
+    const svc = isCodexChat(cl) ? ['gpt', 'Codex'] : ['claude', 'Claude'];
+    const svcTag = cl.apiProvider ? null : h('span', { class: 'csvc ' + svc[0], role: 'img', title: `this chat runs ${svc[1]}`, 'aria-label': svc[1] }, ico(svc[0], 16));
+    foot.replaceChildren(...[cl.state ? modelPicker(name, cl) : null, sjobs, svcTag, acctTag, ctx].filter(Boolean));
+    const top = ta.scrollTop; grow(); ta.scrollTop = top;
+  };
+  el._c = { el, ta, grow, stop, attachFiles, update, sync: () => syncAct(), enter: alt => { if (shellMode()) { ta.focus(); return; } (pick && alt ? second : first)(); } };
   dropZone(box, el);
   return el._c;
 }
