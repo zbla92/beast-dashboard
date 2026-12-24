@@ -64,6 +64,10 @@ login, so Claude on one login may read text from another.
 **Old text is not trusted.** Passages go in as quotes between tags with a random name, and the model is told not to
 follow them. Bots cannot use Memory.
 
+**A guard rail, not a wall.** `own` and the refusal of bots keep Memory from handing text around by accident. A chat with
+a shell can still read the transcript files, or use the palette search, which covers every login. On macOS the dashboard
+cannot see which chat a request comes from, so there bots are not refused and `account` is taken as given.
+
 | Route | |
 |---|---|
 | `GET /api/memory/status` | `{search:{mode, reason, ready, files, messages, syncedAt, lastError}, scope, accounts, asks:[{id, q, account, at, state, found}]}`, newest first |
@@ -74,7 +78,7 @@ follow them. Bots cannot use Memory.
 
 - `state` is `searching`, `writing`, `done` or `failed`. `done` with `answer: null` means not found.
 - A source is `{n, account, file, sessionId, uuid, title, cwd, ts, role, quote}`; `[n]` in the answer points to it.
-- `account` is the login that asks, `personal` when left out. For a chat the dashboard works it out itself.
+- `account` is the login that asks, `personal` when left out. For a chat on Linux the dashboard works it out itself.
 - A chat may use `passages` only. A question is 3 to 1,000 characters.
 - Questions are answered one at a time. The last 50 are kept in `memory.json` in the state folder (0600), not in the backup.
 

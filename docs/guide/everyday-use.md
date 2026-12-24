@@ -125,6 +125,15 @@ meantime, that edit goes too; the question before it says so.
 **Code** in the menu shows the same for all your repositories at once: what is not committed, what is not pushed. You can
 stage, commit and push from there.
 
+## Ask your old chats
+
+**Memory** answers a question from every conversation on the machine: *how did we fix the push that came twice?* The
+answer names its sources, and a tap on one opens that chat at that message. When nothing in your chats answers it, it
+says so. Open it from the menu, or type `? your question` in ⌘K and take the first row.
+
+It uses two short model calls per question and needs a small search program, built once: see [Memory](memory.md).
+Chats look things up on their own with `bd-recall`.
+
 ## Bigger work: plans
 
 ![A plan beside the chat: steps, and one open question](../screenshots/plan-panel.png)
