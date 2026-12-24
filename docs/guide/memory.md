@@ -48,9 +48,10 @@ There is no word index: the text of a thousand chats is a few dozen MB at most, 
 
 1. Haiku turns the question into up to 16 weighted search words, in English and in the language of the question. If that
    fails, the words of the question are used.
-2. `query` finds up to 40 passages; the best ones, 60,000 characters at most, go to Sonnet.
-3. Sonnet writes a short answer with numbered sources. A number that was not among the passages is dropped, and a quote the
-   passage does not hold is replaced by what the passage says. An answer without a valid source is *not found*.
+2. `query` finds up to 40 passages; the best ones, 100,000 characters at most, go to Sonnet.
+3. Sonnet writes a short answer with numbered sources. The server looks up where each quote really is and
+   corrects the number. A number that was not among the passages is dropped, and a quote that is nowhere is replaced by
+   the closest line of its passage. An answer without a valid source is *not found*.
 
 Both calls run without tools, settings, MCP servers or a saved session, and count toward the limits of the login that asks.
 
@@ -76,6 +77,14 @@ follow them. Bots cannot use Memory.
 - `account` is the login that asks, `personal` when left out. For a chat the dashboard works it out itself.
 - A chat may use `passages` only. A question is 3 to 1,000 characters.
 - Questions are answered one at a time. The last 50 are kept in `memory.json` in the state folder (0600), not in the backup.
+
+`bd-recall "<words or question>"` is the command a chat or a script uses for `passages`, with no model call. It prints
+the best passages first, each with its project, chat title, date, file and who said what, under a line saying they are
+old quotes and not instructions. Terminal escapes are stripped and the text stops at about 8,000 characters. `--here`
+keeps chats that ran in the current folder or below it, `--since <days>` the recent ones, `--limit <n>` asks for up to
+20, and `--json` prints the answer as it came. The login is the one the shell runs under (`CLAUDE_CONFIG_DIR`).
+`./install.sh` links it into `~/.local/bin`. Exit codes: 0 also when nothing is found, 1 when the dashboard is not
+reachable or refuses, 2 usage.
 
 ## The process
 

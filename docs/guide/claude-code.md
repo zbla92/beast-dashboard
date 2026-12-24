@@ -109,6 +109,8 @@ It prints the final text on stdout and nothing else, so the bot's work stays out
 outlives `--timeout` (default 900 s) keeps going; `bd-bot --wait <runId>` picks it up. `--no-wait` prints the run id only.
 Exit codes: 0 ok, 1 run error, 2 usage, 3 dashboard unreachable, 4 timed out. `./install.sh` links both names next to `bd-chat`.
 
+To look something up in old chats, use `bd-recall "<words>"`; see [Memory](memory.md#ask).
+
 Don't start a chat any other way. A `claude-chat-*` tmux session made by hand, or by loading the dashboard's `lib/`
 code in another process, runs the chat runner, but the dashboard never records it as a chat and shows it only as a
 read-only pane.

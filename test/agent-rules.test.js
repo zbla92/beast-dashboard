@@ -33,7 +33,7 @@ test('the guide has three sets, each between its own markers with no code fence 
 });
 
 test('each set covers its topics', () => {
-  for (const topic of ['.pasted', 'plan new', 'Stop and ask']) assert.ok(dashboard.includes(topic), topic);
+  for (const topic of ['.pasted', 'plan new', 'bd-recall', 'Stop and ask']) assert.ok(dashboard.includes(topic), topic);
   for (const topic of ['model', 'compact']) assert.ok(context.includes(topic), topic);
   for (const topic of ['comments', 'Edit']) assert.ok(code.includes(topic), topic);
 });

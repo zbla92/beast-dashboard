@@ -314,6 +314,15 @@ test('the bd-wait command is linked next to bd-chat and taken out by --remove', 
   assert.throws(() => fs.lstatSync(link));
 });
 
+test('the bd-recall command is linked next to bd-chat and taken out by --remove', t => {
+  const h = home(t);
+  const link = path.join(h, '.local', 'bin', 'bd-recall');
+  go(h, { plans: false });
+  assert.equal(fs.readlinkSync(link), path.join(ROOT, 'bin', 'bd-recall'));
+  go(h, { remove: true });
+  assert.throws(() => fs.lstatSync(link));
+});
+
 test('the bd-secret, bd-sudo and bd-report commands are linked next to bd-chat and taken out by --remove', t => {
   const h = home(t);
   go(h, { plans: false });

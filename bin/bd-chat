@@ -89,7 +89,7 @@ async function main(argv, env, io) {
   return 0;
 }
 
-module.exports = { main, parse, dashPort, currentAccount };
+module.exports = { main, parse, dashPort, currentAccount, post };
 
 if (require.main === module) {
   const io = { out: s => console.log(s), err: s => console.error(s), stdin: () => fs.readFileSync(0, 'utf8'), cwd: process.cwd() };
