@@ -6,7 +6,7 @@ process.stdin.on('data', d => chunks.push(d));
 process.stdin.on('end', () => {
   const prompt = chunks.join('');
   const words = process.argv.includes('haiku');
-  const first = (/n="1"[\s\S]*?ASSISTANT: ([^\n]+)/.exec(prompt) || [])[1];
-  const answer = words ? { words: [] } : first ? { found: true, answer: `This is what the chat said: **${first.slice(0, 80)}** [1]`, sources: [{ n: 1, quote: first.slice(0, 120) }] } : { found: false, answer: '', sources: [] };
+  const first = (/n="101"[\s\S]*?ASSISTANT: ([^\n]+)/.exec(prompt) || [])[1];
+  const answer = words ? { words: [] } : first ? { found: true, answer: `This is what the chat said: **${first.slice(0, 80)}** [101]`, sources: [{ n: 101, quote: first.slice(0, 120) }] } : { found: false, answer: '', sources: [] };
   setTimeout(() => process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: '', structured_output: answer }) + '\n'), +process.env.FAKE_MEMORY_MS || 0);
 });
