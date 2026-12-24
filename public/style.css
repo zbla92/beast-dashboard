@@ -989,6 +989,13 @@ body.term-open .rail .navb.on .ico { color: inherit; opacity: .85; }
 .askopt.cur { border-color: color-mix(in srgb, var(--signal) 70%, transparent); background: color-mix(in srgb, var(--signal) 10%, transparent); }
 .askother { width: 100%; }
 .askrow { display: flex; gap: 8px; flex-wrap: wrap; }
+.askgrant { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-xs); }
+.askgrant .mono { overflow-wrap: anywhere; }
+@media (hover: hover) and (pointer: fine) {
+  #term-chat .reqs > .rq:first-child [data-k]::before { content: attr(data-k); flex: none; min-width: 16px; padding: 0 4px; border: 1px solid var(--line2); border-radius: var(--r-sm); font: 400 var(--fs-2xs)/15px var(--mono); text-align: center; opacity: .7; }
+  #term-chat .reqs > .rq:first-child .askopt[data-k]::before { position: absolute; top: 8px; right: 8px; }
+  #term-chat .reqs > .rq:first-child .askopt[data-k] { position: relative; padding-right: 34px; }
+}
 .turn.ask .askplan { max-height: 50vh; overflow: auto; }
 .turn.ask.busy { opacity: .6; pointer-events: none; }
 .turn .who .steer { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-size: var(--fs-xs); color: var(--muted); }

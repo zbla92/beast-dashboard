@@ -1671,7 +1671,7 @@ async function api(req, res, url) {
       if (!isChat(b.session)) return json(res, 404, { error: 'not a chat session' });
       const answerHeld = credentialRefusal(b.session, [b.message, ...(b.answers && typeof b.answers === 'object' ? Object.entries(b.answers).flat().map(String) : [])]);
       if (answerHeld) return json(res, answerHeld.status, { ok: false, error: answerHeld.error });
-      const r = await headless.answer(b.session, b.rid, b.decision, b.answers, b.message); setTimeout(tick, 300); return json(res, r.ok ? 200 : 409, r);
+      const r = await headless.answer(b.session, b.rid, b.decision, b.answers, b.message, b.scope); setTimeout(tick, 300); return json(res, r.ok ? 200 : 409, r);
     }
     case 'hl-shell': case 'hl-shell-stop': case 'hl-shell-drop': {
       const isCmd = parts[0] === 'hl-shell', cmd = typeof b.cmd === 'string' ? b.cmd.trim() : '';

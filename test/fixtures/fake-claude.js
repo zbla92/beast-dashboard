@@ -98,10 +98,10 @@ async function turn(text, uuid, content = text) {
     return done();
   }
   if (text === 'perm') {
-    const r = await ask({ tool_name: 'Write', display_name: 'Write', tool_use_id: 'tw', input: { file_path: '/tmp/x.txt', content: 'hi' }, permission_suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] });
+    const r = await ask({ tool_name: 'Write', display_name: 'Write', tool_use_id: 'tw', input: { file_path: '/tmp/x.txt', content: 'hi' }, permission_suggestions: process.env.FAKE_SUGGEST ? JSON.parse(process.env.FAKE_SUGGEST) : [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] });
     tool('tw', 'Write', { file_path: '/tmp/x.txt', content: 'hi' });
     toolResult('tw', r.behavior === 'deny' ? r.message : 'written', r.behavior === 'deny');
-    await say(r.behavior === 'deny' ? 'denied: ' + r.message : 'written');
+    await say(r.behavior === 'deny' ? 'denied: ' + r.message : 'written' + (r.updatedPermissions ? ' ' + JSON.stringify(r.updatedPermissions) : ''));
     return done();
   }
   const dirs = process.argv.flatMap((a, i) => a === '--add-dir' ? [process.argv[i + 1]] : []);

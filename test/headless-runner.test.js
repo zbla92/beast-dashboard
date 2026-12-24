@@ -124,12 +124,45 @@ test('a permission denied with a message reaches claude as the tool error', asyn
   const r = runner(t); const k = await client(t, r.sock);
   await k.op({ op: 'send', text: 'perm' });
   const p = await k.until(e => e.ev === 'pending');
-  assert.strictEqual(p.req.kind, 'permission'); assert.strictEqual(p.req.what, 'Write x.txt'); assert.strictEqual(p.req.suggestions[0].mode, 'acceptEdits');
+  assert.strictEqual(p.req.kind, 'permission'); assert.strictEqual(p.req.what, 'Write x.txt'); assert.strictEqual(p.req.grant, undefined, 'a chat without limits is never offered a stricter mode');
   await k.op({ op: 'answer', rid: p.req.rid, decision: 'deny', message: 'not now' });
   await k.until(e => e.ev === 'result');
   assert.strictEqual(k.text(), 'denied: not now');
   assert.ok(k.evs.some(e => e.ev === 'tool-done' && e.error));
 });
+
+test('allow for this chat hands claude its own suggestion, always with the session as destination', async t => {
+  const r = runner(t, 'new', { FAKE_SUGGEST: JSON.stringify([{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm test' }], behavior: 'allow', destination: 'localSettings' }]) }); const k = await client(t, r.sock);
+  await k.op({ op: 'send', text: 'perm' });
+  const p = await k.until(e => e.ev === 'pending');
+  const session = [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm test' }], behavior: 'allow', destination: 'session' }];
+  assert.deepStrictEqual(p.req.grant, session);
+  await k.op({ op: 'answer', rid: p.req.rid, decision: 'allow', scope: 'session' });
+  await k.until(e => e.ev === 'result');
+  assert.strictEqual(k.text(), 'written ' + JSON.stringify(session));
+  const again = await k.op({ op: 'answer', rid: p.req.rid, decision: 'allow', scope: 'session' });
+  assert.deepStrictEqual([again.ev, again.error], ['error', 'no such request']);
+});
+
+test('a chat that asks for edits is offered accepting them until it restarts', async t => {
+  const r = runner(t, 'new', {}, ['--permission-mode', 'manual']); const k = await client(t, r.sock);
+  await k.op({ op: 'send', text: 'perm' });
+  const p = await k.until(e => e.ev === 'pending');
+  assert.deepStrictEqual(p.req.grant, [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }]);
+});
+
+for (const [what, list] of [['missing', null], ['empty', []], ['of an unknown type', [{ type: 'grantAll' }]], ['that turns permissions off', [{ type: 'setMode', mode: 'bypassPermissions', destination: 'session' }]],
+  ['with a broken rule', [{ type: 'addRules', rules: [{ ruleContent: 'x' }], behavior: 'allow' }]], ['that is half odd', [{ type: 'setMode', mode: 'acceptEdits' }, { type: 'addRules', rules: [{ toolName: 'Bash' }], behavior: 'deny' }]]])
+  test(`a suggestion ${what} offers no grant, and asking for one is refused while Allow still works`, async t => {
+    const r = runner(t, 'new', { FAKE_SUGGEST: JSON.stringify(list) }); const k = await client(t, r.sock);
+    await k.op({ op: 'send', text: 'perm' });
+    const p = await k.until(e => e.ev === 'pending');
+    assert.strictEqual(p.req.grant, undefined);
+    assert.strictEqual((await k.op({ op: 'answer', rid: p.req.rid, decision: 'allow', scope: 'session' })).ev, 'error');
+    await k.op({ op: 'answer', rid: p.req.rid, decision: 'allow' });
+    await k.until(e => e.ev === 'result');
+    assert.strictEqual(k.text(), 'written');
+  });
 
 test('a plan approval is a question without questions; approving and declining both reach claude', async t => {
   const r = runner(t); const k = await client(t, r.sock);

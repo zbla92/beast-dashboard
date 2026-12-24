@@ -414,12 +414,20 @@ function fillLive(el, turn) {
   }
 }
 const requestHead = (icon, text, at) => h('div', { class: 'who rq-h' }, ico(icon, 14), h('span', { class: 'rq-t' }, text), h('span', { class: 'sp' }), at ? h('span', { class: 'rq-age' }, ago(at)) : null);
+const grantLines = grant => grant.flatMap(u => u.type === 'addRules' ? u.rules.map(r => r.ruleContent ? `${r.toolName}(${r.ruleContent})` : `every ${r.toolName} call`)
+  : u.type === 'addDirectories' ? u.directories.map(d => `files in ${d}`)
+  : ['file edits and simple file commands (mkdir, touch, mv, cp, rm) in the folders of this chat']);
+const ASK_GAP = 400; let answeredAt = 0;
 function askCard(name, req, done) {
   const planText = planOf(req);
-  let sending = false, card;
-  const reply = async (decision, answers, message) => {
-    if (sending) return; sending = true; card.classList.add('busy');
-    try { await api('hl-answer', { session: name, rid: req.rid, decision, answers, message }); } catch (e) { toast(e.message, 'err'); sending = false; card.classList.remove('busy'); return; }
+  let sending = false, card, keys = 0;
+  const key = () => ++keys < 10 ? keys : null;
+  const reply = async (decision, answers, message, scope) => {
+    if (sending || Date.now() - Math.max(answeredAt, card._at) < ASK_GAP) return; sending = true; answeredAt = Date.now(); card.classList.add('busy');
+    try { await api('hl-answer', { session: name, rid: req.rid, decision, answers, message, scope }); } catch (e) {
+      if (e.message === 'no such request') { toast('Already answered'); done(); return; }
+      toast(e.message, 'err'); sending = false; card.classList.remove('busy'); return;
+    }
     done();
   };
   if (req.kind === 'question' && !(req.questions || []).length) {
@@ -428,11 +436,14 @@ function askCard(name, req, done) {
     if (planBody) planBody.innerHTML = mdLite(planText);
     card = h('div', { class: 'turn assistant cmenu ask rq ' + (isPlan ? 'rq-q' : 'rq-perm') }, requestHead(isPlan ? 'fileText' : 'alert', isPlan ? 'Claude has a plan ready' : 'Claude wants to use ' + (req.tool || 'a tool'), req.at),
       planBody || (isPlan ? null : h('div', { class: 'cmenu-q mono' }, req.what || req.tool || '')),
-      h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', onclick: () => reply('allow', {}) }, isPlan ? 'Approve and start' : 'Allow'),
-        h('button', { class: 'btn sm', onclick: () => reply('deny', null, isPlan ? 'The user wants to keep planning.' : 'The user denied this.') }, isPlan ? 'Keep planning' : 'Deny')));
+      h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', 'data-k': key(), onclick: () => reply('allow', {}) }, isPlan ? 'Approve and start' : 'Allow'),
+        h('button', { class: 'btn sm', 'data-k': key(), onclick: () => reply('deny', null, isPlan ? 'The user wants to keep planning.' : 'The user denied this.') }, isPlan ? 'Keep planning' : 'Deny')));
   } else if (req.kind !== 'question') {
     card = h('div', { class: 'turn assistant cmenu ask rq rq-perm' }, requestHead('alert', 'Claude wants to use ' + (req.tool || 'a tool'), req.at), h('div', { class: 'cmenu-q mono' }, req.what || req.tool || ''), req.reason ? h('div', { class: 'dim' }, req.reason) : null,
-      h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', onclick: () => reply('allow') }, 'Allow'), h('button', { class: 'btn sm', onclick: () => reply('deny', null, 'The user denied this.') }, 'Deny')));
+      req.grant ? h('div', { class: 'askgrant dim' }, 'Allow for this chat covers, until the chat restarts:', grantLines(req.grant).map(t => h('div', { class: 'mono' }, t))) : null,
+      h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', 'data-k': key(), onclick: () => reply('allow') }, 'Allow'),
+        req.grant ? h('button', { class: 'btn sm', 'data-k': key(), 'data-scope': 'session', onclick: () => reply('allow', null, undefined, 'session') }, 'Allow for this chat') : null,
+        h('button', { class: 'btn sm', 'data-k': key(), onclick: () => reply('deny', null, 'The user denied this.') }, 'Deny')));
   } else {
     const qs = req.questions || []; const picked = qs.map(() => new Set()); const other = qs.map(() => '');
     const instant = qs.length === 1 && !qs[0].multiSelect;
@@ -442,7 +453,7 @@ function askCard(name, req, done) {
     const sync = () => { if (submit) submit.disabled = !ready(); };
     const blocks = qs.map((q, i) => {
       const btns = (q.options || []).map(o => {
-        const b = h('button', { class: 'btn sm cmenu-opt askopt', title: o.description || '', onclick: () => {
+        const b = h('button', { class: 'btn sm cmenu-opt askopt', 'data-k': key(), title: o.description || '', onclick: () => {
           if (instant) { picked[i] = new Set([o.label]); return reply('allow', answersOf()); }
           if (picked[i].has(o.label)) picked[i].delete(o.label); else { if (!q.multiSelect) picked[i].clear(); picked[i].add(o.label); }
           for (const x of btns) x.classList.toggle('cur', picked[i].has(x._label)); sync();
@@ -455,27 +466,45 @@ function askCard(name, req, done) {
     card = h('div', { class: 'turn assistant cmenu ask rq rq-q' }, requestHead('chat', 'Claude is asking', req.at), ...blocks,
       h('div', { class: 'askrow' }, submit, h('button', { class: 'btn sm ghost', onclick: () => reply('deny', null, 'The user dismissed the question without answering.') }, 'Skip')));
   }
+  card._at = Date.now();
   return card;
 }
-const planOf = req => req.input && typeof req.input.plan === 'string' ? req.input.plan.trim() : '';
+function askKeys(e) {
+  const n = e.altKey ? /^Digit([1-9])$/.exec(e.code)?.[1] : /^[1-9]$/.test(e.key) && e.key;
+  if (!n || e.repeat || e.isComposing || e.metaKey || e.ctrlKey || !TERM.open || TERM.draft || UI.drawer || UI.menuOpen || PAL.open || (IS_PHONE && TERM.showList) || !$('#modal').classList.contains('hidden')) return;
+  const pane = $('#term-chat'), ae = document.activeElement;
+  if (!pane || pane.classList.contains('hidden') || pane.dataset.chat !== TERM.active) return;
+  const typing = !!ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable);
+  if (typing && !(e.altKey && pane.contains(ae))) return;
+  const card = pane.querySelector('.reqs')?.firstElementChild, b = card?.querySelector(`[data-k="${n}"]${typing ? ':not([data-scope])' : ''}`);
+  if (!b || !(Date.now() - card._at >= ASK_GAP)) return;
+  const r = b.getBoundingClientRect(), s = pane.querySelector('.cscroll').getBoundingClientRect();
+  if (r.top < s.top || r.bottom > s.bottom) return;
+  e.preventDefault(); e.stopPropagation(); b.click();
+}
+document.addEventListener('keydown', askKeys, true);
+const planOf =req => req.input && typeof req.input.plan === 'string' ? req.input.plan.trim() : '';
 function requests(name, done) {
   const cl = claudeOf(name) || {}, lv = liveOf(name);
   const asks = cl.mode === 'chat' ? (lv ? lv.pending : cl.ask ? [cl.ask] : []) : [];
-  return [...asks.map(req => ({ id: 'q:' + req.rid, at: req.at || 0, sig: planOf(req), card: () => askCard(name, req, done) })), ...feat('requests', name, lv)].sort((a, b) => (a.at || 0) - (b.at || 0));
+  return [...asks.map(req => ({ id: 'q:' + req.rid, at: req.at || 0, sig: planOf(req) + (req.grant ? JSON.stringify(req.grant) : ''), card: () => askCard(name, req, done) })), ...feat('requests', name, lv)].sort((a, b) => (a.at || 0) - (b.at || 0));
 }
 // one card per conversation box: the chat pane and the session drawer can show the same request, and a shared node
 // would move into whichever rendered last (a closed drawer keeps it, and the chat loses its Allow / Deny)
 const REQS = new WeakMap();
 function requestTail(box, name, refresh) {
   let r = REQS.get(box);
-  if (!r || r.name !== name) REQS.set(box, r = { name, el: h('div', { class: 'reqs', style: 'display:contents' }), nodes: new Map() });
+  if (!r || r.name !== name) REQS.set(box, r = { name, el: h('div', { class: 'reqs', style: 'display:contents' }), nodes: new Map(), shown: [] });
   if (refresh) r.refresh = refresh;
   const list = requests(name, () => { for (const ms of [300, 1200]) setTimeout(r.refresh || (() => liveRender(false)), ms); });
   for (const id of r.nodes.keys()) if (!list.some(x => x.id === id)) r.nodes.delete(id);
-  syncChildren(r.el, list.map(x => {
+  const cards = list.map(x => {
     const kept = r.nodes.get(x.id); if (kept && kept.sig === (x.sig || '')) return kept.el;
     const el = x.card(box); r.nodes.set(x.id, { sig: x.sig || '', el }); return el;
-  }));
+  });
+  cards.forEach((el, i) => { if (r.shown[i] !== el) el._at = Date.now(); });
+  r.shown = cards;
+  syncChildren(r.el, cards);
   return r.el;
 }
 function paintRequests(name) {

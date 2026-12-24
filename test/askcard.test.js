@@ -13,7 +13,7 @@ const findAll = (n, pred, out = []) => {
   return out;
 };
 const boot = (o = {}) => {
-  const calls = [], boxes = [];
+  const calls = [], boxes = [], toasts = [], clock = { now: 1e6 };
   const ctx = {
     WeakMap, Map,
     h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids, isConnected: true, classList: { add() {}, remove() {}, toggle() {} }, innerHTML: '' }),
@@ -21,19 +21,22 @@ const boot = (o = {}) => {
     ico: () => null,
     ago: () => '2m',
     mdLite: t => 'MD:' + t,
-    toast() {},
-    api: async (ep, body) => { calls.push({ ep, body }); return { ok: true }; },
+    toast: m => toasts.push(m),
+    api: async (ep, body) => { calls.push({ ep, body }); if (o.fail) throw new Error(o.fail); return { ok: true }; },
     claudeOf: () => o.cl || { mode: 'chat' },
     liveOf: () => o.lv || null,
     feat: (hook, ...a) => hook === 'requests' && o.extra ? o.extra(...a) : [],
     liveRender() {},
     following: sc => !!sc._follow,
     syncChildren: (parent, items) => { parent.kids = [...items]; },
-    document: { querySelectorAll: () => boxes },
+    document: { querySelectorAll: () => boxes, addEventListener() {}, activeElement: null },
     setTimeout,
+    Date: { now: () => clock.now },
+    TERM: { open: true, active: 'claude-x' }, UI: {}, PAL: {}, IS_PHONE: false,
+    $: sel => sel === '#modal' ? { classList: { contains: () => true } } : o.pane,
   };
-  vm.runInNewContext(cardSrc + '; this.askCard = askCard; this.requestTail = requestTail; this.paintRequests = paintRequests;', ctx);
-  return { askCard: ctx.askCard, requestTail: ctx.requestTail, paintRequests: ctx.paintRequests, calls, boxes };
+  vm.runInNewContext(cardSrc + '; this.askCard = askCard; this.requestTail = requestTail; this.paintRequests = paintRequests; this.askKeys = askKeys;', ctx);
+  return { ctx, clock, toasts, askCard: (...a) => Object.assign(ctx.askCard(...a), { _at: 0 }), requestTail: ctx.requestTail, paintRequests: ctx.paintRequests, askKeys: ctx.askKeys, calls, boxes };
 };
 const buttons = card => findAll(card, n => n.tag === 'button');
 const press = (card, label) => buttons(card).find(b => textOf(b) === label).attrs.onclick();
@@ -89,6 +92,102 @@ const perm = (rid, at) => ({ rid, kind: 'permission', tool: 'Bash', what: 'run '
 test('a permission card shows why a guard asks', () => {
   const { askCard } = boot();
   assert.match(textOf(askCard('claude-x', { ...perm('a', 10), reason: 'writes to production' }, () => {})), /run a.*writes to production/);
+});
+
+test('Allow for this chat says exactly what it allows and sends the session scope', () => {
+  const { askCard, calls } = boot();
+  const grant = [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm test:*' }, { toolName: 'WebSearch' }], behavior: 'allow', destination: 'session' },
+    { type: 'addDirectories', directories: ['/tmp/out'], destination: 'session' }, { type: 'setMode', mode: 'acceptEdits', destination: 'session' }];
+  const card = askCard('claude-x', { ...perm('a', 10), grant }, () => {});
+  assert.deepStrictEqual(buttons(card).map(textOf), ['Allow', 'Allow for this chat', 'Deny']);
+  assert.deepStrictEqual(buttons(card).map(b => b.attrs['data-k']), [1, 2, 3]);
+  const text = textOf(card);
+  for (const part of ['until the chat restarts', 'Bash(npm test:*)', 'every WebSearch call', 'files in /tmp/out', 'file edits and simple file commands']) assert.ok(text.includes(part), part);
+  press(card, 'Allow for this chat');
+  assert.strictEqual(calls[0].body.decision, 'allow'); assert.strictEqual(calls[0].body.scope, 'session');
+});
+
+test('without a grant there are only Allow and Deny, and Allow sends no scope', () => {
+  const { askCard, calls } = boot();
+  const card = askCard('claude-x', perm('a', 10), () => {});
+  assert.deepStrictEqual(buttons(card).map(textOf), ['Allow', 'Deny']);
+  press(card, 'Allow');
+  assert.strictEqual(calls[0].body.scope, undefined);
+});
+
+test('a request answered on another device says so and refreshes instead of showing an error', async () => {
+  const { askCard, toasts } = boot({ fail: 'no such request' });
+  let refreshed = 0;
+  press(askCard('claude-x', perm('a', 10), () => { refreshed++; }), 'Allow');
+  await new Promise(r => setImmediate(r));
+  assert.deepStrictEqual(toasts, ['Already answered']); assert.strictEqual(refreshed, 1);
+});
+
+test('the second tap of a double tap does not answer the next request that moved up', () => {
+  const { askCard, calls, clock } = boot();
+  const a = askCard('claude-x', perm('a', 10), () => {}), b = askCard('claude-x', perm('b', 20), () => {});
+  press(a, 'Allow'); press(a, 'Allow'); clock.now += 150; press(b, 'Allow');
+  assert.deepStrictEqual(calls.map(c => c.body.rid), ['a']);
+  clock.now += 400; press(b, 'Allow');
+  assert.deepStrictEqual(calls.map(c => c.body.rid), ['a', 'b']);
+});
+
+test('keys 1 to 9 pick an answer: plain outside the message box, with Alt while typing', () => {
+  const o = {}, { ctx, clock, askCard, askKeys, calls } = boot(o);
+  const rect = { top: 100, bottom: 130 }, field = { tagName: 'TEXTAREA' };
+  let card;
+  const show = req => {
+    card = askCard('claude-x', req, () => {});
+    card.querySelector = sel => { const b = buttons(card).find(x => sel === `[data-k="${x.attrs['data-k']}"]` || (!x.attrs['data-scope'] && sel === `[data-k="${x.attrs['data-k']}"]:not([data-scope])`)); return b ? { getBoundingClientRect: () => rect, click: () => b.attrs.onclick() } : null; };
+    clock.now += 500;
+  };
+  o.pane = { classList: { contains: () => false }, dataset: { chat: 'claude-x' }, contains: n => n === field,
+    querySelector: sel => sel === '.reqs' ? { firstElementChild: card } : { getBoundingClientRect: () => ({ top: 0, bottom: 600 }) } };
+  const hit = e => { let used = false; askKeys({ key: '', code: '', preventDefault() { used = true; }, stopPropagation() {}, ...e }); return used; };
+  show({ rid: 'q', kind: 'question', questions: [{ question: 'Color?', options: [{ label: 'Red' }, { label: 'Blue' }] }] });
+  ctx.document.activeElement = field;
+  assert.strictEqual(hit({ key: '2', code: 'Digit2' }), false, 'a digit typed into the box stays text');
+  assert.strictEqual(hit({ key: '2', code: 'Digit2', altKey: true, ctrlKey: true }), false, 'AltGr is not Alt');
+  assert.strictEqual(hit({ key: '™', code: 'Digit2', altKey: true }), true);
+  assert.strictEqual(calls[0].body.answers['Color?'], 'Blue');
+  ctx.document.activeElement = null;
+  show(perm('p', 1));
+  assert.strictEqual(hit({ key: '7', code: 'Digit7' }), false);
+  assert.strictEqual(hit({ key: '1', code: 'Digit1', repeat: true }), false);
+  rect.top = -40; assert.strictEqual(hit({ key: '1', code: 'Digit1' }), false, 'a card scrolled out of view is not answered'); rect.top = 100;
+  card._at = clock.now - 100; assert.strictEqual(hit({ key: '1', code: 'Digit1' }), false, 'a card that just appeared is not answered'); card._at = 0;
+  assert.strictEqual(hit({ key: '1', code: 'Digit1' }), true);
+  assert.deepStrictEqual(calls.map(c => c.body.rid), ['q', 'p']);
+  show({ ...perm('g', 2), grant: [{ type: 'addDirectories', directories: ['/tmp/out'], destination: 'session' }] });
+  ctx.document.activeElement = field;
+  assert.strictEqual(hit({ key: '@', code: 'Digit2', altKey: true }), false, 'a character typed with Alt never allows for the whole chat');
+  ctx.document.activeElement = null;
+  assert.strictEqual(hit({ key: '2', code: 'Digit2' }), true);
+  assert.deepStrictEqual([calls[2].body.rid, calls[2].body.scope], ['g', 'session']);
+});
+
+test('a slow second tap does not answer a request that just came or just moved up', () => {
+  const grant = [{ type: 'addDirectories', directories: ['/tmp/out'], destination: 'session' }];
+  const o = { lv: { pending: [perm('a', 10), perm('b', 20)] } };
+  const { requestTail, calls, clock } = boot(o), view = box();
+  const cards = () => requestTail(view, 'claude-x').kids;
+  const rids = () => calls.map(c => c.body.rid);
+  const [a, b] = cards();
+  clock.now += 1000; press(a, 'Deny');
+  clock.now += 700; o.lv = { pending: [perm('b', 20)] };
+  assert.strictEqual(cards()[0], b);
+  clock.now += 20; press(b, 'Deny');
+  assert.deepStrictEqual(rids(), ['a'], 'b has just moved up');
+  clock.now += 400; press(b, 'Deny');
+  assert.deepStrictEqual(rids(), ['a', 'b']);
+  clock.now += 700; o.lv = { pending: [{ ...perm('c', 30), grant }] };
+  const [c] = cards();
+  clock.now += 20; press(c, 'Allow for this chat');
+  assert.deepStrictEqual(rids(), ['a', 'b'], 'c has just come');
+  clock.now += 400; o.lv = { pending: [{ ...perm('c', 30), grant }, perm('d', 40)] };
+  assert.strictEqual(cards()[0], c);
+  press(c, 'Allow for this chat');
+  assert.deepStrictEqual(rids(), ['a', 'b', 'c'], 'one that stayed in place is answered at once');
 });
 
 test('bug D: every pending request gets its own card, oldest first', () => {

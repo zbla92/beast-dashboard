@@ -432,6 +432,20 @@ function onStream(o) {
   if (e.type === 'content_block_delta' && e.delta && e.delta.type === 'text_delta') appendText(e.delta.text);
 }
 
+const ruleText = v => typeof v === 'string' && v !== '' && v.length <= 2000;
+const listOf = (v, ok) => Array.isArray(v) && v.length > 0 && v.length <= 50 && v.every(ok);
+function sessionGrant(list) {
+  if (!listOf(list, u => u && typeof u === 'object')) return undefined;
+  const out = list.filter(u => u.type !== 'setMode' || PERMISSION !== 'bypassPermissions').map(u => {
+    if (u.type === 'addRules' && u.behavior === 'allow' && listOf(u.rules, x => x && ruleText(x.toolName) && (x.ruleContent === undefined || ruleText(x.ruleContent))))
+      return { type: 'addRules', rules: u.rules.map(x => ({ toolName: x.toolName, ruleContent: x.ruleContent })), behavior: 'allow', destination: 'session' };
+    if (u.type === 'addDirectories' && listOf(u.directories, ruleText)) return { type: 'addDirectories', directories: u.directories, destination: 'session' };
+    if (u.type === 'setMode' && u.mode === 'acceptEdits') return { type: 'setMode', mode: 'acceptEdits', destination: 'session' };
+    return null;
+  });
+  return !out.length || out.includes(null) ? undefined : out;
+}
+
 function onControl(o) {
   const r = o.request || {};
   if (r.subtype !== 'can_use_tool') {
@@ -443,7 +457,7 @@ function onControl(o) {
   const question = r.tool_name === 'AskUserQuestion' || r.requires_user_interaction === true;
   const req = { rid: o.request_id, kind: question ? 'question' : 'permission', tool: r.tool_name, what: describeTool(r.tool_name, input), input,
     questions: question && Array.isArray(input.questions) ? input.questions : undefined,
-    suggestions: Array.isArray(r.permission_suggestions) ? r.permission_suggestions : undefined, at: Date.now() };
+    grant: question ? undefined : sessionGrant(r.permission_suggestions), at: Date.now() };
   pending.set(o.request_id, { req, input });
   emit({ ev: 'pending', req });
   if (question) for (const q of req.questions || []) line(clean(`? ${q.question}  [${(q.options || []).map(x => x.label).join(' | ')}]`));
@@ -648,6 +662,10 @@ function onClientOp(c, m) {
         for (const [k, v] of Object.entries(m.answers && typeof m.answers === 'object' ? m.answers : {})) answers[String(k)] = String(v).slice(0, 2000);
         respond(m.rid, { behavior: 'allow', updatedInput: { ...p.input, answers } });
         line(dim(`  → ${Object.values(answers).join(', ')}`));
+      } else if (m.scope === 'session') {
+        if (!p.req.grant) return fail('this request cannot be allowed for the whole chat');
+        respond(m.rid, { behavior: 'allow', updatedInput: p.input, updatedPermissions: p.req.grant });
+        line(dim('  → allowed for this chat'));
       } else respond(m.rid, { behavior: 'allow', updatedInput: p.input });
       return ack();
     }
