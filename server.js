@@ -75,6 +75,8 @@ if (TEST) push.notify = async () => ({ sent: 0, test: true });
 const idleStop = idlestop.createIdleStop({ hours: () => settings.get().idleStopHours, probed: health.probed, notify: m => push.notify({ title: '⏹ ' + m.title, body: oneLine(m.body, 120), url: '/?view=home', tag: 'idle-stop' }).catch(() => {}) });
 const headless = require('./lib/headless');
 const { groupDeltas } = require('./lib/deltas');
+const PUSH_MS = 25;
+let pushTimer = null, pushForced = false;
 const claudever = require('./lib/claudever');
 const claudeupdate = require('./lib/claudeupdate');
 const dashupdate = require('./lib/dashupdate');
@@ -377,8 +379,6 @@ function diffOps(a, b, p = [], ops = []) {
   ops.push([p.slice(), b]);
   return ops;
 }
-const PUSH_MS = 25;
-let pushTimer = null, pushForced = false;
 function pushState(force) {
   if (force) pushForced = true;
   if (!pushTimer) pushTimer = setTimeout(() => { try { pushNow(pushForced); } catch (e) { console.error('push state', e); } }, PUSH_MS);

@@ -9,7 +9,7 @@ const { spawn } = require('node:child_process');
 const ROOT = path.join(__dirname, '..');
 const SKIP = new Set(['.git', 'state', 'state-backups', 'node_modules', '.venv', 'target', 'worktrees']);
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-let tmp, app, pasted, proc, base;
+let tmp, app, pasted, proc, base, log = '';
 
 const freePort = () => new Promise(resolve => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 const until = async (what, fn) => { for (let i = 0; i < 100; i++) { const v = await fn(); if (v) return v; await new Promise(r => setTimeout(r, 100)); } throw new Error('timed out: ' + what); };
@@ -31,10 +31,21 @@ test.before(async () => {
   fs.writeFileSync(path.join(app, 'state', 'settings.json'), JSON.stringify({ port, autoExpose: false, devRoot: path.join(home, 'dev'), publicHost: 'box.example' }), { mode: 0o644 });
   fs.writeFileSync(path.join(app, 'state-backups', 'state-2026-01-01.tar.gz'), 'x', { mode: 0o644 });
   base = `http://127.0.0.1:${port}`;
-  proc = spawn('node', ['server.js'], { cwd: app, env: { ...process.env, BD_TEST: '1', HOME: home, XDG_RUNTIME_DIR: run, PATH: bin + ':' + process.env.PATH }, stdio: 'ignore' });
+  const versions = path.join(tmp, 'versions'), link = path.join(tmp, 'claude');
+  fs.mkdirSync(versions);
+  fs.writeFileSync(path.join(versions, '1.0.0'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  fs.symlinkSync(path.join(versions, '1.0.0'), link);
+  fs.writeFileSync(path.join(app, 'state', 'claude-version.json'), JSON.stringify({ good: { '1.0.0': 1 }, bad: {}, lkg: null, pin: null }), { mode: 0o644 });
+  proc = spawn('node', ['server.js'], { cwd: app, env: { ...process.env, BD_TEST: '1', BD_CLAUDE_VERSIONS: versions, BD_CLAUDE_LINK: link, HOME: home, XDG_RUNTIME_DIR: run, PATH: bin + ':' + process.env.PATH }, stdio: ['ignore', 'pipe', 'pipe'] });
+  for (const out of [proc.stdout, proc.stderr]) out.on('data', d => { log += d; });
   await until('boot', () => fetch(`${base}/api/version`).then(r => r.ok, () => false));
 });
 test.after(() => { if (proc) proc.kill('SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true }); });
+
+test('a Claude version that is already known at the start is handled without an error', () => {
+  assert.match(log, /beast-dash on http/);
+  assert.doesNotMatch(log, /ReferenceError|listener/);
+});
 
 test('the page says what it may load, connect to, frame and submit to', async () => {
   const csp = (await fetch(base + '/')).headers.get('content-security-policy').split('; ');
