@@ -447,6 +447,7 @@ async function tickBody() {
     let snap = await rt.snapshot(projects);
     if (!TEST && await expose.reconcile(snap, settings.get().autoExpose, settings.get().exposeDeny)) snap = { ...snap, exposures: await rt.exposures() };
     settle.expire(Date.now(), snap.sessions.length ? new Set(snap.sessions.map(s => s.name)) : null);
+    lookAtCommands(snap);
     await decorateClaude(snap);
     snap = side.hide(snap, claude.get);
     checkpoints.sweep(n => claude.get(n)?.state);
@@ -529,7 +530,7 @@ async function runSchedule() {
 function planVerdict(a) {
   const d = planStore.detail(a.id);
   const rec = claude.get(a.session), live = headless.live(a.session);
-  const busy = !live || live.stale || !!(live.lastResult && live.lastResult.interrupted) || holds(waitingOn(rec, live));
+  const busy = !live || live.stale || !!(live.lastResult && live.lastResult.interrupted) || holds(waitsFor(rec, live));
   return planAuto.check({ auto: a, rec, info: claude.info(a.session), busy, plan: d.error ? null : d, mode: (settings.get().prefs || {}).clearAfter || 'step', jobs: schedule.all() });
 }
 function planGoesOn(name) {
@@ -640,7 +641,7 @@ async function decorateClaude(snap) {
   claude.reconcile(names);
   forgetDoneState();
   claude.refreshTitles();
-  for (const s of snap.sessions) if (isClaude(s)) { if (watching.watched(s.name)) claude.autoSeen(s.name); s.claude = claude.info(s.name); s.claude.usage = usage.bySession(s.claude.sessionId); s.claude.ctx = ctxOf(s); liveModel(s); s.claude.cache = usage.cacheOf(s.claude); Object.assign(s.claude, await whereIs(s)); if (s.claudeVersion) s.claude.version = s.claudeVersion; s.claude.waitingOn = waitingOn(claude.get(s.name), s.claude.mode === 'chat' ? headless.live(s.name) : terminalRoster(claude.get(s.name))); s.claude.status = statusOf(s.claude, s.claude.mode === 'chat' ? headless.live(s.name) : null, s.claude.waitingOn, { heardAt: headless.heardAt(s.name) }); if (s.claude.mode !== 'chat') rosterChanged(s.name); if (s.claude.state === 'needs-you' && holds(s.claude.waitingOn)) s.claude.needsYou = false; const st = settle.of(s.name); if (st && !settle.wake(s.name, s.claude.state, s.claude.doneAt || s.claude.since || 0)) { s.claude.settled = st; s.claude.needsYou = false; } }
+  for (const s of snap.sessions) if (isClaude(s)) { if (watching.watched(s.name)) claude.autoSeen(s.name); s.claude = claude.info(s.name); s.claude.usage = usage.bySession(s.claude.sessionId); s.claude.ctx = ctxOf(s); liveModel(s); s.claude.cache = usage.cacheOf(s.claude); Object.assign(s.claude, await whereIs(s)); if (s.claudeVersion) s.claude.version = s.claudeVersion; s.claude.waitingOn = waitsFor(claude.get(s.name), s.claude.mode === 'chat' ? headless.live(s.name) : terminalRoster(claude.get(s.name))); s.claude.status = statusOf(s.claude, s.claude.mode === 'chat' ? headless.live(s.name) : null, s.claude.waitingOn, { heardAt: headless.heardAt(s.name) }); if (s.claude.mode !== 'chat') rosterChanged(s.name); if (s.claude.state === 'needs-you' && holds(s.claude.waitingOn)) s.claude.needsYou = false; const st = settle.of(s.name); if (st && !settle.wake(s.name, s.claude.state, s.claude.doneAt || s.claude.since || 0)) { s.claude.settled = st; s.claude.needsYou = false; } }
   if (Date.now() - lastUsageScan > 30000) { lastUsageScan = Date.now(); usage.scan().then(() => pushState(false)); }
 }
 // Where a Claude session actually works: its branch, and whether that is a git worktree apart from the project
@@ -679,9 +680,16 @@ const pushGate = require('./lib/pushgate').createPushGate();
 // A chat that finishes while you read it isn't waiting for you: no done buzz, and it is marked seen right away.
 const { createWatching, LONG_TTL, LINGER } = require('./lib/watching');
 const watching = createWatching(undefined, undefined, LINGER);
-const { createDonePush, createRosterWatch, fromNotification, waitingOn, liveRoster, marksAwaited, liveVerdict, holds } = require('./lib/donepush');
+const { createDonePush, createRosterWatch, fromNotification, waitingOn, liveRoster, marksAwaited, liveVerdict, holds, SETTLE, MAX_WAIT, GUESS_WAIT } = require('./lib/donepush');
 const { createHeldPush, createStillDue } = require('./lib/heldpush');
 const bgroster = require('./lib/bgroster');
+const bgProcs = require('./lib/bgprocs').createBgProcs();
+const waitsFor = (r, live) => waitingOn(r, live, Date.now(), MAX_WAIT, bgProcs.kindOf);
+function lookAtCommands(snap) {
+  const names = snap.sessions.map(s => s.name);
+  const tasks = names.flatMap(name => (terminalRoster(claude.get(name)) || headless.live(name) || {}).tasks || []);
+  bgProcs.refresh(tasks.filter(t => t && t.kind === 'shell' && !t.awaited).map(t => t.id), snap.ports);
+}
 const terminalRoster = r => { if (!r || r.mode === 'chat' || !r.transcriptPath) return null; const tasks = bgroster.forSession(r); return tasks ? { source: 'transcript', tasks } : null; };
 // Should this event buzz? Respects the per-event toggles, quiet hours and muted sessions from settings.
 function pushAllowed(kind, tmux) {
@@ -736,11 +744,11 @@ function doneSettled(name, since, owed = false) {
   const r = claude.get(name);
   if (!r || r.gone || r.state !== 'needs-you' || r.since !== since || (r.seenAt || 0) >= claude.doneAtOf(r, r.state, r.since) || watching.watched(name)) return false;
   const L = headless.live(name);
-  const w = waitingOn(r, terminalRoster(r) || L);
+  const w = waitsFor(r, terminalRoster(r) || L);
   if (w.queued || w.busy || (w.agents.length && w.source === 'hook')) return false;
   const verdict = liveVerdict(L, updatedWake.get(name), Date.now(), owed);
   if (!verdict) return false;
-  if (w.agents.length || (w.shells.length && (w.source === 'transcript' || (w.source === 'live' && marksAwaited(L))))) return 'hold';
+  if (w.agents.length || (w.shells.some(t => !t.guessed) && (w.source === 'transcript' || (w.source === 'live' && marksAwaited(L))))) return 'hold';
   if (planGoesOn(name) || schedule.all().some(j => j.session === name && j.whenFree && j.state !== 'done' && j.state !== 'failed')) return 'hold';
   if (watching.active()) return 'present';
   return w.shells.length ? 'wait' : verdict;
@@ -749,7 +757,7 @@ function rosterChanged(name) {
   const r = claude.get(name); const L = headless.live(name);
   const src = terminalRoster(r) || (liveRoster(L) ? L : null);
   if (!r || !src) return;
-  const w = waitingOn(r, src);
+  const w = waitsFor(r, src);
   const held = [...w.agents, ...w.shells].map(t => t.id);
   if (rosterWatch.check(name, held, src.tasks.map(t => t && t.id), r.askedAt)) donePush.soon(name);
 }
@@ -774,7 +782,7 @@ function sendDone(name) {
   if (!item) return false;
   deliverPush(item.push, [item]);
 }
-const donePush = createDonePush({ ready: doneSettled, send: sendDone, onPark: () => saveHeld() });
+const donePush = createDonePush({ maxWait: GUESS_WAIT + SETTLE, ready: doneSettled, send: sendDone, onPark: () => saveHeld() });
 function deliverPush(payload, items) {
   const now = Date.now();
   for (const x of items) if (x.gate) pushGate.sent(x.session, x.gate, now);
