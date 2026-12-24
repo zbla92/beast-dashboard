@@ -73,8 +73,8 @@ Press the large **New chat** button, choose the project and press **Open chat**.
 done in your own words and send it. The login, model and effort stand next to the project if you want others than usual.
 Without the mouse: type a few letters of the project, press Enter to choose it and Enter again to open.
 
-To carry on with something older, press **Continue an old chat** on the same screen: every past conversation is there. Or
-press **⌘K** (Ctrl+K), which jumps to any session or project; `? words` searches in all conversations.
+To carry on with something older, press **Continue an old chat** on the same screen: every past conversation is there,
+and the box on top finds one by any word that was said in it ([how](memory.md)). Or press **⌘K** (Ctrl+K), which jumps to any session or project; `? words` searches in all conversations.
 
 ## Read it and answer
 
@@ -124,15 +124,6 @@ meantime, that edit goes too; the question before it says so.
 
 **Code** in the menu shows the same for all your repositories at once: what is not committed, what is not pushed. You can
 stage, commit and push from there.
-
-## Ask your old chats
-
-**Memory** answers a question from every conversation on the machine: *how did we fix the push that came twice?* The
-answer names its sources, and a tap on one opens that chat at that message. When nothing in your chats answers it, it
-says so. Open it from the menu, or type `? your question` in ⌘K and take the first row.
-
-It uses two short model calls per question and needs a small search program, built once: see [Memory](memory.md).
-Chats look things up on their own with `bd-recall`.
 
 ## Bigger work: plans
 

@@ -37,6 +37,11 @@ test('finds text in a chat with the fields the palette reads', { skip: built }, 
   assert.deepEqual(Object.keys(hits[0]).sort(), ['account', 'cwd', 'file', 'mtime', 'role', 'sessionId', 'snippet', 'title', 'ts']);
   assert.deepEqual([hits[0].sessionId, hits[0].title, hits[0].role], ['normal', 'Watering the garden', 'assistant']);
   assert.equal((await r.find('walrus')).hits.length, 0);
+  const { chats, total } = await r.chats('VALVE drip');
+  assert.equal(total, 1);
+  assert.deepEqual([chats[0].sessionId, chats[0].missing], ['normal', 0]);
+  assert.match(chats[0].snippet, /drip valve/i);
+  assert.ok(chats[0].uuid);
   const { passages } = await r.query({ terms: [{ t: 'djubrivo', w: 1 }] });
   assert.equal(passages[0].turns[0].text, 'Kako čuvamo đubrivo i žbunje?');
   assert.equal(r.status().ready, true);
@@ -100,6 +105,6 @@ test('letters cut between two chunks of output stay whole', async t => {
 
 test('the index is not part of the nightly backup or the one before an update', () => {
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  assert.match(server, /'--exclude=\.\/recall', '--exclude=\.\/memory\.json\*'/);
-  for (const f of ['install.sh', 'install-mac.sh']) assert.match(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), /tar -czf .*--exclude=\.\/recall '--exclude=\.\/memory\.json\*' \./, f);
+  assert.match(server, /'--exclude=\.\/recall'/);
+  for (const f of ['install.sh', 'install-mac.sh']) assert.match(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), /tar -czf .*--exclude=\.\/recall \./, f);
 });

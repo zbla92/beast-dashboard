@@ -48,7 +48,7 @@ replaced. By hand: `node bin/agent-rules.js --link` and `--unlink`.
 - **Plans:** turn on ⚙ Settings → Plans. That links the `plan` command and adds the hook that tells a session about its
   plan. The `context` set leans on it: a cleared session picks the work up from the plan. See [Plans](plans.md).
 - **New sessions:** `./install.sh` links the `bd-chat`, `bd-bot`, `bd-ask` and `bd-wait` commands. See [From an agent or a script](claude-code.md#from-an-agent-or-a-script).
-- **Old chats:** `./install.sh` links `bd-recall`; it needs the search program. See [Memory](memory.md).
+- **Old chats:** `./install.sh` links `bd-recall`; it needs the search program. See [Search inside old chats](memory.md).
 - **Secrets and sudo:** `./install.sh` also links `bd-secret` and `bd-sudo`. See [Secrets and sudo](secrets.md).
 - **Models, context and code:** nothing enforces them. They are guidance the agent follows; the context meter in the
   chat header shows how close a session is to an auto-compact.

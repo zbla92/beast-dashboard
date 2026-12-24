@@ -59,7 +59,7 @@ function avatar(pid, size = '') {
 
 // ---------- state ----------
 const S = { projects: [], runtime: { sessions: [], external: [], containers: [], recent: [], exposures: [], otherPorts: [] }, settings: {}, host: {}, stats: null, hist: { cpu: [], mem: [], gpu: [], net: [], cores: [], t: [] } };
-const VIEWS = ['home', 'code', 'bots', 'memory'];
+const VIEWS = ['home', 'code', 'bots'];
 const UI = { view: VIEWS.includes(localStorage.getItem('bd.view')) ? localStorage.getItem('bd.view') : 'home', drawer: null, showTunnels: false, menuOpen: false, follow: true, collapsed: JSON.parse(localStorage.getItem('bd.collapsed') || '{}') };
 
 // ---------- api ----------
@@ -1074,8 +1074,8 @@ function renderRailUsage() {
     ...(g[1] ? [h('div', { class: 'ru-foot' }, pace, toolSwitch(g))] : pace),
   ].filter(Boolean));
 }
-const NAV_ITEMS = [['code', 'Code'], ['bots', 'Bots'], ['downloads', 'Downloads'], ['memory', 'Memory']];
-const NAV_SEL = { downloads: '#btn-downloads, #btn-downloads-m', memory: '.navb[data-view="memory"], #btn-memory-m' };
+const NAV_ITEMS = [['code', 'Code'], ['bots', 'Bots'], ['downloads', 'Downloads']];
+const NAV_SEL = { downloads: '#btn-downloads, #btn-downloads-m' };
 function applyNav() {
   const off = S.settings?.hiddenNav || [];
   for (const [id] of NAV_ITEMS) for (const b of document.querySelectorAll(NAV_SEL[id] || `.navb[data-view="${id}"], .tb[data-view="${id}"]`)) b.classList.toggle('hidden', off.includes(id));
@@ -2230,7 +2230,7 @@ async function openTranscriptFile(hh) {
   scroller.append(count, conv);
   if (!t.at) { setTimeout(() => { scroller.scrollTop = scroller.scrollHeight; }, 0); return; }
   const more = (side, label, has) => {
-    const btn = h('button', { class: 'btn sm mem-more' + (has ? '' : ' hidden'), onclick: async () => {
+    const btn = h('button', { class: 'btn sm past-more' + (has ? '' : ' hidden'), onclick: async () => {
       btn.disabled = true;
       try {
         const p = await api(`${url}&n=40&${side}=${encodeURIComponent((side === 'before' ? conv.firstChild : conv.lastChild).dataset.turn)}`);
@@ -2249,9 +2249,9 @@ async function openTranscriptFile(hh) {
   const el = [...conv.children].find(x => x.dataset.turn === t.at.id);
   const texts = (t.turns.find(x => x.id === t.at.id).steps || []).slice(0, t.at.step + 1).filter(x => x.k === 'text' && !x.failed).length;
   const hit = el.querySelectorAll(':scope > .ttext')[texts - 1] || el;
-  hit.classList.add('mem-hit');
+  hit.classList.add('past-hit');
   setTimeout(() => { scroller.scrollTop += hit.getBoundingClientRect().top - scroller.getBoundingClientRect().top - Math.max(12, (scroller.clientHeight - hit.offsetHeight) / 2); }, 0);
-  setTimeout(() => hit.classList.remove('mem-hit'), 4000);
+  setTimeout(() => hit.classList.remove('past-hit'), 4000);
 }
 
 // ---------- drawer ----------
@@ -2578,7 +2578,7 @@ function settingsModal(section) {
         accList,
         row('Folder logins', 'every session in this folder and below uses that login, or one you tick under also; the longest matching folder wins', h('button', { class: 'btn sm', onclick: () => lockList.append(lockRow()) }, 'Add')),
         lockList,
-        row('Memory reads', 'Which chats a question can use. All logins means Claude on one login may read text from chats of another.', h('select', { class: 'txt', 'data-mem': true }, h('option', { value: 'own', selected: s.memoryScope !== 'all' }, 'Own login'), h('option', { value: 'all', selected: s.memoryScope === 'all' }, 'All logins')))),
+        row('Chats may look up', 'What a chat finds with bd-recall. All logins means Claude on one login may read text from chats of another.', h('select', { class: 'txt', 'data-mem': true }, h('option', { value: 'own', selected: s.memoryScope !== 'all' }, 'Own login'), h('option', { value: 'all', selected: s.memoryScope === 'all' }, 'All logins')))),
       sect('connection', 'Connection', 'link', 'var(--cyan)',
         row('SSH host alias', 'as in ~/.ssh/config on your laptop · used for VS Code links and copied ssh commands', txt('sshHost', { placeholder: 'myserver' })),
         row('SSH user', 'empty if the alias sets it', txt('sshUser')),
@@ -2612,21 +2612,20 @@ function settingsModal(section) {
 function setView(view) {
   const v = VIEWS.includes(view) ? view : 'home';
   UI.view = v; localStorage.setItem('bd.view', v);
-  $('#view-home').classList.toggle('hidden', v !== 'home'); $('#view-code').classList.toggle('hidden', v !== 'code'); $('#view-bots').classList.toggle('hidden', v !== 'bots'); $('#view-memory')?.classList.toggle('hidden', v !== 'memory');
+  $('#view-home').classList.toggle('hidden', v !== 'home'); $('#view-code').classList.toggle('hidden', v !== 'code'); $('#view-bots').classList.toggle('hidden', v !== 'bots');
   for (const b of document.querySelectorAll('#nav .navb')) b.classList.toggle('on', b.dataset.view === v);
   render();
   if (v === 'bots') FEAT.bots?.shown();
-  if (v === 'memory') FEAT.memory?.shown();
 }
 function render() {
   if (UI.menuOpen) return; // don't yank menus from under the cursor
-  $('#view-home').classList.toggle('hidden', UI.view !== 'home'); $('#view-code').classList.toggle('hidden', UI.view !== 'code'); $('#view-bots').classList.toggle('hidden', UI.view !== 'bots'); $('#view-memory')?.classList.toggle('hidden', UI.view !== 'memory');
+  $('#view-home').classList.toggle('hidden', UI.view !== 'home'); $('#view-code').classList.toggle('hidden', UI.view !== 'code'); $('#view-bots').classList.toggle('hidden', UI.view !== 'bots');
   for (const b of document.querySelectorAll('#nav .navb')) b.classList.toggle('on', b.dataset.view === UI.view);
   markTab();
   document.body.dataset.view = UI.view;
-  const vt = $('#vtitle'); if (vt) vt.textContent = ({ home: 'Mission Control', code: 'Code', bots: 'Bots', memory: 'Memory' })[UI.view] || '';
+  const vt = $('#vtitle'); if (vt) vt.textContent = ({ home: 'Mission Control', code: 'Code', bots: 'Bots' })[UI.view] || '';
   renderHeader(); renderBanner(); renderTunnels(); renderRail();
-  if (UI.view === 'home') { renderStats(); renderFeatHome(); renderRunning(); } else if (UI.view === 'bots') FEAT.bots?.paint(); else if (UI.view === 'memory') FEAT.memory?.paint();
+  if (UI.view === 'home') { renderStats(); renderFeatHome(); renderRunning(); } else if (UI.view === 'bots') FEAT.bots?.paint();
   if (UI.drawer) renderDrawer(false);
   if (TERM.open) { renderTermPanel(); const ck = TERM.active && chatMode(TERM.active) ? [TERM.active, chatLiveKey(TERM.active)].join(':') : ''; if (ck !== TERM.chatEv.sk) { TERM.chatEv.sk = ck; renderChatPane(false); } } else $('#term-count').textContent = sessCount();
   if (PAL.open) renderPalette();
@@ -2721,7 +2720,6 @@ function ding(state) {
 for (const b of document.querySelectorAll('#nav .navb')) b.onclick = () => { if (TERM.open) closeTermPanel(false); if (UI.drawer) closeDrawer(); goView(b.dataset.view); };
 $('#btn-newterm').onclick = () => newSessionModal('new');
 if ($('#btn-downloads-m')) $('#btn-downloads-m').onclick = () => downloadsModal();
-if ($('#btn-memory-m')) $('#btn-memory-m').onclick = () => FEAT.memory?.open();
 function markTab() {
   const layer = TERM.open && TERM.showList ? 'sessions' : null;
   for (const b of document.querySelectorAll('#tabbar .tb')) b.classList.toggle('on', layer ? b.dataset.act === layer : b.dataset.view === UI.view);
@@ -2844,12 +2842,11 @@ function paletteSearch(q) {
 function stopSearch() { clearTimeout(searchTimer); if (searchCtl) searchCtl.abort(); searchQ = ''; }
 function searchItems() {
   const q = PAL.q.slice(1).trim(); if (q.length < 3) { stopSearch(); return [{ kind: 'hint', label: 'Search conversations', sub: 'type at least 3 characters — searches every session of both accounts', icon: '🔍', run: () => {} }]; }
-  const ask = FEAT.memory ? [{ kind: 'action', cls: 'mem-pi', label: 'Ask your chats: ' + q, sub: '', icon: 'brain', run: () => FEAT.memory.ask(q) }] : [];
-  paletteSearch(q); if (!searchRes || searchRes.q !== q) return [...ask, { kind: 'hint', label: 'searching…', sub: '', icon: '🔍', run: () => {} }];
-  if (searchRes.error) return [...ask, { kind: 'hint', label: searchRes.error, sub: '', icon: '⚠', run: () => {} }];
-  if (!searchRes.hits.length) return [...ask, { kind: 'hint', label: 'no matches for "' + q + '"', sub: '', icon: '🔍', run: () => {} }];
+  paletteSearch(q); if (!searchRes || searchRes.q !== q) return [{ kind: 'hint', label: 'searching…', sub: '', icon: '🔍', run: () => {} }];
+  if (searchRes.error) return [{ kind: 'hint', label: searchRes.error, sub: '', icon: '⚠', run: () => {} }];
+  if (!searchRes.hits.length) return [{ kind: 'hint', label: 'no matches for "' + q + '"', sub: '', icon: '🔍', run: () => {} }];
   const liveBySid = {}; for (const x of S.runtime.sessions) if (x.claude?.sessionId) liveBySid[x.claude.sessionId] = x.name;
-  return [...ask, ...searchRes.hits.map(hh => ({ kind: 'hit', label: (hh.title || (hh.cwd || '').split('/').pop() || hh.sessionId.slice(0, 8)), sub: (hh.role === 'user' ? 'you: ' : 'claude: ') + hh.snippet, tag: hh.account, icon: liveBySid[hh.sessionId] ? '●' : '○', extra: (hh.cwd || '').replace(/^\/home\/[^/]+\//, '~/') + ' · ' + ago(hh.ts || hh.mtime) + ' ago', run: () => { const live = liveBySid[hh.sessionId]; if (live) openSession(live, 'transcript'); else openTranscriptFile(hh); } }))];
+  return searchRes.hits.map(hh => ({ kind: 'hit', label: (hh.title || (hh.cwd || '').split('/').pop() || hh.sessionId.slice(0, 8)), sub: (hh.role === 'user' ? 'you: ' : 'claude: ') + hh.snippet, tag: hh.account, icon: liveBySid[hh.sessionId] ? '●' : '○', extra: (hh.cwd || '').replace(/^\/home\/[^/]+\//, '~/') + ' · ' + ago(hh.ts || hh.mtime) + ' ago', run: () => { const live = liveBySid[hh.sessionId]; if (live) openSession(live, 'transcript'); else openTranscriptFile(hh); } }));
 }
 function closePalette(pop = true) { if (!PAL.open) return; PAL.open = false; stopSearch(); $('#palette').classList.add('hidden'); if (pop) popLayer(); }
 function renderPalette() {
@@ -2924,7 +2921,7 @@ function firstState() {
   else if (t) { history.replaceState(history.state, '', location.pathname); openTerm(t); }
   else if (sess && q.get('view') !== 'code') { history.replaceState(history.state, '', location.pathname); openSession(sess, q.get('tab') || 'transcript'); }
   else if (['chat', 'resume'].includes(q.get('new'))) { history.replaceState(history.state, '', location.pathname); newSessionModal(q.get('new') === 'chat' ? 'new' : 'resume', q.get('text') || '', { project: q.get('project') || null, account: q.get('account') || null, back: q.has('back') }); }
-  else if (['home', 'bots', 'memory'].includes(q.get('view'))) { history.replaceState(history.state, '', location.pathname); setView(q.get('view')); retop(); }
+  else if (['home', 'bots'].includes(q.get('view'))) { history.replaceState(history.state, '', location.pathname); setView(q.get('view')); retop(); }
   else if (q.get('settings')) { history.replaceState(history.state, '', location.pathname); settingsModal(q.get('settings')); }
   else if (q.get('downloads')) { history.replaceState(history.state, '', location.pathname); downloadsModal(); }
   else feat('deepLink', q);

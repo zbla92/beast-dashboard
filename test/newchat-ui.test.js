@@ -40,6 +40,13 @@ test('a folder tied to a login wins over the usual login', () => {
   assert.strictEqual(loginFor(null, ['personal'], 'company'), 'personal');
 });
 
+test('the searched words are marked in the found line, with and without marks on the letters', () => {
+  const code = src.slice(src.indexOf('  const LETTERS ='), src.indexOf('  function histRow('));
+  const marked = vm.runInNewContext(`${code};marked`, { h: (tag, _, text) => `<${text}>` });
+  assert.strictEqual(marked('Šta čuva đubrivo (a+b)?', ['cuva', 'djubrivo', 'a+b', 'x']).join(''), 'Šta <čuva> <đubrivo> (<a+b>)?');
+  assert.strictEqual(marked('plain', []).join(''), 'plain');
+});
+
 test('text handed to the screen is added to an unsent message', () => {
   assert.strictEqual(joinText('', 'new'), 'new');
   assert.strictEqual(joinText('half a thought\n', 'new'), 'half a thought\n\nnew');

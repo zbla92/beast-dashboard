@@ -87,6 +87,18 @@ test('incremental: a file is read again only when its size or mtime changed; del
   assert.strictEqual((await h.query({})).items[0].lastPrompt, 'more');
 });
 
+test('query: chats with the words inside come after those with the words in the name, best first', async t => {
+  const e = setup(t), shop = { cwd: path.join(e.dev, 'acme', 'shop') };
+  const files = [[1, 'pump trouble', 1000], [2, 'something else', 2000], [3, 'a third thing', 3000], [4, 'the pump again', 4000], [5, 'nothing here', 5000]].map(([n, text, at]) => e.write(n === 3 ? 'company' : 'personal', 'x', ID(n), [user(text, at, shop)]));
+  const inside = [3, 2, 1].map((n, i) => ({ file: files[n - 1], uuid: 'u' + n, snippet: 'the pump ' + n, missing: i }));
+  e.start();
+  const { items, total } = await h.query({ q: 'pump', inside });
+  assert.strictEqual(total, 4);
+  assert.deepStrictEqual(items.map(i => [i.id, i.named, i.found && i.found.uuid]), [[ID(4), true, null], [ID(1), true, 'u1'], [ID(3), false, 'u3'], [ID(2), false, 'u2']]);
+  assert.deepStrictEqual((await h.query({ q: 'pump', inside, account: 'company' })).items.map(i => i.id), [ID(3)]);
+  assert.strictEqual((await h.query({})).items[0].named, undefined);
+});
+
 test('query: all words, account, project, limit, labels and live sessions', async t => {
   const e = setup(t);
   e.write('personal', 'x', ID(1), [user('fix the checkout bug', 1000, { cwd: path.join(e.dev, 'acme', 'shop') })]);

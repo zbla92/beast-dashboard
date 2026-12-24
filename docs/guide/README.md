@@ -13,7 +13,7 @@ Not for reading through. Open a page when you need that one thing.
 
 - [Claude Code](claude-code.md) — chats in detail, Peek, checkpoints, Code, the queue, cost and limits, versions
 - [Plans](plans.md) — the `plan` command, the file format, the hook and the API
-- [Memory](memory.md) — ask all your old chats, `bd-recall`, the search program and what it reads
+- [Search inside old chats](memory.md) — find a chat by any word, `bd-recall`, the search program and what it reads
 - [Bots](bots.md) — memory, access, calls, icons and the API
 - [Codex logins](codex.md) — a login on Codex instead of Claude Code
 - [Secrets and sudo](secrets.md) — `bd-secret` and `bd-sudo`: a value goes to a chat without entering the conversation

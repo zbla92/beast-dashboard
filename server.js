@@ -316,11 +316,8 @@ const recall = require('./lib/recall').createRecall({
   skip: () => [specialists.root(), specialists.realRoot(false), require('os').tmpdir(), fs.realpathSync(require('os').tmpdir()), '/tmp', '/private/tmp'].filter(Boolean),
 });
 const memory = require('./lib/memory').createMemory({
-  file: path.join(STATE, 'memory.json'),
   recall,
   settings: settings.get,
-  logins: () => logins.list(settings.get()).filter(a => logins.providerOf(a.id, settings.get()) === 'claude').map(a => a.id),
-  bin: () => TEST ? path.join(__dirname, 'test', 'fixtures', 'fake-claude-memory') : claudever.bin(),
 });
 const analytics = require('./lib/analytics').createScanner({ limits: () => ({ accounts: limits.all() }), problems: problems.all });
 headless.onEvent(() => { if (!chatPushTimer) chatPushTimer = setTimeout(() => { chatPushTimer = null; tick(); }, 150); });
@@ -608,7 +605,7 @@ function backupState() {
   const day = dayWindow(0).key; if (lastBackupDay === day) return; lastBackupDay = day;
   const dir = path.join(__dirname, 'state-backups'); fs.mkdirSync(dir, { recursive: true });
   const out = path.join(dir, `state-${day}.tar.gz`); if (fs.existsSync(out)) return;
-  run('tar', ['-czf', out, '-C', path.join(__dirname, 'state'), '--exclude=logs', '--exclude=usage-cache.json', '--exclude=claude-lkg', '--exclude=./recall', '--exclude=./memory.json*', '--exclude=*apns.env*', '--exclude=push-ios.json*', '.'], { timeout: 60000 }).then(r => {
+  run('tar', ['-czf', out, '-C', path.join(__dirname, 'state'), '--exclude=logs', '--exclude=usage-cache.json', '--exclude=claude-lkg', '--exclude=./recall', '--exclude=*apns.env*', '--exclude=push-ios.json*', '.'], { timeout: 60000 }).then(r => {
     if (!r.ok && r.code !== 1) return console.error('backup failed', r.stderr);
     const files = fs.readdirSync(dir).filter(f => f.startsWith('state-')).sort(); while (files.length > 7) { try { fs.unlinkSync(path.join(dir, files.shift())); } catch {} }
   }).catch(e => console.error('backup:', e.message));
@@ -1347,14 +1344,7 @@ async function api(req, res, url) {
   if (parts[0] === 'memory') {
     const who = await secrets.caller(req);
     if (who ? isBotSession(who.session) : await secrets.fromChat(req)) return json(res, 403, { error: 'bots cannot read old chats' });
-    if (who && parts[1] !== 'passages') return json(res, 403, { error: 'a chat reads old chats with bd-recall' });
-    if (m === 'GET' && parts[1] === 'status') return json(res, 200, memory.status());
-    if (m === 'GET' && parts[1] === 'ask' && parts[2]) { const a = memory.get(parts[2]); return json(res, a ? 200 : 404, a || { error: 'no such question' }); }
-    if (m !== 'POST') return json(res, 404, { error: 'not found' });
-    const b = await body(req);
-    if (parts[1] === 'ask') { const r = memory.ask(b); return json(res, r.status || 200, r); }
-    if (parts[1] === 'forget') return json(res, memory.forget(b.id) ? 200 : 404, { ok: true });
-    if (parts[1] === 'passages') { const r = await memory.passages(b, who ? (claude.get(who.session) || {}).account : b.account); return json(res, r.status || 200, r); }
+    if (m === 'POST' && parts[1] === 'passages') { const b = await body(req), r = await memory.passages(b, who ? (claude.get(who.session) || {}).account : b.account); return json(res, r.status || 200, r); }
     return json(res, 404, { error: 'not found' });
   }
   if (m === 'GET' && parts[0] === 'search') {
@@ -1367,7 +1357,11 @@ async function api(req, res, url) {
     const f = icons.file(id); if (!f) return json(res, 404, { error: 'no icon' });
     res.writeHead(200, { 'content-type': f.type, ...icons.HEADERS }); return fs.createReadStream(f.file).on('error', () => res.destroy()).pipe(res);
   }
-  if (m === 'GET' && parts[0] === 'history') { const q = url.searchParams; return json(res, 200, await history.query({ q: q.get('q') || '', account: q.get('account') || '', project: q.get('project') || '', limit: q.get('limit') })); }
+  if (m === 'GET' && parts[0] === 'history') {
+    const q = url.searchParams, text = (q.get('q') || '').trim(), account = q.get('account') || '';
+    const found = text.length > 1 ? await recall.chats(text, { accounts: account ? [account] : null, limit: 100 }) : null;
+    return json(res, 200, { ...await history.query({ q: text, account, project: q.get('project') || '', limit: q.get('limit'), inside: found && found.chats }), inside: !!found });
+  }
   if (m === 'GET' && parts[0] === 'history-last') {
     const p = proj(url.searchParams.get('id') || ''); if (!p) return json(res, 404, { error: 'no project' });
     const pick = e => e ? { id: e.id, title: e.label || e.title || e.firstPrompt || null, lastAt: e.lastAt, live: e.live } : null;

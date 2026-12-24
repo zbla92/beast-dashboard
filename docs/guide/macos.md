@@ -65,7 +65,7 @@ not sleep if it can't. Scheduling a wake needs root, so add one sudoers line (`s
 | Shell for sessions | `bash -ic` | your login shell, `zsh -lic` |
 | Docker socket | `/var/run/docker.sock` | Docker Desktop, OrbStack or Colima socket, whichever exists |
 | Sleep button | `rtcwake` + `systemctl suspend` | `pmset` |
-| Memory | knows which chat or bot asks | cannot tell, so bots are not refused and `own` trusts the `account` it is given |
+| `bd-recall` | knows which chat or bot asks | cannot tell, so bots are not refused and `own` trusts the `account` it is given |
 | Shut down button | `systemctl poweroff` (logind, else sudo) | `sudo shutdown -h now` |
 
 Not on a Mac yet: CPU temperature, and logs of a process started by launchd rather than by the dashboard.

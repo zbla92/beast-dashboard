@@ -19,6 +19,7 @@ const TERMS_MAX: usize = 32;
 const FIND_PER_CHAT: usize = 5;
 const BEFORE: usize = 80;
 const AFTER: usize = 120;
+const OFTEN: f64 = 1.5;
 
 pub struct Term {
     pub text: String,
@@ -43,6 +44,14 @@ pub struct Ranked {
 pub struct Hit {
     pub doc: usize,
     pub message: usize,
+    pub snippet: String,
+}
+
+pub struct Found {
+    pub doc: usize,
+    pub message: Option<usize>,
+    pub missing: usize,
+    pub score: f64,
     pub snippet: String,
 }
 
@@ -252,6 +261,99 @@ pub fn find(docs: &[Doc], q: &str, accounts: Option<&[String]>, limit: usize) ->
     (hits, files)
 }
 
+fn place(text: &[u8], words: &[&[u8]]) -> (usize, usize) {
+    let mut starts = Vec::new();
+    for (n, w) in words.iter().enumerate() {
+        let mut at = 0;
+        while let Some(p) = position(&text[at..], w).map(|p| p + at) {
+            let whole = p == 0 || !is_word(text[p - 1]) || !is_word(w[0]);
+            starts.push((p, n, whole));
+            at = p + 1;
+        }
+    }
+    starts.sort_unstable();
+    let mut best = (0, 0, 0);
+    for (i, &(p, n, whole)) in starts.iter().enumerate() {
+        let mut near = 0u32;
+        for &(_, n, _) in starts[i..].iter().take_while(|s| s.0 < p + AFTER) {
+            near |= 1 << n;
+        }
+        let worth = near.count_ones() * 2 + u32::from(whole);
+        if worth > best.0 {
+            best = (worth, p, words[n].len());
+        }
+    }
+    (best.1, best.2)
+}
+
+pub fn chats(docs: &[Doc], words: &[Term], accounts: Option<&[String]>, limit: usize, now: i64) -> (Vec<Found>, usize) {
+    let m = Matcher::new(words);
+    let n = m.terms.len();
+    if n == 0 {
+        return (Vec::new(), 0);
+    }
+    let mut per_doc = spread(docs.len(), |i| {
+        let d = &docs[i];
+        let (mut head, mut sum, mut best) = (vec![0.0; n], vec![0.0; n], (0, None));
+        if !allowed(d, accounts) {
+            return (i, head, sum, best);
+        }
+        for t in [&d.chat.title, &d.chat.cwd].into_iter().flatten() {
+            m.count(&fold(t), &mut head);
+        }
+        let mut text = Vec::new();
+        for (at, msg) in d.chat.messages.iter().enumerate() {
+            text.clear();
+            fold_into(&msg.text, &mut text);
+            let mut tf = vec![0.0; n];
+            m.count(&text, &mut tf);
+            let covered = tf.iter().filter(|&&x| x > 0.0).count();
+            if covered > 0 && covered >= best.0 {
+                best = (covered, Some(at));
+            }
+            for (s, x) in sum.iter_mut().zip(&tf) {
+                *s += x;
+            }
+        }
+        (i, head, sum, best)
+    });
+    per_doc.retain(|(_, head, sum, _)| head.iter().chain(sum).any(|&x| x > 0.0));
+    let idf: Vec<f64> = (0..n)
+        .map(|t| per_doc.iter().filter(|(_, head, sum, _)| head[t] + sum[t] > 0.0).count() as f64)
+        .map(|df| (1.0 + (docs.len() as f64 - df + 0.5).max(0.0) / (df + 0.5)).ln())
+        .collect();
+    let mut all: Vec<Found> = per_doc
+        .iter()
+        .map(|(doc, head, sum, (covered, message))| {
+            let score: f64 = (0..n).map(|t| idf[t] * (sum[t] / (sum[t] + OFTEN) + if head[t] > 0.0 { 1.0 } else { 0.0 })).sum();
+            let last = docs[*doc].chat.messages.last().map_or(0, |m| m.ts);
+            let days = (now - last).max(0) as f64 / 86_400_000.0;
+            Found {
+                doc: *doc,
+                message: *message,
+                missing: (0..n).filter(|&t| head[t] + sum[t] == 0.0).count(),
+                score: score * (0.5 + 0.5 * *covered as f64 / n as f64) * (1.0 + FRESH * (-days / FRESH_DAYS).exp()),
+                snippet: String::new(),
+            }
+        })
+        .collect();
+    if all.iter().any(|f| f.missing == 0) {
+        all.retain(|f| f.missing == 0);
+    }
+    all.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.doc.cmp(&b.doc)));
+    let total = all.len();
+    all.truncate(limit);
+    let words: Vec<&[u8]> = m.terms.iter().map(|(w, _)| w.as_slice()).collect();
+    for f in &mut all {
+        if let Some(at) = f.message {
+            let text = &docs[f.doc].chat.messages[at].text;
+            let (from, len) = place(&fold(text), &words);
+            f.snippet = snippet(text, from, len);
+        }
+    }
+    (all, total)
+}
+
 pub fn shown_role(r: Role) -> &'static str {
     if r == Role::Shell { "event" } else { r.name() }
 }
@@ -337,5 +439,38 @@ mod tests {
         assert_eq!(hits[0].snippet, format!("…{} needle {}…", "š".repeat(79), "č".repeat(119)));
         assert_eq!(find(&docs, "not there", None, 10).1, 0);
         assert_eq!(find(&docs, "", None, 10).1, 0);
+    }
+
+    fn list(docs: &[Doc], words: &[&str], accounts: Option<&[String]>) -> Vec<(usize, Option<usize>, usize)> {
+        let terms: Vec<Term> = words.iter().map(|w| Term { text: w.to_string(), weight: 1.0 }).collect();
+        chats(docs, &terms, accounts, 10, 2000).0.iter().map(|f| (f.doc, f.message, f.missing)).collect()
+    }
+
+    #[test]
+    fn lists_each_chat_once_and_only_those_with_every_word() {
+        let docs = garden();
+        assert_eq!(list(&docs, &["pump"], None), [(1, Some(1), 0), (2, Some(1), 0)]);
+        assert_eq!(list(&docs, &["pump", "apnskey"], None), [(1, Some(1), 0)]);
+        assert_eq!(list(&docs, &["cuvamo", "weather"], None), [(0, Some(2), 0)]);
+        assert_eq!(list(&docs, &["trouble"], None), [(1, None, 0)]);
+        assert_eq!(list(&docs, &["cedar", "ripe"], None), [(2, Some(1), 0)]);
+        assert_eq!(list(&docs, &["pump"], Some(&["c".into()])), [(2, Some(1), 0)]);
+        assert_eq!(list(&docs, &["", "x"], None), []);
+        assert_eq!(list(&docs, &["walrus"], None), []);
+    }
+
+    #[test]
+    fn without_a_chat_that_has_every_word_the_closest_come_first() {
+        assert_eq!(list(&garden(), &["pump", "trouble", "walrus"], None), [(1, Some(1), 1), (2, Some(1), 2)]);
+    }
+
+    #[test]
+    fn the_shown_place_is_where_the_words_are_together() {
+        let text = format!("pump {} the đubrivo pump here", "x ".repeat(200));
+        let docs = [doc("a", None, &[(&text, "ok")])];
+        let terms = ["pump", "djubrivo"].map(|w| Term { text: w.into(), weight: 1.0 });
+        let (found, total) = chats(&docs, &terms, None, 10, 2000);
+        assert_eq!(total, 1);
+        assert!(found[0].snippet.ends_with("the đubrivo pump here"), "{}", found[0].snippet);
     }
 }

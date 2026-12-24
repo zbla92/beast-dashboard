@@ -145,28 +145,35 @@ FEAT.newchat = (() => {
   }
   const titleOf = it => it.label || it.title || it.firstPrompt || it.id.slice(0, 8);
   const projName = id => byId()[id]?.name || id;
-  const resume = it => it.live ? openTerm(it.live) : openTranscriptFile({ sessionId: it.id, cwd: it.cwd, account: it.account, file: it.file, title: titleOf(it), mtime: it.lastAt });
-  function histRow(it) {
+  const resume = it => it.live ? openTerm(it.live) : openTranscriptFile({ sessionId: it.id, cwd: it.cwd, account: it.account, file: it.file, title: titleOf(it), mtime: it.lastAt, uuid: it.found?.uuid });
+  const LETTERS = { s: '[sš]', c: '[cčć]', z: '[zž]', š: '[sš]', č: '[cčć]', ć: '[cčć]', ž: '[zž]', đ: '(?:đ|dj)' };
+  const marked = (text, words) => {
+    const list = words.filter(w => w.length > 1).sort((a, b) => b.length - a.length).map(w => [...w.toLowerCase()].map(c => LETTERS[c] || c.replace(/[^\p{L}\p{N}]/u, '\\$&')).join('').replace(/dj/g, '(?:dj|đ)'));
+    return list.length ? text.split(new RegExp(`(${list.join('|')})`, 'giu')).map((part, i) => i % 2 ? h('mark', null, part) : part) : [text];
+  };
+  function histRow(it, words = []) {
     const ids = it.projects || [], pid = it.project || ids[0];
     const last = it.lastPrompt && FEAT.problems.previewOf(it.lastPrompt);
-    const sub = last && last !== it.firstPrompt ? [ico('prompt', 11), ' ' + last] : F.tilde(it.cwd);
+    const sub = it.found?.snippet ? marked(it.found.snippet, words) : last && last !== it.firstPrompt ? [ico('prompt', 11), ' ' + last] : F.tilde(it.cwd);
     return h('div', { class: 'ntrow ns-hrow', onclick: () => resume(it) },
       pid ? avatar(pid, 'sm') : F.tileOf(F.ROOT()),
-      h('div', { class: 'ntn' }, h('div', { class: 'ntt' }, h('span', { class: 'ns-ht' }, titleOf(it)), it.live ? h('span', { class: 'badge tag chat', title: 'running now: ' + it.live }, 'live') : null), h('div', { class: 'nts' }, sub),
+      h('div', { class: 'ntn' }, h('div', { class: 'ntt' }, h('span', { class: 'ns-ht' }, titleOf(it)), it.live ? h('span', { class: 'badge tag chat', title: 'running now: ' + it.live }, 'live') : null, words.length && multiAcct() ? h('span', { class: 'badge tag acc ' + it.account }, acct(it.account)) : null), h('div', { class: 'nts' + (it.found?.snippet ? ' ns-found' : '') }, sub),
         ids.length ? h('div', { class: 'ns-chips' }, ids.slice(0, 3).map(id => h('span', { class: 'ns-pchip' }, projName(id))), ids.length > 3 ? h('span', { class: 'dim ns-more' }, '+' + (ids.length - 3)) : null) : null),
       h('div', { class: 'ns-meta dim' }, h('span', null, ago(it.lastAt)), it.prompts ? h('span', { title: 'prompts' }, it.prompts, ' ', ico('prompt', 11)) : null));
   }
   async function loadOld() {
     clearTimeout(OLD.timer);
-    const n = ++OLD.seq, q = ui.oldIn.value.trim(), say = text => ui.oldList.replaceChildren(h('div', { class: 'tsempty' }, text));
+    const n = ++OLD.seq, q = ui.oldIn.value.trim(), words = q.split(/\s+/).filter(Boolean), say = text => ui.oldList.replaceChildren(h('div', { class: 'tsempty' }, text));
     ui.oldLogins.replaceChildren(...acctBtns(OLD.acct, v => { OLD.acct = v; ui.oldList.replaceChildren(); loadOld(); }));
+    ui.oldLogins.classList.toggle('hidden', !!q);
     if (!ui.oldList.childElementCount) say('loading…');
-    let r; try { r = await api(`history?account=${encodeURIComponent(OLD.acct)}&limit=200&q=${encodeURIComponent(q)}`); } catch (e) { if (n === OLD.seq) say(e.message); return; }
+    let r; try { r = await api(`history?account=${q ? '' : encodeURIComponent(OLD.acct)}&limit=200&q=${encodeURIComponent(q)}`); } catch (e) { if (n === OLD.seq) say(e.message); return; }
     if (n !== OLD.seq) return;
-    if (!r.items.length) return say(q ? 'No conversation matches. Try “Search inside conversations”.' : `No ${acctName(OLD.acct)} conversations yet.`);
+    ui.deep.classList.toggle('hidden', !q || r.inside);
+    if (!r.items.length) return say(q ? r.inside ? 'Nothing found. Try other words, or fewer.' : 'No conversation matches. Try “Search inside conversations”.' : `No ${acctName(OLD.acct)} conversations yet.`);
     const rows = []; let last = null;
-    for (const it of r.items) { const g = dayGroup(it.lastAt || 0); if (g !== last) { rows.push(h('div', { class: 'tsec' }, g)); last = g; } rows.push(histRow(it)); }
-    if (r.total > r.items.length) rows.push(h('div', { class: 'tsempty dim' }, `${r.total - r.items.length} older — narrow the search`));
+    for (const it of r.items) { const g = !q ? dayGroup(it.lastAt || 0) : it.named ? 'In the name' : it.found.missing ? 'No chat has every word · closest ones' : 'In the conversation'; if (g !== last) { rows.push(h('div', { class: 'tsec' }, g)); last = g; } rows.push(histRow(it, words)); }
+    if (r.total > r.items.length) rows.push(h('div', { class: 'tsempty dim' }, `${r.total - r.items.length} ${q ? 'more' : 'older'} — narrow the search`));
     ui.oldList.replaceChildren(...rows);
   }
   const searchInside = () => { const q = ui.oldIn.value.trim(); openPalette('search'); if (q) setTimeout(() => { const i = $('#pal-in'); if (i) { i.value = '? ' + q; i.dispatchEvent(new Event('input', { bubbles: true })); } }, 20); };
@@ -187,13 +194,13 @@ FEAT.newchat = (() => {
       h('div', { class: 'nc-set' }, folder, runner, waiting, status), tip,
       h('label', { class: 'nc-find' }, ico('search', 16), find), tabs, list);
     const oldLogins = h('span', { class: 'seg nc-logins' }), oldList = h('div', { class: 'ns-hist' });
-    const oldIn = h('input', { class: 'txt', placeholder: 'Search past conversations — title, prompt, project, folder…', autocomplete: 'off', oninput: () => { clearTimeout(OLD.timer); OLD.timer = setTimeout(loadOld, 250); }, onkeydown: async ev => { if (ev.key !== 'Enter') return; ev.preventDefault(); await loadOld(); oldList.querySelector('.ns-hrow')?.click(); } });
+    const oldIn = h('input', { class: 'txt', placeholder: 'Search old chats by any word…', autocomplete: 'off', oninput: () => { clearTimeout(OLD.timer); OLD.timer = setTimeout(loadOld, 250); }, onkeydown: async ev => { if (ev.key !== 'Enter') return; ev.preventDefault(); await loadOld(); oldList.querySelector('.ns-hrow')?.click(); } });
     const past = h('div', { class: 'nc nc-past' },
       h('div', { class: 'nc-phead' }, h('button', { class: 'btn sm', type: 'button', onclick: () => showView('new') }, ico('back', 14), 'New chat'), h('h2', { class: 'nc-title' }, 'Continue an old chat'), multiAcct() ? oldLogins : null),
-      h('div', { class: 'ns-sbar' }, oldIn, h('button', { class: 'btn sm ghost ns-deep', type: 'button', title: 'full-text search inside every conversation (both accounts)', onclick: searchInside }, gl('⌕ Search inside conversations'))),
+      h('div', { class: 'ns-sbar' }, oldIn, h('button', { class: 'btn sm ghost ns-deep hidden', type: 'button', title: 'full-text search inside every conversation (both accounts)', onclick: searchInside }, gl('⌕ Search inside conversations'))),
       oldList);
     const scroller = h('div', { class: 'cscroll' }, fresh, past), pane = $('#term-new');
-    ui = { folder, runner, waiting, status, open: openBtn, tip, find, tabs, list, scroller, oldIn, oldList, oldLogins, el: pane };
+    ui = { folder, runner, waiting, status, open: openBtn, tip, find, tabs, list, scroller, oldIn, oldList, oldLogins, deep: past.querySelector('.ns-deep'), el: pane };
     pane.replaceChildren(scroller);
   }
 

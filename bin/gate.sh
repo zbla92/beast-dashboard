@@ -183,20 +183,11 @@ json /api/state
 [ "$(jq_ 'd.settings.prefs.maxSubagents===3&&d.settings.prefs.clearAfter==="step"&&d.settings.autoRestore===true')" = true ] && ok "state settings carry the prefs" || fail "state settings.prefs -> $(jq_ 'JSON.stringify(d.settings.prefs)')"
 [ "$(jq_ 'JSON.stringify(d.setupScan)===JSON.stringify({state:"idle",at:null,version:null})')" = true ] && ok "state carries an idle setupScan" || fail "state setupScan -> $(jq_ 'JSON.stringify(d.setupScan)')"
 mem() { curl -s -m 15 -o /tmp/gate-$$.body -w '%{http_code}' -H 'content-type: application/json' "$@"; }
-r="$(mem "$B/api/memory/status")"
-if [ "$r" = 403 ]; then
-  r="$(mem -d '{"q":"where is the valve"}' "$B/api/memory/ask") $(mem "$B/api/memory/ask/nope")"
-  [ "$r" = "403 403" ] && ok "memory from inside a chat -> 403 on the question routes" || fail "memory from inside a chat -> $r"
-else
-  [ "$(jq_ 'd.search.mode==="off"&&d.scope==="own"&&d.asks.length===0')" = true ] && ok "GET memory/status -> off in a test, scope own" || fail "GET memory/status -> $r $(head -c 200 /tmp/gate-$$.body)"
-  r="$(mem -d '{"q":"a"}' "$B/api/memory/ask") $(mem "$B/api/memory/ask/nope") $(mem -d '{"id":"nope"}' "$B/api/memory/forget") $(mem -d '{"q":"drip valve"}' "$B/api/memory/passages")"
-  [ "$r" = "400 404 404 503" ] && ok "memory: short question 400, unknown question 404, no index 503" || fail "memory routes -> $r"
-  r="$(mem -d '{"q":"where is the valve"}' "$B/api/memory/ask")"; ID="$(jq_ 'd.id')"; sleep 1; r="$r $(mem "$B/api/memory/ask/$ID")"
-  [ "$r" = "200 200" ] && [ "$(jq_ 'd.state==="failed"&&/not built/.test(d.error)')" = true ] && ok "a question without the index fails with the reason" || fail "memory/ask -> $r $(head -c 200 /tmp/gate-$$.body)"
-fi
+r="$(mem -d '{"q":"drip valve"}' "$B/api/memory/passages")"; [ "$r" = 503 ] || [ "$r" = 403 ] && ok "memory passages without the index -> $r" || fail "memory/passages -> $r"
+r="$(mem "$B/api/history?q=valve")"; [ "$r" = 200 ] && [ "$(jq_ 'd.inside===false&&Array.isArray(d.items)')" = true ] && ok "history search without the index looks at names only" || fail "history?q -> $r $(head -c 200 /tmp/gate-$$.body)"
 r="$(mem -d '{"memoryScope":"everyone"}' "$B/api/settings")"; [ "$r" != 200 ] || [ "$(jq_ '!!d.error')" = true ] && ok "settings refuse an unknown memoryScope" || fail "settings memoryScope -> $r"
 for h in "Origin: https://evil.example" "Sec-Fetch-Site: cross-site"; do
-  r="$(mem -H "$h" -d '{"q":"where is the valve"}' "$B/api/memory/ask") $(mem -H "$h" -d '{"q":"valve"}' "$B/api/memory/passages")"; [ "$r" = "403 403" ] && ok "POST memory with $h -> 403" || fail "POST memory with $h -> $r"
+  r="$(mem -H "$h" -d '{"q":"valve"}' "$B/api/memory/passages")"; [ "$r" = 403 ] && ok "POST memory with $h -> 403" || fail "POST memory with $h -> $r"
 done
 ss() { curl -s -m 15 -o /tmp/gate-$$.body -w '%{http_code}' -X POST "$@" "$B/api/setup/scan"; }
 for h in "Origin: https://evil.example" "Sec-Fetch-Site: cross-site"; do
