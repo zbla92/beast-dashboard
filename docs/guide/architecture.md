@@ -14,6 +14,7 @@ lib/usage.js         transcript cost        lib/limits.js   plan limits
 lib/schedule.js      queued prompts and auto-resume
 lib/gitinfo.js       git status/diffs       lib/files.js    file tree / editor
 lib/expose.js        socat forwards         lib/push.js     Web Push (VAPID + aes128gcm, no deps)
+lib/pairing.js       paired devices and who is refused    lib/localtoken.js, bin/local-key.sh  the key the machine's own tools send
 lib/health.js        port health            lib/sys.js      system stats (temps kept 30 days, /api/temps?days=N)
 lib/worktrees.js     git worktrees (local only)
 lib/subagents.js     subagent transcripts

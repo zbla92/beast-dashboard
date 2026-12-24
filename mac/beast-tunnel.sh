@@ -9,14 +9,15 @@
 #         beast-tunnel.sh 5173 3001  # forwards only these ports
 #         beast-tunnel.sh --watch    # re-syncs the port list every 20s, auto-reconnects on wifi change
 # Env:    BEAST_HOST (ssh alias of the server, default "myserver")  BEAST_DASH_PORT (default 8787)
+#         BEAST_DIR (the install folder on the server, default ~/beast-dash)
 set -uo pipefail
-HOST="${BEAST_HOST:-myserver}"; DASH="${BEAST_DASH_PORT:-8787}"
+HOST="${BEAST_HOST:-myserver}"; DASH="${BEAST_DASH_PORT:-8787}"; DIR="${BEAST_DIR:-"~/beast-dash"}"
 WATCH=0; PORTS=()
 for a in "$@"; do case "$a" in --watch) WATCH=1;; *) PORTS+=("$a");; esac; done
 
 fetch_ports() {
   # ask the dashboard which ports project processes/containers are listening on
-  ssh -o ConnectTimeout=5 "$HOST" "curl -s http://127.0.0.1:$DASH/api/state" 2>/dev/null \
+  ssh -o ConnectTimeout=5 "$HOST" "$DIR/bin/local-key.sh $DASH 2>/dev/null | curl -s -K - http://127.0.0.1:$DASH/api/state" 2>/dev/null \
     | python3 -c '
 import json,sys
 try: s=json.load(sys.stdin)

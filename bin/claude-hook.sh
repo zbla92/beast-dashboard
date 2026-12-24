@@ -21,7 +21,7 @@ if command -v jq >/dev/null 2>&1; then
 else
   payload=$(head -c 200000)
 fi
-printf '%s' "$payload" | curl -s -m 3 -o /dev/null -X POST "http://127.0.0.1:${port}/api/hook" \
+printf '%s' "$payload" | curl -K <("${0%/*}/local-key.sh" "$port") -s -m 3 -o /dev/null -X POST "http://127.0.0.1:${port}/api/hook" \
   -H 'content-type: application/json' -H "x-tmux-session: $sess" -H "x-claude-account: $acct" -H "x-ts: $ts" \
   --data-binary @- >/dev/null 2>&1
 exit 0

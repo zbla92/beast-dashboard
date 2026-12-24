@@ -67,6 +67,7 @@ async function api(path, body) {
   if (body && SAVED.stale && path !== 'send') throw Object.assign(new Error('Still connecting — try again in a moment'), { status: 0 });
   const r = await fetch('/api/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : (AbortSignal.timeout ? { signal: AbortSignal.timeout(30000) } : {}));
   const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && j.pair) feat('refused');
   if (!r.ok) throw Object.assign(new Error(j.error || j.out || r.statusText), { status: r.status });
   return j;
 }
@@ -2700,7 +2701,8 @@ function settingsModal(section) {
         row('SSH user', 'empty if the alias sets it', txt('sshUser')),
         row('Public host for port links', `empty = ${S.host.tsIp || 'tailscale IP'}${S.host.tsName ? ' · "' + S.host.tsName + '" if MagicDNS works' : ''}`, txt('publicHost', { placeholder: S.host.tsIp || '' })),
         row('Projects folder', 'where your projects are looked for', txt('devRoot')),
-        row('Scan depth', '', txt('scanDepth', { type: 'number', class: 'txt sm' })))
+        row('Scan depth', '', txt('scanDepth', { type: 'number', class: 'txt sm' })),
+        ...FEAT.pair.rows(row))
   ].filter(Boolean);
   const KEY = 'bd.settingsSection';
   const title = h('h3', null, 'Settings');

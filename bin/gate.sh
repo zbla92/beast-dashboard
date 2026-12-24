@@ -520,6 +520,24 @@ if [ "$r" != 200 ] || [ -z "$GR" ]; then fail "temp repo not discovered ($r), wr
   grep -qi '^access-control-allow-origin' /tmp/gate-$$.hdr && fail "git routes send access-control-allow-origin" || ok "git routes send no access-control-allow-origin"
 fi
 
+echo "== pairing"
+bdpair() { BEAST_DASH_PORT="$PORT" "$TMP/bin/bd-pair" "$@"; }
+code() { curl -s -m 10 -o /dev/null -w '%{http_code}' "$@"; }
+CODE="$(bdpair | head -1)"
+curl -s -m 10 -D /tmp/gate-$$.hdr -o /tmp/gate-$$.body -X POST -H 'content-type: application/json' -d "{\"code\":\"$CODE\",\"label\":\"gate\"}" "$B/api/pair"
+COOKIE="$(sed -n 's/^set-cookie: \(bd_device=[^;]*\);.*HttpOnly; SameSite=Strict.*/\1/Ip' /tmp/gate-$$.hdr)"
+DEV="$(jq_ 'd.id')"
+[ -n "$COOKIE" ] && [ -n "$DEV" ] && ok "a code from bd-pair pairs a device" || fail "pairing: $(head -c 200 /tmp/gate-$$.body)"
+[ "$(code "$B/api/state")" = 200 ] && ok "nothing is refused before the switch" || fail "refused before the switch"
+bdpair on >/dev/null && ok "bd-pair on" || fail "bd-pair on"
+for p in state events backup pair/devices nope; do r="$(code "$B/api/$p")"; [ "$r" = 401 ] && ok "GET /api/$p without a device -> 401" || fail "GET /api/$p without a device -> $r"; done
+r="$(code -X POST -H 'content-type: application/json' -d '{}' "$B/api/claude")"; [ "$r" = 401 ] && ok "POST /api/claude without a device -> 401" || fail "POST /api/claude without a device -> $r"
+for p in / /api/version /api/pair; do r="$(code "$B$p")"; [ "$r" = 200 ] && ok "GET $p stays open" || fail "GET $p while refusing -> $r"; done
+[ "$(code -H "cookie: $COOKIE" "$B/api/state")" = 200 ] && ok "the paired device gets in" || fail "the paired device is refused"
+[ "$(code -H "cookie: $COOKIE" -H 'Origin: https://evil.example' "$B/api/state")" = 403 ] && ok "a cookie does not open the origin guard" || fail "origin guard with a cookie"
+bdpair remove "$DEV" >/dev/null; [ "$(code -H "cookie: $COOKIE" "$B/api/state")" = 401 ] && ok "a removed device is refused" || fail "a removed device gets in"
+bdpair off >/dev/null; [ "$(code "$B/api/state")" = 200 ] && ok "bd-pair off lets everything in again" || fail "still refused after bd-pair off"
+
 if grep -qiE 'TypeError|ReferenceError|SyntaxError|UnhandledPromise' "$TMP/server.log"; then fail "errors in server log:"; grep -iE 'TypeError|ReferenceError|SyntaxError|UnhandledPromise' "$TMP/server.log" | head -5 | sed 's/^/      /'; fi
 echo
 [ $FAIL = 0 ] && echo "GATE GREEN" || echo "GATE RED"

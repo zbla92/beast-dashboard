@@ -78,8 +78,9 @@ commands as the user, so it must not be exposed.
   Push notifications will not work (no HTTPS origin) — tell the user this rather than trying to
   widen the `allowed()` check.
 - **Do not** put this on a public IP or behind a plain reverse proxy. If the user asks for that,
-  stop and tell them what it means: anyone reaching it gets an unauthenticated, root-equivalent
-  way to run commands on their dev box. There is no login screen.
+  stop and tell them what it means: anyone reaching it gets a root-equivalent way to run commands on their dev box.
+  Nothing asks who they are until the user turns on [paired devices](docs/guide/access.md#paired-devices), and that is
+  meant as a second lock on a private network, not as a reason to open the port.
 
 ## Install
 

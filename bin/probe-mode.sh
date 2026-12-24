@@ -11,7 +11,7 @@ status() {
   if [ -f "$DROPIN" ]; then echo "configured: node (BD_PROBE=node in $DROPIN)"; else echo "configured: rust"; fi
   [ -x "$BIN" ] && echo "binary:     $BIN" || echo "binary:     missing — run: $0 build"
   command -v node >/dev/null || { echo "running:    unknown (node not on PATH)"; return; }
-  echo "running:    $(curl -s -m 5 http://127.0.0.1:$PORT/api/state | node -e 'try { const p = JSON.parse(require("fs").readFileSync(0, "utf8")).host.probe; console.log(p.mode + (p.reason ? " (" + p.reason + ")" : "") + (p.lastError ? ", last error: " + p.lastError : "")) } catch { console.log("unknown (dashboard not answering)") }')"
+  echo "running:    $(curl -s -m 5 -K <("$REPO/bin/local-key.sh" "$PORT") http://127.0.0.1:$PORT/api/state | node -e 'try { const p = JSON.parse(require("fs").readFileSync(0, "utf8")).host.probe; console.log(p.mode + (p.reason ? " (" + p.reason + ")" : "") + (p.lastError ? ", last error: " + p.lastError : "")) } catch { console.log("unknown (dashboard not answering)") }')"
 }
 restart() {
   systemctl --user daemon-reload

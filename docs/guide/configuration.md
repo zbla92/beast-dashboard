@@ -48,7 +48,8 @@ Clear**, or open `/?reset-cache`. Plain HTTP has no service worker and loads fro
 
 Nightly and before an update, `state/` is tarred into `state-backups/` (also gitignored) — download the latest from Settings.
 The Apple push key (`apns.env`) and the devices registered for push (`push-ios.json`, `push.json`) are left out: keep the
-`.p8` file, and turn push on again on each device after restoring a backup. Only your user can read both folders.
+`.p8` file, and turn push on again on each device after restoring a backup. The [paired devices](access.md#paired-devices)
+(`pairing.json`, `local-token`) are left out too, so a restored copy starts with none. Only your user can read both folders.
 **Keep both folders out of git**: `state/push.json` holds the VAPID private key and your push
 subscriptions.
 
@@ -67,6 +68,7 @@ dialogs, Downloads and previews and says *Press Esc again to leave full screen*;
 ## macOS menubar
 
 `mac/beast-menubar.sh` is an xbar/SwiftBar plugin that shows in the menubar how many sessions need you.
+With [paired devices](access.md#paired-devices) on, pair it once: `mac/beast-menubar.sh pair <code>`.
 
 ## Process probe (optional)
 

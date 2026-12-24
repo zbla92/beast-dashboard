@@ -1,0 +1,16 @@
+.pr-head:focus { outline: none; box-shadow: none; }
+.pr-lock { z-index: 10000; background: var(--bg); }
+.pr-line { display: flex; gap: 8px; }
+.pr-line .btn { flex: none; min-height: 44px; }
+.pr-form .pr-code { flex: 1; width: 100%; min-width: 0; min-height: 44px; font-family: var(--mono); font-size: 16px; letter-spacing: .08em; text-transform: uppercase; }
+.pr-lock .pr-form { margin-top: 18px; }
+.pr-err { margin: 8px 0 0; color: var(--red); font-size: var(--fs-sm); }
+.pr-err:empty { display: none; }
+.pr-shown { font-family: var(--mono); font-size: var(--fs-lg); letter-spacing: .08em; user-select: all; }
+.pr-row .sr-c { width: 280px; }
+.pr-row .pr-form { width: 100%; }
+@media (max-width: 900px) {
+  .sr.pr-row { flex-direction: column; align-items: stretch; }
+  .pr-row .sr-l { flex: none; }
+  .pr-row .sr-c { width: 100%; }
+}

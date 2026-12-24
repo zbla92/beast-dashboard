@@ -763,6 +763,18 @@ const HELP = [
         ].join('\n'),
       },
       {
+        h: 'Paired devices',
+        md: [
+          'Each device can prove once that it is yours. Until you turn refusing on, every device that reaches the dashboard gets in.',
+          '',
+          '- **Pair**: run `bin/bd-pair` in the dashboard’s folder on its machine, or press **Show a code** on a paired device. Type the code under **Settings → Connection → Pair this device**. It works once, for 5 minutes.',
+          '- **Not paired** rows show who still calls without being paired.',
+          '- **Refuse everything that is not paired** closes the dashboard for them. Pair all your devices first.',
+          '- **Remove** stops a device at once, notifications included, but only while refusing is on. When you lose a phone, remove it and check that refusing is on.',
+          '- Locked out? `bin/bd-pair` on the machine always gives a new code, and `bin/bd-pair off` stops refusing.',
+        ].join('\n'),
+      },
+      {
         h: 'Tunnels and port links',
         md: [
           'Ports that projects bind on `127.0.0.1` are forwarded onto the Tailscale IP with `socat`, so `http://<tailscale-ip>:5173` opens from any of your devices.',

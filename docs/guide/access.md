@@ -1,7 +1,8 @@
 # Access — read this before exposing anything
 
-**There is no login screen.** The dashboard drives Claude sessions that run commands as your user; whoever
-can reach the port owns the machine. Its only protection is *who can connect*:
+The dashboard drives Claude sessions that run commands as your user; whoever it lets in owns the machine. Two things
+protect it: *who can connect*, described here, and [paired devices](#paired-devices), which you turn on yourself. Until
+you do, everything that can connect gets in.
 
 - requests from `127.0.0.1` and from the **Tailscale** range (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`)
   are accepted;
@@ -27,11 +28,51 @@ addresses, `*.ts.net`, short host names — and refuses requests from any other 
 *or another port*, `Sec-Fetch-Site: cross-site`). Reach it by another DNS name (e.g. `devbox.local`, `devbox.lan`)? Add that to
 `allowedHosts` in `state/settings.json` and restart (`systemctl --user restart beast-dash`).
 
-The dashboard port has no login of its own, so it must never be reachable from outside your tailnet / LAN
-(keep the firewall closed).
+The port must never be reachable from outside your tailnet / LAN (keep the firewall closed), also with paired devices on.
 
 If the page says *forbidden (unknown Host)*, you open it by a name that isn't an IP,
 `localhost` or `*.ts.net` — add it to `allowedHosts` as above.
+
+## Paired devices
+
+Each device proves once that it is yours. Without this, any device on your tailnet and any program on the machine can use
+the dashboard.
+
+1. On the machine, in the dashboard's folder, run `bin/bd-pair`. It prints a code that works once, for 5 minutes.
+2. On the device, open ⚙ **Settings → Connection → Pair this device** and type the code.
+3. Pair the rest the same way. A paired device can also make the code: **Pair another device → Show a code**.
+4. Look at the *Not paired* rows below: they are the callers that would stop working. When none of yours is left,
+   press **Refuse everything that is not paired → Turn on**.
+
+| State | What happens |
+|---|---|
+| no device paired | nothing is checked, as before |
+| at least one paired | nothing is refused; callers that are not paired are listed in Settings |
+| refusing turned on | `/api/` answers 401 to everything that is not paired, and the page asks for a code |
+
+Turning it on also closes open pages that are not paired and removes push registrations that belong to no paired device,
+so turn push on again on a device you paired late.
+
+**Lost a phone?** Remove it, and check that refusing is on. **Remove** then takes effect at once: its open page stops, its
+notifications stop, and it has to pair again. While nothing is refused, a removed device still gets in like any other.
+
+**Locked out?** `bin/bd-pair` on the machine always works, because it uses a key only your user can read
+(`state/local-token`). `bin/bd-pair list` shows the devices, `remove <id>` removes one, `off` stops refusing.
+
+Good to know:
+
+- The browser keeps a cookie that scripts on the page cannot read. It lasts 400 days and is renewed each time you open the page.
+- The HTTPS address and `http://<ip>:8787` count as two: pair the one you use. Over plain HTTP the browser also sends the
+  cookie to other ports on the same address, so your own dev servers there could read it. HTTPS avoids that, except for
+  other HTTPS ports of the same name (`tailscale serve --https=<port>`): serve only programs you trust there.
+- The commands in `bin/` and the Claude hooks send the key by themselves. A script of your own on the machine sends it with
+  `curl -K <(bin/local-key.sh 8787) http://127.0.0.1:8787/api/state`. The key is sent only when your own user holds the
+  port, and works only from the machine itself.
+- Any program that runs as your user, including a chat, can read that key. Pairing keeps out other devices and other
+  users of the machine, not your own agents.
+- Up to 30 devices. The list is in `state/pairing.json`, without the keys themselves. If that file is damaged, everything
+  is refused until you pair again with `bin/bd-pair`.
+- Both files are left out of the backups. After restoring one, pair the devices again.
 
 ## On a VPS
 
@@ -77,6 +118,9 @@ is sent that way until the server has an Apple push key:
 the notifications of one chat, and the generic text *Beast Dash · Open the app*. **What it cannot see:** the real
 title and text and the commands. The server encrypts them with a key made on the phone. The hash is made from the chat's
 id, so somebody who guesses that id can check the guess.
+
+With [paired devices](#paired-devices) on, the app needs a version that sends its key with the answers you give from a
+notification or the Live Activity. An older one still pairs and shows the dashboard, but those answers are refused.
 
 If the same phone also has web push on for the Home Screen page, every notification comes twice. Open that page →
 ⚙ Settings → **Push → Disable**.

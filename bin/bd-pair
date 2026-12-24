@@ -1,0 +1,63 @@
+#!/usr/bin/env node
+'use strict';
+const { dashPort, call } = require('./bd-ask');
+
+const USAGE = `usage: bd-pair
+       bd-pair list
+       bd-pair remove <id>
+       bd-pair on | off
+
+Prints a one-time code that pairs a new device with this dashboard. The code works once, for 5 minutes. This is also
+the way back in when no device is let in any more.
+
+  list     the paired devices, and who calls the dashboard without being paired
+  remove   the device has to pair again
+  on       refuse everything that is not paired
+  off      only show what is not paired
+
+Exit codes: 0 done, 1 refused or failed, 2 usage, 3 dashboard unreachable.
+
+Works only on the machine the dashboard runs on, as the user it runs as. The dashboard port comes from
+BEAST_DASH_PORT, then state/settings.json, then 8787.`;
+
+const LIMIT_MS = 15000;
+const MODES = {
+  off: 'No device is paired, so nothing is checked.',
+  warn: 'Nothing is refused yet. bd-pair on refuses everything that is not paired.',
+  on: 'Everything that is not paired is refused.',
+};
+const when = t => t ? new Date(t).toISOString().slice(0, 16).replace('T', ' ') : 'never';
+
+async function main(argv, env, io) {
+  const [cmd = 'code', ...rest] = argv;
+  if (cmd === '-h' || cmd === '--help') { io.out(USAGE); return 0; }
+  if (!['code', 'list', 'remove', 'on', 'off'].includes(cmd) || rest.length !== (cmd === 'remove' ? 1 : 0)) { io.err(USAGE); return 2; }
+  const port = dashPort(env);
+  const request = cmd === 'list' ? ['GET', '/api/pair/devices', undefined]
+    : cmd === 'remove' ? ['POST', '/api/pair/remove', { id: rest[0] }]
+    : cmd === 'code' ? ['POST', '/api/pair/code', {}] : ['POST', '/api/pair/require', { on: cmd === 'on' }];
+  const before = cmd === 'on' ? await call(port, 'GET', '/api/pair/devices', undefined, LIMIT_MS).catch(() => null) : null;
+  const r = await call(port, ...request, LIMIT_MS).catch(e => e);
+  if (r instanceof Error) { io.err(`bd-pair: ${r.late ? r.message : `cannot reach the dashboard on 127.0.0.1:${port}: ${r.message}`}`); return 3; }
+  const b = r.body || {};
+  if (r.status !== 200) { io.err(`bd-pair: ${b.error || `HTTP ${r.status}`}`); return 1; }
+  if (cmd === 'code') io.out(`${b.code}\n\nValid for 5 minutes, works once. On the new device open the dashboard and go to Settings, Connection, Pair this\ndevice, or type it on the page that asks for a code.`);
+  else if (cmd === 'remove') io.out('removed. While bd-pair list says that nothing is refused, it still gets in without being paired.');
+  else if (cmd === 'list') {
+    for (const d of b.devices) io.out(`${d.id}  ${d.label || d.kind}  added ${when(d.addedAt)}  last seen ${when(d.seenAt)}`);
+    for (const c of b.callers) io.out(`not paired: ${c.who} from ${c.ip}, ${c.count} calls, last ${when(c.last)}`);
+    io.out(MODES[b.mode]);
+  } else {
+    io.out(MODES[b.mode]);
+    for (const c of before?.body?.callers || []) io.out(`now refused: ${c.who} from ${c.ip}`);
+    if (before?.body?.loosePush) io.out(`notifications removed from devices that are not paired: ${before.body.loosePush}`);
+  }
+  return 0;
+}
+
+module.exports = { main };
+
+if (require.main === module) {
+  const io = { out: s => console.log(s), err: s => console.error(s) };
+  main(process.argv.slice(2), process.env, io).then(code => { process.exitCode = code; }, e => { console.error(`bd-pair: ${e.message}`); process.exitCode = 1; });
+}

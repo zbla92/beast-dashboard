@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const localtoken = require('../lib/localtoken');
 
 const USAGE = `usage: bd-chat new [--cwd <folder>] [--account personal|company|<id>] [--json] (<message> | - | --empty)
 
@@ -50,7 +51,7 @@ const currentAccount = env => require('../lib/accounts').accountOf(env.CLAUDE_CO
 function post(port, route, body) {
   return new Promise((resolve, reject) => {
     const data = Buffer.from(JSON.stringify(body));
-    const req = http.request({ host: '127.0.0.1', port, path: route, method: 'POST', timeout: 60000, headers: { 'content-type': 'application/json', 'content-length': data.length } }, res => {
+    const req = http.request({ host: '127.0.0.1', port, path: route, method: 'POST', timeout: 60000, headers: { ...localtoken.headers(port), 'content-type': 'application/json', 'content-length': data.length } }, res => {
       const chunks = [];
       res.on('data', c => chunks.push(c));
       res.on('end', () => {

@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const { execFileSync } = require('child_process');
+const localtoken = require('../lib/localtoken');
 
 const invoked = path.basename(process.argv[1] || '');
 const NAME = invoked === 'bd-bot' ? invoked : 'bd-ask';
@@ -73,7 +74,7 @@ function dashPort(env) {
 function call(port, method, route, body, limitMs) {
   return new Promise((resolve, reject) => {
     const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
-    const headers = data ? { 'content-type': 'application/json', 'content-length': data.length } : {};
+    const headers = { ...localtoken.headers(port), ...(data ? { 'content-type': 'application/json', 'content-length': data.length } : {}) };
     const req = http.request({ host: '127.0.0.1', port, path: route, method, timeout: limitMs, headers }, res => {
       const chunks = [];
       res.on('data', c => chunks.push(c));

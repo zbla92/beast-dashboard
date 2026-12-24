@@ -51,6 +51,8 @@ let POWER_OFF = null;   // { at, error }: the last Shut down; error is set when 
 const UPLOAD_MAX = 100e6;   // /api/paste-image: any file up to this, into <devRoot>/.pasted
 const pastedDir = () => path.join(settings.get().devRoot, '.pasted');
 const push = require('./lib/push');
+const pairing = require('./lib/pairing');
+const { cookieOf } = pairing;
 const apns = require('./lib/apns');
 // Feature routes: plans, worktrees, subagents (stable API)
 const planStore = require('./lib/plans2').createPlanStore({ askedFile: path.join(STATE, 'plan-asked.json') });
@@ -612,7 +614,7 @@ function backupState() {
   const day = dayWindow(0).key; if (lastBackupDay === day) return; lastBackupDay = day;
   const dir = path.join(__dirname, 'state-backups'); fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const out = path.join(dir, `state-${day}.tar.gz`); if (fs.existsSync(out)) return;
-  run('tar', ['-czf', out, '-C', path.join(__dirname, 'state'), '--exclude=logs', '--exclude=usage-cache.json', '--exclude=claude-lkg', '--exclude=./recall', '--exclude=*apns.env*', '--exclude=push-ios.json*', '--exclude=push.json*', '.'], { timeout: 60000 }).then(r => {
+  run('tar', ['-czf', out, '-C', path.join(__dirname, 'state'), '--exclude=logs', '--exclude=usage-cache.json', '--exclude=claude-lkg', '--exclude=./recall', '--exclude=*apns.env*', '--exclude=push-ios.json*', '--exclude=push.json*', '--exclude=pairing.json*', '--exclude=local-token', '.'], { timeout: 60000 }).then(r => {
     if (!r.ok && r.code !== 1) return console.error('backup failed', r.stderr);
     fs.chmodSync(out, 0o600);
     const files = fs.readdirSync(dir).filter(f => f.startsWith('state-')).sort(); while (files.length > 7) { try { fs.unlinkSync(path.join(dir, files.shift())); } catch {} }
@@ -961,8 +963,8 @@ function setPace() {
 }
 
 // ---- http ----
-// The only access control there is: the request must come from this machine or from the tailnet.
-// There is no login — whoever reaches this port can run commands and open shells. `allowedPrefixes` in
+// The first access control: the request must come from this machine or from the tailnet. The second is lib/pairing.js, which
+// refuses nothing until the owner turns it on; until then whoever reaches this port can run commands. `allowedPrefixes` in
 // settings.json adds other private ranges (a WireGuard net, a LAN) as plain string prefixes, e.g. ["10.8.0."].
 function allowed(req) {
   const ip = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
@@ -1113,7 +1115,44 @@ async function saveSettings(b) {
   pushState(true);
   return { settings: s };
 }
-async function api(req, res, url) {
+const answering = new Map();
+function hangUp(self, drop) { for (const [res, device] of answering) if (res !== self && drop(device)) res.destroy(); }
+async function pairApi(req, res, parts, device) {
+  const route = `${req.method} ${parts.slice(1).join('/')}`;
+  if (route === 'GET ') return json(res, 200, { mode: pairing.mode(), paired: !!device });
+  if (route === 'GET devices') {
+    const withPush = new Set(push.devices().map(d => d.device));
+    return json(res, 200, { mode: pairing.mode(), me: device?.id || null, devices: pairing.devices().map(d => ({ ...d, push: withPush.has(d.id) })), callers: pairing.unpaired(), loosePush: push.devices().filter(d => !d.device).length });
+  }
+  if (req.method !== 'POST') return json(res, 404, { error: 'not found' });
+  const b = await body(req, 1e4);
+  if (route === 'POST ') {
+    const r = pairing.pair(b || {}); if (!r.ok) return json(res, r.status, { ok: false, error: r.error });
+    eventlog.log('device-paired', { id: r.id });
+    if (b.kind === 'tool') return json(res, 200, { ok: true, id: r.id, token: r.token });
+    res.setHeader('set-cookie', cookieOf(req, r.token));
+    return json(res, 200, { ok: true, id: r.id });
+  }
+  if (!device) return json(res, 403, { error: 'Only a paired device, or bin/bd-pair on the machine, can do this' });
+  if (route === 'POST code') return json(res, 200, pairing.newCode());
+  if (route === 'POST remove') {
+    if (!pairing.remove(b?.id)) return json(res, 404, { error: 'unknown device' });
+    eventlog.log('device-removed', { id: b.id });
+    push.removeWhere(id => id === b.id);
+    if (device.id === b.id) res.setHeader('set-cookie', cookieOf(req, null));
+    json(res, 200, { ok: true });
+    return hangUp(res, d => d?.id === b.id);
+  }
+  if (route === 'POST require') {
+    if (typeof b?.on !== 'boolean') return json(res, 400, { error: 'on: true or false' });
+    const r = pairing.setRequire(b.on); if (!r.ok) return json(res, r.status, { ok: false, error: r.error });
+    eventlog.log('pairing-required', { on: b.on });
+    if (b.on) { push.removeWhere(id => !id); hangUp(res, d => !d); }
+    return json(res, 200, r);
+  }
+  return json(res, 404, { error: 'not found' });
+}
+async function api(req, res, url, device) {
   const parts = url.pathname.split('/').filter(Boolean).slice(1); // after 'api'
   const m = req.method;
   if (await specialistApi.handle(req, res, parts, url, json)) return;
@@ -1411,6 +1450,7 @@ async function api(req, res, url) {
     return;
   }
   if (m === 'GET' && parts[0] === 'version') return json(res, 200, { v: uiVersion(), deviceCache: deviceCache() });
+  if (parts[0] === 'pair') return pairApi(req, res, parts, device);
   // speech-to-text: the recorded audio goes straight through to the local Whisper service (beast-whisper, GPU).
   // It runs on demand: POST /warm (sent when the mic is pressed) starts it, it loads in ~2 s while you talk, and
   // it exits by itself 1 min after the last use so the GPU isn't held at ~9 W all day.
@@ -1721,9 +1761,9 @@ async function api(req, res, url) {
     case 'key': {
       if (isChat(b.session)) { if (b.key !== 'esc') return json(res, 400, { error: 'chat sessions only take esc (stop)' }); const r = await headless.interrupt(b.session); setTimeout(tick, 300); return json(res, r.ok ? 200 : 400, r); }
       return json(res, 400, { error: 'not a chat session' }); }
-    case 'push-subscribe': { const r = push.subscribe(b.subscription, b.label); pushState(true); return json(res, r.ok ? 200 : 400, r); }
+    case 'push-subscribe': { const r = push.subscribe(b.subscription, b.label, device?.id); pushState(true); return json(res, r.ok ? 200 : 400, r); }
     case 'push-unsubscribe': { const r = push.unsubscribe(b.endpoint); pushState(true); return json(res, 200, r); }
-    case 'push-ios-subscribe': { const r = apns.subscribe(b || {}); return json(res, r.ok ? 200 : r.status, r); }
+    case 'push-ios-subscribe': { const r = apns.subscribe(b || {}, device?.id); return json(res, r.ok ? 200 : r.status, r); }
     case 'push-ios-unsubscribe': return json(res, 200, apns.unsubscribe(b?.token));
     case 'push-remove': { if (!push.remove(b?.id)) return json(res, 404, { error: 'unknown device' }); pushState(true); return json(res, 200, { ok: true }); }
     case 'push-test': {
@@ -1809,7 +1849,12 @@ async function handle(req, res) {
   let url; try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); return res.end('bad request'); }
   if (!sameOrigin(req, url.pathname)) { res.writeHead(403); return res.end('forbidden (cross-site request)'); }
   try {
-    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    const { ok, device } = pairing.check(req, url.pathname);
+    if (url.pathname.startsWith('/api/')) {
+      if (!ok) return json(res, 401, { error: 'This device is not paired', pair: true });
+      answering.set(res, device); res.on('close', () => answering.delete(res));
+      return await api(req, res, url, device);
+    }
     // nobody frames the dashboard: a hidden iframe on another site would turn clicks into taps on the emulator, merges … (clickjacking).
     // Test copies (BD_TEST) stay frameable — the screenshot kit wraps them in an iframe.
     const csp = pageCsp(req);
@@ -1820,6 +1865,7 @@ async function handle(req, res) {
     if (bundle.has(f)) return sendBundle(req, res, f, url);
     const fp = path.join(PUBLIC, f);
     if (!fp.startsWith(PUBLIC) || !fs.existsSync(fp)) { res.writeHead(404); return res.end('404'); }
+    if (f === '/index.html' && device?.token) res.setHeader('set-cookie', cookieOf(req, device.token));
     if (f === '/index.html') { // stamp the build: the page knows which version it is, and its scripts and styles can't come from an older cache
       return send(res, 200, { 'content-type': MIME['.html'], 'cache-control': 'no-cache, no-store', ...(deviceCache() ? {} : { 'x-bd-shell': 'off' }) }, bundle.html(uiVersion()), 6);
     }
@@ -1844,6 +1890,7 @@ async function bindTailnet(port) {
 (async () => {
   const s = settings.get();
   lockDir(STATE); lockDir(path.join(__dirname, 'state-backups'));
+  pairing.boot();
   await rescan();
   await sys.sample();
   await tick();
