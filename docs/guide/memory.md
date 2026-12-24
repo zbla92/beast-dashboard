@@ -13,7 +13,7 @@ bin/recall-build.sh
 systemctl --user restart beast-dash
 ```
 
-Needs `cargo` 1.78+. `BD_RECALL=node` turns it off.
+Needs `cargo` 1.82+. `BD_RECALL=node` turns it off.
 
 ## What it reads
 
@@ -42,7 +42,7 @@ is split and each part starts with the beginning of the prompt. Events are found
   passages, and a passage copied by a fork counts once.
 - `find` looks for the exact text anywhere, newest chat first, at most 5 hits per chat.
 
-There is no word index: the text of a thousand chats is a few dozen MB, so every search reads all of it on all cores.
+There is no word index: the text of a thousand chats is a few dozen MB at most, so every search reads all of it on all cores.
 
 ## The process
 
