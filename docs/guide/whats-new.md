@@ -1,5 +1,10 @@
 # What's new
 
+## 4.7.5
+
+- **Scrolling back in a chat no longer jumps.** Older messages used to push the chat around while they loaded, most of
+  all right after a reload. Pictures in a chat now keep their place before they load.
+
 ## 4.7.4
 
 - **A `/clear` no longer empties the chat.** Scroll up and older messages load by themselves, through every conversation
