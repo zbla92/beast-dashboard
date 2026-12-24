@@ -62,6 +62,7 @@ const wip = require('./lib/wip');
 const checkpoints = require('./lib/checkpoints');
 const settle = require('./lib/settle');
 const statelog = require('./lib/statelog');
+const { statusOf } = require('./lib/chatstatus');
 const eventlog = require('./lib/eventlog');
 const diagnostics = require('./lib/diagnostics');
 const side = require('./lib/side');
@@ -639,7 +640,7 @@ async function decorateClaude(snap) {
   claude.reconcile(names);
   forgetDoneState();
   claude.refreshTitles();
-  for (const s of snap.sessions) if (isClaude(s)) { if (watching.watched(s.name)) claude.autoSeen(s.name); s.claude = claude.info(s.name); s.claude.usage = usage.bySession(s.claude.sessionId); s.claude.ctx = ctxOf(s); liveModel(s); s.claude.cache = usage.cacheOf(s.claude); Object.assign(s.claude, await whereIs(s)); if (s.claudeVersion) s.claude.version = s.claudeVersion; s.claude.waitingOn = waitingOn(claude.get(s.name), s.claude.mode === 'chat' ? headless.live(s.name) : terminalRoster(claude.get(s.name))); if (s.claude.mode !== 'chat') rosterChanged(s.name); if (s.claude.state === 'needs-you' && holds(s.claude.waitingOn)) s.claude.needsYou = false; const st = settle.of(s.name); if (st && !settle.wake(s.name, s.claude.state, s.claude.doneAt || s.claude.since || 0)) { s.claude.settled = st; s.claude.needsYou = false; } }
+  for (const s of snap.sessions) if (isClaude(s)) { if (watching.watched(s.name)) claude.autoSeen(s.name); s.claude = claude.info(s.name); s.claude.usage = usage.bySession(s.claude.sessionId); s.claude.ctx = ctxOf(s); liveModel(s); s.claude.cache = usage.cacheOf(s.claude); Object.assign(s.claude, await whereIs(s)); if (s.claudeVersion) s.claude.version = s.claudeVersion; s.claude.waitingOn = waitingOn(claude.get(s.name), s.claude.mode === 'chat' ? headless.live(s.name) : terminalRoster(claude.get(s.name))); s.claude.status = statusOf(s.claude, s.claude.mode === 'chat' ? headless.live(s.name) : null, s.claude.waitingOn, { heardAt: headless.heardAt(s.name) }); if (s.claude.mode !== 'chat') rosterChanged(s.name); if (s.claude.state === 'needs-you' && holds(s.claude.waitingOn)) s.claude.needsYou = false; const st = settle.of(s.name); if (st && !settle.wake(s.name, s.claude.state, s.claude.doneAt || s.claude.since || 0)) { s.claude.settled = st; s.claude.needsYou = false; } }
   if (Date.now() - lastUsageScan > 30000) { lastUsageScan = Date.now(); usage.scan().then(() => pushState(false)); }
 }
 // Where a Claude session actually works: its branch, and whether that is a git worktree apart from the project
