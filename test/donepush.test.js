@@ -541,3 +541,66 @@ test('parking a push reports it so the list can be saved', async () => {
   await timers[0].fn();
   assert.deepStrictEqual(parks, ['claude-a']);
 });
+
+test('after its push a chat pushes again once it worked 20 seconds by itself, counted over all its turns', async () => {
+  const { d, sent, run } = rig();
+  d.schedule('claude-a', 100, 50);
+  await run();
+  d.worked('claude-a', 19000);
+  assert.strictEqual(d.schedule('claude-a', 200, 50), false);
+  d.worked('claude-a', 1000);
+  assert.strictEqual(d.schedule('claude-a', 300, 50), true);
+  d.cancel('claude-a');
+  assert.strictEqual(d.schedule('claude-a', 400, 50), true);
+  await run();
+  assert.deepStrictEqual(sent, ['claude-a', 'claude-a']);
+  assert.strictEqual(d.schedule('claude-a', 500, 50), false);
+});
+
+test('a command that was open when the push went out makes the next finish push once, also on the release path and after a restart', async () => {
+  const make = first => {
+    const ask = { verdict: first };
+    const timers = [];
+    const sent = [];
+    const d = createDonePush({ ready: () => ask.verdict, send: n => { sent.push(n); }, openWork: () => ['b1'], now: () => 0, setTimer: fn => { const t = { fn }; timers.push(t); return t; }, clearTimer: () => {} });
+    return { d, sent, ask, run: async () => { for (const t of timers.splice(0)) await t.fn(); } };
+  };
+  const a = make('present');
+  a.d.schedule('claude-a', 100, 50);
+  await a.run();
+  a.ask.verdict = true;
+  assert.deepStrictEqual(await a.d.release(), ['claude-a']);
+  a.d.ended('claude-a', 'other');
+  assert.strictEqual(a.d.schedule('claude-a', 200, 50), false);
+  const b = make(true);
+  b.d.restoreSent(JSON.parse(JSON.stringify([...a.d.sent(), null, { name: 'claude-b' }])));
+  assert.deepStrictEqual(b.d.sent(), a.d.sent());
+  assert.strictEqual(b.d.schedule('claude-a', 200, 50), false);
+  b.d.ended('claude-a', 'b1');
+  assert.strictEqual(b.d.schedule('claude-a', 300, 50), true);
+  a.d.stillOpen('claude-a', ['b1']);
+  assert.strictEqual(a.d.schedule('claude-a', 200, 50), false);
+  a.d.stillOpen('claude-a', []);
+  assert.strictEqual(a.d.schedule('claude-a', 200, 50), true);
+});
+
+test('a push still waiting its settle time is saved apart from the parked ones and waits again after a restart', async () => {
+  const a = rig();
+  a.d.schedule('claude-a', 100, 50, true);
+  assert.deepStrictEqual([a.d.parked(), a.d.pending()], [[], [{ name: 'claude-a', mark: 100, askedAt: 50, real: true }]]);
+  const b = rig();
+  b.d.restore(JSON.parse(JSON.stringify(a.d.pending())), false);
+  assert.deepStrictEqual([b.d.parked(), b.d.pending()], [[], a.d.pending()]);
+  assert.deepStrictEqual(await b.d.release(), []);
+  assert.deepStrictEqual(b.sent, []);
+  await b.run();
+  assert.deepStrictEqual(b.sent, ['claude-a']);
+  assert.deepStrictEqual(b.d.pending(), []);
+});
+
+test('cancel says whether a push was waiting', () => {
+  const { d } = rig();
+  assert.strictEqual(d.cancel('claude-a'), false);
+  d.schedule('claude-a', 100, 50);
+  assert.strictEqual(d.cancel('claude-a'), true);
+});

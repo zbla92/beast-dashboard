@@ -134,3 +134,11 @@ test('a runner that has exited after a finished turn leaves the chat done', () =
   hook(name, { hook_event_name: 'Stop', background_tasks: [] }, 2000);
   assert.strictEqual(now(name, live({ state: 'exited' })).key, 'done');
 });
+
+test('an error that was seen or interrupted does not hide agents and commands that still run', () => {
+  const w = { agents: [agent], shells: [shell] };
+  assert.strictEqual(key({ state: 'error', unseen: false }, w), 'agents');
+  assert.strictEqual(key({ state: 'error', unseen: false }, { shells: [shell] }), 'command');
+  assert.strictEqual(key({ state: 'error', unseen: true }, w, live({ lastResult: { interrupted: true } })), 'agents');
+  assert.strictEqual(key({ state: 'error', unseen: true }, w), 'error');
+});

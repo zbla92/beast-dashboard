@@ -76,7 +76,7 @@ sent over the network, and the id has to be written out in the command: `bd-wait
 
 On Linux an unmarked command is judged by what it does. One that listens on a port is a dev server and never holds, so
 the chat shows *Done* as soon as the turn ends. Any other command started for the last prompt holds until it ends, for
-up to 30 minutes after the turn ended; a file watcher counts as one of these. The dashboard finds the processes of a
+up to 30 minutes after the turn ended; a file watcher counts as one of these, and so does `docker compose up`, whose ports belong to Docker. The dashboard finds the processes of a
 command through its output file. Where it can't, and on macOS, an unmarked command never holds. A chat whose runner started before
 this rule keeps the older one until it restarts: commands started for the last prompt hold for up to 15 minutes
 after the turn ended. `./install.sh` links `bd-wait` next to `bd-chat`.

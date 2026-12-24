@@ -34,6 +34,7 @@ are in it, and an error keeps its own text, so look the file over before you pos
 | `foreign-hook` | another Claude ran inside the chat and its hooks were ignored: its `sessionId`; one row per conversation |
 | `conversation-restored` | a chat showed another conversation than its own and was put back: `from`, `to` |
 | `account` | the login of a chat changed: `from`, `to` |
+| `push` | what became of a phone notification: `event` (`done`, `permission`, …), `decision` (`sent`, `waits`, `dropped`, `not delivered`), `why`, and `sent`, the number of devices reached |
 | `server-error` | an error the dashboard survived: `what`, `text`, `stack` |
 | `browser-error` | an error in the page: `text`, `where`, `browser` |
 

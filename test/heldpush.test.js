@@ -98,3 +98,11 @@ test('re-checks: same state since the same moment and not opened; open ask; not 
   assert.strictEqual(still({ check: { type: 'seen', session: 'claude-a', at: 120 } }), false);
   assert.strictEqual(still({}), false);
 });
+
+test('a held push that is no longer due is reported when it is dropped', () => {
+  const dropped = [];
+  const h = createHeldPush({ still: x => x.who !== 'a', deliver: () => {}, onDrop: x => dropped.push(x.who) });
+  h.hold('claude-a', item('a')); h.hold('claude-b', item('b'));
+  assert.strictEqual(h.release(), 1);
+  assert.deepStrictEqual(dropped, ['a']);
+});

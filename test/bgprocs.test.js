@@ -50,6 +50,12 @@ test('a guessed command lets go after 30 minutes, a marked one never does, not e
   assert.deepStrictEqual(ids(2001 + GUESS_WAIT), ['marked']);
 });
 
+test('after an interrupted turn the 30 minutes count from its result', () => {
+  const live = { ...chat([shell('watch', 1500)]), lastResult: { at: 5000, interrupted: true } };
+  const held = now => waitingOn({ askedAt: 1000, stopAt: 500 }, live, now, MAX_WAIT, () => 'work').shells.length;
+  assert.deepStrictEqual([held(5000 + GUESS_WAIT), held(5001 + GUESS_WAIT)], [1, 0]);
+});
+
 test('terminal sessions follow the same rule', () => {
   const w = waitingOn(asked, { source: 'transcript', tasks: [shell('job', 1500), shell('dev', 1500)] }, 3000, MAX_WAIT, id => id === 'job' ? 'work' : 'server');
   assert.deepStrictEqual([w.shells.map(t => t.id), w.servers.map(t => t.id)], [['job'], ['dev']]);
