@@ -72,10 +72,11 @@ const TEST = process.env.BD_TEST === '1';
 if (TEST) push.notify = async () => ({ sent: 0, test: true });
 const idleStop = idlestop.createIdleStop({ hours: () => settings.get().idleStopHours, probed: health.probed, notify: m => push.notify({ title: '⏹ ' + m.title, body: oneLine(m.body, 120), url: '/?view=home', tag: 'idle-stop' }).catch(() => {}) });
 const headless = require('./lib/headless');
+const { groupDeltas } = require('./lib/deltas');
 const claudever = require('./lib/claudever');
 const claudeupdate = require('./lib/claudeupdate');
 const dashupdate = require('./lib/dashupdate');
-claudever.init({ stateDir: STATE, versionsDir: process.env.BD_CLAUDE_VERSIONS, link: process.env.BD_CLAUDE_LINK, fake: TEST && !(process.env.BD_CLAUDE_VERSIONS && process.env.BD_CLAUDE_LINK) ? (process.env.BD_FAKE_CLAUDE || 'claude') : null, onChange: (st, prev) => { pushStateLater(); if (st.using && st.using !== prev) setTimeout(rollChats, 0); } });
+claudever.init({ stateDir: STATE, versionsDir: process.env.BD_CLAUDE_VERSIONS, link: process.env.BD_CLAUDE_LINK, fake: TEST && !(process.env.BD_CLAUDE_VERSIONS && process.env.BD_CLAUDE_LINK) ? (process.env.BD_FAKE_CLAUDE || 'claude') : null, onChange: (st, prev) => { pushState(false); if (st.using && st.using !== prev) setTimeout(rollChats, 0); } });
 headless.init({ port: settings.get().port, test: TEST, claudeBin: () => claudever.chatBin() });
 const specialists = require('./lib/specialists');
 const accesses = require('./lib/accesses');
@@ -263,7 +264,7 @@ const authLogin = require('./lib/authlogin').createAuthLogin({
   restart: name => restartChat(name),
   send: (name, text) => chatSend(name, text),
   idle: name => chatIdle(name),
-  onChange: () => pushStateLater(),
+  onChange: () => pushState(false),
 });
 headless.onEvent((name, o) => authLogin.onEvent(name, o));
 const secrets = require('./lib/secrets').createSecrets({
@@ -302,7 +303,7 @@ const setupScan = require('./lib/setupscan').createScan({
   bin: () => TEST ? path.join(__dirname, 'test', 'fixtures', 'fake-claude-scan') : claudever.bin(),
   whatsNew: () => whatsNewBody(),
   status: () => setup.status(),
-  onChange: () => pushStateLater(),
+  onChange: () => pushState(false),
 });
 const setup = require('./lib/setup').createSetup({
   home: SETUP_HOME,
@@ -361,7 +362,6 @@ function broadcast(event, data) {
     try { if (backlog(res) > MAX_CLIENT_BACKLOG) dropClient(res); else (res.gz || res).write(msg); } catch (e) { console.error('broadcast: dropped a client', e.message); dropClient(res); }
   }
 }
-function pushStateLater() { setTimeout(() => { try { pushState(false); } catch (e) { console.error('push state', e); } }, 0); }
 let base = null, baseSeq = 0;
 const isObjOrArr = x => x !== null && typeof x === 'object';
 function diffOps(a, b, p = [], ops = []) {
@@ -375,13 +375,20 @@ function diffOps(a, b, p = [], ops = []) {
   ops.push([p.slice(), b]);
   return ops;
 }
+const PUSH_MS = 25;
+let pushTimer = null, pushForced = false;
 function pushState(force) {
+  if (force) pushForced = true;
+  if (!pushTimer) pushTimer = setTimeout(() => { try { pushNow(pushForced); } catch (e) { console.error('push state', e); } }, PUSH_MS);
+}
+function pushNow(force) {
+  clearTimeout(pushTimer); pushTimer = null; pushForced = false;
   const s = stateObj(); delete s.statsHistory; delete s.stats;
   const j = JSON.stringify(s);
   if (!force && j === lastStateJson) return;
   const next = JSON.parse(j); const prev = base;
   lastStateJson = j; base = next; baseSeq++;
-  if (prev && !force) broadcast('patch', { from: baseSeq - 1, to: baseSeq, ops: diffOps(prev, next) });
+  if (prev) broadcast('patch', { from: baseSeq - 1, to: baseSeq, ops: diffOps(prev, next) });
   else broadcast('state', { ...next, seq: baseSeq });
 }
 
@@ -651,7 +658,7 @@ async function decorateClaude(snap) {
   forgetDoneState();
   claude.refreshTitles();
   for (const s of snap.sessions) if (isClaude(s)) { if (watching.watched(s.name)) claude.autoSeen(s.name); s.claude = claude.info(s.name); s.claude.usage = usage.bySession(s.claude.sessionId); s.claude.ctx = ctxOf(s); liveModel(s); s.claude.cache = usage.cacheOf(s.claude); Object.assign(s.claude, await whereIs(s)); if (s.claudeVersion) s.claude.version = s.claudeVersion; s.claude.waitingOn = waitsFor(claude.get(s.name), s.claude.mode === 'chat' ? headless.live(s.name) : terminalRoster(claude.get(s.name))); s.claude.status = statusOf(s.claude, s.claude.mode === 'chat' ? headless.live(s.name) : null, s.claude.waitingOn, { heardAt: headless.heardAt(s.name) }); if (s.claude.mode !== 'chat') rosterChanged(s.name); if (s.claude.state === 'needs-you' && holds(s.claude.waitingOn)) s.claude.needsYou = false; const st = settle.of(s.name); if (st && !settle.wake(s.name, s.claude.state, s.claude.doneAt || s.claude.since || 0)) { s.claude.settled = st; s.claude.needsYou = false; } }
-  if (Date.now() - lastUsageScan > 30000) { lastUsageScan = Date.now(); usage.scan().then(() => pushState(false)); }
+  if (Date.now() - lastUsageScan > 30000) { lastUsageScan = Date.now(); usage.scan(Object.values(claude.all()).map(r => r.transcriptPath)).then(() => pushState(false)); }
 }
 // Where a Claude session actually works: its branch, and whether that is a git worktree apart from the project
 // checkout (claude --worktree <name>, or a manual `git worktree add`). Branch lookups are cached per directory.
@@ -1018,10 +1025,10 @@ function sendStatic(req, res, fp, url) {
 const body = readBody;
 const SSE_HEADERS = { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' };
 function sse(res) { res.writeHead(200, SSE_HEADERS); res.write(': hi\n\n'); }
-function sseGzip(res) {
+function sseGzip(res, drop) {
   res.writeHead(200, { ...SSE_HEADERS, 'content-encoding': 'gzip', vary: 'accept-encoding' });
   res.gz = zlib.createGzip({ flush: zlib.constants.Z_SYNC_FLUSH });
-  res.gz.on('error', e => { console.error('event stream: gzip failed', e.message); dropClient(res); });
+  res.gz.on('error', e => { console.error('event stream: gzip failed', e.message); drop(res); });
   res.gz.pipe(res); res.gz.write(': hi\n\n');
 }
 const proj = id => projects.find(p => p.id === id);
@@ -1118,8 +1125,8 @@ async function api(req, res, url) {
   if (m === 'GET' && parts[0] === 'whats-new' && !parts[1]) return json(res, 200, whatsNewBody());
   if (m === 'POST' && parts[0] === 'whats-new' && parts[1] === 'seen') { settings.update({ seenVersion: VERSION }); return json(res, 200, whatsNewBody()); }
   if (m === 'GET' && parts[0] === 'events') {
-    if (!base) pushState(true);
-    if (wantsGzip(req)) sseGzip(res); else sse(res);
+    if (!base) pushNow(true);
+    if (wantsGzip(req)) sseGzip(res, dropClient); else sse(res);
     const out = res.gz || res;
     clients.add(res); setPace();
     out.write(`event: state\ndata: ${JSON.stringify({ ...base, seq: baseSeq })}\n\n`);
@@ -1131,12 +1138,13 @@ async function api(req, res, url) {
   }
   if (m === 'GET' && parts[0] === 'hl-live' && parts[1]) {
     const name = decodeSeg(parts[1]); if (name === null) return json(res, 400, { error: 'bad name' }); if (!SAFE_NAME.test(name) || !isChat(name)) return json(res, 404, { error: 'not a chat session' });
-    sse(res);
-    const out = o => { try { if (res.writableLength > MAX_CLIENT_BACKLOG) return res.destroy(); res.write(`event: ${o.ev}\ndata: ${JSON.stringify(o)}\n\n`); if (o.forgotten) res.end(); } catch {} };
-    const snap = headless.live(name); if (snap) out(snap);
-    const off = headless.subscribe(name, out);
-    const ka = setInterval(() => { try { res.write('event: ping\ndata: 1\n\n'); } catch {} }, 15000);
-    req.on('close', () => { off(); clearInterval(ka); });
+    if (wantsGzip(req)) sseGzip(res, r => r.destroy()); else sse(res);
+    const to = res.gz || res;
+    const out = groupDeltas(o => { try { if (backlog(res) > MAX_CLIENT_BACKLOG) return res.destroy(); to.write(`event: ${o.ev}\ndata: ${JSON.stringify(o)}\n\n`); if (o.forgotten) to.end(); } catch {} });
+    const snap = headless.live(name); if (snap) out.send(snap);
+    const off = headless.subscribe(name, out.send);
+    const ka = setInterval(() => { try { to.write('event: ping\ndata: 1\n\n'); } catch {} }, 15000);
+    req.on('close', () => { off(); out.stop(); clearInterval(ka); if (res.gz) res.gz.destroy(); });
     return;
   }
   if (m === 'GET' && parts[0] === 'pane' && parts[1]) {

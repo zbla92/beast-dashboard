@@ -216,6 +216,30 @@ test('a save in the middle of a scan never holds a half-read transcript', async 
   fs.rmSync(fp);
 });
 
+test('a quick scan finds new and growing transcripts, an old one only when its chat is open or on the full pass', async t => {
+  const old = path.join(dir, 'sess-quick-old.jsonl'), hot = path.join(dir, 'sess-quick-hot.jsonl'), subs = path.join(dir, 'sess-quick-hot', 'subagents');
+  t.after(() => { for (const f of [old, hot, path.dirname(subs)]) fs.rmSync(f, { recursive: true, force: true }); });
+  const aged = new Date(now - 2 * 86400e3);
+  fs.writeFileSync(old, line('q1', now - 2 * 86400e3, {})); fs.utimesSync(old, aged, aged);
+  await usage.scan();
+  const count = id => usage.bySession(id)?.requests;
+  assert.strictEqual(count('sess-quick-old'), 1);
+  fs.writeFileSync(hot, line('h1', now - 1000, {}));
+  fs.appendFileSync(old, line('q2', now - 500, {}));
+  await usage.scan([]);
+  assert.deepStrictEqual([count('sess-quick-hot'), count('sess-quick-old')], [1, 1]);
+  fs.appendFileSync(hot, line('h2', now - 400, {}));
+  fs.mkdirSync(subs, { recursive: true }); fs.writeFileSync(path.join(subs, 'agent-a.jsonl'), line('s1', now - 300, {}));
+  await usage.scan([old]);
+  assert.deepStrictEqual([count('sess-quick-hot'), count('sess-quick-old')], [3, 2]);
+  fs.rmSync(hot);
+  await usage.scan([]);
+  assert.strictEqual(count('sess-quick-hot'), 1);
+  fs.appendFileSync(old, line('q3', now - 200, {})); fs.utimesSync(old, aged, aged);
+  await usage.scan();
+  assert.strictEqual(count('sess-quick-old'), 3);
+});
+
 test('the day history outlives the lookback:an old transcript is counted once by the backfill', async () => {
   const at = ANCIENT_AT;
   const day = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

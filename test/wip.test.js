@@ -298,14 +298,19 @@ test('a quick sweep follows a worktree to its own index', async t => {
   assert.strictEqual(untrackedOf(id), 1);
 });
 
-test('a quick sweep checks a root with a live session and one with a hook edit', async t => {
+test('a quick sweep checks a root with a live session once a minute and one with a hook edit right away', async t => {
   const sessions = [];
-  const { web, api } = setup(t, sessions);
+  let clock = Date.now();
+  const { web, api, projects } = setup(t);
+  wip.init({ projects: () => projects, sessions: () => sessions, now: () => clock });
   await wip.sweep({ quick: true });
   write(path.join(web, 'z.txt'), 'z\n');
   write(path.join(api, 'z.txt'), 'z\n');
   sessions.push({ tmux: 'bd-1', cwd: web, state: 'working' });
   await wip.sweep({ quick: true });
+  await wip.sweep({ quick: true });
+  assert.strictEqual(untrackedOf('h--tm--web'), 0);
+  clock += 61000;
   await wip.sweep({ quick: true });
   assert.strictEqual(untrackedOf('h--tm--web'), 1);
   assert.strictEqual(untrackedOf('h--tm--api'), 0);
@@ -395,4 +400,30 @@ test("a deleted upstream or a local upstream is not taken as pushed", async t =>
   git(web, "branch", "-q", "--set-upstream-to=origin/gone");
   git(web, "update-ref", "-d", "refs/remotes/origin/gone");
   assert.deepStrictEqual(await pushed("h--tm--web"), [true, 1]);
+});
+
+test("a quick sweep sees a commit, a push and a fetch of a remote branch in a folder of its own", async t => {
+  const { root, web } = setup(t);
+  const bare = path.join(root, "web.git");
+  git(root, "init", "-q", "--bare", bare);
+  git(web, "remote", "add", "origin", bare);
+  git(web, "checkout", "-qb", "feat/deep/one");
+  const row = () => wip.gitStatus()["h--tm--web"];
+  const unpushed = () => wip.state().roots.find(r => r.id === "h--tm--web")?.unpushed ?? 0;
+  await wip.sweep({ quick: true });
+  write(path.join(web, "a.txt"), "two\n");
+  git(web, "commit", "-qam", "two");
+  const seen = [];
+  const look = async () => { await wip.sweep({ quick: true }); const d = await wip.detail("h--tm--web"); seen.push([row().upstream, row().ahead, d.root.unpushed]); };
+  await look();
+  git(web, "push", "-qu", "origin", "HEAD");
+  await wip.sweep({ quick: true });
+  assert.strictEqual(row().upstream, "origin/feat/deep/one");
+  assert.strictEqual(unpushed(), 0);
+  write(path.join(web, "a.txt"), "three\n");
+  git(web, "commit", "-qam", "three");
+  await wip.sweep({ quick: true });
+  assert.strictEqual(row().ahead, 1);
+  assert.strictEqual(unpushed(), 1);
+  assert.deepStrictEqual(seen, [[null, 0, 2]]);
 });
