@@ -1512,7 +1512,7 @@ async function api(req, res, url) {
         if (L ? (L.state !== 'idle' || L.turn || (L.pending || []).length || hookBusy(name)) : !['idle', 'needs-you', 'error', 'ended'].includes(claude.info(name).state)) return json(res, 409, { error: 'busy' });
         if (codex) { providers.projectConversations(cwd); fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL); copied = true; }
         const r = await headless.respawn(name, cwd, account, sid);
-        if (!r.ok) return json(res, 500, r);
+        if (!r.ok) { if (copied) fs.rmSync(to, { force: true }); copied = false; return json(res, 500, r); }
         if (codex) fs.rmSync(from, { force: true });
         copied = false;
         claude.markChat(name, { cwd, account, sessionId: sid, transcriptPath: tr.file });
