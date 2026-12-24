@@ -319,6 +319,15 @@ body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .
   .rqpill { height: 40px; }
 }
 
+@media (min-width: 560px) and (max-height: 500px) and (pointer: coarse) {
+  .cfield .creply { max-height: 96px; }
+  body.kb-open { --tb-h: 0px; }
+  body.kb-open .termbar, body.kb-open .cfoot, body.kb-open .qpin { display: none; }
+  body.kb-open .chatpane > .cscroll { padding-top: 4px; padding-bottom: 4px; }
+  body.kb-open .cbox2 { padding-top: 4px; padding-bottom: 4px; }
+  body.kb-open .cfield .creply { max-height: max(48px, calc(var(--layer-h, 480px) / 3)); }
+}
+
 @media (prefers-reduced-transparency: reduce) {
   :root { --chat-band: #14151a; --chat-bubble: #24262e; --chat-user: #2b5784; }
   .chatpane { background: #0c0e10; }
