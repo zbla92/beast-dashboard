@@ -2222,36 +2222,64 @@ async function openTranscriptFile(hh) {
   const url = `transcript?file=${encodeURIComponent(hh.file)}`;
   let t; try { t = await api(`${url}&n=60${hh.uuid ? '&around=' + encodeURIComponent(hh.uuid) : ''}`); } catch (e) { body.replaceChildren(h('div', { class: 'dim', style: 'padding:20px' }, e.message)); return; }
   body.innerHTML = ''; const scroller = h('div', { class: 'cscroll' }); body.append(scroller);
-  const conv = h('div', { class: 'conv' });
-  conv.append(...t.turns.map(turn => pastTurn(turn, hh.file)));
-  const count = h('div', { class: 'dim', style: 'margin-bottom:8px' });
+  const conv = h('div', { class: 'conv' }), count = h('div', { class: 'dim', style: 'margin-bottom:8px' });
   const counted = total => { count.textContent = `${conv.children.length} of ${total} turns · read-only${live ? '' : ' (no live session)'}`; };
-  counted(t.total);
-  scroller.append(count, conv);
-  if (!t.at) { setTimeout(() => { scroller.scrollTop = scroller.scrollHeight; }, 0); return; }
-  const more = (side, label, has) => {
-    const btn = h('button', { class: 'btn sm past-more' + (has ? '' : ' hidden'), onclick: async () => {
+  const more = (side, label) => {
+    const btn = h('button', { class: 'btn sm past-more', onclick: async () => {
+      const edge = side === 'before' ? conv.firstChild : conv.lastChild;
       btn.disabled = true;
       try {
-        const p = await api(`${url}&n=40&${side}=${encodeURIComponent((side === 'before' ? conv.firstChild : conv.lastChild).dataset.turn)}`);
-        const below = scroller.scrollHeight - scroller.scrollTop;
-        conv[side === 'before' ? 'prepend' : 'append'](...p.turns.map(turn => pastTurn(turn, hh.file)));
-        btn.classList.toggle('hidden', !(side === 'before' ? p.more : p.newer));
-        if (side === 'before') scroller.scrollTop = scroller.scrollHeight - below;
-        counted(p.total || t.total);
+        const p = await api(`${url}&n=40&${side}=${encodeURIComponent(edge.dataset.turn)}`);
+        if (edge.parentNode === conv) {
+          const below = scroller.scrollHeight - scroller.scrollTop;
+          conv[side === 'before' ? 'prepend' : 'append'](...p.turns.map(turn => pastTurn(turn, hh.file)));
+          btn.classList.toggle('hidden', !(side === 'before' ? p.more : p.newer));
+          if (side === 'before') scroller.scrollTop = scroller.scrollHeight - below;
+          counted(p.total || t.total);
+        }
       } catch (e) { toast(e.message, 'err'); }
       btn.disabled = false;
     } }, label);
     return btn;
   };
-  conv.before(more('before', 'Older messages', t.more));
-  scroller.append(more('after', 'Newer messages', t.newer));
-  const el = [...conv.children].find(x => x.dataset.turn === t.at.id);
-  const texts = (t.turns.find(x => x.id === t.at.id).steps || []).slice(0, t.at.step + 1).filter(x => x.k === 'text' && !x.failed).length;
-  const hit = el.querySelectorAll(':scope > .ttext')[texts - 1] || el;
-  hit.classList.add('past-hit');
-  setTimeout(() => { scroller.scrollTop += hit.getBoundingClientRect().top - scroller.getBoundingClientRect().top - Math.max(12, (scroller.clientHeight - hit.offsetHeight) / 2); }, 0);
-  setTimeout(() => hit.classList.remove('past-hit'), 4000);
+  const older = more('before', 'Older messages'), newer = more('after', 'Newer messages');
+  const show = page => {
+    conv.replaceChildren(...page.turns.map(turn => pastTurn(turn, hh.file)));
+    counted(page.total);
+    older.classList.toggle('hidden', !page.at || !page.more); newer.classList.toggle('hidden', !page.at || !page.newer);
+    if (!page.at) { setTimeout(() => { scroller.scrollTop = scroller.scrollHeight; }, 0); return; }
+    const el = [...conv.children].find(x => x.dataset.turn === page.at.id);
+    const texts = (page.turns.find(x => x.id === page.at.id).steps || []).slice(0, page.at.step + 1).filter(x => x.k === 'text' && !x.failed).length;
+    const hit = el.querySelectorAll(':scope > .ttext')[texts - 1] || el;
+    hit.classList.add('past-hit');
+    setTimeout(() => { scroller.scrollTop += hit.getBoundingClientRect().top - scroller.getBoundingClientRect().top - Math.max(12, (scroller.clientHeight - hit.offsetHeight) / 2); }, 0);
+    setTimeout(() => hit.classList.remove('past-hit'), 4000);
+  };
+  scroller.append(count, older, conv, newer);
+  show(t);
+  if (t.at && hh.words) pastPlaces(hh, head, uuid => api(`${url}&n=60&around=${encodeURIComponent(uuid)}`), show);
+}
+async function pastPlaces(hh, head, load, show) {
+  const { uuids } = await api(`history-places?file=${encodeURIComponent(hh.file)}&q=${encodeURIComponent(hh.words)}`).catch(() => ({ uuids: [] }));
+  let i = uuids.indexOf(hh.uuid), busy = false;
+  if (i < 0 || uuids.length < 2) return;
+  const go = async by => {
+    if (busy) return; busy = true;
+    try {
+      while (uuids[i + by]) {
+        const page = await load(uuids[i + by]);
+        if (page.at) { i += by; show(page); break; }
+        uuids.splice(i + by, 1); if (by < 0) i--;
+      }
+    } catch (e) { toast(e.message, 'err'); }
+    busy = false; paint();
+  };
+  const up = h('button', { class: 'btn sm ghost icon', type: 'button', title: 'earlier in this chat', 'aria-label': 'Earlier place', onclick: () => go(-1) }, ico('chevronUp', 15));
+  const down = h('button', { class: 'btn sm ghost icon', type: 'button', title: 'later in this chat', 'aria-label': 'Later place', onclick: () => go(1) }, ico('chevronDown', 15));
+  const where = h('span', { class: 'past-n' });
+  const paint = () => { where.textContent = `${i + 1} / ${uuids.length}`; up.disabled = !i; down.disabled = i === uuids.length - 1; };
+  paint();
+  head.append(h('div', { class: 'past-nav' }, h('span', { class: 'past-w' }, hh.words), where, up, down));
 }
 
 // ---------- drawer ----------
@@ -2806,7 +2834,7 @@ const PAL = { open: false, q: '', idx: 0 };
 function paletteItems() {
   const q = PAL.q.toLowerCase().trim(); const items = [];
   const S3 = termSessions();
-  for (const it of S3.claude) items.push({ kind: 'claude', label: isNewChat(it.name) ? chatTitle(it.claude) : it.project + (it.name.match(/-wt-([^-]+)/) ? ' · ' + it.name.match(/-wt-([^-]+)/)[1] : '') + (instNum(it) ? ' #' + instNum(it) : ''), sub: (it.claude ? statusWord(it.claude) + (it.claude.title ? ' · ' + it.claude.title : '') : '') || it.name, tag: it.account, icon: it.claude ? STATE_ICON[stCss(it.claude)] : '✦', cls: 'st-' + stCss(it.claude), hay: [it.project, it.name, it.claude?.label, it.claude?.title, it.claude?.firstPrompt, it.claude?.lastPrompt, it.account].join(' '), run: () => openTerm(it.name), rank: 1 });
+  for (const it of S3.claude) items.push({ kind: 'claude', name: it.name, label: isNewChat(it.name) ? chatTitle(it.claude) : it.project + (it.name.match(/-wt-([^-]+)/) ? ' · ' + it.name.match(/-wt-([^-]+)/)[1] : '') + (instNum(it) ? ' #' + instNum(it) : ''), sub: (it.claude ? statusWord(it.claude) + (it.claude.title ? ' · ' + it.claude.title : '') : '') || it.name, tag: it.account, icon: it.claude ? STATE_ICON[stCss(it.claude)] : '✦', cls: 'st-' + stCss(it.claude), hay: [it.project, it.name, it.claude?.label, it.claude?.title, it.claude?.firstPrompt, it.claude?.lastPrompt, it.account].join(' '), run: () => openTerm(it.name), rank: 1 });
   for (const it of S3.dev) items.push({ kind: 'dev', label: (it.rename || it.project) + ' · ' + it.label, sub: it.ports.map(p => ':' + p.port).join(' ') || it.name, icon: '▶', hay: [it.rename, it.project, it.label, it.name].join(' '), run: () => openTerm(it.name), rank: 10 });
   for (const it of S3.other) items.push({ kind: 'other', label: it.rename || it.name, sub: it.rename ? it.name + ' · ' + it.cwd : it.cwd, icon: '⌨', hay: [it.rename, it.name, it.cwd].join(' '), run: () => openTerm(it.name), rank: 11 });
   items.push({ kind: 'action', label: 'New chat', sub: 'pick a folder and open an empty chat', icon: '＋', hay: 'new chat session claude start', run: () => newSessionModal('new'), rank: 28 },
@@ -2825,7 +2853,30 @@ function paletteItems() {
   if (S.claude?.update) items.push({ kind: 'action', label: 'Update Claude Code', sub: `${S.claude.installed || '?'} → ${S.claude.update.version} (${S.claude.update.via === 'native' ? 'claude update' : 'mise upgrade claude'})`, icon: 'arrowUp', hay: 'update upgrade claude code version mise', run: () => updateClaude(null), rank: 0 });
   if ((S.claude?.restorable || []).length) items.push({ kind: 'action', label: 'Restore Claude sessions', sub: `${S.claude.restorable.length} from before the restart`, icon: '↺', hay: 'restore claude sessions resume', run: () => restoreClaude(), rank: 0 });
   const score = it => { if (!q) return 0; const hay = it.hay.toLowerCase(); if (hay.includes(q)) return 1; const w = q.split(/\s+/); return w.every(x => hay.includes(x)) ? 2 : (fuzzy(it.label.toLowerCase(), q) ? 3 : 0); };
-  return items.map((it, i) => ({ ...it, s: score(it), i })).filter(it => !q || it.s).sort((a, b) => (q ? a.s - b.s : 0) || a.rank - b.rank || a.i - b.i).slice(0, 40);
+  const list = items.map((it, i) => ({ ...it, s: score(it), i })).filter(it => !q || it.s).sort((a, b) => (q ? a.s - b.s : 0) || a.rank - b.rank || a.i - b.i).slice(0, 40);
+  return [...list, ...pastItems(PAL.q.trim(), new Set(list.map(it => it.name)))];
+}
+const PAST = { q: '', res: null, seq: 0, timer: 0 };
+function stopPast() { clearTimeout(PAST.timer); PAST.seq++; PAST.q = ''; PAST.res = null; }
+function loadPast(wait) {
+  clearTimeout(PAST.timer); const n = ++PAST.seq, q = PAST.q;
+  PAST.timer = setTimeout(async () => {
+    const r = await api(`history?limit=8&q=${encodeURIComponent(q)}`).catch(() => ({ items: [], total: 0 }));
+    if (n !== PAST.seq) return;
+    PAST.res = { ...r, q };
+    if (r.loading) loadPast(1500);
+    renderPalette();
+  }, wait);
+}
+function pastItems(q, listed) {
+  if (q.length < 2) { stopPast(); return []; }
+  if (q !== PAST.q) { PAST.q = q; loadPast(200); }
+  const r = PAST.res; if (!r) return [];
+  const items = r.items.filter(it => (it.named || !it.found.missing) && !(it.live && listed.has(it.live))).map(it => FEAT.newchat.paletteItem(it, r.q));
+  if (items.length && r.total > r.items.length) items.push({ kind: 'action', label: `All ${r.total} old chats`, sub: 'with these words', icon: '↺', run: () => newSessionModal('resume', '', { find: r.q }) });
+  if (r.loading) items.push({ kind: 'hint', label: 'Still loading old chats…', sub: 'only their names for now', icon: '🔍', run: () => {} });
+  if (items.length) items[0].head = 'Old chats';
+  return items;
 }
 function fuzzy(hay, q) { let i = 0; for (const c of hay) if (c === q[i]) i++; return i === q.length; }
 function openPalette(mode) { const was = PAL.open; PAL.open = true; if (!was) pushLayer('palette'); PAL.q = mode === 'search' ? '? ' : ''; PAL.idx = 0; $('#palette').classList.remove('hidden'); renderPalette(); setTimeout(() => { const i = $('#pal-in'); if (i) { i.value = PAL.q; i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0); }
@@ -2848,10 +2899,10 @@ function searchItems() {
   const liveBySid = {}; for (const x of S.runtime.sessions) if (x.claude?.sessionId) liveBySid[x.claude.sessionId] = x.name;
   return searchRes.hits.map(hh => ({ kind: 'hit', label: (hh.title || (hh.cwd || '').split('/').pop() || hh.sessionId.slice(0, 8)), sub: (hh.role === 'user' ? 'you: ' : 'claude: ') + hh.snippet, tag: hh.account, icon: liveBySid[hh.sessionId] ? '●' : '○', extra: (hh.cwd || '').replace(/^\/home\/[^/]+\//, '~/') + ' · ' + ago(hh.ts || hh.mtime) + ' ago', run: () => { const live = liveBySid[hh.sessionId]; if (live) openSession(live, 'transcript'); else openTranscriptFile(hh); } }));
 }
-function closePalette(pop = true) { if (!PAL.open) return; PAL.open = false; stopSearch(); $('#palette').classList.add('hidden'); if (pop) popLayer(); }
+function closePalette(pop = true) { if (!PAL.open) return; PAL.open = false; stopSearch(); stopPast(); $('#palette').classList.add('hidden'); if (pop) popLayer(); }
 function renderPalette() {
   const m = $('#palette'); if (!m.querySelector('#pal-in')) {
-    const inp = h('input', { id: 'pal-in', placeholder: 'Jump to a session or project… (↑↓ Enter · Esc)', autocomplete: 'off' });
+    const inp = h('input', { id: 'pal-in', placeholder: 'Find a chat, a project or any words…' + (IS_PHONE ? '' : ' (↑↓ Enter · Esc)'), autocomplete: 'off' });
     inp.addEventListener('input', () => { PAL.q = inp.value; PAL.idx = 0; renderPalette(); });
     inp.addEventListener('keydown', e => {
       const items = PAL.q.startsWith('?') ? searchItems() : paletteItems();
@@ -2864,8 +2915,8 @@ function renderPalette() {
     m.onclick = () => closePalette();
   }
   const list = $('#pal-list'); list.innerHTML = ''; const items = PAL.q.startsWith('?') ? searchItems() : paletteItems();
-  if (!items.length) { list.append(h('div', { class: 'pi dim' }, 'nothing matches')); return; }
-  items.forEach((it, i) => list.append(h('div', { class: 'pi ' + it.kind + (i === PAL.idx ? ' on' : '') + (it.cls ? ' ' + it.cls : ''), onmousemove: () => { if (PAL.idx !== i) { PAL.idx = i; renderPalette(); } }, onclick: () => { closePalette(); it.run(); } },
+  if (!items.length) { list.append(h('div', { class: 'pi dim' }, PAST.q && !PAST.res ? 'searching…' : 'nothing matches')); return; }
+  items.forEach((it, i) => list.append(it.head ? h('div', { class: 'tsec' }, it.head) : '', h('div', { class: 'pi ' + it.kind + (i === PAL.idx ? ' on' : '') + (it.cls ? ' ' + it.cls : ''), onmousemove: () => { if (PAL.idx !== i) { PAL.idx = i; renderPalette(); } }, onclick: () => { closePalette(); it.run(); } },
     h('span', { class: 'ico' }, gico(it.icon)), h('span', { class: 'k' }, it.label, it.tag ? h('span', { class: 'badge tag acc ' + it.tag }, acct(it.tag)) : null), h('span', { class: 'c' + (it.kind === 'hit' ? ' wrap' : '') }, it.sub || '', it.extra ? h('span', { class: 'dim', style: 'display:block;font-size:11px' }, it.extra) : null),
     it.more ? h('span', { class: 'more' }, it.more.map(mm => h('button', { class: 'btn sm ghost', title: mm.t, onclick: ev => { ev.stopPropagation(); closePalette(); mm.f(); } }, gl(mm.l)))) : null)));
   const on = list.querySelector('.pi.on'); if (on) on.scrollIntoView({ block: 'nearest' });

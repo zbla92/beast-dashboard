@@ -47,6 +47,51 @@ test('the searched words are marked in the found line, with and without marks on
   assert.strictEqual(marked('plain', []).join(''), 'plain');
 });
 
+test('Cmd/Ctrl+K lists old chats under the rest, without open ones already listed and without near misses', async () => {
+  const code = app.slice(app.indexOf('const PAST ='), app.indexOf('function fuzzy('));
+  const chat = (id, o) => ({ id, named: false, found: { missing: 0 }, live: null, ...o });
+  const answers = [
+    { items: [chat('old')], total: 1, loading: true },
+    { items: [chat('old'), chat('open', { live: 'chat-1' }), chat('other', { live: 'chat-2' }), chat('near', { found: { missing: 1 } })], total: 30 },
+  ];
+  const timers = [], asked = [], opened = [];
+  const ctx = { api: async url => { asked.push(url); return answers.shift(); }, setTimeout: (f, ms) => timers.push([f, ms]), clearTimeout() {}, renderPalette() {}, encodeURIComponent, newSessionModal: (...a) => opened.push(a), FEAT: { newchat: { paletteItem: (it, q) => ({ label: it.id, q }) } } };
+  const { pastItems, stopPast } = vm.runInNewContext(`${code};({ pastItems, stopPast })`, ctx);
+  const labels = q => [...pastItems(q, new Set(['chat-1']))].map(it => it.label);
+  assert.deepStrictEqual(labels('p'), []);
+  assert.deepStrictEqual(labels('pump'), []);
+  await timers[0][0]();
+  assert.deepStrictEqual(asked, ['history?limit=8&q=pump']);
+  assert.deepStrictEqual(labels('pump'), ['old', 'Still loading old chats…']);
+  assert.strictEqual(timers[1][1], 1500);
+  await timers[1][0]();
+  assert.deepStrictEqual(labels('pump'), ['old', 'other', 'All 30 old chats']);
+  pastItems('pump', new Set()).at(-1).run();
+  assert.strictEqual(JSON.stringify(opened), '[["resume","",{"find":"pump"}]]');
+  stopPast();
+  assert.deepStrictEqual(labels(''), []);
+  assert.strictEqual(timers.length, 2);
+});
+
+test('the arrows step through the places in a chat and leave out one that cannot be shown', async () => {
+  const code = app.slice(app.indexOf('async function pastPlaces('), app.indexOf('// ---------- drawer ----------'));
+  const run = async (uuids, uuid) => {
+    const shown = [], head = { append(el) { head.nav = el; } };
+    const h = (tag, props, ...kids) => ({ tag, ...props, kids });
+    await vm.runInNewContext(`${code};pastPlaces`, { api: async () => ({ uuids }), h, ico() {}, toast() {}, encodeURIComponent })({ file: 'f', words: 'pump', uuid }, head, async u => ({ at: u === 'gone' ? null : { id: u } }), page => shown.push(page.at.id));
+    const [, where, up, down] = head.nav ? head.nav.kids : [];
+    return { shown, where, up, down };
+  };
+  const { shown, where, up, down } = await run(['a', 'gone', 'b', 'c'], 'c');
+  assert.deepStrictEqual([where.textContent, up.disabled, down.disabled], ['4 / 4', false, true]);
+  await up.onclick(); await up.onclick();
+  assert.deepStrictEqual([shown.join(), where.textContent, up.disabled, down.disabled], ['b,a', '1 / 3', true, false]);
+  await down.onclick();
+  assert.strictEqual(where.textContent, '2 / 3');
+  assert.strictEqual((await run(['a'], 'a')).where, undefined);
+  assert.strictEqual((await run([], 'a')).where, undefined);
+});
+
 test('text handed to the screen is added to an unsent message', () => {
   assert.strictEqual(joinText('', 'new'), 'new');
   assert.strictEqual(joinText('half a thought\n', 'new'), 'half a thought\n\nnew');

@@ -25,7 +25,7 @@ FEAT.newchat = (() => {
   };
 
   const ST = { view: 'new', folder: null, manual: false, touched: false, acct: null, codex: null, model: 'default', effort: null, busy: false, error: '', guess: null, seq: 0, timer: 0 };
-  const OLD = { acct: null, seq: 0, timer: 0 };
+  const OLD = { acct: null, seq: 0, timer: 0, find: null };
   let ui = null, tab = 'recent', hit = 0;
 
   const revive = c => {
@@ -145,17 +145,21 @@ FEAT.newchat = (() => {
   }
   const titleOf = it => it.label || it.title || it.firstPrompt || it.id.slice(0, 8);
   const projName = id => byId()[id]?.name || id;
-  const resume = it => it.live ? openTerm(it.live) : openTranscriptFile({ sessionId: it.id, cwd: it.cwd, account: it.account, file: it.file, title: titleOf(it), mtime: it.lastAt, uuid: it.found?.uuid });
+  const resume = (it, q) => it.live ? openTerm(it.live) : openTranscriptFile({ sessionId: it.id, cwd: it.cwd, account: it.account, file: it.file, title: titleOf(it), mtime: it.lastAt, uuid: it.found?.uuid, words: q });
   const LETTERS = { s: '[sš]', c: '[cčć]', z: '[zž]', š: '[sš]', č: '[cčć]', ć: '[cčć]', ž: '[zž]', đ: '(?:đ|dj)' };
   const marked = (text, words) => {
     const list = words.filter(w => w.length > 1).sort((a, b) => b.length - a.length).map(w => [...w.toLowerCase()].map(c => LETTERS[c] || c.replace(/[^\p{L}\p{N}]/u, '\\$&')).join('').replace(/dj/g, '(?:dj|đ)'));
     return list.length ? text.split(new RegExp(`(${list.join('|')})`, 'giu')).map((part, i) => i % 2 ? h('mark', null, part) : part) : [text];
   };
-  function histRow(it, words = []) {
-    const ids = it.projects || [], pid = it.project || ids[0];
+  const lineOf = (it, words) => {
+    if (it.found?.snippet) return marked(it.found.snippet, words);
     const last = it.lastPrompt && FEAT.problems.previewOf(it.lastPrompt);
-    const sub = it.found?.snippet ? marked(it.found.snippet, words) : last && last !== it.firstPrompt ? [ico('prompt', 11), ' ' + last] : F.tilde(it.cwd);
-    return h('div', { class: 'ntrow ns-hrow', onclick: () => resume(it) },
+    return last && last !== it.firstPrompt ? [ico('prompt', 11), ' ' + last] : F.tilde(it.cwd);
+  };
+  const paletteItem = (it, q) => ({ kind: 'hit', label: titleOf(it), tag: it.account, icon: it.live ? '●' : '○', sub: lineOf(it, q.split(/\s+/)), extra: F.tilde(it.cwd) + ' · ' + ago(it.lastAt) + ' ago', run: () => resume(it, q) });
+  function histRow(it, words = []) {
+    const ids = it.projects || [], pid = it.project || ids[0], sub = lineOf(it, words);
+    return h('div', { class: 'ntrow ns-hrow', onclick: () => resume(it, words.join(' ')) },
       pid ? avatar(pid, 'sm') : F.tileOf(F.ROOT()),
       h('div', { class: 'ntn' }, h('div', { class: 'ntt' }, h('span', { class: 'ns-ht' }, titleOf(it)), it.live ? h('span', { class: 'badge tag chat', title: 'running now: ' + it.live }, 'live') : null, words.length && multiAcct() ? h('span', { class: 'badge tag acc ' + it.account }, acct(it.account)) : null), h('div', { class: 'nts' + (it.found?.snippet ? ' ns-found' : '') }, sub),
         ids.length ? h('div', { class: 'ns-chips' }, ids.slice(0, 3).map(id => h('span', { class: 'ns-pchip' }, projName(id))), ids.length > 3 ? h('span', { class: 'dim ns-more' }, '+' + (ids.length - 3)) : null) : null),
@@ -169,9 +173,12 @@ FEAT.newchat = (() => {
     if (!ui.oldList.childElementCount) say('loading…');
     let r; try { r = await api(`history?account=${q ? '' : encodeURIComponent(OLD.acct)}&limit=200&q=${encodeURIComponent(q)}`); } catch (e) { if (n === OLD.seq) say(e.message); return; }
     if (n !== OLD.seq) return;
-    ui.deep.classList.toggle('hidden', !q || r.inside);
+    ui.deep.classList.toggle('hidden', !q || r.inside || !!r.loading);
+    if (r.loading) OLD.timer = setTimeout(() => { if (onScreen() && ST.view === 'old') loadOld(); }, 1500);
+    const loading = 'Still loading old chats · only names for now';
+    if (r.loading && !r.items.length) return say(loading);
     if (!r.items.length) return say(q ? r.inside ? 'Nothing found. Try other words, or fewer.' : 'No conversation matches. Try “Search inside conversations”.' : `No ${acctName(OLD.acct)} conversations yet.`);
-    const rows = []; let last = null;
+    const rows = r.loading ? [h('div', { class: 'tsempty dim' }, loading)] : []; let last = null;
     for (const it of r.items) { const g = !q ? dayGroup(it.lastAt || 0) : it.named ? 'In the name' : it.found.missing ? 'No chat has every word · closest ones' : 'In the conversation'; if (g !== last) { rows.push(h('div', { class: 'tsec' }, g)); last = g; } rows.push(histRow(it, words)); }
     if (r.total > r.items.length) rows.push(h('div', { class: 'tsempty dim' }, `${r.total - r.items.length} ${q ? 'more' : 'older'} — narrow the search`));
     ui.oldList.replaceChildren(...rows);
@@ -180,6 +187,7 @@ FEAT.newchat = (() => {
   function showView(view) {
     ST.view = view; paint();
     if (view === 'new') return findHere();
+    if (OLD.find !== null) { ui.oldIn.value = OLD.find; OLD.find = null; }
     OLD.acct = OLD.acct || login(); loadOld();
     if (!IS_PHONE) setTimeout(() => ui.oldIn.focus(), 0);
   }
@@ -229,6 +237,7 @@ FEAT.newchat = (() => {
   function open(view, text, opts = {}) {
     if (UI.drawer) closeDrawer();
     ST.view = view === 'resume' ? 'old' : 'new';
+    OLD.find = opts.find ?? null;
     if (ST.busy) { if (text || opts.project || opts.here) toast('Another chat is still opening. Try again in a moment.', 'err'); return show(); }
     tab = 'recent'; clearSearch();
     const message = choose(TERM.open && !(IS_PHONE && TERM.showList) ? TERM.active : null, text, opts);
@@ -244,5 +253,5 @@ FEAT.newchat = (() => {
     if (ST.view === 'new') { clearSearch(); renderList(); findHere(); } else showView('new');
   }, true);
 
-  return { open, show, holds: () => ST.busy };
+  return { open, show, paletteItem, holds: () => ST.busy };
 })();

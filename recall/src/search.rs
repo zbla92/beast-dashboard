@@ -19,6 +19,7 @@ const TERMS_MAX: usize = 32;
 const FIND_PER_CHAT: usize = 5;
 const BEFORE: usize = 80;
 const AFTER: usize = 120;
+const LEAD: usize = 24;
 const OFTEN: f64 = 1.5;
 
 pub struct Term {
@@ -220,10 +221,10 @@ fn position(hay: &[u8], needle: &[u8]) -> Option<usize> {
     None
 }
 
-fn snippet(text: &str, at: usize, folded_len: usize) -> String {
+fn snippet(text: &str, at: usize, folded_len: usize, before: usize) -> String {
     let start = unfold(text, at);
     let end = unfold(text, at + folded_len);
-    let from = text[..start].char_indices().rev().nth(BEFORE - 1).map_or(0, |(i, _)| i);
+    let from = text[..start].char_indices().rev().nth(before - 1).map_or(0, |(i, _)| i);
     let to = text[end..].char_indices().nth(AFTER).map_or(text.len(), |(i, _)| end + i);
     let middle = text[from..to].split_whitespace().collect::<Vec<_>>().join(" ");
     format!("{}{middle}{}", if from > 0 { "…" } else { "" }, if to < text.len() { "…" } else { "" })
@@ -245,7 +246,7 @@ pub fn find(docs: &[Doc], q: &str, accounts: Option<&[String]>, limit: usize) ->
             text.clear();
             fold_into(&m.text, &mut text);
             if let Some(p) = position(&text, &needle) {
-                hits.push(Hit { doc: i, message: at, snippet: snippet(&m.text, p, needle.len()) });
+                hits.push(Hit { doc: i, message: at, snippet: snippet(&m.text, p, needle.len(), BEFORE) });
                 if hits.len() == FIND_PER_CHAT {
                     break;
                 }
@@ -272,18 +273,21 @@ fn place(text: &[u8], words: &[&[u8]]) -> (usize, usize) {
         }
     }
     starts.sort_unstable();
-    let mut best = (0, 0, 0);
+    let mut best = (0, 0, 0, 0);
     for (i, &(p, n, whole)) in starts.iter().enumerate() {
-        let mut near = 0u32;
-        for &(_, n, _) in starts[i..].iter().take_while(|s| s.0 < p + AFTER) {
-            near |= 1 << n;
+        let (mut near, mut span) = (0u32, 0);
+        for &(at, n, _) in starts[i..].iter().take_while(|s| s.0 < p + AFTER) {
+            if near & (1 << n) == 0 {
+                near |= 1 << n;
+                span = at - p;
+            }
         }
         let worth = near.count_ones() * 2 + u32::from(whole);
-        if worth > best.0 {
-            best = (worth, p, words[n].len());
+        if worth > best.0 || (worth == best.0 && span < best.1) {
+            best = (worth, span, p, words[n].len());
         }
     }
-    (best.1, best.2)
+    (best.2, best.3)
 }
 
 pub fn chats(docs: &[Doc], words: &[Term], accounts: Option<&[String]>, limit: usize, now: i64) -> (Vec<Found>, usize) {
@@ -348,10 +352,30 @@ pub fn chats(docs: &[Doc], words: &[Term], accounts: Option<&[String]>, limit: u
         if let Some(at) = f.message {
             let text = &docs[f.doc].chat.messages[at].text;
             let (from, len) = place(&fold(text), &words);
-            f.snippet = snippet(text, from, len);
+            f.snippet = snippet(text, from, len, LEAD);
         }
     }
     (all, total)
+}
+
+pub fn places(d: &Doc, words: &[Term]) -> Vec<usize> {
+    let m = Matcher::new(words);
+    let (mut most, mut out, mut text) = (1, Vec::new(), Vec::new());
+    for (at, msg) in d.chat.messages.iter().enumerate() {
+        text.clear();
+        fold_into(&msg.text, &mut text);
+        let mut tf = vec![0.0; m.terms.len()];
+        m.count(&text, &mut tf);
+        let covered = tf.iter().filter(|&&x| x > 0.0).count();
+        if covered > most {
+            most = covered;
+            out.clear();
+        }
+        if covered == most {
+            out.push(at);
+        }
+    }
+    out
 }
 
 pub fn shown_role(r: Role) -> &'static str {
@@ -462,6 +486,26 @@ mod tests {
     #[test]
     fn without_a_chat_that_has_every_word_the_closest_come_first() {
         assert_eq!(list(&garden(), &["pump", "trouble", "walrus"], None), [(1, Some(1), 1), (2, Some(1), 2)]);
+    }
+
+    #[test]
+    fn the_places_in_a_chat_are_the_messages_with_the_most_words() {
+        let d = doc("a", None, &[("pump", "valve"), ("the pump and the valve", "ok"), ("a pump valve", "pump")]);
+        let at = |words: &[&str]| places(&d, &words.iter().map(|w| Term { text: w.to_string(), weight: 1.0 }).collect::<Vec<_>>());
+        assert_eq!(at(&["pump"]), [0, 2, 4, 5]);
+        assert_eq!(at(&["pump", "valve"]), [2, 4]);
+        assert_eq!(at(&["pump", "walrus"]), [0, 2, 4, 5]);
+        assert!(at(&["walrus"]).is_empty());
+        assert!(at(&[]).is_empty());
+        assert_eq!(list(&[d], &["pump", "valve"], None), [(0, Some(4), 0)]);
+    }
+
+    #[test]
+    fn a_found_line_starts_shortly_before_the_place_where_the_words_are_closest() {
+        let text = format!("{} pump then a longer way to the valve, and pump valve last", "word ".repeat(30));
+        let terms = ["pump", "valve"].map(|w| Term { text: w.into(), weight: 1.0 });
+        let (found, _) = chats(&[doc("a", None, &[(&text, "ok")])], &terms, None, 10, 2000);
+        assert_eq!(found[0].snippet, "…r way to the valve, and pump valve last");
     }
 
     #[test]

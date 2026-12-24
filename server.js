@@ -1360,7 +1360,11 @@ async function api(req, res, url) {
   if (m === 'GET' && parts[0] === 'history') {
     const q = url.searchParams, text = (q.get('q') || '').trim(), account = q.get('account') || '';
     const found = text.length > 1 ? await recall.chats(text, { accounts: account ? [account] : null, limit: 100 }) : null;
-    return json(res, 200, { ...await history.query({ q: text, account, project: q.get('project') || '', limit: q.get('limit'), inside: found && found.chats }), inside: !!found });
+    return json(res, 200, { ...await history.query({ q: text, account, project: q.get('project') || '', limit: q.get('limit'), inside: found && found.chats }), inside: !!found, loading: text.length > 1 && !found && recall.status().mode === 'rust' });
+  }
+  if (m === 'GET' && parts[0] === 'history-places') {
+    const found = await recall.places(url.searchParams.get('file') || '', url.searchParams.get('q') || '');
+    return json(res, 200, { uuids: found ? found.uuids : [] });
   }
   if (m === 'GET' && parts[0] === 'history-last') {
     const p = proj(url.searchParams.get('id') || ''); if (!p) return json(res, 404, { error: 'no project' });

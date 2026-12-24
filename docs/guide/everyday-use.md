@@ -74,7 +74,7 @@ done in your own words and send it. The login, model and effort stand next to th
 Without the mouse: type a few letters of the project, press Enter to choose it and Enter again to open.
 
 To carry on with something older, press **Continue an old chat** on the same screen: every past conversation is there,
-and the box on top finds one by any word that was said in it ([how](memory.md)). Or press **⌘K** (Ctrl+K), which jumps to any session or project; `? words` searches in all conversations.
+and the box on top finds one by any word that was said in it ([how](memory.md)). Or press **⌘K** (Ctrl+K), which jumps to any session or project and finds old chats by the same words; `? exact text` searches for that text.
 
 ## Read it and answer
 

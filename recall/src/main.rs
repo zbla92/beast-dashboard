@@ -126,7 +126,7 @@ impl Recall {
     }
 
     fn chats(&self, req: &Json, out: &mut String) -> Result<(), &'static str> {
-        let words: Vec<Term> = req.str("q").ok_or("chats needs q")?.split_whitespace().map(|w| Term { text: w.to_string(), weight: 1.0 }).collect();
+        let words = words(req.str("q").ok_or("chats needs q")?);
         let accounts = req.arr("accounts").map(strings);
         let (found, total) = search::chats(&self.docs, &words, accounts.as_deref(), limit(req, 100, 300), now_ms());
         out.push_str(",\"chats\":[");
@@ -142,6 +142,19 @@ impl Recall {
             out.push('}');
         }
         let _ = write!(out, "],\"total\":{total}");
+        Ok(())
+    }
+
+    fn places(&self, req: &Json, out: &mut String) -> Result<(), &'static str> {
+        let file = req.str("file").ok_or("places needs file")?;
+        let words = words(req.str("q").ok_or("places needs q")?);
+        let d = self.docs.iter().find(|d| d.path == file).ok_or("no such file")?;
+        out.push_str(",\"uuids\":[");
+        for (i, at) in search::places(d, &words).into_iter().enumerate() {
+            out.push_str(if i > 0 { "," } else { "" });
+            quote(out, &d.chat.messages[at].uuid);
+        }
+        out.push(']');
         Ok(())
     }
 
@@ -178,6 +191,7 @@ impl Recall {
                 Some("query") => self.query(req, &mut out),
                 Some("find") => self.find(req, &mut out),
                 Some("chats") => self.chats(req, &mut out),
+                Some("places") => self.places(req, &mut out),
                 Some("dump") => self.dump(req, &mut out),
                 Some("stats") => {
                     self.stats(&mut out);
@@ -191,6 +205,10 @@ impl Recall {
             Err(e) => format!("{{\"id\":{id},\"ok\":false,\"error\":\"{e}\"}}\n"),
         }
     }
+}
+
+fn words(q: &str) -> Vec<Term> {
+    q.split_whitespace().map(|w| Term { text: w.to_string(), weight: 1.0 }).collect()
 }
 
 fn about(d: &Doc, out: &mut String) {
@@ -277,7 +295,7 @@ mod tests {
     #[test]
     fn bad_requests_get_an_error() {
         let mut r = Recall::open(std::env::temp_dir().join("bd-recall-none"));
-        for bad in ["nonsense", "{}", "{\"id\":3,\"cmd\":\"nope\"}", "{\"id\":3,\"cmd\":\"query\"}", "{\"id\":3,\"cmd\":\"find\"}", "{\"id\":3,\"cmd\":\"chats\"}", "[]"] {
+        for bad in ["nonsense", "{}", "{\"id\":3,\"cmd\":\"nope\"}", "{\"id\":3,\"cmd\":\"query\"}", "{\"id\":3,\"cmd\":\"find\"}", "{\"id\":3,\"cmd\":\"chats\"}", "{\"id\":3,\"cmd\":\"places\",\"q\":\"x\"}", "[]"] {
             assert!(r.answer(bad.as_bytes()).contains("\"ok\":false"), "{bad}");
         }
     }

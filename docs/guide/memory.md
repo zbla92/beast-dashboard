@@ -49,10 +49,15 @@ There is no word index: the text of a thousand chats is a few dozen MB at most, 
 ## Continue an old chat
 
 Type any words. Chats with the words in their name come first, then those with the words in the conversation, from every
-login, each with the place where it was said. A click opens the chat at that place; **Continue in chat** picks it up.
+login, each with the place where it was said. A click opens the chat at that place; **Continue in chat** picks it up. When
+the chat has more such places, the arrows on top step through them (`3 / 12`): the messages with the most of the words.
+
+**⌘K** finds the same chats: type the words, and the best old chats come under the sessions and projects.
 
 `GET /api/history?q=<words>` gives `{items, total, inside}`. An item has `named` (the words are in its name) and `found`
-(`{rank, uuid, snippet, missing}` or null). `inside` is false when the search program did not take part.
+(`{rank, uuid, snippet, missing}` or null). `inside` is false when the search program did not take part;
+`loading` is true when that is because it is still reading the chats, right after a restart. The screen then says so and
+asks again. `GET /api/history-places?file=<file>&q=<words>` gives `{uuids}`, the places in one chat, oldest first.
 
 ## bd-recall
 
@@ -87,6 +92,7 @@ dashboard cannot see which chat a request comes from, so there bots are not refu
 | `{id, cmd:"query", terms:[{t, w}], accounts, cwd, since, limit}` | `{id, ok, passages:[{account, file, sessionId, cwd, title, ts, score, turns:[{role, uuid, ts, text}]}], ms}` |
 | `{id, cmd:"find", q, accounts, limit}` | `{id, ok, hits:[{account, file, sessionId, cwd, title, mtime, role, ts, snippet}], files, ms}` |
 | `{id, cmd:"chats", q, accounts, limit}` | `{id, ok, chats:[{account, file, sessionId, cwd, title, missing, score, uuid, snippet}], total, ms}` |
+| `{id, cmd:"places", file, q}` | `{id, ok, uuids:[uuid], ms}` |
 | `{id, cmd:"stats"}` | `{id, ok, files, messages, bytes, builtAt}` |
 | `{id, cmd:"dump", file}` | `{id, ok, title, cwd, messages:[{role, uuid, ts, text}]}`, for the tests |
 

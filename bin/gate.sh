@@ -184,7 +184,8 @@ json /api/state
 [ "$(jq_ 'JSON.stringify(d.setupScan)===JSON.stringify({state:"idle",at:null,version:null})')" = true ] && ok "state carries an idle setupScan" || fail "state setupScan -> $(jq_ 'JSON.stringify(d.setupScan)')"
 mem() { curl -s -m 15 -o /tmp/gate-$$.body -w '%{http_code}' -H 'content-type: application/json' "$@"; }
 r="$(mem -d '{"q":"drip valve"}' "$B/api/memory/passages")"; [ "$r" = 503 ] || [ "$r" = 403 ] && ok "memory passages without the index -> $r" || fail "memory/passages -> $r"
-r="$(mem "$B/api/history?q=valve")"; [ "$r" = 200 ] && [ "$(jq_ 'd.inside===false&&Array.isArray(d.items)')" = true ] && ok "history search without the index looks at names only" || fail "history?q -> $r $(head -c 200 /tmp/gate-$$.body)"
+r="$(mem "$B/api/history?q=valve")"; [ "$r" = 200 ] && [ "$(jq_ 'd.inside===false&&d.loading===false&&Array.isArray(d.items)')" = true ] && ok "history search without the index looks at names only" || fail "history?q -> $r $(head -c 200 /tmp/gate-$$.body)"
+r="$(mem "$B/api/history-places?file=/nowhere.jsonl&q=valve")"; [ "$r" = 200 ] && [ "$(jq_ 'd.uuids.length===0')" = true ] && ok "history-places of an unknown file is empty" || fail "history-places -> $r $(head -c 200 /tmp/gate-$$.body)"
 r="$(mem -d '{"memoryScope":"everyone"}' "$B/api/settings")"; [ "$r" != 200 ] || [ "$(jq_ '!!d.error')" = true ] && ok "settings refuse an unknown memoryScope" || fail "settings memoryScope -> $r"
 for h in "Origin: https://evil.example" "Sec-Fetch-Site: cross-site"; do
   r="$(mem -H "$h" -d '{"q":"valve"}' "$B/api/memory/passages")"; [ "$r" = 403 ] && ok "POST memory with $h -> 403" || fail "POST memory with $h -> $r"

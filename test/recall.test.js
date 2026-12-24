@@ -42,6 +42,8 @@ test('finds text in a chat with the fields the palette reads', { skip: built }, 
   assert.deepEqual([chats[0].sessionId, chats[0].missing], ['normal', 0]);
   assert.match(chats[0].snippet, /drip valve/i);
   assert.ok(chats[0].uuid);
+  assert.equal((await r.places(chats[0].file, 'VALVE drip')).uuids.at(-1), chats[0].uuid);
+  assert.equal(await r.places('/nowhere.jsonl', 'valve'), null);
   const { passages } = await r.query({ terms: [{ t: 'djubrivo', w: 1 }] });
   assert.equal(passages[0].turns[0].text, 'Kako čuvamo đubrivo i žbunje?');
   assert.equal(r.status().ready, true);
