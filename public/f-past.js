@@ -1,8 +1,7 @@
 'use strict';
 // F: older messages load as you scroll up, also those from before a /clear. Registers FEAT.past { merge, load, check, measure, watch }.
 FEAT.past = (() => {
-  const PAGE = 12, AHEAD = 3, KEEP = 80, RETRY_MS = 10000, REST_MS = 150, TRIM_MS = 15000;
-  const ANCHORS = CSS.supports('overflow-anchor', 'auto');
+  const PAGE = 12, AHEAD = 6, PAD = 30000, PAD_LOW = 8000, KEEP = 80, RETRY_MS = 10000, REST_MS = 400, PAUSE_MS = 90, TRIM_MS = 15000;
   const sidOf = file => String(file || '').split('/').pop().replace(/\.jsonl$/, '');
   const start = name => ({ name, file: null, own: [], win: [], groups: [], more: false, loaded: false, cursor: null, cover: null, cut: false, loading: false, retryAt: 0, scrolledAt: 0 });
   const restart = st => Object.assign(st, { own: [], groups: [], loaded: false, cursor: null, cover: null, cut: false });
@@ -53,7 +52,7 @@ FEAT.past = (() => {
     if (!t.file) return { turns: t.turns, el: null, more: false, count: t.turns.length };
     const scroller = same && box.querySelector('.cscroll');
     follow(st, t);
-    if (scroller && !st.loading && Date.now() - st.scrolledAt > TRIM_MS && following(scroller) && size(st) > KEEP && scroller.scrollTop > scroller.clientHeight * AHEAD) restart(st);
+    if (scroller && !st.loading && Date.now() - st.scrolledAt > TRIM_MS && following(scroller) && size(st) > KEEP) restart(st);
     if (!st.loaded && !st.groups.length) st.more = t.total > t.turns.length || !!t.more || !!t.past;
     return { turns: [...st.own, ...st.win], el: view(st, scroller && scroller.querySelector('.conv')), more: st.more, count: size(st) + st.win.length };
   }
@@ -75,18 +74,44 @@ FEAT.past = (() => {
     st.cursor = { sid: sidOf(page.file), before: page.turns[0].id, ts: page.turns[0].ts || 0 };
   }
 
-  function render(box, st) {
-    const scroller = box.querySelector('.cscroll'), top = scroller.getBoundingClientRect().top;
+  const above = scroller => scroller.scrollTop - scroller.querySelector(':scope > .cpad').offsetHeight;
+
+  // Moving scrollTop during a flick throws the reader back a frame or two, so a page takes its height out of the empty
+  // space above the chat (.cpad) and that space is filled up again once the scroll rests.
+  function keepPlace(scroller, change) {
+    const top = scroller.getBoundingClientRect().top;
     const anchor = [...scroller.querySelectorAll('.conv > .turn, .conv > .tevent, .cpast > *')].find(el => el.getBoundingClientRect().bottom > top);
     const was = anchor && anchor.getBoundingClientRect().top;
-    renderConversation(box, st.name, st.t, st.o);
-    if (anchor?.isConnected && !following(scroller)) scroller.scrollTop += anchor.getBoundingClientRect().top - was;
+    scroller.style.overflowAnchor = 'none';
+    change(() => anchor?.isConnected ? anchor.getBoundingClientRect().top - was : 0);
+    scroller.scrollHeight;
+    scroller.style.overflowAnchor = '';
   }
 
-  // Without scroll anchoring (Safari) moving scrollTop stops a flick, so there the page waits until the scroll rests.
-  async function atRest(box, st) {
-    const scroller = box.querySelector('.cscroll');
-    while (scroller?.isConnected && (scroller._touch != null || Date.now() - st.scrolledAt < REST_MS)) await new Promise(r => setTimeout(r, 50));
+  function render(box, st) {
+    const scroller = box.querySelector('.cscroll'), pad = scroller.querySelector(':scope > .cpad');
+    keepPlace(scroller, moved => {
+      renderConversation(box, st.name, st.t, st.o);
+      if (following(scroller)) return;
+      pad.style.height = Math.max(0, pad.getBoundingClientRect().height - moved()) + 'px';
+      const left = moved();
+      if (Math.abs(left) >= 1) scroller.scrollTop += left;
+    });
+  }
+
+  function refill(box) {
+    const st = box._past, scroller = box.querySelector('.cscroll'), pad = scroller?.querySelector(':scope > .cpad');
+    if (!st || !pad || !scroller.clientHeight) return;
+    const height = st.more ? PAD : 0;
+    if (pad.offsetHeight === height) return;
+    clearTimeout(st.rest);
+    const pastStart = !st.more && above(scroller) < 0;
+    const wait = pastStart ? 0 : st.scrolledAt + (st.more && pad.offsetHeight < PAD_LOW ? PAUSE_MS : REST_MS) - Date.now();
+    if (scroller._touch != null || wait > 0) { st.rest = setTimeout(() => refill(box), Math.max(wait, PAUSE_MS)); return; }
+    keepPlace(scroller, moved => {
+      pad.style.height = height + 'px';
+      if (following(scroller)) pinBottom(scroller); else scroller.scrollTop += moved();
+    });
   }
 
   async function load(box) {
@@ -95,7 +120,6 @@ FEAT.past = (() => {
     st.loading = true; if (btn) btn.textContent = 'loading…';
     try {
       const page = await api(`transcript-past/${encodeURIComponent(st.name)}?sid=${encodeURIComponent(at.sid)}&before=${encodeURIComponent(at.before)}&ts=${at.ts}&n=${PAGE}`);
-      if (!ANCHORS) await atRest(box, st);
       const now = oldest(st);
       if (box._past !== st || now.sid !== at.sid || now.before !== at.before || document.body.classList.contains('recording')) return;
       if (page.turns.length) add(st, at, page);
@@ -106,19 +130,27 @@ FEAT.past = (() => {
     }
   }
 
+  const innerHeightOf = el => {
+    const css = getComputedStyle(el);
+    return ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((px, k) => px - parseFloat(css[k]), el.getBoundingClientRect().height);
+  };
   const measure = scroller => requestAnimationFrame(() => requestAnimationFrame(() => {
     if (!scroller.clientHeight) return;
-    const sizes = [...scroller.querySelectorAll('.conv > .turn:not(.sized), .cpast > .turn:not(.sized)')].map(el => [el, el.getBoundingClientRect().height]);
+    const sizes = [...scroller.querySelectorAll('.conv > .turn:not(.sized), .cpast > .turn:not(.sized)')].map(el => [el, innerHeightOf(el)]);
     for (const [el, height] of sizes) { el.style.containIntrinsicBlockSize = `auto ${height}px`; el.classList.add('sized'); }
   }));
 
   function check(box) {
+    refill(box);
     const st = box._past, scroller = box.querySelector('.cscroll');
     if (!st || !st.more || st.loading || Date.now() < st.retryAt || !scroller || !scroller.clientHeight || document.body.classList.contains('recording')) return;
-    if (scroller.scrollTop < scroller.clientHeight * AHEAD) load(box);
+    if (above(scroller) < scroller.clientHeight * AHEAD) load(box);
   }
 
-  const watch = (box, scroller) => scroller.addEventListener('scroll', () => { if (box._past) box._past.scrolledAt = Date.now(); check(box); }, { passive: true });
+  function watch(box, scroller) {
+    scroller.prepend(h('div', { class: 'cpad' }));
+    scroller.addEventListener('scroll', () => { if (box._past) box._past.scrolledAt = Date.now(); check(box); }, { passive: true });
+  }
 
   return { merge, load, check, measure, watch };
 })();

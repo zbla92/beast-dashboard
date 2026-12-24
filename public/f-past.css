@@ -3,3 +3,4 @@
 .cpast .tlab { color: var(--muted); }
 .cpast-line { display: flex; align-items: center; gap: 10px; color: var(--dim); font-size: var(--fs-xs); text-align: center; }
 .cpast-line::before, .cpast-line::after { content: ""; flex: 1; height: 1px; min-width: 12px; background: var(--line2); }
+.cscroll > .cpad { flex: none; }

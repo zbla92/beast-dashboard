@@ -1652,7 +1652,7 @@ function renderConversation(box, name, t, o) {
   items.push(requestTail(box, name, o.refresh), ...feat('convTail', name, lv, t));
   syncChildren(conv, items);
   feat('conversation', name, conv, box, o, t);
-  if (same) scroller.firstElementChild.replaceWith(bar);
+  if (same) scroller.querySelector(':scope > .cbar').replaceWith(bar);
   else { scroller.append(bar, conv); dropZone(box, scroller); followChat(scroller, conv); FEAT.past.watch(box, scroller); }
   if (!keptComp) box.append(scroller, C.el);
   else if (keptComp !== C.el) keptComp.replaceWith(C.el);
