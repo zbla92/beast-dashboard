@@ -1313,7 +1313,7 @@ async function api(req, res, url) {
   if (m === 'GET' && parts[0] === 'transcript-past' && parts[1]) { // the turns before ?before=<turn id>&ts= of conversation ?sid=, also from before a /clear
     const sess = decodeSeg(parts[1]); if (sess === null) return json(res, 400, { error: 'bad name' });
     const q = url.searchParams;
-    return json(res, 200, transcript.older(claude.transcriptsOf(sess), { sid: q.get('sid') || '', before: q.get('before'), ts: +q.get('ts') || 0, n: Math.min(200, Math.max(1, +q.get('n') || 40)) }));
+    return json(res, 200, await transcript.older(claude.transcriptsOf(sess), { sid: q.get('sid') || '', before: q.get('before'), ts: +q.get('ts') || 0, n: Math.min(200, Math.max(1, +q.get('n') || 40)) }));
   }
   if (m === 'GET' && parts[0] === 'prompts' && parts[1]) {
     const sess = decodeSeg(parts[1]); if (sess === null) return json(res, 400, { error: 'bad name' });
@@ -1322,8 +1322,8 @@ async function api(req, res, url) {
   if (m === 'GET' && parts[0] === 'transcript') { // any past conversation by transcript file (from search)
     const file = url.searchParams.get('file') || ''; if (!search.isTranscript(file)) return json(res, 400, { error: 'not a transcript' });
     const q = url.searchParams, n = Math.min(200, Math.max(1, Math.floor(+q.get('n')) || 40)), uuid = q.get('around'), before = q.get('before'), after = q.get('after');
-    if (before || after) return json(res, 200, transcript.around(file, { before, after, n }) || { turns: [], more: false, newer: false });
-    return json(res, 200, { ...((uuid && transcript.around(file, { uuid, n })) || transcript.tail(file, n)), touched: [], file });
+    if (before || after) return json(res, 200, await transcript.around(file, { before, after, n }) || { turns: [], more: false, newer: false });
+    return json(res, 200, { ...((uuid && await transcript.around(file, { uuid, n })) || transcript.tail(file, n)), touched: [], file });
   }
   if (m === 'GET' && parts[0] === 'backup') { // latest state backup as a download
     const dir = path.join(__dirname, 'state-backups'); let files = []; try { files = fs.readdirSync(dir).filter(f => f.startsWith('state-')).sort(); } catch {}

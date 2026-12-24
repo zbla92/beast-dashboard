@@ -215,72 +215,72 @@ const talk = (tag, n, from) => Array.from({ length: n }, (_, i) => [
 ]).flat();
 const ids = p => p.turns.map(x => x.id);
 
-test('older pages back through one conversation, then on into the one before the /clear', () => {
+test('older pages back through one conversation, then on into the one before the /clear', async () => {
   const files = chatFiles([['new', talk('n', 3, 100)], ['old', talk('o', 2, 0)]]);
-  const a = older(files, { sid: 'new', before: 'nu2', n: 3 });
+  const a = await older(files, { sid: 'new', before: 'nu2', n: 3 });
   assert.deepStrictEqual([ids(a), a.more, a.file], [['na0', 'nu1', 'na1'], true, files[0]]);
-  const b = older(files, { sid: 'new', before: 'na0', n: 3 });
+  const b = await older(files, { sid: 'new', before: 'na0', n: 3 });
   assert.deepStrictEqual([ids(b), b.more], [['nu0'], true]);
-  const c = older(files, { sid: 'new', before: 'nu0', n: 3 });
+  const c = await older(files, { sid: 'new', before: 'nu0', n: 3 });
   assert.deepStrictEqual([ids(c), c.more, c.file], [['oa0', 'ou1', 'oa1'], true, files[1]]);
-  const d = older(files, { sid: 'old', before: 'oa0', n: 3 });
+  const d = await older(files, { sid: 'old', before: 'oa0', n: 3 });
   assert.deepStrictEqual([ids(d), d.more], [['ou0'], false]);
-  assert.deepStrictEqual(older(files, { sid: 'old', before: 'ou0', n: 3 }), { turns: [], more: false });
+  assert.deepStrictEqual(await older(files, { sid: 'old', before: 'ou0', n: 3 }), { turns: [], more: false });
 });
 
-test('older: a cleared chat with no file yet, a missing file and a copy under another login are skipped', () => {
+test('older: a cleared chat with no file yet, a missing file and a copy under another login are skipped', async () => {
   const files = chatFiles([['new', null], ['gone', null], ['old', talk('o', 1, 0)]]);
   const [copy] = chatFiles([['old', talk('o', 1, 0)]]);
-  const p = older([...files, copy], { sid: 'new', n: 5 });
+  const p = await older([...files, copy], { sid: 'new', n: 5 });
   assert.deepStrictEqual([ids(p), p.more, p.file], [['ou0', 'oa0'], false, files[2]]);
-  assert.deepStrictEqual(older(files, { sid: '../old', n: 5 }), { turns: [], more: false });
+  assert.deepStrictEqual(await older(files, { sid: '../old', n: 5 }), { turns: [], more: false });
 });
 
-test('older: a call left open in an earlier conversation does not look like it is running', () => {
+test('older: a call left open in an earlier conversation does not look like it is running', async () => {
   const files = chatFiles([['new', null], ['old', [user('u1', null, 'go', 0), toolUse('a1', 'u1', 't1', 1)]]]);
-  assert.strictEqual(older(files, { sid: 'new' }).turns[1].steps[0].stale, true);
+  assert.strictEqual((await older(files, { sid: 'new' })).turns[1].steps[0].stale, true);
 });
 
-test('older: reads past the last 3 MB, and gives back whole a turn that the chat shows only the end of', () => {
+test('older: reads past the last 3 MB, and gives back whole a turn that the chat shows only the end of', async () => {
   const big = 'x'.repeat(1.5 * 1024 * 1024), recs = [user('u0', null, 'first', 0), said('a0', 'u0', 'ok', 1), user('u1', 'a0', 'long', 2)];
   for (let i = 0; i < 4; i++) recs.push(toolUse('t' + i, i ? 'r' + (i - 1) : 'u1', 'call' + i, 3 + i * 2), { ...toolResult('r' + i, 't' + i, 'call' + i, 4 + i * 2), pad: big });
   recs.push(user('u2', 'r3', 'next', 20));
   const files = chatFiles([['s', recs]]), t = tail(files[0]);
   assert.strictEqual(t.more, true); assert.notStrictEqual(t.turns[0].id, 't0');
-  const p = older(files, { sid: 's', before: t.turns[0].id, ts: t.turns[0].ts });
+  const p = await older(files, { sid: 's', before: t.turns[0].id, ts: t.turns[0].ts });
   assert.deepStrictEqual([ids(p), p.cover, p.cut, p.more], [['u0', 'a0', 'u1', 't0'], true, false, false]);
   assert.strictEqual(p.turns[3].steps.length, 4);
 });
 
-test('around opens a page about a message, and pages on in both directions', () => {
+test('around opens a page about a message, and pages on in both directions', async () => {
   const [f] = chatFiles([['s', talk('m', 10, 0)]]);
-  const p = around(f, { uuid: 'mu5', n: 4 });
+  const p = await around(f, { uuid: 'mu5', n: 4 });
   assert.deepStrictEqual([ids(p), p.more, p.newer, p.total, p.at], [['mu4', 'ma4', 'mu5', 'ma5'], true, true, 20, { id: 'mu5', step: null }]);
-  const a = around(f, { before: 'mu4', n: 4 });
+  const a = await around(f, { before: 'mu4', n: 4 });
   assert.deepStrictEqual([ids(a), a.more, a.newer], [['mu2', 'ma2', 'mu3', 'ma3'], true, true]);
-  const b = around(f, { after: 'ma5', n: 100 });
+  const b = await around(f, { after: 'ma5', n: 100 });
   assert.deepStrictEqual([ids(b)[0], ids(b).at(-1), b.more, b.newer], ['mu6', 'ma9', true, false]);
-  assert.strictEqual(around(f, { before: 'mu0', n: 4 }).more, false);
+  assert.strictEqual((await around(f, { before: 'mu0', n: 4 })).more, false);
 });
 
-test('around finds the turn and the text step of a record inside a longer answer', () => {
+test('around finds the turn and the text step of a record inside a longer answer', async () => {
   const [f] = chatFiles([['s', [user('u1', null, 'go', 0), said('a1', 'u1', 'first', 1), toolUse('a2', 'a1', 't1', 2), toolResult('r1', 'a2', 't1', 3), said('a3', 'r1', 'found it', 4), done('d1', 'a3', 1000, 5), user('u2', 'd1', 'thanks', 6)]]]);
-  assert.deepStrictEqual(around(f, { uuid: 'a3' }).at, { id: 'a1', step: 2 });
-  assert.deepStrictEqual(around(f, { uuid: 'a1' }).at, { id: 'a1', step: 0 });
+  assert.deepStrictEqual((await around(f, { uuid: 'a3' })).at, { id: 'a1', step: 2 });
+  assert.deepStrictEqual((await around(f, { uuid: 'a1' })).at, { id: 'a1', step: 0 });
 });
 
-test('around gives nothing for a message that is not there, or a missing file', () => {
+test('around gives nothing for a message that is not there, or a missing file', async () => {
   const [f, gone] = chatFiles([['s', talk('m', 2, 0)], ['gone', null]]);
-  assert.strictEqual(around(f, { uuid: 'nope' }), null);
-  assert.strictEqual(around(gone, { uuid: 'mu0' }), null);
+  assert.strictEqual(await around(f, { uuid: 'nope' }), null);
+  assert.strictEqual(await around(gone, { uuid: 'mu0' }), null);
   assert.strictEqual('hit' in tail(f), false);
 });
 
-test('around reads past the last 3 MB to reach an old message', () => {
+test('around reads past the last 3 MB to reach an old message', async () => {
   const big = 'x'.repeat(1.5 * 1024 * 1024), recs = talk('o', 3, 0);
   for (let i = 0; i < 4; i++) recs.push(toolUse('t' + i, i ? 'r' + (i - 1) : 'oa2', 'call' + i, 10 + i * 2), { ...toolResult('r' + i, 't' + i, 'call' + i, 11 + i * 2), pad: big });
   const [f] = chatFiles([['s', recs]]);
   assert.strictEqual(tail(f).more, true);
-  const p = around(f, { uuid: 'ou1', n: 2 });
+  const p = await around(f, { uuid: 'ou1', n: 2 });
   assert.deepStrictEqual([ids(p), p.more, p.newer], [['oa0', 'ou1'], true, true]);
 });
