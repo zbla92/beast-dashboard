@@ -188,7 +188,7 @@ FEAT.specialists = (() => {
           const st = runState(s.claude);
           return h('button', { class: 'sp-home-row st-' + st, title: 'open ' + s.name, onclick: () => openTerm(s.name) },
             tile(p), h('span', { class: 'sp-home-n' }, p.title || p.name), h('span', { class: 'sp-home-m' }, runLabel(s)),
-            h('span', { class: 'sp-home-s' }, st === 'permission' ? 'needs an answer' : 'working', s.claude.since ? ' · ' + ago(s.claude.since) : ''));
+            h('span', { class: 'sp-home-s' }, statusWord(s.claude), s.claude.since ? ' · ' + ago(s.claude.since) : ''));
         }));
     }
     return HOME.node;

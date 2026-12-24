@@ -34,7 +34,7 @@ const build = (list, sessions, phone = false, extra = {}) => {
     $: () => modal,
     S: { runtime: { sessions } }, IS_PHONE: phone, TERM: { open: false, active: null, showList: false },
     STATE_ICON: { working: '●' }, STATE_LABEL: { working: 'working' },
-    acctIds: () => ['personal', 'company'], acctSuffix: () => '(?:-company)', acctOfName: n => n.endsWith('-company') ? 'company' : 'personal', modelName: m => m[0].toUpperCase() + m.slice(1), acct: a => a, plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, ago: () => '1m',
+    acctIds: () => ['personal', 'company'], acctSuffix: () => '(?:-company)', acctOfName: n => n.endsWith('-company') ? 'company' : 'personal', modelName: m => m[0].toUpperCase() + m.slice(1), acct: a => a, plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, ago: () => '1m', statusWord: () => 'Working',
     api: async (p, body) => {
       calls.push([p, body]);
       if (p === 'specialists') return { ok: true, specialists: list, templates: [] };

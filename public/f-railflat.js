@@ -2,7 +2,6 @@
 (() => {
   const LEAD = /^[\s:–—·|]/;
   const SEP = /^[\s:\-–—·|]+/;
-  const WORD = { perm: 'Allow', input: 'Answer', done: 'Done', failed: 'Error', limit: 'Limit', stopped: 'Stopped' };
 
   function strip(project, text) {
     if (!text || !project) return text || '';
@@ -30,18 +29,17 @@
     { title: 'Shells', kind: 'other', items: S3.other },
   ].filter(s => s.items.length);
 
-  const css = (it, kind, active) => `k-${kind}${it.claude ? ' st-' + stCss(displayState(it.claude)) : ''}${needsYou(it.claude) ? ' need' : ''}${it.claude?.settled ? ' settled' : ''}${active ? ' on' : ''}`;
+  const css = (it, kind, active) => `k-${kind}${it.claude ? ' st-' + stCss(it.claude) : ''}${needsYou(it.claude) ? ' need' : ''}${it.claude?.settled ? ' settled' : ''}${active ? ' on' : ''}`;
 
   const icon = (it, kind) => h('span', { class: 'rav' }, kind === 'other' ? ico('terminal', 15) : avatar(it.pid, 'sm'), h('i', { class: 'rdot' }));
 
   function status(it) {
     const cl = it.claude;
-    const word = WORD[pillKey(cl, it.name)];
-    if (word) return h('span', { class: 'rst' }, word);
-    if (cl?.state === 'ended') return h('span', { class: 'rst' }, 'Exited');
-    const age = cl?.since ? ago(cl.since).replace(/\.\d+/, '') : '';
-    if (cl?.state === 'working') return h('span', { class: 'rst' }, `Working ${age}`.trim());
-    return age && displayState(cl) !== 'unknown' ? h('span', { class: 'rage' }, age) : null;
+    const key = statusKey(cl);
+    if (key === 'unknown') return null;
+    const age = cl.since ? ago(cl.since).replace(/\.\d+/, '') : '';
+    if (key === 'idle') return age ? h('span', { class: 'rage' }, age) : null;
+    return h('span', { class: 'rst' }, key === 'working' ? `${statusWord(cl, true)} ${age}`.trim() : statusWord(cl, true));
   }
 
   function tip(it, kind) {
@@ -49,7 +47,7 @@
     const n = names(it, kind);
     if (!cl) return [it.name, n.where].join(' · ');
     const settled = cl.settled ? (cl.settled.until ? 'snoozed' : 'settled') : '';
-    return [it.name, n.name, n.where, stateLabel(cl), settled, multiAcct() ? acct(it.account) : '', 'right-click for options'].filter(Boolean).join(' · ');
+    return [it.name, n.name, n.where, statusTitle(cl), quietText(cl), settled, multiAcct() ? acct(it.account) : '', 'right-click for options'].filter(Boolean).join(' · ');
   }
 
   FEAT.railflat = { names, strip, sections, css, icon, status, tip };

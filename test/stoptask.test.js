@@ -156,7 +156,7 @@ function bootUi(live) {
     following: () => false,
     liveOf: () => live.snap,
     claudeOf: () => ({ mode: 'chat', state: 'idle', waitingOn: { agents: [], shells: [] } }),
-    displayState: () => 'idle',
+    inBackground: () => false, stateKey: () => '', statusTitle: () => '',
     api: (ep, body) => new Promise((resolve, reject) => calls.push({ ep, body, resolve, reject })),
     toast() {},
   };
@@ -214,4 +214,11 @@ test('popover: a failed stop shows its error on the row for a few seconds and th
   assert.deepStrictEqual(findAll(ui.box.strip, n => /bg-err/.test(n.attrs.class || '')), []);
   ui.stops()[0].attrs.onclick({ stopPropagation() {} });
   assert.strictEqual(ui.calls.length, 2);
+});
+
+test('the strip of a chat held by its background work says what the status says', () => {
+  const ui = bootUi({ snap: { state: 'idle', tasks: [task('a1', 'agent'), task('a2', 'agent')] } });
+  Object.assign(ui.ctx, { claudeOf: () => ({ mode: 'chat', state: 'needs-you', waitingOn: { agents: [{ id: 'a1' }, { id: 'a2' }], shells: [] } }), inBackground: () => true, statusTitle: () => '2 agents working' });
+  ui.paint();
+  assert.strictEqual(textOf(findAll(ui.box.strip, n => n.attrs.class === 'bg-rl')[0]), '2 agents working');
 });

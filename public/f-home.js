@@ -19,7 +19,7 @@ FEAT.home = (() => {
   }
   function homeNow() {
     const now = Date.now(); const sess = chats();
-    const working = sess.filter(x => displayState(x.claude) === 'working'); const need = needCount();
+    const working = sess.filter(x => statusKey(x.claude) === 'working'); const need = needCount();
     const agents = sess.flatMap(x => (x.claude.bgTasks || []).filter(t => t.status === 'running').map(t => `${t.description || t.type} · ${sessTitle(x)}`));
     const u = S.claude?.usage; const today = u ? dayTotals(u).at(-1) : null; const usual = u ? usualDay(u) : null;
     const soon = stoppingSoon(now); const crashed = S.crashes || []; const wip = FEAT.wip?.total(); const closing = FEAT.plan2?.closing();

@@ -27,7 +27,7 @@ FEAT.activity = (() => {
     const lv = liveOf(name);
     const known = FEAT.subagents?.agents(name) || [];
     const mayBeSilent = cl.state !== 'working' && !FEAT.subagents?.partial(name);
-    const turnDone = displayState(cl) === 'background';
+    const turnDone = inBackground(cl);
     const w = cl.waitingOn || { agents: [], shells: [] };
     const held = new Set([...(w.agents || []), ...(w.shells || [])].map(x => x.id).filter(Boolean));
     const enrich = (id, base) => {
@@ -54,13 +54,14 @@ FEAT.activity = (() => {
     return [...agents, ...described, ...extra];
   }
 
-  function headline(items) {
+  function headline(cl, items) {
     const holding = items.some(i => i.holds);
-    const verb = holding ? 'Waiting' : 'Running';
+    const verb = holding ? statusTitle(cl) : 'Running';
     if (items.length === 1) return { verb, text: items[0].description };
+    if (holding) return { verb, text: '' };
     const parts = Object.keys(NOUN).map(k => [items.filter(i => i.kind === k).length, NOUN[k]]).filter(p => p[0]).map(p => plural(p[0], p[1]));
     const list = parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0];
-    return { verb: holding ? 'Waiting on ' + list : 'Running ' + list, text: '' };
+    return { verb: 'Running ' + list, text: '' };
   }
 
   const earliest = items => items.reduce((m, i) => i.startedAt && (!m || i.startedAt < m) ? i.startedAt : m, 0);
@@ -125,9 +126,9 @@ FEAT.activity = (() => {
   }
 
   function build(name, cl, items) {
-    const turnDone = displayState(cl) === 'background';
+    const turnDone = inBackground(cl);
     const holding = items.some(i => i.holds);
-    const head = headline(items);
+    const head = headline(cl, items);
     const only = items.length === 1 ? items[0] : null;
     const strip = h('div', { class: 'act-strip' });
     const more = h('button', { class: 'bg-more', 'aria-label': 'Details', 'aria-expanded': String(OPEN.has(name)), onclick: ev => { ev.stopPropagation(); toggle(name, strip); } }, glyph('up'));
@@ -146,7 +147,7 @@ FEAT.activity = (() => {
   }
 
   const stopSig = (name, i) => { const st = i.stoppable ? stopState(name, i.id) : null; return i.stoppable ? st ? st.state : 's' : ''; };
-  const signature = (name, cl, items) => displayState(cl) + '|' + items.map(i => [i.id, i.kind, i.description, i.progress, i.holds, i.silent ? 1 : 0, i.startedAt ? 1 : 0, stopSig(name, i)].join('~')).join('|');
+  const signature = (name, cl, items) => stateKey(cl) + '|' + items.map(i => [i.id, i.kind, i.description, i.progress, i.holds, i.silent ? 1 : 0, i.startedAt ? 1 : 0, stopSig(name, i)].join('~')).join('|');
 
   function forgetStops(name, items) {
     const ids = new Set(items.map(i => i.id));

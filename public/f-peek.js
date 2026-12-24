@@ -442,11 +442,11 @@ FEAT.peek = (() => {
 
   function paintRet(cl) {
     const waiting = !!FEAT.requests?.waiting?.(TERM.active);
-    const text = waiting ? 'Waiting on you' : cl.lastTool || stateLabel(cl);
-    const sig = [chatTitle(cl), text, displayState(cl), waiting].join('|');
+    const text = waiting ? 'Waiting on you' : ['working', 'permission', 'question'].includes(statusKey(cl)) && cl.lastTool || statusTitle(cl);
+    const sig = [chatTitle(cl), text, stCss(cl), waiting].join('|');
     if (sig === R.retSig) return;
     R.retSig = sig;
-    R.ret.className = 'pk-ret st-' + stCss(displayState(cl)) + (waiting ? ' waiting' : '');
+    R.ret.className = 'pk-ret st-' + stCss(cl) + (waiting ? ' waiting' : '');
     R.ret.replaceChildren(h('span', { class: 'rdot' }), h('b', null, chatTitle(cl)), h('span', { class: 'pk-rs' }, text), icon('back', 13));
   }
 
@@ -557,9 +557,9 @@ FEAT.peek = (() => {
     R.followBtn.classList.toggle('on', R.follow);
     R.followBtn.textContent = pillText(R.follow, R.missed);
     if (!on) return;
-    const perm = cl.state === 'permission'; const [verb, ...rest] = (cl.lastTool || 'Working').split(' ');
+    const perm = cl.state === 'permission'; const [verb, ...rest] = (cl.lastTool || statusWord(cl)).split(' ');
     R.bar.classList.toggle('perm', perm);
-    R.bar.replaceChildren(h('span', { class: 'pk-live' }), ...(perm ? [h('span', null, 'Waiting for permission · ')] : []), h('span', { class: 'pk-verb' }, verb), h('code', null, rest.join(' ')), h('span', { class: 'pk-sp' }), h('span', { class: 'pk-el' }, durTxt(Date.now() - e.startAt)));
+    R.bar.replaceChildren(h('span', { class: 'pk-live' }), ...(perm ? [h('span', null, statusWord(cl) + ' · ')] : []), h('span', { class: 'pk-verb' }, verb), h('code', null, rest.join(' ')), h('span', { class: 'pk-sp' }), h('span', { class: 'pk-el' }, durTxt(Date.now() - e.startAt)));
   }
 
   function paintFall() {

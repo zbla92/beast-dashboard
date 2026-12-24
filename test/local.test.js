@@ -326,7 +326,7 @@ test('applyState in a hidden tab keeps the data, skips the render, marks the pag
   const n = { renders: 0 };
   const S = { build: null };
   const UI = {};
-  const ctx = { S, UI, document: { hidden: true }, newBuild: () => {}, render: () => n.renders++, needCount: () => 2, titleOf: need => `(${need}) Beast Dash` };
+  const ctx = { S, UI, document: { hidden: true }, newBuild: () => {}, render: () => n.renders++, needCount: () => 2, showNeed: need => { ctx.document.title = `(${need}) Beast Dash`; } };
   vm.createContext(ctx);
   vm.runInContext(applyStateSrc, ctx);
   ctx.applyState({ projects: [{ id: 'a' }], runtime: {}, settings: {}, host: {} });

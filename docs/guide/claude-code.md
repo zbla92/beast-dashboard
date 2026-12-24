@@ -63,7 +63,7 @@ so far and leaves the original as it is.
 
 A chat can keep working after its turn ends: background commands, monitors and subagents run on, and Claude
 wakes when one of them ends. The runner follows them from the claude stream, and the row above the composer lists
-them. Subagents and other background tasks always hold the chat: it shows *Waiting*, not *Done*, and the done push
+them. Subagents and other background tasks always hold the chat: it shows what it waits for (*2 agents working*, *Command running*), not *Done*, and the done push
 waits until they end. A background command or monitor always holds when Claude marks it as something it is waiting
 for, by running `bd-wait` with the task id the Bash or Monitor tool returned:
 

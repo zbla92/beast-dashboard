@@ -728,49 +728,50 @@ function orgGroups(list) {
   return orgs.map(org => ({ org, items: list.filter(x => (x.org || '') === org) }));
 }
 const orgOrder = list => orgGroups(list).flatMap(og => claudeGroups(og.items).flatMap(g => g.items));
-const STATE_LABEL = { working: 'working', background: 'background', permission: 'needs permission', done: 'done', 'needs-you': 'done', error: 'error', limit: 'usage limit', idle: 'idle', unknown: 'no signal yet', ended: 'claude exited' };
-const STATE_ICON = { working: '●', background: '◐', permission: '⚠', done: '✓', 'needs-you': '✓', error: '✗', limit: '⏳', idle: '○', unknown: '·', ended: '■' };
-const STATE_SHORT = { working: 'working', background: 'background', permission: 'permission', done: 'done', 'needs-you': 'done', error: 'error', limit: 'limit', idle: 'idle', unknown: '—', ended: 'exited' };
-const waitingParts = cl => { const w = cl && cl.waitingOn; return w ? [[(w.agents || []).length, 'agent'], [(w.shells || []).length, 'command']].filter(p => p[0]).map(p => plural(p[0], p[1])).concat(w.queued ? [w.queued + ' queued'] : []) : []; };
-const holds = cl => { const w = cl && cl.state === 'needs-you' && cl.waitingOn; return !!w && ((w.agents || []).length > 0 || (w.shells || []).length > 0 || !!w.queued || !!w.busy); };
+const STATUS_WORDS = {
+  permission: () => ['Needs permission', 'Allow'],
+  question: () => ['Needs answer', 'Answer'],
+  limit: () => ['Usage limit', 'Limit'],
+  error: () => ['Failed', 'Failed'],
+  working: () => ['Working', 'Working'],
+  agents: s => [`${plural(s.agents, 'agent')} working`, plural(s.agents, 'agent')],
+  command: s => s.commands > 1 ? [`${s.commands} commands running`, `${s.commands} commands`] : ['Command running', 'Command'],
+  waiting: s => s.queued ? ['Queued', 'Queued'] : ['Waiting', 'Waiting'],
+  stopped: () => ['Stopped', 'Stopped'],
+  done: () => ['Done', 'Done'],
+  idle: () => ['Idle', 'Idle'],
+  ended: () => ['Ended', 'Ended'],
+  unknown: () => ['No signal yet', '—'],
+};
+const STATE_CSS = { permission: 'permission', question: 'permission', limit: 'limit', error: 'error', working: 'working', agents: 'background', command: 'background', waiting: 'background', stopped: 'needs-you', done: 'needs-you', idle: 'idle', ended: 'ended', unknown: 'unknown' };
+const STATE_ICON = { working: '●', background: '◐', permission: '⚠', 'needs-you': '✓', error: '✗', limit: '⏳', idle: '○', unknown: '·', ended: '■' };
+const PILLS = { permission: ['perm', '!'], question: ['input', '?'], limit: ['limit', '⏳'], error: ['failed', '✕'], working: ['working', '●'], agents: ['waiting', '○'], command: ['waiting', '○'], waiting: ['waiting', '○'], stopped: ['stopped', '■'], done: ['done', '✓'] };
+const statusKey = cl => cl?.status?.key || 'unknown';
+const statusWord = (cl, short = false) => STATUS_WORDS[statusKey(cl)](cl?.status)[short ? 1 : 0];
+const inBackground = cl => ['agents', 'command', 'waiting'].includes(statusKey(cl));
+function statusTitle(cl) {
+  const key = statusKey(cl); const queued = inBackground(cl) ? cl.status.queued : 0;
+  if (key === 'waiting' && queued) return `${queued} queued`;
+  return [statusWord(cl), key === 'agents' && cl.status.commands ? STATUS_WORDS.command(cl.status)[0] : '', queued ? `${queued} queued` : ''].filter(Boolean).join(' · ');
+}
+const quietText = cl => cl?.status?.quietSince ? `Quiet for ${Math.floor((Date.now() - cl.status.quietSince) / 60000)} min` : '';
 const unseenOf = cl => !!cl && (cl.state === 'needs-you' || cl.state === 'error') && cl.unseen !== false;
-const seenFinished = cl => !!cl && (cl.state === 'needs-you' || cl.state === 'error') && cl.unseen === false && !holds(cl);
-function displayState(cl) {
-  const st = (cl && cl.state) || 'unknown';
-  if (st === 'needs-you') return holds(cl) ? 'background' : cl.unseen === false ? 'idle' : 'done';
-  if (st === 'error') return cl.unseen === false ? 'idle' : 'error';
-  return st;
-}
-const stCss = st => st === 'done' ? 'needs-you' : st;
+const seenFinished = cl => !!cl && (cl.state === 'needs-you' || cl.state === 'error') && statusKey(cl) === 'idle';
+const stCss = cl => STATE_CSS[statusKey(cl)];
 const isBusy = cl => !!cl && ['working', 'background', 'permission'].includes(cl.state);
-const needsYou = cl => !!cl && !!cl.needsYou && !holds(cl);
-function stateLabel(cl) {
-  const st = displayState(cl);
-  if (st !== 'background') return STATE_LABEL[st] || st;
-  const parts = waitingParts(cl);
-  return parts.length ? 'background: ' + parts.join(' · ') : 'background';
+const needsYou = cl => !!cl && !!cl.needsYou && !inBackground(cl);
+function statePill(cl, small = false) {
+  const pill = PILLS[statusKey(cl)]; if (!pill) return null;
+  const [css, glyph] = pill;
+  return h('span', { class: 'spill s-' + css + (small ? ' sm' : ''), title: statusTitle(cl) }, h('i', null, glyph), statusWord(cl, small));
 }
-const PILLS = { working: ['working', '●', 'Working'], waiting: ['waiting', '○', 'Waiting'], done: ['done', '✓', 'Done'], perm: ['perm', '!', 'Needs permission'], input: ['input', '?', 'Needs input'], failed: ['failed', '✕', 'Failed'], limit: ['limit', '⏳', 'Usage limit'], stopped: ['stopped', '■', 'Stopped'] };
-const PILL_OF = { working: 'working', background: 'waiting', error: 'failed', limit: 'limit' };
-function pillKey(cl, name) {
-  if (!cl) return null;
-  const st = displayState(cl); const lv = name ? liveOf(name) : null;
-  if (st === 'permission') { const ask = (lv && lv.pending && lv.pending[0]) || cl.ask; return ask && ask.kind === 'question' ? 'input' : 'perm'; }
-  if (st === 'done' || st === 'error') { const lr = lv && lv.lastResult; if (lr ? lr.interrupted : cl.interrupted) return 'stopped'; }
-  return st === 'done' ? 'done' : PILL_OF[st] || null;
-}
-function statePill(cl, name, small = false) {
-  const key = pillKey(cl, name); if (!key) return null;
-  const [css, glyph, label] = PILLS[key];
-  return h('span', { class: 'spill s-' + css + (small ? ' sm' : ''), title: stateLabel(cl) }, h('i', null, glyph), label);
-}
-const stateKey = cl => cl ? displayState(cl) + '|' + waitingParts(cl).join() : '';
-function stateBadge(cl, compact = false, name = null) {
-  if (!cl) return null; const st = displayState(cl);
-  const pill = statePill(cl, name, compact); if (pill) return pill;
-  if (st === 'idle') return h('span'); const at = st === 'done' ? cl.doneAt || cl.since : cl.since;
-  if (compact) return h('span', { class: 'cst ' + stCss(st), title: stateLabel(cl) }, h('i', null, gico(STATE_ICON[st] || '·', 11)), at && st !== 'unknown' ? h('b', null, ' ' + ago(at)) : null);
-  return h('span', { class: 'cst ' + stCss(st), title: stateLabel(cl) + (at ? ' since ' + new Date(at).toLocaleTimeString() : '') }, h('i', null, gico(STATE_ICON[st] || '·', 11)), ' ', STATE_SHORT[st] || st, at && st !== 'unknown' ? h('b', null, ' ' + ago(at)) : null);
+const stateKey = cl => cl ? [statusKey(cl), statusTitle(cl), quietText(cl)].join('|') : '';
+function stateBadge(cl, compact = false) {
+  if (!cl) return null; const key = statusKey(cl);
+  const pill = statePill(cl, compact); if (pill) return pill;
+  if (key === 'idle') return h('span'); const at = cl.since; const st = stCss(cl);
+  if (compact) return h('span', { class: 'cst ' + st, title: statusTitle(cl) }, h('i', null, gico(STATE_ICON[st], 11)), at && key !== 'unknown' ? h('b', null, ' ' + ago(at)) : null);
+  return h('span', { class: 'cst ' + st, title: statusTitle(cl) + (at ? ' since ' + new Date(at).toLocaleTimeString() : '') }, h('i', null, gico(STATE_ICON[st], 11)), ' ', statusWord(cl, true), at && key !== 'unknown' ? h('b', null, ' ' + ago(at)) : null);
 }
 // which Claude on a project this is: the base one (by account), a numbered extra instance, or a git worktree
 function instOf(it) {
@@ -808,7 +809,7 @@ function renderTermPanel(force) {
   const S3 = termSessions();
   // The list and the bar are rebuilt only when something they show actually changed. Rebuilding them on every
   // 3-second state tick made the sidebar flicker.
-  const key = JSON.stringify([TERM.active, TERM.draft, TERM.showList && Math.floor(Date.now() / 60000), TERM.view[TERM.active] || '', TERM.focus, S3.all.map(x => [x.name, x.claude?.mode, x.claude?.state, stateKey(x.claude), pillKey(x.claude, x.name), x.claude?.title, x.claude?.label, x.rename, x.claude?.firstPrompt, (x.claude?.projects || []).join(), x.claude?.model, x.claude?.effort, x.claude?.branch, x.claude?.worktree?.name, x.claude?.since, x.claude?.settled?.at, x.claude?.version, x.claude?.wantVersion, (S.settings.muted || []).includes(x.name), x.ports.map(p => p.port)]), S.claude?.installed, S.claude?.update?.version, CLAUDE_UPGRADING, S.runtime.sessions.filter(s => s.name === TERM.active).map(s => s.project + (gitOf(byId()[s.project] || {})?.dirty || 0) + '|' + (s.claude?.ctx ? Math.round(s.claude.ctx.used / 1000) + '/' + s.claude.ctx.window + '/' + s.claude.ctx.compactAt : '')), feat('termBarKey', TERM.active)]);
+  const key = JSON.stringify([TERM.active, TERM.draft, TERM.showList && Math.floor(Date.now() / 60000), TERM.view[TERM.active] || '', TERM.focus, S3.all.map(x => [x.name, x.claude?.mode, x.claude?.state, stateKey(x.claude), x.claude?.title, x.claude?.label, x.rename, x.claude?.firstPrompt, (x.claude?.projects || []).join(), x.claude?.model, x.claude?.effort, x.claude?.branch, x.claude?.worktree?.name, x.claude?.since, x.claude?.settled?.at, x.claude?.version, x.claude?.wantVersion, (S.settings.muted || []).includes(x.name), x.ports.map(p => p.port)]), S.claude?.installed, S.claude?.update?.version, CLAUDE_UPGRADING, S.runtime.sessions.filter(s => s.name === TERM.active).map(s => s.project + (gitOf(byId()[s.project] || {})?.dirty || 0) + '|' + (s.claude?.ctx ? Math.round(s.claude.ctx.used / 1000) + '/' + s.claude.ctx.window + '/' + s.claude.ctx.compactAt : '')), feat('termBarKey', TERM.active)]);
   const chatOn = TERM.active && chatMode(TERM.active);
   $('#term-pane').classList.toggle('on', !!TERM.active && !chatOn);
   $('#term-chat').classList.toggle('hidden', !chatOn);
@@ -821,13 +822,14 @@ function renderTermPanel(force) {
   const L = FEAT.railflat;
   const item = (it, kind) => {
     const n = L.names(it, kind);
+    const sub = [quietText(it.claude), n.where].filter(Boolean).join(' · ');
     const acts = btn => [
       kind === 'claude' && it.pid ? { label: 'Another Claude on this project', short: 'New chat', icon: 'plus', onclick: () => plusClaude({ currentTarget: btn, stopPropagation() {} }, it.pid) } : null,
       { label: 'Rename', icon: 'pencil', onclick: () => renameDialog(it.name) },
     ].filter(Boolean);
     const row = h('div', { class: 'titem ' + L.css(it, kind, TERM.active === it.name), onclick: () => openTerm(it.name), title: it.name, 'data-session': it.name },
       L.icon(it, kind),
-      h('div', { class: 'tt' }, h('div', { class: 'tn' }, n.name), h('div', { class: 'ts' }, L.status(it), n.where ? h('em', null, n.where) : null)),
+      h('div', { class: 'tt' }, h('div', { class: 'tn' }, n.name), h('div', { class: 'ts' }, L.status(it), sub ? h('em', null, sub) : null)),
       ...feat('termItem', it.name),
       h('button', { class: 'tmore', title: 'session actions', 'aria-label': 'session actions', onclick: ev => { ev.stopPropagation(); openMenu(ev, acts(ev.currentTarget)); } }, ico('dots', 16)));
     row._acts = acts;
@@ -895,7 +897,7 @@ async function claudeMenu(ev, p) {
     { header: 'New chat' },
     ...accts.map(a => ({ label: two ? acctName(a) : 'New chat', sub: 'open an empty chat', icon: '◇', onclick: () => newSessionModal('new', '', { project: p.id, account: a }) })),
     mine.length ? 'sep' : null,
-    ...mine.map(s => ({ label: nice(s.name), sub: (s.claude && (stateLabel(s.claude) + (s.claude.title ? ' · ' + s.claude.title : ''))) || 'running → open', icon: '●', cur: true, onclick: () => openTerm(s.name) })),
+    ...mine.map(s => ({ label: nice(s.name), sub: (s.claude && (statusTitle(s.claude) + (s.claude.title ? ' · ' + s.claude.title : ''))) || 'running → open', icon: '●', cur: true, onclick: () => openTerm(s.name) })),
     'sep',
     ...accts.map(a => { const l = last && last[a]; return { label: two ? 'Resume last chat · ' + acctName(a) : 'Resume last chat in this folder', sub: l ? (l.title || 'previous conversation').slice(0, 50) + ' · ' + ago(l.lastAt) + ' ago' : last ? 'no earlier conversation in this folder' : '', icon: '↺', disabled: !!last && !l, onclick: () => startClaude(p, a, { resume: true }) }; }),
     p.isGit ? 'sep' : null,
@@ -915,8 +917,12 @@ function renderHeader() {
   const need = needCount();
   // phone tab bar badges
   const tbn = (id, n) => { const e = $(id); if (e) { e.textContent = n > 99 ? '99+' : n; e.classList.toggle('hidden', !n); } };
-  tbn('#tb-sess', sessCount());
+  tbn('#tb-sess', need);
+  showNeed(need);
+}
+function showNeed(need) {
   document.title = titleOf(need);
+  (need ? navigator.setAppBadge?.(need) : navigator.clearAppBadge?.())?.catch(() => {});
 }
 const needCount = () => S.runtime.sessions.filter(s => needsYou(s.claude)).length;
 const titleOf = need => (need ? `(${need}) ` : '') + 'Beast Dash';
@@ -1523,7 +1529,7 @@ async function renderSessionDrawer(full = true) {
   }
   const P = byId(); const pr = s && P[s.project];
   const title = cl.label || (pr ? pr.name : name);
-  const head = h('div', { class: 'dh' }, h('div', { class: 'row1' }, h('h2', null, avatar(s && s.project, 'sm'), title, cl.title ? h('span', { class: 'dim', style: 'font-size:13px;font-weight:500' }, cl.title) : null, stateBadge(cl, false, name)),
+  const head = h('div', { class: 'dh' }, h('div', { class: 'row1' }, h('h2', null, avatar(s && s.project, 'sm'), title, cl.title ? h('span', { class: 'dim', style: 'font-size:13px;font-weight:500' }, cl.title) : null, stateBadge(cl)),
       h('button', { class: 'btn sm', onclick: () => { closeDrawer(); openTerm(name); } }, gl('⌨ Terminal')), h('button', { class: 'btn ghost close', onclick: closeDrawer }, gl('✕ Esc'))),
     h('div', { class: 'path' }, name, ' · ', cl.cwd || s?.cwd || '', cl.usage ? ` · ${usd(cl.usage.cost)} · ${cl.usage.requests} requests` : ''),
     h('div', { class: 'tabs' }, [['transcript', 'Conversation'], ['touched', `Files edited${cl.touched ? ' (' + cl.touched + ')' : ''}`]].map(([k, l]) => h('div', { class: 'tab' + (SESS.tab === k ? ' on' : ''), onclick: () => { SESS.tab = k; renderSessionDrawer(); } }, l))));
@@ -1646,7 +1652,7 @@ function renderConversation(box, name, t, o) {
   // interrupts Claude and puts your text back in the box. Esc in the box does the same.
   const since = (lv && ((lv.turn && lv.turn.startedAt) || (lv.state === 'working' && lv.since))) || t.since || (justSent ? PENDING[name][0].ts : null);
   let liveEl = null;
-  if (busy || justSent) items.push(liveEl = h('div', { class: 'turn assistant live' }, h('div', { class: 'who' }, gl('✦ claude'), h('span', { class: 'dim' }, displayState(cl) === 'background' ? ' waiting on ' + (waitingParts(cl).join(' · ') || 'a background task') : busy ? ' working' : ' starting'), since ? h('span', { class: 'dim mono' }, h('span', { class: 'wtimer', 'data-since': since }, elapsedTxt(since))) : h('span', { class: 'dim mono' }, '…'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost stopb', title: cl.mode === 'chat' ? 'interrupt (Esc) — messages already sent stay with Claude and run next' : 'interrupt (Esc) — your message goes back into the box', onclick: C.stop }, gl('■ Stop'))), h('div', { class: 'ag-now' }, h('span', { class: 'spin' }), h('span', { class: 'mono' }, displayState(cl) === 'background' ? 'waiting on a background task' : busy ? (cl.state === 'working' ? cl.lastTool || t.pending || 'thinking…' : t.pending || cl.lastTool || 'working…') : 'sending to Claude…'))));
+  if (busy || justSent) items.push(liveEl = h('div', { class: 'turn assistant live' }, h('div', { class: 'who' }, gl('✦ claude'), h('span', { class: 'dim' }, inBackground(cl) ? ' ' + statusTitle(cl) : busy ? ' working' : ' starting'), since ? h('span', { class: 'dim mono' }, h('span', { class: 'wtimer', 'data-since': since }, elapsedTxt(since))) : h('span', { class: 'dim mono' }, '…'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost stopb', title: cl.mode === 'chat' ? 'interrupt (Esc) — messages already sent stay with Claude and run next' : 'interrupt (Esc) — your message goes back into the box', onclick: C.stop }, gl('■ Stop'))), h('div', { class: 'ag-now' }, h('span', { class: 'spin' }), h('span', { class: 'mono' }, inBackground(cl) ? 'waiting on a background task' : busy ? (cl.state === 'working' ? cl.lastTool || t.pending || 'thinking…' : t.pending || cl.lastTool || 'working…') : 'sending to Claude…'))));
   if (liveEl && lv) { liveEl.insertBefore(h('div', { class: 'ltools' }), liveEl.children[1]); liveEl.insertBefore(h('div', { class: 'ttext ltext hidden' }), liveEl.children[2]); fillLive(liveEl, lv.turn); }
   if (lv && lv.error && !busy) items.push(h('div', { class: 'turn assistant' }, h('div', { class: 'who' }, gl('⚠ chat runner')), h('div', { class: 'mono dim' }, lv.error)));
   items.push(requestTail(box, name, o.refresh), ...feat('convTail', name, lv, t));
@@ -2608,7 +2614,7 @@ let railKey = '';
 function renderRail() {
   const el = $('#rail-list'); if (!el || !FEAT.railflat) return;
   const S3 = termSessions(); const act = TERM.open ? TERM.active : null; const min = Math.floor(Date.now() / 60000);
-  const key = JSON.stringify([S.settings?.hiddenNav, act, min, S.projects.length, S3.all.map(x => [x.name, x.pid, x.claude?.state, stateKey(x.claude), pillKey(x.claude, x.name), x.claude?.needsYou, x.claude?.label, x.rename, x.claude?.title, x.claude?.firstPrompt, x.claude?.since, x.claude?.worktree?.name, x.claude?.settled?.at, x.claude?.settled?.until, x.project, x.label, x.current, x.cwd, x.ports.map(p => p.port)]), feat('termBarKey', act)]);
+  const key = JSON.stringify([S.settings?.hiddenNav, act, min, S.projects.length, S3.all.map(x => [x.name, x.pid, x.claude?.state, stateKey(x.claude), x.claude?.needsYou, x.claude?.label, x.rename, x.claude?.title, x.claude?.firstPrompt, x.claude?.since, x.claude?.worktree?.name, x.claude?.settled?.at, x.claude?.settled?.until, x.project, x.label, x.current, x.cwd, x.ports.map(p => p.port)]), feat('termBarKey', act)]);
   if (key === railKey) return; railKey = key;
   const L = FEAT.railflat;
   const row = (it, kind) => {
@@ -2635,7 +2641,7 @@ function renderLiveDot() {
 function liveUp() { LIVE.lastMsg = Date.now(); if (LIVE.connected) return; LIVE.connected = true; feat('live'); LIVE.retry = 0; LIVE.offlineSince = 0; if (LIVE.base) renderHeader(); else renderLiveDot(); }
 function liveDown() { feat('liveDown'); LIVE.connected = false; if (!LIVE.offlineSince) LIVE.offlineSince = Date.now(); renderLiveDot(); }
 function retryLive() { if (LIVE.timer) return; const ms = LIVE_BACKOFF[Math.min(LIVE.retry++, LIVE_BACKOFF.length - 1)]; LIVE.timer = setTimeout(() => { LIVE.timer = null; reconnect(); }, ms); }
-function applyState(d, cached) { if (!cached && d.host && d.host.build) { if (!S.build) S.build = d.host.build; else if (S.build !== d.host.build) { S.build = d.host.build; newBuild(); } } Object.assign(S, { projects: d.projects, wip: d.wip || S.wip, runtime: d.runtime, settings: d.settings, host: d.host, claude: d.claude || S.claude, health: d.health || S.health || {}, crashes: d.crashes || [], secrets: d.secrets || [], problems: d.problems || [], ci: d.ci || [], setupScan: d.setupScan || null }); if (document.hidden) { UI.stale = true; document.title = titleOf(needCount()); } else render(); }
+function applyState(d, cached) { if (!cached && d.host && d.host.build) { if (!S.build) S.build = d.host.build; else if (S.build !== d.host.build) { S.build = d.host.build; newBuild(); } } Object.assign(S, { projects: d.projects, wip: d.wip || S.wip, runtime: d.runtime, settings: d.settings, host: d.host, claude: d.claude || S.claude, health: d.health || S.health || {}, crashes: d.crashes || [], secrets: d.secrets || [], problems: d.problems || [], ci: d.ci || [], setupScan: d.setupScan || null }); if (document.hidden) { UI.stale = true; showNeed(needCount()); } else render(); }
 function applyOps(root, ops) {
   for (const [p, ...val] of ops) {
     if (p.includes('__proto__')) throw new Error('unsafe path');
@@ -2768,7 +2774,7 @@ const PAL = { open: false, q: '', idx: 0 };
 function paletteItems() {
   const q = PAL.q.toLowerCase().trim(); const items = [];
   const S3 = termSessions();
-  for (const it of S3.claude) items.push({ kind: 'claude', label: isNewChat(it.name) ? chatTitle(it.claude) : it.project + (it.name.match(/-wt-([^-]+)/) ? ' · ' + it.name.match(/-wt-([^-]+)/)[1] : '') + (instNum(it) ? ' #' + instNum(it) : ''), sub: (it.claude ? (STATE_LABEL[it.claude.state] || '') + (it.claude.title ? ' · ' + it.claude.title : '') : '') || it.name, tag: it.account, icon: STATE_ICON[it.claude?.state] || '✦', cls: 'st-' + (it.claude?.state || 'unknown'), hay: [it.project, it.name, it.claude?.label, it.claude?.title, it.claude?.firstPrompt, it.claude?.lastPrompt, it.account].join(' '), run: () => openTerm(it.name), rank: 1 });
+  for (const it of S3.claude) items.push({ kind: 'claude', label: isNewChat(it.name) ? chatTitle(it.claude) : it.project + (it.name.match(/-wt-([^-]+)/) ? ' · ' + it.name.match(/-wt-([^-]+)/)[1] : '') + (instNum(it) ? ' #' + instNum(it) : ''), sub: (it.claude ? statusWord(it.claude) + (it.claude.title ? ' · ' + it.claude.title : '') : '') || it.name, tag: it.account, icon: it.claude ? STATE_ICON[stCss(it.claude)] : '✦', cls: 'st-' + stCss(it.claude), hay: [it.project, it.name, it.claude?.label, it.claude?.title, it.claude?.firstPrompt, it.claude?.lastPrompt, it.account].join(' '), run: () => openTerm(it.name), rank: 1 });
   for (const it of S3.dev) items.push({ kind: 'dev', label: (it.rename || it.project) + ' · ' + it.label, sub: it.ports.map(p => ':' + p.port).join(' ') || it.name, icon: '▶', hay: [it.rename, it.project, it.label, it.name].join(' '), run: () => openTerm(it.name), rank: 10 });
   for (const it of S3.other) items.push({ kind: 'other', label: it.rename || it.name, sub: it.rename ? it.name + ' · ' + it.cwd : it.cwd, icon: '⌨', hay: [it.rename, it.name, it.cwd].join(' '), run: () => openTerm(it.name), rank: 11 });
   items.push({ kind: 'action', label: 'New chat', sub: 'pick a folder and open an empty chat', icon: '＋', hay: 'new chat session claude start', run: () => newSessionModal('new'), rank: 28 },
@@ -2852,7 +2858,6 @@ const PUSH = { supported: 'serviceWorker' in navigator && 'PushManager' in windo
 async function pushStatus() { if (!PUSH.supported) return null; try { const reg = await navigator.serviceWorker.getRegistration('/'); PUSH.sub = reg ? await reg.pushManager.getSubscription() : null; return PUSH.sub; } catch { return null; } }
 function clearDeliveredPushes() {
   if (!PUSH.supported || document.visibilityState !== 'visible') return;
-  navigator.clearAppBadge?.()?.catch(() => {});
   navigator.serviceWorker.getRegistration('/').then(reg => reg ? reg.getNotifications() : []).then(ns => { for (const n of ns) n.close(); }).catch(() => {});
 }
 clearDeliveredPushes();

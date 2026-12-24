@@ -7,6 +7,7 @@ const vm = require('node:vm');
 const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'f-railflat.js'), 'utf8');
 const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
 const pathsLine = app.match(/^const withoutLeadingPaths = .*$/m)[0];
+const words = app.match(/^const plural = .*$/m)[0] + '\n' + app.slice(app.indexOf('const STATUS_WORDS'), app.indexOf('// which Claude on a project'));
 
 const boot = () => {
   const FEAT = {};
@@ -16,13 +17,11 @@ const boot = () => {
     chatTitle: cl => cl.label || cl.title || 'New chat',
     instOf: it => it.inst || { wt: null, n: null },
     home: p => p.replace('/home/me/', '~/'),
-    pillKey: cl => cl?.pill || null,
-    displayState: cl => cl.state,
     ago: ts => ts + 'm',
     orgGroups: list => [{ org: '', items: list.filter(x => !x.org) }, { org: 'acme', items: list.filter(x => x.org) }],
     h: (tag, attrs, ...kids) => ({ tag, attrs, kids }),
   };
-  vm.runInNewContext(pathsLine + '; this.withoutLeadingPaths = withoutLeadingPaths;\n' + src, ctx);
+  vm.runInNewContext(pathsLine + '; this.withoutLeadingPaths = withoutLeadingPaths;\n' + words + '\n' + src, ctx);
   return FEAT.railflat;
 };
 
@@ -76,13 +75,18 @@ test('dev servers show their script and port, shells their folder', () => {
 
 test('the right side says what to do, or how long it has been', () => {
   const { status } = boot();
-  assert.deepStrictEqual([...status(item('a', { state: 'permission', pill: 'perm', since: 1 })).kids], ['Allow']);
-  assert.deepStrictEqual([...status(item('a', { state: 'permission', pill: 'input', since: 1 })).kids], ['Answer']);
-  assert.deepStrictEqual([...status(item('a', { state: 'working', pill: 'working', since: 4 })).kids], ['Working 4m']);
-  assert.deepStrictEqual([...status(item('a', { state: 'working', pill: 'working' })).kids], ['Working']);
-  assert.deepStrictEqual([...status(item('a', { state: 'idle', since: 4 })).kids], ['4m']);
-  assert.deepStrictEqual([...status(item('a', { state: 'ended', since: 4 })).kids], ['Exited']);
-  assert.strictEqual(status(item('a', { state: 'unknown', since: 4 })), null);
+  const says = (key, since, more) => status(item('a', { since, status: { key, agents: 0, commands: 0, queued: 0, ...more } }));
+  assert.deepStrictEqual([...says('permission', 1).kids], ['Allow']);
+  assert.deepStrictEqual([...says('question', 1).kids], ['Answer']);
+  assert.deepStrictEqual([...says('error', 1).kids], ['Failed']);
+  assert.deepStrictEqual([...says('agents', 1, { agents: 2 }).kids], ['2 agents']);
+  assert.deepStrictEqual([...says('command', 1, { commands: 1 }).kids], ['Command']);
+  assert.deepStrictEqual([...says('working', 4).kids], ['Working 4m']);
+  assert.deepStrictEqual([...says('working').kids], ['Working']);
+  assert.deepStrictEqual([...says('idle', 4).kids], ['4m']);
+  assert.deepStrictEqual([...says('ended', 4).kids], ['Ended']);
+  assert.strictEqual(says('unknown', 4), null);
+  assert.strictEqual(status(item('a', { state: 'working', since: 4 })), null);
   assert.strictEqual(status(item('a', null)), null);
 });
 
