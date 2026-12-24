@@ -78,6 +78,7 @@
 <link rel="stylesheet" href="/f-side.css">
 <link rel="stylesheet" href="/f-bot-settings.css">
 <link rel="stylesheet" href="/f-bots.css">
+<link rel="stylesheet" href="/f-memory.css">
 <link rel="stylesheet" href="/f-settings.css">
 <link rel="stylesheet" href="/f-inputs.css">
 <link rel="stylesheet" href="/f-railflat.css">
@@ -103,6 +104,7 @@
     <button class="navb on" data-view="home" title="Mission Control"><svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c3 2.2 4.5 5.3 4.5 9v4.5h-9V12c0-3.7 1.5-6.8 4.5-9z"/><circle cx="12" cy="10" r="1.6"/><path d="M7.5 12.5 5 15.5V19l2.5-1.5M16.5 12.5l2.5 3V19l-2.5-1.5M10.5 19.5v1.8M13.5 19.5v1.8"/></svg><span class="nl">Mission Control</span></button>
     <button class="navb" data-view="code" title="Code"><svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg><span class="nl">Code</span></button>
     <button class="navb" data-view="bots" title="Bots"><svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13v1.5M15 13v1.5M2.5 13v2M21.5 13v2"/><circle cx="12" cy="3.5" r="0.8"/></svg><span class="nl">Bots</span> <span class="n" id="bots-count">0</span></button>
+    <button class="navb" data-view="memory" title="Memory: ask your old chats"><svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.5a3 3 0 0 0-5.6-1.5A3 3 0 0 0 4 8a3 3 0 0 0-1 5 3.5 3.5 0 0 0 3 5.2A3 3 0 0 0 12 19.5z"/><path d="M12 5.5a3 3 0 0 1 5.6-1.5A3 3 0 0 1 20 8a3 3 0 0 1 1 5 3.5 3.5 0 0 1-3 5.2 3 3 0 0 1-6 1.3z"/><path d="M12 5.5v14M8 9.5c1 0 2 .7 2 2M16 9.5c-1 0-2 .7-2 2M8.5 15c.9-.4 1.6-.4 2.5 0M15.5 15c-.9-.4-1.6-.4-2.5 0"/></svg><span class="nl">Memory</span></button>
   </nav>
   <div class="nav nav2">
     <button class="navb" id="btn-downloads" title="Downloads on the server (~/Downloads) — files Claude drops for you"><svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg><span class="nl">Downloads</span></button>
@@ -122,6 +124,7 @@
   <div class="topbtns">
     <button class="btn ghost kbtn" id="btn-palette" title="Jump to any session or project  (⌘K / Ctrl+K)"><svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><span class="kl">Jump to…</span><kbd>⌘K</kbd></button>
     <button class="btn ghost icon mobi" id="btn-downloads-m" title="Downloads" aria-label="Downloads"><svg class="ico" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg></button>
+    <button class="btn ghost icon mobi" id="btn-memory-m" title="Memory" aria-label="Memory"><svg class="ico" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.5a3 3 0 0 0-5.6-1.5A3 3 0 0 0 4 8a3 3 0 0 0-1 5 3.5 3.5 0 0 0 3 5.2A3 3 0 0 0 12 19.5z"/><path d="M12 5.5a3 3 0 0 1 5.6-1.5A3 3 0 0 1 20 8a3 3 0 0 1 1 5 3.5 3.5 0 0 1-3 5.2 3 3 0 0 1-6 1.3z"/><path d="M12 5.5v14M8 9.5c1 0 2 .7 2 2M16 9.5c-1 0-2 .7-2 2M8.5 15c.9-.4 1.6-.4 2.5 0M15.5 15c-.9-.4-1.6-.4-2.5 0"/></svg></button>
     <button class="btn ghost icon" id="btn-settings" title="Settings · tunnels · rescan" aria-label="Settings"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     <span class="hidden" id="tunnel-count"></span>
   </div>
@@ -142,6 +145,7 @@
 
 <div id="view-code" class="hidden"><main id="code"></main></div>
 <div id="view-bots" class="hidden"><main id="bots"></main></div>
+<div id="view-memory" class="hidden"><main id="memory"></main></div>
 </div>
 
 <nav class="tabbar" id="tabbar" aria-label="Sections">
@@ -197,6 +201,7 @@
 <script src="/f-problems.js"></script>
 <script src="/f-bot-settings.js"></script>
 <script src="/f-bots.js"></script>
+<script src="/f-memory.js"></script>
 <script src="/f-auth.js"></script>
 <script src="/f-fullscreen.js"></script>
 <script src="/f-railflat.js"></script>

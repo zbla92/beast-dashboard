@@ -59,7 +59,7 @@ function avatar(pid, size = '') {
 
 // ---------- state ----------
 const S = { projects: [], runtime: { sessions: [], external: [], containers: [], recent: [], exposures: [], otherPorts: [] }, settings: {}, host: {}, stats: null, hist: { cpu: [], mem: [], gpu: [], net: [], cores: [], t: [] } };
-const VIEWS = ['home', 'code', 'bots'];
+const VIEWS = ['home', 'code', 'bots', 'memory'];
 const UI = { view: VIEWS.includes(localStorage.getItem('bd.view')) ? localStorage.getItem('bd.view') : 'home', drawer: null, showTunnels: false, menuOpen: false, follow: true, collapsed: JSON.parse(localStorage.getItem('bd.collapsed') || '{}') };
 
 // ---------- api ----------
@@ -1074,8 +1074,8 @@ function renderRailUsage() {
     ...(g[1] ? [h('div', { class: 'ru-foot' }, pace, toolSwitch(g))] : pace),
   ].filter(Boolean));
 }
-const NAV_ITEMS = [['code', 'Code'], ['bots', 'Bots'], ['downloads', 'Downloads']];
-const NAV_SEL = { downloads: '#btn-downloads, #btn-downloads-m' };
+const NAV_ITEMS = [['code', 'Code'], ['bots', 'Bots'], ['downloads', 'Downloads'], ['memory', 'Memory']];
+const NAV_SEL = { downloads: '#btn-downloads, #btn-downloads-m', memory: '.navb[data-view="memory"], #btn-memory-m' };
 function applyNav() {
   const off = S.settings?.hiddenNav || [];
   for (const [id] of NAV_ITEMS) for (const b of document.querySelectorAll(NAV_SEL[id] || `.navb[data-view="${id}"], .tb[data-view="${id}"]`)) b.classList.toggle('hidden', off.includes(id));
@@ -2200,27 +2200,58 @@ function liveCut(t, from) {
   return cut;
 }
 
+function pastTurn(turn, file) {
+  const el = turn.role === 'assistant' ? assistantTurn(turn, { file })
+    : turn.role === 'event' ? h('div', { class: 'tevent' }, h('span', { class: 'ic' }, ico(turn.status === 'compacted' ? 'shrink' : 'gear', 13)), h('span', { class: 'tx' }, turn.text))
+    : h('div', { class: 'turn user' + (turn.role === 'shell' ? ' shell' : '') }, h('div', { class: 'who' }, turn.role === 'shell' ? gl('❯ you · shell') : gl('❯ you'), turn.ts ? h('span', { class: 'dim mono' }, ' ' + new Date(turn.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })) : null), turn.role === 'shell' ? h('pre', { class: 'mcode small' }, '! ' + turn.text) : h('div', { class: 'ttext', html: mdLite(turn.text) }));
+  el.dataset.turn = turn.id;
+  return el;
+}
 // A past conversation from search (no live session): read-only view + "Resume here" (claude --resume in that folder)
 async function openTranscriptFile(hh) {
   const was = UI.drawer; UI.drawer = 'session:file'; SESS.name = null; SESS.tab = 'transcript';
   $('#drawer').classList.add('open'); $('#scrim').classList.remove('hidden'); if (!was) pushLayer('drawer');
   const d = $('#drawer'); const title = hh.title || (hh.cwd || '').split('/').pop() || hh.sessionId.slice(0, 8);
+  const live = hh.uuid && S.runtime.sessions.find(x => x.claude?.sessionId === hh.sessionId)?.name;
   let busy = false; const once = fn => { if (busy) return; busy = true; fn().catch(() => {}).finally(() => { busy = false; }); };
   const head = h('div', { class: 'dh' }, h('div', { class: 'row1' }, h('h2', null, h('span', { class: 'sicon' }, gl('✦')), title, h('span', { class: 'badge tag acc ' + hh.account }, acct(hh.account)), h('span', { class: 'dim', style: 'font-size:12px;font-weight:500' }, 'past conversation · ' + ago(hh.mtime) + ' ago')),
-      h('button', { class: 'btn sm primary', title: 'continue this conversation as a chat (headless claude -p --resume) in that folder', onclick: () => once(() => act('Continue ' + title, api('claude-resume', { sessionId: hh.sessionId, cwd: hh.cwd, account: hh.account })).then(r => { closeDrawer(); if (r?.name) openTerm(r.name, { chat: true }); })) }, ico('chat', 13), 'Continue in chat'),
+      live ? h('button', { class: 'btn sm primary', onclick: () => { closeDrawer(); openTerm(live, { chat: true }); } }, ico('chat', 13), 'Open chat') : h('button', { class: 'btn sm primary', title: 'continue this conversation as a chat (headless claude -p --resume) in that folder', onclick: () => once(() => act('Continue ' + title, api('claude-resume', { sessionId: hh.sessionId, cwd: hh.cwd, account: hh.account })).then(r => { closeDrawer(); if (r?.name) openTerm(r.name, { chat: true }); })) }, ico('chat', 13), 'Continue in chat'),
       h('button', { class: 'btn ghost close', onclick: closeDrawer }, gl('✕ Esc'))),
     h('div', { class: 'path' }, hh.cwd || '', ' · ', hh.sessionId));
   const body = h('div', { class: 'db sess' }); d.replaceChildren(head, body); body.append(h('div', { class: 'dim', style: 'padding:20px' }, 'loading…'));
-  let t; try { t = await api(`transcript?file=${encodeURIComponent(hh.file)}&n=60`); } catch (e) { body.replaceChildren(h('div', { class: 'dim', style: 'padding:20px' }, e.message)); return; }
+  const url = `transcript?file=${encodeURIComponent(hh.file)}`;
+  let t; try { t = await api(`${url}&n=60${hh.uuid ? '&around=' + encodeURIComponent(hh.uuid) : ''}`); } catch (e) { body.replaceChildren(h('div', { class: 'dim', style: 'padding:20px' }, e.message)); return; }
   body.innerHTML = ''; const scroller = h('div', { class: 'cscroll' }); body.append(scroller);
   const conv = h('div', { class: 'conv' });
-  for (const turn of t.turns) {
-    if (turn.role === 'assistant') { conv.append(assistantTurn(turn, { file: hh.file })); continue; }
-    if (turn.role === 'event') { conv.append(h('div', { class: 'tevent' }, h('span', { class: 'ic' }, ico(turn.status === 'compacted' ? 'shrink' : 'gear', 13)), h('span', { class: 'tx' }, turn.text))); continue; }
-    conv.append(h('div', { class: 'turn user' + (turn.role === 'shell' ? ' shell' : '') }, h('div', { class: 'who' }, turn.role === 'shell' ? gl('❯ you · shell') : gl('❯ you'), turn.ts ? h('span', { class: 'dim mono' }, ' ' + new Date(turn.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })) : null), turn.role === 'shell' ? h('pre', { class: 'mcode small' }, '! ' + turn.text) : h('div', { class: 'ttext', html: mdLite(turn.text) })));
-  }
-  scroller.append(h('div', { class: 'dim', style: 'margin-bottom:8px' }, `${t.turns.length} of ${t.total} turns · read-only (no live session)`), conv);
-  setTimeout(() => { scroller.scrollTop = scroller.scrollHeight; }, 0);
+  conv.append(...t.turns.map(turn => pastTurn(turn, hh.file)));
+  const count = h('div', { class: 'dim', style: 'margin-bottom:8px' });
+  const counted = total => { count.textContent = `${conv.children.length} of ${total} turns · read-only${live ? '' : ' (no live session)'}`; };
+  counted(t.total);
+  scroller.append(count, conv);
+  if (!t.at) { setTimeout(() => { scroller.scrollTop = scroller.scrollHeight; }, 0); return; }
+  const more = (side, label, has) => {
+    const btn = h('button', { class: 'btn sm mem-more' + (has ? '' : ' hidden'), onclick: async () => {
+      btn.disabled = true;
+      try {
+        const p = await api(`${url}&n=40&${side}=${encodeURIComponent((side === 'before' ? conv.firstChild : conv.lastChild).dataset.turn)}`);
+        const below = scroller.scrollHeight - scroller.scrollTop;
+        conv[side === 'before' ? 'prepend' : 'append'](...p.turns.map(turn => pastTurn(turn, hh.file)));
+        btn.classList.toggle('hidden', !(side === 'before' ? p.more : p.newer));
+        if (side === 'before') scroller.scrollTop = scroller.scrollHeight - below;
+        counted(p.total || t.total);
+      } catch (e) { toast(e.message, 'err'); }
+      btn.disabled = false;
+    } }, label);
+    return btn;
+  };
+  conv.before(more('before', 'Older messages', t.more));
+  scroller.append(more('after', 'Newer messages', t.newer));
+  const el = [...conv.children].find(x => x.dataset.turn === t.at.id);
+  const texts = (t.turns.find(x => x.id === t.at.id).steps || []).slice(0, t.at.step + 1).filter(x => x.k === 'text' && !x.failed).length;
+  const hit = el.querySelectorAll(':scope > .ttext')[texts - 1] || el;
+  hit.classList.add('mem-hit');
+  setTimeout(() => { scroller.scrollTop += hit.getBoundingClientRect().top - scroller.getBoundingClientRect().top - Math.max(12, (scroller.clientHeight - hit.offsetHeight) / 2); }, 0);
+  setTimeout(() => hit.classList.remove('mem-hit'), 4000);
 }
 
 // ---------- drawer ----------
@@ -2546,7 +2577,8 @@ function settingsModal(section) {
         row('More logins', 'another Claude or Codex login: a short id (letters and digits), the kind and its config folder, e.g. work and ~/.claude-work (Codex: ~/.codex-work)', h('button', { class: 'btn sm', onclick: () => accList.append(accRow()) }, 'Add')),
         accList,
         row('Folder logins', 'every session in this folder and below uses that login, or one you tick under also; the longest matching folder wins', h('button', { class: 'btn sm', onclick: () => lockList.append(lockRow()) }, 'Add')),
-        lockList),
+        lockList,
+        row('Memory reads', 'Which chats a question can use. All logins means Claude on one login may read text from chats of another.', h('select', { class: 'txt', 'data-mem': true }, h('option', { value: 'own', selected: s.memoryScope !== 'all' }, 'Own login'), h('option', { value: 'all', selected: s.memoryScope === 'all' }, 'All logins')))),
       sect('connection', 'Connection', 'link', 'var(--cyan)',
         row('SSH host alias', 'as in ~/.ssh/config on your laptop · used for VS Code links and copied ssh commands', txt('sshHost', { placeholder: 'myserver' })),
         row('SSH user', 'empty if the alias sets it', txt('sshUser')),
@@ -2569,7 +2601,7 @@ function settingsModal(section) {
   const box = h('div', { class: 'box settings setmodal' },
     h('div', { class: 'sh' }, back, title, h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost icon', title: 'close (Esc)', onclick: () => m.classList.add('hidden') }, ico('x', 15))),
     h('div', { class: 'sbody sm-wrap' }, h('nav', { class: 'sm-nav', 'aria-label': 'Settings sections' }, items), h('div', { class: 'sm-main' }, panes)),
-    h('div', { class: 'foot' }, h('button', { class: 'btn ghost', onclick: () => m.classList.add('hidden') }, 'Cancel'), h('button', { class: 'btn primary', onclick: async () => { const patch = { autoExpose: auto.checked, notify: { ...(s.notify || {}) } }; for (const i of box.querySelectorAll('input[data-f]')) patch[i.dataset.f] = i.checked; for (const i of box.querySelectorAll('input[data-n]')) patch.notify[i.dataset.n] = i.checked; for (const i of box.querySelectorAll('input[data-q]')) patch.notify[i.dataset.q] = i.value; for (const i of box.querySelectorAll('input[data-k]')) patch[i.dataset.k] = i.type === 'number' ? +i.value : i.value.trim(); patch.hiddenNav = [...box.querySelectorAll('input[data-nav]')].filter(i => !i.checked).map(i => i.dataset.nav); patch.accountLabels = { ...(s.accountLabels || {}) }; for (const i of box.querySelectorAll('input[data-acct]')) patch.accountLabels[i.dataset.acct] = i.value.trim() || i.dataset.acct; const ws = box.querySelectorAll('input[data-ws]'); if (ws.length) { patch.windowStart = { ...(s.windowStart || {}) }; for (const i of ws) { const a = i.dataset.ws; patch.windowStart[a] = { on: i.checked, start: box.querySelector(`input[data-ws-start="${a}"]`).value || '07:00', end: box.querySelector(`input[data-ws-end="${a}"]`).value || '22:00' }; } } patch.accounts = [...box.querySelectorAll('[data-xacc]')].map(accValue).filter(a => a.id || a.dir); patch.folderAccounts = [...box.querySelectorAll('[data-xlock]')].map(r => { const account = r.querySelector('[data-lacct]').value; const more = [...r.querySelectorAll('[data-lalso]')].filter(i => i.checked && i.dataset.lalso !== account).map(i => i.dataset.lalso); return { path: r.querySelector('[data-lpath]').value.trim(), account, ...(more.length ? { accounts: [account, ...more] } : {}) }; }); await act('Saving settings', api('settings', patch)); m.classList.add('hidden'); } }, 'Save')));
+    h('div', { class: 'foot' }, h('button', { class: 'btn ghost', onclick: () => m.classList.add('hidden') }, 'Cancel'), h('button', { class: 'btn primary', onclick: async () => { const patch = { autoExpose: auto.checked, notify: { ...(s.notify || {}) } }; for (const i of box.querySelectorAll('input[data-f]')) patch[i.dataset.f] = i.checked; for (const i of box.querySelectorAll('input[data-n]')) patch.notify[i.dataset.n] = i.checked; for (const i of box.querySelectorAll('input[data-q]')) patch.notify[i.dataset.q] = i.value; for (const i of box.querySelectorAll('input[data-k]')) patch[i.dataset.k] = i.type === 'number' ? +i.value : i.value.trim(); patch.hiddenNav = [...box.querySelectorAll('input[data-nav]')].filter(i => !i.checked).map(i => i.dataset.nav); patch.accountLabels = { ...(s.accountLabels || {}) }; for (const i of box.querySelectorAll('input[data-acct]')) patch.accountLabels[i.dataset.acct] = i.value.trim() || i.dataset.acct; const ws = box.querySelectorAll('input[data-ws]'); if (ws.length) { patch.windowStart = { ...(s.windowStart || {}) }; for (const i of ws) { const a = i.dataset.ws; patch.windowStart[a] = { on: i.checked, start: box.querySelector(`input[data-ws-start="${a}"]`).value || '07:00', end: box.querySelector(`input[data-ws-end="${a}"]`).value || '22:00' }; } } patch.accounts = [...box.querySelectorAll('[data-xacc]')].map(accValue).filter(a => a.id || a.dir); patch.folderAccounts = [...box.querySelectorAll('[data-xlock]')].map(r => { const account = r.querySelector('[data-lacct]').value; const more = [...r.querySelectorAll('[data-lalso]')].filter(i => i.checked && i.dataset.lalso !== account).map(i => i.dataset.lalso); return { path: r.querySelector('[data-lpath]').value.trim(), account, ...(more.length ? { accounts: [account, ...more] } : {}) }; }); patch.memoryScope = box.querySelector('[data-mem]').value; await act('Saving settings', api('settings', patch)); m.classList.add('hidden'); } }, 'Save')));
   m.replaceChildren(box);
   const linked = panes.some(x => x.dataset.sec === section);
   show(linked ? section : (() => { try { return localStorage.getItem(KEY); } catch { return null; } })(), linked);
@@ -2580,20 +2612,21 @@ function settingsModal(section) {
 function setView(view) {
   const v = VIEWS.includes(view) ? view : 'home';
   UI.view = v; localStorage.setItem('bd.view', v);
-  $('#view-home').classList.toggle('hidden', v !== 'home'); $('#view-code').classList.toggle('hidden', v !== 'code'); $('#view-bots').classList.toggle('hidden', v !== 'bots');
+  $('#view-home').classList.toggle('hidden', v !== 'home'); $('#view-code').classList.toggle('hidden', v !== 'code'); $('#view-bots').classList.toggle('hidden', v !== 'bots'); $('#view-memory')?.classList.toggle('hidden', v !== 'memory');
   for (const b of document.querySelectorAll('#nav .navb')) b.classList.toggle('on', b.dataset.view === v);
   render();
   if (v === 'bots') FEAT.bots?.shown();
+  if (v === 'memory') FEAT.memory?.shown();
 }
 function render() {
   if (UI.menuOpen) return; // don't yank menus from under the cursor
-  $('#view-home').classList.toggle('hidden', UI.view !== 'home'); $('#view-code').classList.toggle('hidden', UI.view !== 'code'); $('#view-bots').classList.toggle('hidden', UI.view !== 'bots');
+  $('#view-home').classList.toggle('hidden', UI.view !== 'home'); $('#view-code').classList.toggle('hidden', UI.view !== 'code'); $('#view-bots').classList.toggle('hidden', UI.view !== 'bots'); $('#view-memory')?.classList.toggle('hidden', UI.view !== 'memory');
   for (const b of document.querySelectorAll('#nav .navb')) b.classList.toggle('on', b.dataset.view === UI.view);
   markTab();
   document.body.dataset.view = UI.view;
-  const vt = $('#vtitle'); if (vt) vt.textContent = ({ home: 'Mission Control', code: 'Code', bots: 'Bots' })[UI.view] || '';
+  const vt = $('#vtitle'); if (vt) vt.textContent = ({ home: 'Mission Control', code: 'Code', bots: 'Bots', memory: 'Memory' })[UI.view] || '';
   renderHeader(); renderBanner(); renderTunnels(); renderRail();
-  if (UI.view === 'home') { renderStats(); renderFeatHome(); renderRunning(); } else if (UI.view === 'bots') FEAT.bots?.paint();
+  if (UI.view === 'home') { renderStats(); renderFeatHome(); renderRunning(); } else if (UI.view === 'bots') FEAT.bots?.paint(); else if (UI.view === 'memory') FEAT.memory?.paint();
   if (UI.drawer) renderDrawer(false);
   if (TERM.open) { renderTermPanel(); const ck = TERM.active && chatMode(TERM.active) ? [TERM.active, chatLiveKey(TERM.active)].join(':') : ''; if (ck !== TERM.chatEv.sk) { TERM.chatEv.sk = ck; renderChatPane(false); } } else $('#term-count').textContent = sessCount();
   if (PAL.open) renderPalette();
@@ -2688,6 +2721,7 @@ function ding(state) {
 for (const b of document.querySelectorAll('#nav .navb')) b.onclick = () => { if (TERM.open) closeTermPanel(false); if (UI.drawer) closeDrawer(); goView(b.dataset.view); };
 $('#btn-newterm').onclick = () => newSessionModal('new');
 if ($('#btn-downloads-m')) $('#btn-downloads-m').onclick = () => downloadsModal();
+if ($('#btn-memory-m')) $('#btn-memory-m').onclick = () => FEAT.memory?.open();
 function markTab() {
   const layer = TERM.open && TERM.showList ? 'sessions' : null;
   for (const b of document.querySelectorAll('#tabbar .tb')) b.classList.toggle('on', layer ? b.dataset.act === layer : b.dataset.view === UI.view);
@@ -2810,11 +2844,12 @@ function paletteSearch(q) {
 function stopSearch() { clearTimeout(searchTimer); if (searchCtl) searchCtl.abort(); searchQ = ''; }
 function searchItems() {
   const q = PAL.q.slice(1).trim(); if (q.length < 3) { stopSearch(); return [{ kind: 'hint', label: 'Search conversations', sub: 'type at least 3 characters — searches every session of both accounts', icon: '🔍', run: () => {} }]; }
-  paletteSearch(q); if (!searchRes || searchRes.q !== q) return [{ kind: 'hint', label: 'searching…', sub: '', icon: '🔍', run: () => {} }];
-  if (searchRes.error) return [{ kind: 'hint', label: searchRes.error, sub: '', icon: '⚠', run: () => {} }];
-  if (!searchRes.hits.length) return [{ kind: 'hint', label: 'no matches for "' + q + '"', sub: '', icon: '🔍', run: () => {} }];
+  const ask = FEAT.memory ? [{ kind: 'action', cls: 'mem-pi', label: 'Ask your chats: ' + q, sub: '', icon: 'brain', run: () => FEAT.memory.ask(q) }] : [];
+  paletteSearch(q); if (!searchRes || searchRes.q !== q) return [...ask, { kind: 'hint', label: 'searching…', sub: '', icon: '🔍', run: () => {} }];
+  if (searchRes.error) return [...ask, { kind: 'hint', label: searchRes.error, sub: '', icon: '⚠', run: () => {} }];
+  if (!searchRes.hits.length) return [...ask, { kind: 'hint', label: 'no matches for "' + q + '"', sub: '', icon: '🔍', run: () => {} }];
   const liveBySid = {}; for (const x of S.runtime.sessions) if (x.claude?.sessionId) liveBySid[x.claude.sessionId] = x.name;
-  return searchRes.hits.map(hh => ({ kind: 'hit', label: (hh.title || (hh.cwd || '').split('/').pop() || hh.sessionId.slice(0, 8)), sub: (hh.role === 'user' ? 'you: ' : 'claude: ') + hh.snippet, tag: hh.account, icon: liveBySid[hh.sessionId] ? '●' : '○', extra: (hh.cwd || '').replace(/^\/home\/[^/]+\//, '~/') + ' · ' + ago(hh.ts || hh.mtime) + ' ago', run: () => { const live = liveBySid[hh.sessionId]; if (live) openSession(live, 'transcript'); else openTranscriptFile(hh); } }));
+  return [...ask, ...searchRes.hits.map(hh => ({ kind: 'hit', label: (hh.title || (hh.cwd || '').split('/').pop() || hh.sessionId.slice(0, 8)), sub: (hh.role === 'user' ? 'you: ' : 'claude: ') + hh.snippet, tag: hh.account, icon: liveBySid[hh.sessionId] ? '●' : '○', extra: (hh.cwd || '').replace(/^\/home\/[^/]+\//, '~/') + ' · ' + ago(hh.ts || hh.mtime) + ' ago', run: () => { const live = liveBySid[hh.sessionId]; if (live) openSession(live, 'transcript'); else openTranscriptFile(hh); } }))];
 }
 function closePalette(pop = true) { if (!PAL.open) return; PAL.open = false; stopSearch(); $('#palette').classList.add('hidden'); if (pop) popLayer(); }
 function renderPalette() {
@@ -2889,7 +2924,7 @@ function firstState() {
   else if (t) { history.replaceState(history.state, '', location.pathname); openTerm(t); }
   else if (sess && q.get('view') !== 'code') { history.replaceState(history.state, '', location.pathname); openSession(sess, q.get('tab') || 'transcript'); }
   else if (['chat', 'resume'].includes(q.get('new'))) { history.replaceState(history.state, '', location.pathname); newSessionModal(q.get('new') === 'chat' ? 'new' : 'resume', q.get('text') || '', { project: q.get('project') || null, account: q.get('account') || null, back: q.has('back') }); }
-  else if (['home', 'bots'].includes(q.get('view'))) { history.replaceState(history.state, '', location.pathname); setView(q.get('view')); retop(); }
+  else if (['home', 'bots', 'memory'].includes(q.get('view'))) { history.replaceState(history.state, '', location.pathname); setView(q.get('view')); retop(); }
   else if (q.get('settings')) { history.replaceState(history.state, '', location.pathname); settingsModal(q.get('settings')); }
   else if (q.get('downloads')) { history.replaceState(history.state, '', location.pathname); downloadsModal(); }
   else feat('deepLink', q);

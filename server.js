@@ -313,7 +313,7 @@ const setup = require('./lib/setup').createSetup({
 const recall = require('./lib/recall').createRecall({
   state: path.join(STATE, 'recall'),
   roots: () => Object.entries(search.roots()).filter(([, dir]) => fs.existsSync(dir)).map(([account, dir]) => ({ account, dir })),
-  skip: () => [specialists.root(), specialists.realRoot(false), require('os').tmpdir(), '/tmp', '/private/tmp'].filter(Boolean),
+  skip: () => [specialists.root(), specialists.realRoot(false), require('os').tmpdir(), fs.realpathSync(require('os').tmpdir()), '/tmp', '/private/tmp'].filter(Boolean),
 });
 const memory = require('./lib/memory').createMemory({
   file: path.join(STATE, 'memory.json'),
@@ -1324,7 +1324,9 @@ async function api(req, res, url) {
   }
   if (m === 'GET' && parts[0] === 'transcript') { // any past conversation by transcript file (from search)
     const file = url.searchParams.get('file') || ''; if (!search.isTranscript(file)) return json(res, 400, { error: 'not a transcript' });
-    return json(res, 200, { ...transcript.tail(file, Math.min(200, +url.searchParams.get('n') || 40)), touched: [], file });
+    const q = url.searchParams, n = Math.min(200, Math.max(1, Math.floor(+q.get('n')) || 40)), uuid = q.get('around'), before = q.get('before'), after = q.get('after');
+    if (before || after) return json(res, 200, transcript.around(file, { before, after, n }) || { turns: [], more: false, newer: false });
+    return json(res, 200, { ...((uuid && transcript.around(file, { uuid, n })) || transcript.tail(file, n)), touched: [], file });
   }
   if (m === 'GET' && parts[0] === 'backup') { // latest state backup as a download
     const dir = path.join(__dirname, 'state-backups'); let files = []; try { files = fs.readdirSync(dir).filter(f => f.startsWith('state-')).sort(); } catch {}
