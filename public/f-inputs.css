@@ -26,4 +26,7 @@ input[type=checkbox]:not(.sw input):focus-visible { outline: 0; box-shadow: 0 0 
 }
 @media (pointer: coarse) {
   .txt:where(input, select) { min-height: 44px; }
+  .mpill, .tr-sum, .tg-sum, .hm-rng > .segb { position: relative; }
+  :is([aria-label^='copy' i], .mpill, .tr-sum, .tg-sum, .qpin, .hm-rng > .segb)::after { content: ''; position: absolute; inset: min(0px, calc((100% - 44px) / 2)); }
+  .tg-body .tr-sum::after, .tgroup.open > .tg-sum::after { inset: -1px 0; }
 }

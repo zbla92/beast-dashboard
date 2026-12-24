@@ -61,6 +61,21 @@ test('a changed chat leaves the other rows and its own unchanged parts in place'
   assert.match(b.className, /st-permission/);
 });
 
+test('only a new row or a really changed status fades in', () => {
+  const { rail, show, chat } = boot();
+  show(chat('claude-a', 'working'));
+  assert.doesNotMatch(rail.children[0].outerHTML, /fresh/);
+  show(chat('claude-a', 'working', 'renamed'), chat('claude-b', 'working'));
+  const [a, b] = rows(rail);
+  assert.doesNotMatch(a.outerHTML, /fresh/);
+  assert.match(b.className, /fresh/);
+  b.on.animationend();
+  show(chat('claude-a', 'permission'), chat('claude-b', 'working'));
+  assert.doesNotMatch(a.className, /fresh/);
+  assert.match(a.querySelector('.rst').className, /fresh/);
+  assert.doesNotMatch(b.outerHTML, /fresh/);
+});
+
 test('rows follow the given order, leave with their chat and open it', () => {
   const { ctx, rail, show, chat } = boot();
   show(chat('claude-b', 'working'));

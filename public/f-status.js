@@ -35,11 +35,16 @@
     };
   }
 
+  const shown = new Map();
+
   function titleLine(name, cl) {
     const { state, other, task, git } = model(name, cl);
+    const was = shown.get(name); shown.set(name, statusKey(cl));
     if (!state && !other && !task && !git) return null;
+    const pill = state && h('span', { class: 'st s-' + state.css, title: [statusTitle(cl), state.quiet].filter(Boolean).join(' · ') }, [IS_PHONE && (git || state.quiet) ? state.word : `${state.word} ${state.age}`.trim(), state.quiet].filter(Boolean).join(' · '));
+    if (pill && was && was !== statusKey(cl)) fadeIn(pill);
     return h('span', { class: 'tline' },
-      state ? h('span', { class: 'st s-' + state.css, title: [statusTitle(cl), state.quiet].filter(Boolean).join(' · ') }, [IS_PHONE && (git || state.quiet) ? state.word : `${state.word} ${state.age}`.trim(), state.quiet].filter(Boolean).join(' · ')) : other ? stateBadge(cl, IS_PHONE) : null,
+      pill || (other ? stateBadge(cl, IS_PHONE) : null),
       task ? h('span', { class: 'task', title: `${task.lead}${task.id} ${task.title}` }, task.lead, h('b', null, task.id), ' ' + task.title) : null,
       git ? h('span', { class: 'git ' + git.kind }, IS_PHONE ? null : ico(ICON[git.kind], 13), git.text) : null);
   }

@@ -1,0 +1,72 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const pub = path.join(__dirname, '..', 'public');
+const read = f => fs.readFileSync(path.join(pub, f), 'utf8');
+const app = read('app.js'), html = read('index.html');
+const line = name => app.match(new RegExp(`^const ${name} = .*$`, 'm'))?.[0] || '';
+const fn = name => app.match(new RegExp(`^function ${name}\\(.*?^\\}$`, 'ms'))?.[0] || '';
+const words = app.slice(app.indexOf('const STATUS_WORDS'), app.indexOf('// which Claude on a project'));
+
+const chat = (name, key, cl) => ({ name, claude: { state: key === 'done' ? 'needs-you' : 'working', label: name, needsYou: key === 'permission', status: { key: key === 'done' ? 'idle' : key, agents: 0, commands: 0, queued: 0 }, ...cl } });
+const boot = () => {
+  const live = { textContent: '' };
+  const ctx = vm.createContext({ S: { runtime: { sessions: [] } }, TERM: { open: false, active: null }, $: () => live, sessTitle: s => s.name });
+  vm.runInContext([line('plural'), words, app.match(/^const announced = .*$/m)?.[0], fn('announce')].join('\n'), ctx);
+  return { ctx, live, say: (...sessions) => { live.textContent = ''; ctx.S.runtime.sessions = sessions; vm.runInContext('announce()', ctx); return live.textContent; } };
+};
+
+test('a chat that starts to need the user is announced once', () => {
+  const { say } = boot();
+  assert.strictEqual(say(chat('claude-a', 'permission')), '');
+  assert.strictEqual(say(chat('claude-a', 'working')), '');
+  assert.strictEqual(say(chat('claude-a', 'permission')), 'claude-a: Needs permission');
+  assert.strictEqual(say(chat('claude-a', 'permission')), '');
+});
+
+test('a chat in the background is silent, the open one is announced', () => {
+  const { ctx, say } = boot();
+  say(chat('claude-a', 'working'), chat('claude-b', 'working'));
+  Object.assign(ctx.TERM, { open: true, active: 'claude-b' });
+  assert.strictEqual(say(chat('claude-a', 'done'), chat('claude-b', 'working')), '');
+  assert.strictEqual(say(chat('claude-a', 'done'), chat('claude-b', 'done')), 'claude-b: Done');
+});
+
+test('the title bar pill fades in only when the status of its chat changed', () => {
+  const faded = [];
+  const ctx = vm.createContext({
+    FEAT: {}, S: { wip: { roots: [] } }, IS_PHONE: false, Date, ago: () => '1m', ico: () => null, stateBadge: () => null,
+    h: (tag, attrs, ...kids) => ({ tag, ...attrs, kids }), fadeIn: el => faded.push(el.class),
+  });
+  vm.runInContext([line('plural'), words, read('f-status.js')].join('\n'), ctx);
+  const title = key => ctx.FEAT.status.titleLine('claude-a', chat('claude-a', key).claude);
+  title('working'); title('working');
+  assert.deepStrictEqual(faded, []);
+  title('permission');
+  assert.deepStrictEqual(faded, ['st s-perm']);
+  title('permission');
+  assert.strictEqual(faded.length, 1);
+});
+
+test('toasts and the hidden announcer are live regions', () => {
+  assert.match(html, /id="toasts" role="status"/);
+  assert.match(html, /class="sr-only" id="announce" role="status"/);
+  assert.match(read('style.css'), /\.sr-only \{[^}]*clip-path: inset\(50%\)/);
+});
+
+test('pressed rows, touch areas of 44 px and a fade that respects reduced motion', () => {
+  const flat = read('f-railflat.css'), style = read('style.css'), inputs = read('f-inputs.css');
+  assert.match(flat, /\.rrow:active, \.titem:not\(\.gs-row\):active/);
+  assert.match(style, /\.tb:active/);
+  assert.match(style, /\.tg-sum:active/);
+  assert.match(inputs, /\.hm-rng > \.segb\)::after \{[^}]*44px/);
+  assert.match(style, /prefers-reduced-motion: no-preference\) \{ \.fresh \{ animation: fresh \.16s/);
+});
+
+test('a narrow screen gets the smaller wallpaper', () => {
+  assert.match(read('f-glass.css'), /@media \(max-width: 600px\) \{ body::before \{[^}]*earth-sm\.jpg/);
+  assert.ok(fs.statSync(path.join(pub, 'earth-sm.jpg')).size < fs.statSync(path.join(pub, 'earth.jpg')).size * 0.6);
+});

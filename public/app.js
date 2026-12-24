@@ -71,6 +71,16 @@ async function api(path, body) {
   return j;
 }
 function toast(msg, kind = '') { const t = h('div', { class: 'toast ' + kind }, msg); $('#toasts').append(t); setTimeout(() => { t.style.opacity = '0'; t.style.transition = '.3s'; setTimeout(() => t.remove(), 300); }, kind === 'err' ? 7000 : 3500); }
+const announced = new Map();
+function announce() {
+  const el = $('#announce'); if (!el) return;
+  for (const s of S.runtime.sessions) {
+    const cl = s.claude; if (!cl) continue;
+    const key = seenFinished(cl) ? (cl.interrupted ? 'stopped' : 'done') : statusKey(cl);
+    const was = announced.get(s.name); announced.set(s.name, key);
+    if (was && was !== key && !['unknown', 'idle'].includes(key) && (needsYou(cl) || (TERM.open && TERM.active === s.name))) el.textContent = `${sessTitle(s)}: ${STATUS_WORDS[key](cl.status)[0]}`;
+  }
+}
 async function act(label, p, confirms) { try { const r = await p; if (r?.out || confirms) toast(label + (r?.out ? '\n' + r.out.split('\n').slice(-3).join('\n') : ''), 'ok'); return r; } catch (e) { toast(label + ' failed: ' + e.message, 'err'); throw e; } }
 
 // ---------- feature modules (public/f-*.js, ) ----------
@@ -1623,6 +1633,7 @@ function syncChildren(parent, items) {
   for (const el of [...parent.children]) if (!items.includes(el)) el.remove();
   items.forEach((el, i) => { if (parent.children[i] !== el) parent.insertBefore(el, parent.children[i] || null); });
 }
+const fadeIn = el => { el.classList.add('fresh'); el.addEventListener('animationend', () => el.classList.remove('fresh'), { once: true }); };
 function keepRow(old, row) {
   const parts = [...row.children], sigs = parts.map(x => x.outerHTML), cls = row.className;
   if (!old) return Object.assign(row, { _parts: parts, _sigs: sigs, _cls: cls });
@@ -1630,12 +1641,15 @@ function keepRow(old, row) {
   if (old._cls !== cls) old.className = [cls, ...[...old.classList].filter(c => c.startsWith('gs-'))].join(' ');
   if (old.title !== row.title) old.title = row.title;
   syncChildren(old, [...next, ...[...old.children].filter(x => !old._parts.includes(x))]);
+  const status = old._status !== row._status && old.querySelector('.rst');
+  if (status) fadeIn(status);
   return Object.assign(old, { _parts: next, _sigs: sigs, _cls: cls, _status: row._status });
 }
 function keepRows(box, rows) {
   const old = new Map([...box.children].map(x => [x._key, x]));
   syncChildren(box, rows.map(row => {
     const was = old.get(row._key), el = keepRow(was, row);
+    if (!was && old.size) fadeIn(el);
     if (row._rows) keepRows(el, row._rows);
     return el;
   }));
@@ -2697,7 +2711,7 @@ function render() {
   markTab();
   document.body.dataset.view = UI.view;
   const vt = $('#vtitle'); if (vt) vt.textContent = ({ home: 'Mission Control', code: 'Code', bots: 'Bots' })[UI.view] || '';
-  renderHeader(); renderBanner(); renderTunnels(); renderRail();
+  renderHeader(); renderBanner(); renderTunnels(); renderRail(); announce();
   if (UI.view === 'home') { renderStats(); renderFeatHome(); renderRunning(); } else if (UI.view === 'bots') FEAT.bots?.paint();
   if (UI.drawer) renderDrawer(false);
   if (TERM.open) { renderTermPanel(); const ck = TERM.active && chatMode(TERM.active) ? [TERM.active, chatLiveKey(TERM.active)].join(':') : ''; if (ck !== TERM.chatEv.sk) { TERM.chatEv.sk = ck; renderChatPane(false); } } else $('#term-count').textContent = sessCount();

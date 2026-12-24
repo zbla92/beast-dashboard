@@ -17,6 +17,8 @@
 
 .rrow { gap: 9px; height: 32px; margin-bottom: 1px; padding: 0 8px; border-radius: 8px; }
 .rrow:hover { background: var(--fill); }
+.rrow, .titem:not(.gs-row) { transition: transform .12s var(--ease); }
+.rrow:active, .titem:not(.gs-row):active { transform: scale(.985); }
 :is(.rrow.need, .rrow.st-working) { background: color-mix(in srgb, var(--st) 10%, transparent); }
 .rrow.on { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .rrow.settled { opacity: .5; }
