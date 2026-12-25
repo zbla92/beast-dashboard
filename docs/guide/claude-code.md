@@ -47,6 +47,9 @@ left rail for the short version: rename, side chat, fork, new chat here, settle 
 snooze, mark unread, mute, move to folder, kill. A chat that is waiting
 on a question or a permission prompt pushes to your phone.
 
+*All*, *Active* and *Inactive* above the sessions in the left rail filter the list. *Active* is every session that
+works now or worked in the last 24 hours, *Inactive* is the rest. A restart of the machine does not count as work.
+
 A message that starts with **`!`** is a shell command, as in Claude Code: the box
 turns into shell mode, Enter runs it with your login shell in the chat's folder, and a card in the
 chat shows the output live, with Stop while it runs (10 min limit, `BD_HL_SHELL_MS`) and × to

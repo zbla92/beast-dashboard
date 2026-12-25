@@ -60,7 +60,7 @@ function avatar(pid, size = '') {
 // ---------- state ----------
 const S = { projects: [], runtime: { sessions: [], external: [], containers: [], recent: [], exposures: [], otherPorts: [] }, settings: {}, host: {}, stats: null, hist: { cpu: [], mem: [], gpu: [], net: [], cores: [], t: [] } };
 const VIEWS = ['home', 'code', 'bots'];
-const UI = { view: VIEWS.includes(localStorage.getItem('bd.view')) ? localStorage.getItem('bd.view') : 'home', drawer: null, showTunnels: false, menuOpen: false, follow: true, collapsed: JSON.parse(localStorage.getItem('bd.collapsed') || '{}') };
+const UI = { view: VIEWS.includes(localStorage.getItem('bd.view')) ? localStorage.getItem('bd.view') : 'home', railShow: localStorage.getItem('bd.railShow') || 'all', drawer: null, showTunnels: false, menuOpen: false, follow: true, collapsed: JSON.parse(localStorage.getItem('bd.collapsed') || '{}') };
 
 // ---------- api ----------
 async function api(path, body) {
@@ -757,7 +757,7 @@ function termSessions(withRuns) {
   const P = byId(); const out = { claude: [], dev: [], other: [], all: [] };
   for (const s of S.runtime.sessions) {
     if (!withRuns && isSpecRun(s)) continue;
-    const pr = P[s.project]; const item = { name: s.name, pid: s.project, project: pr?.name || s.cwd?.split('/').pop() || '?', org: pr?.org || '', group: pr?.group, cpu: s.cpu, mem: s.mem, started: s.startedAt, cwd: s.cwd, current: s.current, attached: s.attached, ports: (s.ports || []).filter(p => !p.ephemeral), managed: s.managed, rename: s.rename || null, claude: s.claude || null };
+    const pr = P[s.project]; const item = { name: s.name, pid: s.project, project: pr?.name || s.cwd?.split('/').pop() || '?', org: pr?.org || '', group: pr?.group, cpu: s.cpu, mem: s.mem, started: s.startedAt, cwd: s.cwd, current: s.current, attached: s.attached, activity: s.activity, ports: (s.ports || []).filter(p => !p.ephemeral), managed: s.managed, rename: s.rename || null, claude: s.claude || null };
     if (isClaudeSession(s)) out.claude.push({ ...item, account: s.claude?.account || acctOfName(s.name) });
     else if (s.managed) out.dev.push({ ...item, label: s.label });
     else out.other.push(item);
@@ -2774,8 +2774,9 @@ let railKey = '';
 function renderRail() {
   const el = $('#rail-list'); if (!el || !FEAT.railflat || PHONE_MQ.matches || (TERM.open && TERM.focus)) return;
   const S3 = termSessions(); const act = TERM.open ? TERM.active : null; const min = Math.floor(Date.now() / 60000);
-  const key = JSON.stringify([S.settings?.hiddenNav, act, min, S.projects.length, S3.all.map(x => [x.name, x.pid, x.claude?.state, stateKey(x.claude), x.claude?.needsYou, x.claude?.label, x.rename, x.claude?.title, x.claude?.firstPrompt, x.claude?.since, x.claude?.worktree?.name, x.claude?.settled?.at, x.claude?.settled?.until, x.project, x.label, x.current, x.cwd, x.ports.map(p => p.port)]), feat('termBarKey', act)]);
+  const key = JSON.stringify([S.settings?.hiddenNav, UI.railShow, act, min, S.projects.length, S3.all.map(x => [x.name, x.pid, x.claude?.state, stateKey(x.claude), x.claude?.needsYou, x.claude?.label, x.rename, x.claude?.title, x.claude?.firstPrompt, x.claude?.since, x.claude?.worktree?.name, x.claude?.settled?.at, x.claude?.settled?.until, x.project, x.label, x.current, x.cwd, x.ports.map(p => p.port)]), feat('termBarKey', act)]);
   if (key === railKey) return; railKey = key;
+  for (const b of document.querySelectorAll('#rail-show .segb')) { b.classList.toggle('on', b.dataset.show === UI.railShow); b.setAttribute('aria-pressed', String(b.dataset.show === UI.railShow)); }
   const L = FEAT.railflat;
   const row = (it, kind) => {
     const n = L.names(it, kind);
@@ -2786,8 +2787,8 @@ function renderRail() {
       L.status(it));
     return Object.assign(btn, { _key: [kind, it.name, it.pid].join(), _status: statusKey(it.claude) });
   };
-  const out = L.sections(S3).flatMap(s => [s.title ? Object.assign(h('div', { class: 'rsec' }, s.title), { _key: 'sec:' + s.title }) : null, ...s.items.map(it => row(it, s.kind))]).filter(Boolean);
-  keepRows(el, out.length ? out : [Object.assign(h('div', { class: 'rempty' }, 'No sessions yet.'), { _key: 'empty' })]);
+  const out = L.sections(L.shown(S3, UI.railShow)).flatMap(s => [s.title ? Object.assign(h('div', { class: 'rsec' }, s.title), { _key: 'sec:' + s.title }) : null, ...s.items.map(it => row(it, s.kind))]).filter(Boolean);
+  keepRows(el, out.length ? out : [Object.assign(h('div', { class: 'rempty' }, S3.all.length ? `No ${UI.railShow} sessions.` : 'No sessions yet.'), { _key: 'empty' })]);
 }
 
 // ---------- events ----------
@@ -2860,6 +2861,7 @@ for (const b of document.querySelectorAll('#tabbar .tb')) b.onclick = () => {
   if (b.dataset.act === 'sessions') { TERM.open = true; TERM.showList = true; FEAT.phonelist.all(); renderTermPanel(true); navTo(); }
 };
 $('#btn-shell').onclick = () => { if (TERM.open) return closeTermPanel(); TERM.open = true; if (!TERM.active && !TERM.draft) { const c = S.runtime.sessions.find(x => x.name.startsWith('claude-')) || S.runtime.sessions[0]; if (c) TERM.active = c.name; } renderTermPanel(); navTo(); };
+for (const b of document.querySelectorAll('#rail-show .segb')) b.onclick = () => { UI.railShow = b.dataset.show; localStorage.setItem('bd.railShow', UI.railShow); renderRail(); };
 $('#btn-settings').onclick = settingsModal;
 $('#btn-settings-rail').onclick = settingsModal;
 // ---------- downloads (~/Downloads on the server) ----------

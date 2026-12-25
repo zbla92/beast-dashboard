@@ -114,6 +114,11 @@
   <div class="rail-head">
     <button class="rail-t" id="btn-shell" title="Open the sessions: terminal / chat for every tmux session">Sessions <span class="n" id="term-count">0</span></button>
   </div>
+  <div class="seg rail-show" id="rail-show" role="group" aria-label="Show sessions">
+    <button class="segb" type="button" data-show="all">All</button>
+    <button class="segb" type="button" data-show="active" title="Worked in the last 24 hours">Active</button>
+    <button class="segb" type="button" data-show="inactive" title="No work in the last 24 hours">Inactive</button>
+  </div>
   <div class="rail-list" id="rail-list"></div>
   <div class="rail-card"><div class="rail-usage" id="rail-usage"></div><div class="rail-foot" id="rail-foot"></div></div>
 </aside>

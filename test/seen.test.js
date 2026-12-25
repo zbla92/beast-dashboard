@@ -33,6 +33,15 @@ test('a finished turn stays needs-you and unseen until seen, then needs-you but 
   assert.strictEqual(claude.info(name).unseen, true);
 });
 
+test('workedAt is the last turn, and a session start after it does not move it', () => {
+  const name = 'claude-seen-w';
+  finish(name, 10000);
+  hookOf(name)({ hook_event_name: 'SessionStart', source: 'resume' }, 90000);
+  const i = claude.info(name);
+  assert.strictEqual(i.lastEventAt, 90000);
+  assert.strictEqual(i.workedAt, 10000);
+});
+
 test('seen never moves the watermark back', () => {
   const name = 'claude-seen-b';
   finish(name, 10000);

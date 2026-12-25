@@ -96,6 +96,26 @@ test('sections: one per company, then dev servers and shells, none of them empty
   assert.deepStrictEqual([...list].map(s => [s.title, s.kind, s.items.length]), [['', 'claude', 1], ['acme', 'claude', 1], ['Dev servers', 'dev', 1]]);
 });
 
+test('active is what works now or worked in the last 24 hours, inactive is the rest, all is everything', () => {
+  const { shown } = boot();
+  const hoursAgo = n => Date.now() - n * 3600e3;
+  const S3 = {
+    claude: [
+      item('today', { state: 'needs-you', workedAt: hoursAgo(23) }),
+      item('old', { state: 'idle', workedAt: hoursAgo(25), since: hoursAgo(1), lastEventAt: hoursAgo(1) }),
+      item('long-turn', { state: 'working', workedAt: hoursAgo(30) }),
+      item('long-agents', { state: 'needs-you', workedAt: hoursAgo(30), status: { key: 'agents' } }),
+      item('no-hooks', { state: 'unknown', workedAt: 0 }, { activity: hoursAgo(2) }),
+    ],
+    dev: [item('dev-new', null, { activity: hoursAgo(1) }), item('dev-old', null, { activity: hoursAgo(48) })],
+    other: [item('shell', null, { activity: null })],
+  };
+  const list = show => { const s = shown(S3, show); return [...s.claude, ...s.dev, ...s.other].map(it => it.name); };
+  assert.deepStrictEqual(list('active'), ['today', 'long-turn', 'long-agents', 'no-hooks', 'dev-new']);
+  assert.deepStrictEqual(list('inactive'), ['old', 'dev-old', 'shell']);
+  assert.strictEqual(shown(S3, 'all'), S3);
+});
+
 test('every ring starts at its own point and keeps it when the list is drawn again', () => {
   const L = boot(), start = n => L.icon(item(n), 'claude').kids[1].attrs.style;
   const all = ['claude-chat-261222-0013', 'claude-chat-261222-0014', 'claude-chat-261217-1456', 'claude-shop'].map(start);

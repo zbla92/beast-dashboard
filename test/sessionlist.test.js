@@ -15,7 +15,7 @@ class El {
   get children() { return this.childNodes.filter(c => c instanceof El); }
   get classList() {
     const list = () => this.className.split(' ').filter(Boolean);
-    return Object.assign(list(), { add: c => { if (!list().includes(c)) this.className = [...list(), c].join(' '); }, remove: c => { this.className = list().filter(x => x !== c).join(' '); } });
+    return Object.assign(list(), { add: c => { if (!list().includes(c)) this.className = [...list(), c].join(' '); }, remove: c => { this.className = list().filter(x => x !== c).join(' '); }, toggle(c, on) { this[on ? 'add' : 'remove'](c); } });
   }
   setAttribute(k, v) { if (k === 'title') this.title = v; else this.attrs[k] = v; }
   addEventListener(type, f) { this.on[type] = f; }
@@ -30,9 +30,10 @@ class El {
 const boot = ({ narrow = false } = {}) => {
   const rail = new El('div'), list = new El('div');
   const media = { matches: narrow };
+  const pills = ['all', 'active', 'inactive'].map(show => Object.assign(new El('button'), { className: 'segb', dataset: { show } }));
   const ctx = vm.createContext({
-    FEAT: {}, S: { settings: {}, projects: [], runtime: { sessions: [] } }, TERM: { open: false, active: null, focus: false, showList: true }, PHONE_MQ: media, matchMedia: () => media,
-    document: { createElement: t => new El(t), createTextNode: text => ({ text }) }, $: s => s === '#rail-list' ? rail : list,
+    FEAT: {}, UI: { railShow: 'all' }, S: { settings: {}, projects: [], runtime: { sessions: [] } }, TERM: { open: false, active: null, focus: false, showList: true }, PHONE_MQ: media, matchMedia: () => media,
+    document: { createElement: t => new El(t), createTextNode: text => ({ text }), querySelectorAll: () => pills }, $: s => s === '#rail-list' ? rail : list,
     isNewChat: () => false, chatTitle: cl => cl.label, instOf: () => ({ wt: null, n: null }), home: p => p, ago: () => '1m', withoutLeadingPaths: s => s, orgGroups: items => [{ org: '', items }],
     ico: () => new El('svg'), avatar: () => new El('span'), feat: () => [], openTerm: name => { ctx.opened.push(name); }, railMenu() {}, openMenu() {}, plusClaude() {}, renameDialog() {}, multiAcct: () => false, sessCount: () => ctx.S.runtime.sessions.length, opened: [],
     termSessions: () => { const claude = ctx.S.runtime.sessions.map(s => ({ name: s.name, pid: 'p', project: 'proj', ports: [], claude: s.claude })); return { claude, dev: [], other: [], all: claude }; },
@@ -42,7 +43,7 @@ const boot = ({ narrow = false } = {}) => {
   const kept = part('function syncChildren', 'const elapsedTxt');
   vm.runInContext([h, words, kept, part("let railKey = ''", '// ---------- events ----------'), fn('renderSessionList'), railflat, phonelist].join('\n'), ctx);
   const chat = (name, key, label = name) => ({ name, claude: { label, state: 'working', since: 1, status: { key, agents: 0, commands: 0, queued: 0 } } });
-  return { ctx, rail, list, chat, show: (...sessions) => { ctx.S.runtime.sessions = sessions; vm.runInContext('renderRail()', ctx); } };
+  return { ctx, rail, list, pills, chat, show: (...sessions) => { ctx.S.runtime.sessions = sessions; vm.runInContext('renderRail()', ctx); } };
 };
 const rows = box => box.children.filter(c => c.className.split(' ').includes('rrow'));
 
@@ -88,6 +89,17 @@ test('rows follow the given order, leave with their chat and open it', () => {
   assert.deepStrictEqual([...ctx.opened], ['claude-a']);
   show();
   assert.deepStrictEqual(rail.children.map(c => c.className.split(' ')[0]), ['rempty']);
+});
+
+test('the filter above the rail keeps only the chats it names and marks its button', () => {
+  const { ctx, rail, pills, show, chat } = boot();
+  const old = chat('claude-b', 'idle'); Object.assign(old.claude, { state: 'idle', workedAt: 1 });
+  const seen = filter => { ctx.UI.railShow = filter; show(chat('claude-a', 'working'), old); return [rows(rail).map(r => r.title.split(' ')[0]), pills.filter(p => p.classList.includes('on')).map(p => p.dataset.show)]; };
+  assert.deepStrictEqual(seen('all'), [['claude-a', 'claude-b'], ['all']]);
+  assert.deepStrictEqual(seen('active'), [['claude-a'], ['active']]);
+  assert.deepStrictEqual(seen('inactive'), [['claude-b'], ['inactive']]);
+  show(chat('claude-a', 'working'));
+  assert.match(rail.children[0].outerHTML, /No inactive sessions\./);
 });
 
 test('the hidden rail is not drawn, and is drawn when it shows again', () => {
