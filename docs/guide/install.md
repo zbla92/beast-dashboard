@@ -39,6 +39,24 @@ sudo apt install tmux git socat jq     # Debian / Ubuntu
 
 ## Quick start
 
+One command, on the machine the dashboard will run on, as a normal user (not root):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/zbla92/beast-dashboard/main/bootstrap.sh | bash
+```
+
+1. It lists what is missing (git, curl, tmux, Node, Claude Code) and asks before it installs anything.
+2. It downloads Beast Dash to `~/beast-dash` and signs in to Claude Code if needed.
+3. Claude Code opens in your terminal and asks a few short questions: server or your own computer, Tailscale or not,
+   how much to turn on, where your code is. Then it installs and tells you what is still missing.
+4. After you type `/exit`, the steps that need your password run one by one, each shown first, and you get your link.
+
+Running it again is safe: on a machine that already has the dashboard, it offers the update. How each stage works, the
+exit codes and the overrides are in [One-command install](one-command-install.md). To read the script before you run it,
+open the address above in a browser.
+
+### By hand
+
 ```bash
 git clone https://github.com/zbla92/beast-dashboard.git ~/beast-dash
 cd ~/beast-dash

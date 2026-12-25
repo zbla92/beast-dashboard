@@ -18,8 +18,9 @@ internet. That is what it was built for.
 ssh -L 8787:localhost:8787 myserver
 ```
 
-Another private network (a WireGuard net, a LAN)? Add its prefix to `allowedPrefixes` in
-`state/settings.json`, e.g. `["10.8.0."]`. Do **not** put the dashboard on a public IP or behind
+Another private network (a WireGuard net, a LAN)? The dashboard listens only on `127.0.0.1` and on the machine's
+Tailscale addresses, so it cannot be opened at a LAN or WireGuard address, and `allowedPrefixes` alone does not change
+that. Run the SSH tunnel above over that network instead. Do **not** put the dashboard on a public IP or behind
 a plain reverse proxy.
 
 The IP check alone would still let any web page open in your laptop's or phone's browser (which *is*

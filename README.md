@@ -99,14 +99,22 @@ One Node process. **Zero npm dependencies.** No accounts, no cloud. Nothing leav
 ## Try it
 
 ```bash
+curl -fsSL https://raw.githubusercontent.com/zbla92/beast-dashboard/main/bootstrap.sh | bash
+```
+
+It checks what is missing and asks before it installs anything. Then Claude Code opens in your terminal, asks a few short questions, sets the dashboard up and tells you what is still missing. Steps that need your password run in your terminal, each shown first.
+
+Or by hand:
+
+```bash
 git clone https://github.com/zbla92/beast-dashboard.git ~/beast-dash
 cd ~/beast-dash && ./install.sh
 ```
 
-Open the URL it prints (`http://<tailscale-ip>:8787`). Four steps on the first page do the rest: sign in to Claude, projects folder, first chat, phone.
+Open the link it prints. Four steps on the first page do the rest: sign in to Claude, projects folder, first chat, phone.
 
 Needs Linux with systemd (or macOS), Node 18+, tmux (used under the hood, you never touch it) and Claude Code; Tailscale to reach it from your devices.
-On a Mac, run `./install-mac.sh` instead; see [macOS](docs/guide/macos.md).
+On a Mac the one command is the same; by hand, run `./install-mac.sh` instead, see [macOS](docs/guide/macos.md).
 **Read [Access](docs/guide/access.md) before you expose it.** Prefer to let an agent set it up? Hand it [AGENT-SETUP.md](AGENT-SETUP.md).
 
 To update: `./install.sh --update` (`./install-mac.sh --update` on a Mac) from the folder the dashboard runs from, then reload the page. From 4.2 or older, once: `git pull --ff-only && ./install.sh`.

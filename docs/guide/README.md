@@ -22,6 +22,7 @@ Not for reading through. Open a page when you need that one thing.
 **Setting it up**
 
 - [Install](install.md) — requirements, install, update, uninstall
+- [One-command install](one-command-install.md) — the stages, exit codes and overrides of `bootstrap.sh`
 - [Access](access.md) — who can reach it, SSH tunnel, VPS, HTTPS, push
 - [macOS](macos.md) — what differs on a Mac
 - [Configuration](configuration.md) — every setting, tunnels, icons, Sleep, voice input, full screen, menubar

@@ -84,6 +84,9 @@ commands as the user, so it must not be exposed.
 
 ## Install
 
+A person at their own terminal can use the [one-command install](docs/guide/install.md#quick-start) instead. An agent
+that already runs on the machine follows the steps below.
+
 ```bash
 git clone https://github.com/zbla92/beast-dashboard.git ~/beast-dash   # any path works; the installer adapts
 cd ~/beast-dash
@@ -148,7 +151,7 @@ in `WHISPER_LANGS` there. Nothing runs until the mic is pressed; the first press
 
 ## Process probe (optional)
 
-If `cargo` 1.78+ is available (or the user agrees to install a minimal toolchain with rustup — distro `cargo` packages are
+If `cargo` 1.82+ is available (or the user agrees to install a minimal toolchain with rustup — distro `cargo` packages are
 often older), run
 `bin/probe-mode.sh build` and then `bin/probe-mode.sh rust`; `bin/probe-mode.sh status` must then say
 `running: rust`. Skipping it changes nothing visible — the Node path gives the same data.

@@ -1,5 +1,11 @@
 # What's new
 
+## 4.10.0
+
+- **Install with one command.** It checks what is missing, then Claude Code asks a few short questions in your
+  terminal, sets the dashboard up and tells you what is still missing. Steps that need your password are shown first.
+  See [Install](install.md#quick-start). Nothing changes for an existing install.
+
 ## 4.9.1
 
 - **Side chat has its own icon.** Two speech bubbles, so you no longer mix it up with *Fork chat*.
