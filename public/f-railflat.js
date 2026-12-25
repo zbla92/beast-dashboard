@@ -31,7 +31,9 @@
 
   const css = (it, kind, active) => `k-${kind}${it.claude ? ' st-' + stCss(it.claude) : ''}${needsYou(it.claude) ? ' need' : ''}${it.claude?.settled ? ' settled' : ''}${active ? ' on' : ''}`;
 
-  const icon = (it, kind) => h('span', { class: 'rav' }, kind === 'other' ? ico('terminal', 15) : avatar(it.pid, 'sm'), h('i', { class: 'rdot' }));
+  const phase = name => [...name].reduce((x, c) => (x * 31 + c.charCodeAt(0)) >>> 0, 0) * 41 % 110 / 100;
+
+  const icon = (it, kind) => h('span', { class: 'rav' }, kind === 'other' ? ico('terminal', 15) : avatar(it.pid, 'sm'), h('i', { class: 'rdot', style: `animation-delay:-${phase(it.name)}s` }));
 
   function status(it) {
     const cl = it.claude;

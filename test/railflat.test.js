@@ -20,6 +20,7 @@ const boot = () => {
     ago: ts => ts + 'm',
     orgGroups: list => [{ org: '', items: list.filter(x => !x.org) }, { org: 'acme', items: list.filter(x => x.org) }],
     h: (tag, attrs, ...kids) => ({ tag, attrs, kids }),
+    avatar: pid => pid,
   };
   vm.runInNewContext(pathsLine + '; this.withoutLeadingPaths = withoutLeadingPaths;\n' + words + '\n' + src, ctx);
   return FEAT.railflat;
@@ -93,4 +94,12 @@ test('the right side says what to do, or how long it has been', () => {
 test('sections: one per company, then dev servers and shells, none of them empty', () => {
   const list = boot().sections({ claude: [item('a', {}), item('b', {}, { org: 'acme' })], dev: [item('d', null)], other: [] });
   assert.deepStrictEqual([...list].map(s => [s.title, s.kind, s.items.length]), [['', 'claude', 1], ['acme', 'claude', 1], ['Dev servers', 'dev', 1]]);
+});
+
+test('every ring starts at its own point and keeps it when the list is drawn again', () => {
+  const L = boot(), start = n => L.icon(item(n), 'claude').kids[1].attrs.style;
+  const all = ['claude-chat-261222-0013', 'claude-chat-261222-0014', 'claude-chat-261217-1456', 'claude-shop'].map(start);
+  assert.strictEqual(new Set(all).size, 4);
+  assert.ok(all.every(s => /^animation-delay:-(0|1)(\.\d+)?s$/.test(s)));
+  assert.strictEqual(start('claude-shop'), all[3]);
 });
