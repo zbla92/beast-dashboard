@@ -1,5 +1,10 @@
 # What's new
 
+## 4.8.2
+
+- **The setup scan suggests less of what you already have.** It now counts what the dashboard tells every chat, your
+  skills, and logins that share one `CLAUDE.md`. When it still suggests a rules set, it is asked to name what is missing.
+
 ## 4.8.1
 
 - **Hide the sessions you have not used lately.** *All*, *Active* and *Inactive* above the sessions in the left rail
