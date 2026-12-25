@@ -1,0 +1,10 @@
+ARG BASE=fedora:latest
+FROM ${BASE}
+RUN dnf install -y systemd systemd-pam dbus-broker sudo curl openssh-server openssh-clients iproute shadow-utils \
+ && useradd -m -s /bin/bash tester && echo tester:tester | chpasswd && usermod -aG wheel tester \
+ && ssh-keygen -q -t ed25519 -N '' -f /root/key \
+ && for h in /root /home/tester; do install -d -m 700 $h/.ssh && cp /root/key.pub $h/.ssh/authorized_keys; done \
+ && chown -R tester:tester /home/tester/.ssh \
+ && systemctl enable sshd
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]

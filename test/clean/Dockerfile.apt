@@ -1,0 +1,12 @@
+ARG BASE=ubuntu:24.04
+FROM ${BASE}
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd systemd-sysv dbus dbus-user-session libpam-systemd sudo curl ca-certificates openssh-server openssh-client iproute2 \
+ && { userdel -r ubuntu 2>/dev/null || true; } \
+ && useradd -m -s /bin/bash tester && echo tester:tester | chpasswd && usermod -aG sudo tester \
+ && ssh-keygen -q -t ed25519 -N '' -f /root/key \
+ && for h in /root /home/tester; do install -d -m 700 $h/.ssh && cp /root/key.pub $h/.ssh/authorized_keys; done \
+ && chown -R tester:tester /home/tester/.ssh \
+ && systemctl enable ssh
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]

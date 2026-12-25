@@ -1,0 +1,27 @@
+#!/bin/sh
+# Stand-in for Claude Code. $HOME/.fake-claude holds: signed-in, chat (apply|leave), answers (key=value lines).
+dir="$HOME/.fake-claude"
+mkdir -p "$dir"
+echo "$*" >> "$dir/calls"
+case "$1 $2" in
+  "--version ") echo "2.1.358 (Claude Code)" ;;
+  "auth status")
+    if [ -f "$dir/signed-in" ]; then echo '{"loggedIn":true,"authMethod":"claude.ai","subscriptionType":"max"}'
+    else echo '{"loggedIn":false}'; exit 1; fi ;;
+  "auth login")
+    printf 'Paste code here if prompted > '
+    read -r code
+    [ "$code" = fake-code ] || { echo "Login failed: that code was not accepted."; exit 1; }
+    : > "$dir/signed-in" ;;
+  "--model sonnet")
+    while [ $# -gt 0 ]; do
+      [ "$1" != --system-prompt-file ] || [ -f "$2" ] || { echo "Error: System prompt file not found: $2"; exit 1; }
+      shift
+    done
+    [ "$(cat "$dir/chat" 2>/dev/null)" != leave ] || { echo "FAKE CHAT left without installing"; exit 0; }
+    echo "FAKE CHAT"
+    node bin/welcome.js facts </dev/null
+    while read -r pair; do node bin/welcome.js set "${pair%%=*}" "${pair#*=}" </dev/null >/dev/null; done < "$dir/answers"
+    setsid -w node bin/welcome.js apply </dev/null ;;
+  *) exit 1 ;;
+esac

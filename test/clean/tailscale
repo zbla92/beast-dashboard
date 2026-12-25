@@ -1,0 +1,10 @@
+#!/bin/sh
+# Stand-in for a connected tailnet, put over the real package's program: "up" never joins anything.
+mark=/var/tmp/fake-tailnet
+case "$1" in
+  up) ip addr add 100.64.0.1/32 dev lo && : > "$mark" ;;
+  ip) [ -f "$mark" ] && echo 100.64.0.1 ;;
+  status) [ -f "$mark" ] && echo '{"BackendState":"Running","Self":{"TailscaleIPs":["100.64.0.1"],"DNSName":"box.example.ts.net."}}' ;;
+  serve) [ -f "$mark" ] && echo '{}' ;;
+  *) exit 1 ;;
+esac
