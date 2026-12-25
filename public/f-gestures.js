@@ -147,7 +147,7 @@ FEAT.gestures = (() => {
   if (on) document.addEventListener('touchstart', start, { passive: true });
 
   return {
-    inEdge, axisOf, neighbour, switches, follow, rowOffset, hidesKeys, staysOpen,
+    inEdge, axisOf, neighbour, switches, follow, rowOffset, hidesKeys, staysOpen, haptic,
     termRows() {
       const el = ui.row && rowOf(ui.row.name);
       if (!el) { ui.row = null; return; }

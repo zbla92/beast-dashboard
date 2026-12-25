@@ -895,7 +895,8 @@ function renderTermPanel(force) {
   const mobName = act ? sessTitle(act) : (FEAT.specialists?.termTitle(TERM.active) || TERM.active || (TERM.draft ? 'New chat' : 'Sessions'));
   const toList = () => { TERM.showList = true; renderTermPanel(true); retop(); };
   const mobTitle = [h('span', { class: 'nm' }, mobName), accTag(), instNum(act, TERM.active) ? h('span', { class: 'grp' }, '#' + instNum(act, TERM.active)) : null];
-  barAdd(h('button', { class: 'btn sm ghost mob icon', title: 'back to the sessions (they keep running)', onclick: toList }, ico('back', 17)),
+  const others = FEAT.phonelist.waiting().filter(it => it.name !== TERM.active).length;
+  barAdd(h('button', { class: 'btn sm ghost mob icon' + (others ? ' nback' : ''), title: 'back to the sessions (they keep running)', 'aria-label': others ? `Back to the sessions, ${others} waiting` : null, onclick: toList }, ico('back', 17), others || null),
     h('button', { class: 'mob msess', title: 'switch session', onclick: toList }, act ? avatar(act.project, 'sm') : FEAT.specialists?.termTile(TERM.active),
       cl && IS_PHONE ? h('span', { class: 'two' }, h('span', { class: 'r1' }, mobTitle), feat('titleLine', TERM.active, cl)) : mobTitle));
   const gone = !act && !!TERM.active && !FEAT.specialists?.phantom(TERM.active);

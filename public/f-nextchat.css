@@ -1,0 +1,14 @@
+.nxrow { display: none; }
+@media (max-width: 900px) {
+  .nxrow { display: block; height: 44px; margin-top: 6px; }
+  body.kb-open .nxrow { display: none; }
+  .nx { --st: var(--st-need); display: flex; align-items: center; gap: 8px; width: 100%; height: 44px; padding: 0 10px 0 14px; border: 1px solid var(--card-edge); border-radius: var(--r-lg); color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  .nx.none { visibility: hidden; }
+  .nx.st-permission { --st: var(--st-perm); }
+  .nx.st-error { --st: var(--st-err); }
+  .nx-w { flex: none; color: var(--dim); }
+  .nx-n { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .nx .rst { font-size: 13px; }
+  .nx .ico { flex: none; color: var(--dim); }
+  #term-bar > .btn.icon.nback { gap: 4px; width: auto; padding: 0 13px 0 9px; font-weight: 600; font-variant-numeric: tabular-nums; }
+}
