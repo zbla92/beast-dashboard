@@ -59,11 +59,16 @@ icon, the name, and either a word or how long it has been in that state.
 | **Queued** | a message of yours is waiting to go out |
 | **Waiting** | its turn ended and it goes on by itself later, for example in a loop |
 | no dot, only the time | quiet |
-| a small gray circle | how far the chat's plan is; an amber dot on it means the plan waits for you |
+| a small gray circle (laptop) | how far the chat's plan is; an amber dot on it means the plan waits for you |
+| **Plan question** (phone) | the chat is quiet, and its plan waits for your answer |
+
+On the phone a session has two lines: the name and the time, then the word and what matters now, such as what needs
+your yes, the question, or the last message. When chats wait for you, **3 waiting** stands at the top right. Tap it
+to see only those, and **Show all** to go back.
 
 The order never changes, so a session is always in the same place. Right-click one to rename it,
-mute it or put it aside; on the phone open it first and press the sliders button at the top. **Settle** dims it until it
-needs you, **Snooze** keeps it quiet for an hour or until the morning.
+mute it or put it aside; on the phone open it first and press the sliders button at the top, or swipe its row for
+*Rename*. **Settle** dims it until it needs you, **Snooze** keeps it quiet for an hour or until the morning.
 
 ## Start a chat
 
@@ -155,6 +160,10 @@ about what it should do.
 Everything is there, with four tabs at the bottom and **New chat** in the middle of them. Three gestures save taps: swipe
 the title of an open chat for the next or the previous one, swipe a chat in the list to the left for *New chat* and
 *Rename*, and hold a message to copy it or ask about it.
+
+When another chat waits for you, the open one ends with a **Next** line: tap it to go straight there, without the list in
+between. The number on the back button says how many others wait. A chat at its usage limit is counted there, but
+**Next** passes over it, because you cannot do anything in it yet.
 
 To get messages when a chat finishes or needs you:
 

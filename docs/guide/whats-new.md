@@ -1,5 +1,18 @@
 # What's new
 
+## 4.8.0
+
+- **On the phone the session list says what each chat last said.** Every row shows the name and the time, and under it
+  what needs your yes, the question, or the last message, so you often know without opening the chat. **Removed:**
+  the wide *New chat* button above the list (the one in the tab bar stays), and the dots and the plan circle on a row.
+  Swipe a row for *New chat* and *Rename*; the rest is behind the sliders button of an open chat.
+
+- **One tap shows only the chats that wait for you.** *3 waiting* at the top of the phone list leaves only those, in the
+  same order. *Show all* brings the rest back.
+
+- **On the phone you go from one waiting chat straight to the next.** An open chat ends with a *Next* line while another
+  one waits for your answer, and the back button shows how many others do.
+
 ## 4.7.5
 
 - **Scrolling back in a chat no longer jumps.** Older messages used to push the chat around while they loaded, most of

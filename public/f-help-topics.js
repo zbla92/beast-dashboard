@@ -609,7 +609,7 @@ const HELP = [
           '- A swipe never ends or deletes a chat.',
           '- The left edge of the screen stays with the back swipe of the phone, so start a little further in.',
           '- Code and links in a message have no menu on hold; there the phone selects text as usual.',
-          '- Everything is also there without a gesture: tap the title for the list, and the dots on a chat for its actions.',
+          '- Everything is also there without a gesture: tap the title for the list, and the sliders button of an open chat for its actions.',
         ].join('\n'),
       },
     ],
