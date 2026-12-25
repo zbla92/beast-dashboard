@@ -95,11 +95,12 @@ test('the server writes waiting caches when it is told to stop, and still stops 
   const hook = server.split('\n').find(l => l.includes('process.once(sig') && l.includes('flushCaches()'));
   assert.ok(hook);
   const script = path.join(dir, 'child.js');
-  fs.writeFileSync(script, `const { cacheFile, flushCaches } = require(${JSON.stringify(path.join(__dirname, '..', 'lib', 'util.js'))});\n${hook}\ncacheFile(${JSON.stringify(file)}, () => ({ last: 1 })).save();\nsetInterval(() => {}, 1000);\nconsole.log('up');\n`);
+  fs.writeFileSync(script, `const { cacheFile, flushCaches } = require(${JSON.stringify(path.join(__dirname, '..', 'lib', 'util.js'))});\nconst claude = { flush: () => require('fs').writeFileSync(${JSON.stringify(file + '.sessions')}, 'saved') };\n${hook}\ncacheFile(${JSON.stringify(file)}, () => ({ last: 1 })).save();\nsetInterval(() => {}, 1000);\nconsole.log('up');\n`);
   const child = spawn(process.execPath, [script], { stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise(r => child.stdout.once('data', r));
   const end = new Promise(r => child.once('exit', (code, sig) => r(sig)));
   child.kill('SIGTERM');
   assert.strictEqual(await end, 'SIGTERM');
   assert.deepStrictEqual(read(file), { last: 1 });
+  assert.strictEqual(fs.readFileSync(file + '.sessions', 'utf8'), 'saved');
 });

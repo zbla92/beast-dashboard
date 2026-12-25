@@ -1930,6 +1930,6 @@ function logStray(kind, e) {
     push.notify({ title: '⚠️ Dashboard error, still running', body: oneLine(text, 80), url: '/?view=home', tag: 'sys-stray' }).catch(() => {});
   } catch {}
 }
-for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(sig, () => { flushCaches(); process.kill(process.pid, sig); });
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(sig, () => { try { claude.flush(); } catch (e) { console.error('claude store save failed', e); } flushCaches(); process.kill(process.pid, sig); });
 process.on('uncaughtException', e => logStray('uncaught exception', e));
 process.on('unhandledRejection', e => logStray('unhandled rejection', e));
