@@ -441,7 +441,8 @@ async function onCommandApproval(m) {
 function onFileApproval(m) {
   if (MODE.file !== 'ask') return write({ id: m.id, result: { decision: MODE.file === 'accept' ? 'accept' : 'decline' } });
   const item = run.files.get(m.params.itemId);
-  const input = { file_path: item && item.changes[0] ? item.changes[0].path : '' };
+  const changes = item ? item.changes.map(({ path, diff }) => ({ path, diff })) : [];
+  const input = { file_path: changes[0] ? changes[0].path : '', ...(changes.length ? { changes } : {}) };
   ask(m, { kind: 'permission', tool: 'Edit', what: describeTool('Edit', input), input });
 }
 

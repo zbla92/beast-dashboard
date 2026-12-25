@@ -442,7 +442,7 @@ function askCard(name, req, done) {
       h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', 'data-k': key(), onclick: () => reply('allow', {}) }, isPlan ? 'Approve and start' : 'Allow'),
         h('button', { class: 'btn sm', 'data-k': key(), onclick: () => reply('deny', null, isPlan ? 'The user wants to keep planning.' : 'The user denied this.') }, isPlan ? 'Keep planning' : 'Deny')));
   } else if (req.kind !== 'question') {
-    card = h('div', { class: 'turn assistant cmenu ask rq rq-perm' }, requestHead('alert', 'Claude wants to use ' + (req.tool || 'a tool'), req.at), h('div', { class: 'cmenu-q mono' }, req.what || req.tool || ''), req.reason ? h('div', { class: 'dim' }, req.reason) : null,
+    card = h('div', { class: 'turn assistant cmenu ask rq rq-perm' }, requestHead('alert', 'Claude wants to use ' + (req.tool || 'a tool'), req.at), h('div', { class: 'cmenu-q mono' }, req.what || req.tool || ''), req.tool === 'Bash' && req.input?.description ? h('div', { class: 'dim' }, 'Claude says: ' + req.input.description) : null, req.reason ? h('div', { class: 'dim' }, req.reason) : null,
       req.grant ? h('div', { class: 'askgrant dim' }, 'Allow for this chat covers, until the chat restarts:', grantLines(req.grant).map(t => h('div', { class: 'mono' }, t))) : null,
       h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', 'data-k': key(), onclick: () => reply('allow') }, 'Allow'),
         req.grant ? h('button', { class: 'btn sm', 'data-k': key(), 'data-scope': 'session', onclick: () => reply('allow', null, undefined, 'session') }, 'Allow for this chat') : null,
@@ -2232,6 +2232,7 @@ function chatPicture(abs, alt, cls = 'mpath') {
 const MD_BLOCKS = /(```[\s\S]*?```|^> [^\n]*(?:\n>(?: [^\n]*)?$)*\n*)/gm;
 // tiny markdown: code fences, inline code, bold, bullets, line breaks — enough for Claude's replies
 function mdLite(t) {
+  t = t.replace(/\0/g, '');
   const shown = new Set();
   const parts = t.split(MD_BLOCKS);
   return parts.map((p, i) => {

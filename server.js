@@ -747,8 +747,8 @@ function chatAskPush(name, req) {
   const question = req.kind === 'question';
   if (question && planGoesOn(name)) return;
   const title = question ? `${who} · question` : `${who} · needs permission`;
-  const body = oneLine(question ? (req.questions?.[0]?.question || req.what || 'Claude asks you something') : (req.what || req.tool || 'wants to run a tool'), 80);
-  if (pushClear('permission', name)) pushOrHold(name, { who, session: name, kind: 'permission', gate: 'permission', push: { title, body, url: `/?term=${encodeURIComponent(name)}`, tag: name, session: name, kind: question ? 'question' : 'permission', since: req.at, ...push.askOf(req) }, check: { type: 'ask', session: name, rid: req.rid, at: req.at } });
+  const shown = question ? { body: oneLine(req.questions?.[0]?.question || req.what || 'Claude asks you something', 80), kind: 'question' } : push.permissionOf(req);
+  if (pushClear('permission', name)) pushOrHold(name, { who, session: name, kind: 'permission', gate: 'permission', push: { title, ...shown, url: `/?term=${encodeURIComponent(name)}`, tag: name, session: name, since: req.at, ...push.askOf(req) }, check: { type: 'ask', session: name, rid: req.rid, at: req.at } });
   broadcast('ding', { tmux: name, state: 'permission', title });
 }
 function secretAsked(card) {

@@ -429,3 +429,8 @@ test('adjacent image previews wrap naturally while prose retains line breaks', (
   assert.equal(html.split('</a> <a').length, 3);
   assert.ok(html.includes('</a><br><br>caption<br><br><a'));
 });
+
+test('a NUL in a message cannot stand in for a piece of the page', () => {
+  const html = mdLite('a \u00000\u0000 [x](https://a.example) b');
+  assert.ok(!html.includes('\0') && html.split('<a ').length === 2, html);
+});
