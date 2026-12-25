@@ -839,17 +839,13 @@ const nice = n => n.startsWith('claude-') ? n.replace(/^claude-/, '').replace(ne
 function renderSessionList(S3) {
   const L = FEAT.railflat;
   const item = (it, kind) => {
-    const n = L.names(it, kind);
-    const sub = [quietText(it.claude), n.where].filter(Boolean).join(' · ');
     const acts = btn => [
       kind === 'claude' && it.pid ? { label: 'Another Claude on this project', short: 'New chat', icon: 'plus', onclick: () => plusClaude({ currentTarget: btn, stopPropagation() {} }, it.pid) } : null,
       { label: 'Rename', icon: 'pencil', onclick: () => renameDialog(it.name) },
     ].filter(Boolean);
     const row = h('div', { class: 'titem ' + L.css(it, kind, TERM.active === it.name), onclick: () => openTerm(it.name), title: it.name, 'data-session': it.name },
       L.icon(it, kind),
-      h('div', { class: 'tt' }, h('div', { class: 'tn' }, n.name), h('div', { class: 'ts' }, L.status(it), sub ? h('em', null, sub) : null)),
-      ...feat('termItem', it.name),
-      h('button', { class: 'tmore', title: 'session actions', 'aria-label': 'session actions', onclick: ev => { ev.stopPropagation(); openMenu(ev, acts(ev.currentTarget)); } }, ico('dots', 16)));
+      h('div', { class: 'tt' }, FEAT.phonelist.lines(it, kind)));
     row._acts = acts;
     return Object.assign(row, { _key: [kind, it.name, it.pid].join(), _status: statusKey(it.claude) });
   };
@@ -884,7 +880,8 @@ function renderTermPanel(force) {
   syncPane();
   feat('termShown');
   if (!FEAT.railflat) return;
-  if (TERM.showList && PHONE_MQ.matches && (force || key !== TERM.rowsKey)) { TERM.rowsKey = key; renderSessionList(S3); }
+  const rowsKey = TERM.showList && PHONE_MQ.matches ? key + FEAT.phonelist.key(S3) : '';
+  if (rowsKey && (force || rowsKey !== TERM.rowsKey)) { TERM.rowsKey = rowsKey; renderSessionList(S3); }
   if (!force && key === TERM.listKey) return;
   TERM.listKey = key;
   const bar = $('#term-bar'); bar.innerHTML = '';

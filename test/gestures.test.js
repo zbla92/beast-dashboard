@@ -88,7 +88,7 @@ test('the row buttons come from the row menu, which cannot end a session', () =>
   assert.match(acts, /plusClaude/);
   assert.match(acts, /renameDialog/);
   assert.doesNotMatch(acts, /killSession|closeView/);
-  assert.match(app, /openMenu\(ev, acts\(ev\.currentTarget\)\)/);
+  assert.match(src, /el\._acts\(el\)/);
   assert.match(app, /row\._acts = acts;/);
   assert.match(app, /keepRows\(\$\('#term-list'\), rows\);\n  feat\('termRows'\);/);
 });

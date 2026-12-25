@@ -31,12 +31,12 @@
 .rage { flex: none; color: var(--dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .rrow .fp2-rail { position: relative; flex: none; display: grid; place-items: center; width: 14px; height: 14px; }
 .rrow .fp2-rail svg { width: 14px; height: 14px; }
-:is(.rrow, .titem) .fp2-ring:not(.full) .a { stroke: var(--dim); }
+.rrow .fp2-ring:not(.full) .a { stroke: var(--dim); }
 .rrow .fp2-dot { top: -1px; right: -1px; width: 6px; height: 6px; box-shadow: none; }
 .rsec { padding: 14px 8px 4px; color: var(--dim); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 
 .tcard { margin-bottom: 10px; padding: 4px; border: 1px solid var(--card-edge); border-radius: var(--r-lg); }
-.titem { gap: 13px; min-height: 58px; padding: 6px 0 6px 10px; border-radius: var(--r); }
+.titem { gap: 13px; height: 64px; padding: 0 12px 0 10px; border-radius: var(--r); }
 :is(.titem.need, .titem.st-working) { background: color-mix(in srgb, var(--st) 9%, transparent); }
 .titem.on { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .titem .rav, .titem .rav .av.sm { width: 30px; height: 30px; }
@@ -45,13 +45,14 @@
 .titem:not(.st-working) .rav .rdot { width: 11px; height: 11px; }
 .titem.st-working .rav .rdot { inset: -5px; }
 .titem .tt { flex: 1; min-width: 0; }
-.titem .tn { overflow: hidden; font-size: 16px; font-weight: 500; line-height: 21px; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
+.titem .tl { display: flex; align-items: center; gap: 8px; height: 21px; }
+.titem .tn { flex: 1; min-width: 0; overflow: hidden; font-size: 16px; font-weight: 500; line-height: 21px; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
 :is(.titem.need, .titem.st-working) .tn { font-weight: 600; }
-.titem .ts { display: flex; gap: 7px; overflow: hidden; color: var(--muted); font-size: 13px; line-height: 18px; white-space: nowrap; }
+.titem .ts { display: flex; gap: 7px; height: 19px; margin-top: 2px; overflow: hidden; color: var(--muted); font-size: 14px; line-height: 19px; white-space: nowrap; }
 .titem .ts em { min-width: 0; overflow: hidden; font-style: normal; text-overflow: ellipsis; }
 .titem .rst, .titem .rage { font-size: 13px; }
-.titem .fp2-rail { flex: none; }
-.titem .tmore { flex: none; display: grid; place-items: center; width: 44px; height: 46px; padding: 0; border: 0; background: none; color: var(--dim); cursor: pointer; }
+.titem .ts, .titem .tl { align-items: baseline; }
+.titem .rst.rplan { color: var(--signal); }
 
 @media (max-width: 900px) {
   .termpanel.showlist { background: transparent; box-shadow: none; }

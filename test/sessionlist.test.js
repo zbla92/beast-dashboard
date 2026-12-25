@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
-const app = read('app.js'), railflat = read('f-railflat.js');
+const app = read('app.js'), railflat = read('f-railflat.js'), phonelist = read('f-phonelist.js');
 const part = (from, to) => app.slice(app.indexOf(from), app.indexOf(to));
 const line = name => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 const fn = name => app.match(new RegExp(`^function ${name}\\(.*?^\\}$`, 'ms'))?.[0] || '';
@@ -40,7 +40,7 @@ const boot = ({ narrow = false } = {}) => {
   const h = part('const h = (tag', 'const esc =');
   const words = line('plural') + '\n' + part('const STATUS_WORDS', '// which Claude on a project');
   const kept = part('function syncChildren', 'const elapsedTxt');
-  vm.runInContext([h, words, kept, part("let railKey = ''", '// ---------- events ----------'), fn('renderSessionList'), railflat].join('\n'), ctx);
+  vm.runInContext([h, words, kept, part("let railKey = ''", '// ---------- events ----------'), fn('renderSessionList'), railflat, phonelist].join('\n'), ctx);
   const chat = (name, key, label = name) => ({ name, claude: { label, state: 'working', since: 1, status: { key, agents: 0, commands: 0, queued: 0 } } });
   return { ctx, rail, list, chat, show: (...sessions) => { ctx.S.runtime.sessions = sessions; vm.runInContext('renderRail()', ctx); } };
 };
@@ -116,7 +116,25 @@ test('a swiped row of the session list keeps its buttons through an update', () 
   assert.match(row.className, /st-permission.* gs-row/);
 });
 
+test('a new last message replaces only the text of that one row of the session list', () => {
+  const { ctx, list, chat } = boot({ narrow: true });
+  const draw = (...sessions) => { ctx.S.runtime.sessions = sessions; vm.runInContext('renderSessionList(termSessions())', ctx); };
+  const said = (name, lastMessage) => { const s = chat(name, 'done'); s.claude.lastMessage = lastMessage; return s; };
+  draw(said('claude-a', 'one'), said('claude-b', 'two'));
+  const [a, b] = list.children[0].children;
+  assert.strictEqual(b.querySelector('.tmore'), null);
+  const swiped = new El('div'); swiped.className = 'gs-acts'; b.append(swiped);
+  const inside = [...a.children], [icon, text] = b.children;
+  draw(said('claude-a', 'one'), said('claude-b', 'three'));
+  assert.deepStrictEqual(list.children[0].children, [a, b]);
+  assert.deepStrictEqual(a.children, inside);
+  assert.strictEqual(b.children[0], icon);
+  assert.notStrictEqual(b.children[1], text);
+  assert.strictEqual(b.children[2], swiped);
+  assert.match(b.children[1].outerHTML, /three/);
+});
+
 test('the session list is drawn only while it shows on a narrow screen', () => {
-  assert.match(app, /if \(TERM\.showList && PHONE_MQ\.matches && \(force \|\| key !== TERM\.rowsKey\)\) \{ TERM\.rowsKey = key; renderSessionList\(S3\); \}/);
+  assert.match(app, /const rowsKey = TERM\.showList && PHONE_MQ\.matches \? key \+ FEAT\.phonelist\.key\(S3\) : '';\n  if \(rowsKey && \(force \|\| rowsKey !== TERM\.rowsKey\)\) \{ TERM\.rowsKey = rowsKey; renderSessionList\(S3\); \}/);
   assert.match(app, /PHONE_MQ\.addEventListener\('change', \(\) => render\(\)\);/);
 });

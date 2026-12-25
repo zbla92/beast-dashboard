@@ -37,7 +37,7 @@ FEAT.gestures = (() => {
   const buttons = el => {
     const found = el.querySelector(':scope > .gs-acts');
     if (found) return found;
-    const acts = h('div', { class: 'gs-acts', role: 'group', 'aria-label': 'Session actions', onclick: ev => ev.stopPropagation() }, el._acts(el.querySelector('.tmore')).map(it =>
+    const acts = h('div', { class: 'gs-acts', role: 'group', 'aria-label': 'Session actions', onclick: ev => ev.stopPropagation() }, el._acts(el).map(it =>
       h('button', { type: 'button', 'aria-label': it.label, onclick: ev => { ev.stopPropagation(); shut(false); it.onclick(); } }, ico(it.icon, 18), h('span', null, it.short || it.label))));
     el.classList.add('gs-row');
     el.append(acts);
