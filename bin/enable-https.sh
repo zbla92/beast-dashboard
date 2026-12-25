@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # enable-https.sh — serve the dashboard on an HTTPS origin via `tailscale serve`:
 #
-#   https://<host>.<tailnet>.ts.net/        -> 127.0.0.1:8787   (dashboard)
+#   https://<host>.<tailnet>.ts.net/        -> 127.0.0.1:<port>   (dashboard; port in state/settings.json, else 8787)
 #
 # Why: service workers (push notifications, "Install app" on Android) need a secure origin, and so does the
 # clipboard API. Tailnet-only — tailscale serve is not Funnel, nothing is public.
@@ -22,8 +22,12 @@ if [ "${1:-}" = "off" ]; then
   if [ "$(uname)" = Darwin ]; then tailscale serve --https="$PORT" off; else sudo tailscale serve reset; fi
   echo "serve config removed"; exit 0
 fi
+dash="http://127.0.0.1:$(python3 -c 'import json,sys
+try: port = json.load(open(sys.argv[1]))["port"]
+except Exception: port = 8787
+print(port if isinstance(port, int) else 8787)' "$(dirname "$0")/../state/settings.json")"
 if [ "$(uname)" = Darwin ]; then
-  taken="$(tailscale serve status --json | python3 -c 'import json,sys; d=json.load(sys.stdin); p=d.get("Web",{}).get(sys.argv[1],{}).get("Handlers",{}).get("/",{}).get("Proxy",""); print("" if p in ("","http://127.0.0.1:8787") else p)' "$name:$PORT")"
+  taken="$(tailscale serve status --json | python3 -c 'import json,sys; d=json.load(sys.stdin); p=d.get("Web",{}).get(sys.argv[1],{}).get("Handlers",{}).get("/",{}).get("Proxy",""); print("" if p in ("",sys.argv[2]) else p)' "$name:$PORT" "$dash")"
   [ -z "$taken" ] || { echo "https port $PORT already serves $taken — pick another: BD_HTTPS_PORT=<port> $0"; exit 1; }
 else
   echo "==> checking HTTPS certificates for $name"
@@ -37,7 +41,7 @@ fi
 $S tailscale serve --https="$PORT" --set-path /term off >/dev/null 2>&1 || true
 echo "==> tailscale serve: / -> dashboard"
 # serve strips the mount path and prepends the target's path, and routes by Host header (the MagicDNS name)
-$S tailscale serve --bg --https="$PORT" --set-path / http://127.0.0.1:8787 >/dev/null
+$S tailscale serve --bg --https="$PORT" --set-path / "$dash" >/dev/null
 $S tailscale serve status
 url="https://$name/"; [ "$PORT" = 443 ] || url="https://$name:$PORT/"
 printf '\n\033[1;32m%s\033[0m  (open this on the phone + Mac; then Settings -> Push -> Enable on this device)\n' "$url"

@@ -440,3 +440,25 @@ describe('welcome-finish.sh', { concurrency: 4, skip }, () => {
     assert.equal(r.left, 0);
   });
 });
+
+describe('enable-https.sh', { concurrency: 4, skip: skip || (fs.existsSync('/usr/bin/python3') ? false : 'needs python3') }, () => {
+  it('serves the port of the settings, and 8787 without one', async t => {
+    const s = sandbox(t), app = path.join(s.dir, 'app'), web = proxy => JSON.stringify({ Web: { 'box.tail1.ts.net:8443': { Handlers: { '/': { Proxy: proxy } } } } });
+    for (const d of ['bin', 'state']) fs.mkdirSync(path.join(app, d), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, 'bin/enable-https.sh'), path.join(app, 'bin/enable-https.sh'));
+    fs.symlinkSync('/usr/bin/python3', path.join(s.fakes, 'python3'));
+    executable(path.join(s.fakes, 'tailscale'), '#!/bin/sh\necho "tailscale $*" >> "$CALLS"\ncase "$*" in "status --json") echo \'{"Self":{"DNSName":"box.tail1.ts.net."}}\' ;; "serve status --json") echo "$SERVED" ;; esac\n');
+    const enable = extra => s.run({ command: `bash '${app}/bin/enable-https.sh'`, SERVED: '{}', ...extra });
+    const target = r => r.called('tailscale').filter(c => c.includes('--bg')).map(c => c.split(' ').at(-1));
+    for (const [settings, port] of [[null, 8787], ['{', 8787], ['{"devRoot":"/x"}', 8787], ['{"port":4999}', 4999]]) {
+      if (settings) fs.writeFileSync(path.join(app, 'state/settings.json'), settings);
+      const r = await enable();
+      assert.equal(r.code, 0, r.out);
+      assert.deepEqual(target(r), [`http://127.0.0.1:${port}`], settings);
+    }
+    const again = await enable({ FAKE_OS: 'Darwin', SERVED: web('http://127.0.0.1:4999') });
+    assert.deepEqual([again.code, target(again)], [0, ['http://127.0.0.1:4999']], again.out);
+    const taken = await enable({ FAKE_OS: 'Darwin', SERVED: web('http://127.0.0.1:3000') });
+    assert.deepEqual([taken.code, target(taken)], [1, []], taken.out);
+  });
+});
