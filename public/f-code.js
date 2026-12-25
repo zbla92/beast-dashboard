@@ -1308,6 +1308,10 @@ FEAT.code = (() => {
       }
       const frame = h('iframe', { class: 'cv-iframe', src: url, title: 'Preview of port ' + s.port, sandbox: 'allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads' });
       D.frameBody.replaceChildren(frame);
+      D.frameWatch?.abort(); D.frameWatch = new AbortController();
+      document.addEventListener('securitypolicyviolation', ev => {
+        if (stamp.frame === key && frame.isConnected && /^(frame|connect)-src$/.test(ev.effectiveDirective)) frameNote(url, 'This preview opens in its own tab', 'The server sent the page on to another address, and only this server can be shown inside the page.');
+      }, { signal: D.frameWatch.signal });
       fetch(url, { mode: 'no-cors', signal: AbortSignal.timeout(5000) }).catch(() => {
         if (stamp.frame === key && frame.isConnected) frameNote(url, `Nothing answers on port ${s.port}`, 'The server may still be starting, or it may not serve pages.');
       });

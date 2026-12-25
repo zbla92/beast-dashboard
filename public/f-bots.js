@@ -84,7 +84,7 @@ FEAT.bots = (() => {
     try {
       const r = await api('specialists');
       V.list = r.specialists || []; V.ok = true;
-      await Promise.all(V.list.filter(valid).map(async p => { try { V.runs[p.name] = (await api('specialist/' + enc(p.name) + '?runs=' + RUNS_PER_BOT)).runs || []; } catch {} }));
+      if (UI.view === 'bots') await Promise.all(V.list.filter(valid).map(async p => { try { V.runs[p.name] = (await api('specialist/' + enc(p.name) + '?runs=' + RUNS_PER_BOT)).runs || []; } catch {} }));
     } catch { V.ok = false; }
     V.busy = false; V.at = Date.now();
     paint();
