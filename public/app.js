@@ -1145,8 +1145,8 @@ function renderRailFoot() {
     b.querySelector('b').style.width = Math.min(100, Math.max(2, v)) + '%'; b.querySelector('.rv').replaceChildren(...(bat && bt.ac ? [ico('zap', 11)] : []), v.toFixed(0) + '%');
   });
 }
-// Heavy processes: only when something keeps a core busy or holds a lot of memory. One row per process — what it is
-// (in words), its project, CPU as a share of the whole machine, memory, for how long, a tip when there's a known fix,
+// Heavy processes: only when something keeps a core or the GPU busy or holds a lot of memory. One row per process — what it is
+// (in words), its project, CPU as a share of the whole machine, memory, GPU, for how long, a tip when there's a known fix,
 // and Stop / Kill for your own processes.
 const fmtDur = ms => { const m = Math.round(ms / 60000); return m < 1 ? '<1 min' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : ''); };
 function hogsTile(s) {
@@ -1162,12 +1162,13 @@ function hogsTile(s) {
         h('div', { class: 'hog-bars' },
           h('span', { class: 'hog-m mono', title: `${x.cpu}% of one core = ${share.toFixed(0)}% of the whole CPU (${cores} threads)` }, h('span', { class: 'lbl' }, 'CPU'), h('span', { class: 'bar' }, h('b', { style: `width:${Math.max(2, share)}%` })), h('span', { class: 'val' }, x.cpu + '%')),
           h('span', { class: 'hog-m mono', title: 'resident memory' }, h('span', { class: 'lbl' }, 'RAM'), h('span', { class: 'bar mem' }, h('b', { style: `width:${Math.max(2, Math.min(100, x.rss / s.mem.total * 100))}%` })), h('span', { class: 'val' }, fmtB(x.rss))),
-          h('span', { class: 'hog-t mono dim' }, 'heavy ' + fmtDur(x.heavyFor) + ' · up ' + fmtDur(x.runningFor))),
+          x.gpu ? h('span', { class: 'hog-m mono', title: x.gpu.shared ? 'load of the whole GPU: several processes are on it and the driver does not say who uses how much' : 'share of the time the GPU is busy' + (x.gpu.ms >= 1000 ? ` · ${fmtDur(x.gpu.ms)} of GPU time since the dashboard first saw this process` : '') }, h('span', { class: 'lbl' }, 'GPU'), h('span', { class: 'bar gpu' }, h('b', { style: `width:${Math.max(2, Math.min(100, x.gpu.pct))}%` })), h('span', { class: 'val' }, x.gpu.pct + '%' + (x.gpu.shared ? ' shared' : ''))) : null,
+          h('span', { class: 'hog-t mono dim' }, 'heavy ' + fmtDur(x.heavyFor) + ' · up ' + fmtDur(x.runningFor) + (x.gpu?.ms >= 60000 ? ' · GPU time ' + fmtDur(x.gpu.ms) : ''))),
         x.tip ? h('div', { class: 'hog-tip' }, ico('bulb', 13), ' ', x.tip) : null),
       x.mine ? h('div', { class: 'hog-act' }, h('button', { class: 'btn sm ghost', title: 'ask it to stop (SIGTERM)', onclick: ev => { ev.stopPropagation(); killP(x, 'TERM'); } }, 'Stop'), h('button', { class: 'btn sm ghost danger', title: 'force-kill (SIGKILL)', onclick: ev => { ev.stopPropagation(); killP(x, 'KILL'); } }, 'Kill')) : null);
   });
   return h('div', { class: 'tile wfull hogs' + (hot ? ' is-hot' : ''), 'data-k': 'hogs' },
-    h('div', { class: 'k' }, h('span', null, hot ? [ico('flame', 13), ' '] : null, 'Heavy processes', h('span', { class: 'pill' }, list.length)), h('span', { class: 'dim', style: 'font-size:10.5px' }, 'keeping ≥1 core busy or holding ≥3 GB · 100% = one core')),
+    h('div', { class: 'k' }, h('span', null, hot ? [ico('flame', 13), ' '] : null, 'Heavy processes', h('span', { class: 'pill' }, list.length)), h('span', { class: 'dim', style: 'font-size:10.5px' }, 'keeping ≥1 core or half the GPU busy, or holding ≥3 GB · 100% = one core')),
     h('div', { class: 'hog-list' }, rows));
 }
 function drawSparks() {

@@ -336,6 +336,7 @@ input[type=checkbox] { accent-color: var(--accent); }
 .hog-m .bar b { display: block; height: 100%; border-radius: 3px; background: var(--amber); }
 .hog.hot .hog-m .bar b { background: var(--red); }
 .hog-m .bar.mem b { background: var(--indigo); }
+.hog-m .bar.gpu b { background: var(--green); }
 .hog-m .val { min-width: 52px; color: var(--text); }
 .hog-t { font-size: var(--fs-xs); font-family: var(--sans) !important; }
 .hog-tip { font-size: var(--fs-sm); color: var(--amber); background: color-mix(in srgb, var(--amber) 7%, transparent); border-radius: var(--r-sm); padding: 6px 10px; }
