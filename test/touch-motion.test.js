@@ -66,6 +66,13 @@ test('pressed rows, touch areas of 44 px and a fade that respects reduced motion
   assert.match(style, /prefers-reduced-motion: no-preference\) \{ \.fresh \{ animation: fresh \.16s/);
 });
 
+test('a wide screen gets a wallpaper that is already blurred, so nothing blurs the whole window', () => {
+  const glass = read('f-glass.css'), wide = glass.slice(glass.indexOf('@media (min-width: 901px) {'), glass.indexOf('@media (max-width: 1280px) and (min-width: 901px)', glass.indexOf('.maincol { position: fixed')));
+  assert.match(wide, /body::before \{[^}]*earth-soft\.jpg/);
+  assert.doesNotMatch(wide, /body::after|\.rail::before \{[^}]*backdrop-filter/);
+  assert.ok(fs.existsSync(path.join(pub, 'earth-soft.jpg')));
+});
+
 test('a narrow screen gets the smaller wallpaper', () => {
   assert.match(read('f-glass.css'), /@media \(max-width: 600px\) \{ body::before \{[^}]*earth-sm\.jpg/);
   assert.ok(fs.statSync(path.join(pub, 'earth-sm.jpg')).size < fs.statSync(path.join(pub, 'earth.jpg')).size * 0.6);

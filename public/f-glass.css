@@ -105,13 +105,9 @@ body.term-open .maincol { visibility: hidden; }
 @media (min-width: 901px) {
   #btn-settings { display: none; }
   html, body { height: 100%; overflow: hidden; }
-  body::after {
-    content: ""; position: fixed; z-index: -1; inset: var(--glass-gap); pointer-events: none;
-    background: var(--sheet);
-    backdrop-filter: blur(14px) saturate(45%); -webkit-backdrop-filter: blur(14px) saturate(45%);
-  }
+  body::before { background-image: linear-gradient(var(--sheet), var(--sheet)), url('earth-soft.jpg'); background-size: 100% 100%, auto 118lvh; background-position: 0 0, 76% 50%; background-blend-mode: normal, lighten; }
   .rail { left: var(--glass-gap); top: var(--glass-gap); bottom: var(--glass-gap); width: calc(var(--rail-w) - var(--glass-gap)); padding: 14px 10px 10px; background: transparent; border-right: 1px solid var(--line); }
-  .rail::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: rgba(170,175,185,.06); backdrop-filter: var(--blur-1); -webkit-backdrop-filter: var(--blur-1); }
+  .rail::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: rgba(170,175,185,.06); }
   .maincol { position: fixed; top: var(--glass-gap); right: var(--glass-gap); bottom: var(--glass-gap); left: var(--rail-w); margin: 0; min-height: 0; padding-bottom: 0; overflow-x: hidden; overflow-y: auto; }
   .top { height: 52px; padding: 0 16px 0 22px; gap: 12px; background: rgba(16,18,20,.42); border-bottom: 1px solid var(--line); box-shadow: var(--hl); backdrop-filter: var(--blur-1); -webkit-backdrop-filter: var(--blur-1); }
   .vtitle { min-width: 0; font-size: var(--fs-md); }
@@ -160,7 +156,8 @@ body.term-open .maincol { visibility: hidden; }
 @media (prefers-reduced-transparency: reduce) {
   :root { --sheet: #14151a; --glass-1: #14151a; --glass-2: #17191e; --glass-3: var(--glass-solid); --panel: #1c1e24; --panel2: #24262e; --panel3: #2c303a; --fill: #1f2127; --fill2: #272a32; --blur-1: none; --blur-2: none; --blur-3: none; --scrim: rgba(6,6,7,.82); }
   body::before { background-image: none; }
+  @media (min-width: 901px) { body::before { background-color: var(--sheet); } }
   .top { background: var(--glass-2); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .scrim { backdrop-filter: none; -webkit-backdrop-filter: none; }
-  body::after, .tabbar, .menu, .toast, .modal .box, .pal, .drawer.open, .rail::before { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .tabbar, .menu, .toast, .modal .box, .pal, .drawer.open { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
