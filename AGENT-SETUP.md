@@ -104,8 +104,9 @@ cd ~/beast-dash
 7. adds the ufw rule if both `tailscale` and `ufw` are present, and skips it with a message if not;
 8. prints which optional tools are missing and the URL.
 
-Steps 6 and 7 use `sudo`. If the agent session cannot sudo, run the rest and tell the user to run
-those two lines themselves — don't claim the install succeeded.
+Steps 6 and 7 use `sudo`. If the agent session cannot sudo, run `./install.sh --no-sudo`: it does the rest and
+prints a `run this yourself:` line for each of the two that is still needed. Tell the user to run those lines
+themselves — don't claim the install is complete before they have.
 
 On macOS run `./install-mac.sh` instead: it installs tmux and socat with Homebrew when missing, loads the
 launchd agent, registers the hooks and offers the agent rules. See [docs/guide/macos.md](docs/guide/macos.md).
@@ -222,6 +223,10 @@ On a Mac: `./install-mac.sh --update`. Run it from the folder the dashboard runs
 user to reload the dashboard page afterwards: Help opens on What's new, and Settings → How Claude
 works shows any agent rules set that is `absent` or `outdated`. Read [What's new](docs/guide/whats-new.md) first: an old
 install may still have the `beast-term` unit, which the installer removes.
+
+If the agent session cannot sudo, run `./install.sh --update --no-sudo` and pass each `run this yourself:` line on
+to the user. An update that starts from an `install.sh` without this flag can still stop at a sudo step after the
+pull: then run `./install.sh --no-sudo` once.
 
 An install older than 4.2.1 has no `--update` (its installer ignores the flag and pulls nothing). If
 `grep -q -- --update install.sh` fails, update it once with `git pull --ff-only && ./install.sh` in the folder

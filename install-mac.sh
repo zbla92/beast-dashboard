@@ -9,7 +9,12 @@
 #   ./install-mac.sh --keep       install here when the agent runs from another folder, keeping this folder's own state/
 #   ./install-mac.sh --uninstall  stop and remove the agents (state/ and the Claude hooks are left in place)
 set -euo pipefail
+unset CDPATH
 cd "$(dirname "$0")"
+for a; do
+  shift
+  [ "$a" = "--no-sudo" ] || set -- "$@" "$a"
+done
 log() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 has_state() { [ -n "$(find "$1/state" -mindepth 1 \( -name logs -o -name cmds -o -name exit \) -prune -o -type f -print 2>/dev/null | head -1)" ]; }
 [ "$(uname)" = Darwin ] || { echo "this is the macOS installer; on Linux run ./install.sh"; exit 1; }

@@ -8,8 +8,15 @@
 #   ./install.sh --move       install here when the service runs from another folder, and copy its state/ over
 #   ./install.sh --keep       install here when the service runs from another folder, keeping this folder's own state/
 #   ./install.sh --uninstall  stop and remove the services (state/ and the Claude hooks are left in place)
+#   ./install.sh --no-sudo    alone or with --update: print the commands that need sudo instead of running them
 set -euo pipefail
+unset CDPATH
 cd "$(dirname "$0")"
+NO_SUDO=""
+for a; do
+  shift
+  if [ "$a" = "--no-sudo" ]; then NO_SUDO=1; else set -- "$@" "$a"; fi
+done
 log() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 has_state() { [ -n "$(find "$1/state" -mindepth 1 \( -name logs -o -name cmds -o -name exit \) -prune -o -type f -print 2>/dev/null | head -1)" ]; }
 
@@ -28,6 +35,10 @@ SERVICE_REAL="$SERVICE_DIR"
 [ -z "$SERVICE_DIR" ] || SERVICE_REAL="$(cd "$SERVICE_DIR" 2>/dev/null && pwd -P || echo "$SERVICE_DIR")"
 OTHER_FOLDER=""
 [ -z "$SERVICE_DIR" ] || [ "$SERVICE_REAL" = "$(pwd -P)" ] || OTHER_FOLDER=1
+
+OWN_NODE=~/.local/share/beast-dash/node/bin
+NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || true)"
+if [ "${NODE_MAJOR:-0}" -lt 18 ] && [ -x "$OWN_NODE/node" ]; then export PATH="$OWN_NODE:$PATH"; fi
 
 if [ "${1:-}" = "--update" ]; then
   if [ -n "$OTHER_FOLDER" ]; then
@@ -60,7 +71,7 @@ if [ "${1:-}" = "--update" ]; then
   fi
   log "git pull --ff-only"
   git pull --ff-only || { echo "git pull --ff-only failed: ask the user. Do not reset or re-clone."; exit 1; }
-  BD_UPDATED=1 exec ./install.sh
+  BD_UPDATED=1 exec ./install.sh ${NO_SUDO:+--no-sudo}
 fi
 
 if [ -n "$OTHER_FOLDER" ] && has_state "$SERVICE_DIR"; then
@@ -116,6 +127,8 @@ node bin/agent-rules.js --ask || { rc=$?; [ "$rc" = 130 ] && exit 130; echo "age
 log "linger (the services keep running without an active login session)"
 if [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null || true)" = yes ]; then
   echo "  already on"
+elif [ -n "$NO_SUDO" ]; then
+  echo "  run this yourself: sudo loginctl enable-linger $USER"
 else
   sudo loginctl enable-linger "$USER"
 fi
@@ -124,8 +137,12 @@ if [ -n "${BD_UPDATED:-}" ]; then
   log "firewall: left as the install set it"
 elif command -v tailscale >/dev/null && command -v ufw >/dev/null; then
   log "ufw: allow everything in on tailscale0 (dashboard + project ports reachable from your devices)"
-  sudo ufw allow in on tailscale0 comment 'tailnet: beast-dash + dev ports' >/dev/null
-  sudo ufw status | grep -i tailscale0 || true
+  if [ -n "$NO_SUDO" ]; then
+    echo "  run this yourself: sudo ufw allow in on tailscale0 comment 'tailnet: beast-dash + dev ports'"
+  else
+    sudo ufw allow in on tailscale0 comment 'tailnet: beast-dash + dev ports' >/dev/null
+    sudo ufw status | grep -i tailscale0 || true
+  fi
 else
   log "no tailscale/ufw — skipping the firewall step (reach the dashboard over localhost or an SSH tunnel)"
 fi
