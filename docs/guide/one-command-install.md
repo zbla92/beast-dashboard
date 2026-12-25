@@ -31,7 +31,7 @@ except the parts in angle brackets.
 |---|---|---|
 | `BD_DIR` | `~/beast-dash` | the folder to install into |
 | `BD_REPO_URL` | the GitHub address of this repository | what to clone |
-| `BD_REF` | `main` | the branch or tag to clone |
+| `BD_REF` | `main` | the branch to clone. A tag works too but is for tests only: it leaves a detached HEAD, which has no upstream, so `--update` stops |
 | `BD_CLAUDE_BIN` | `claude` on PATH | the Claude Code program to use |
 | `BD_NO_CLAUDE=1` | off | plain questions (`node bin/welcome.js plain`) instead of the sign-in and the welcome chat |
 
@@ -41,10 +41,15 @@ except the parts in angle brackets.
    systemd nor macOS, a user without a service bus (`systemctl --user show-environment` fails, typical after `su`), or
    macOS without Homebrew: exit 3.
 2. **Existing install.** Linux: `WorkingDirectory` in `~/.config/systemd/user/beast-dash.service`. macOS:
-   `~/Library/LaunchAgents/com.beastdash.dash.plist`. When there is one, offer the update: `./install.sh --update` or
-   `./install-mac.sh --update` in that folder. Then exit. The welcome never starts and `state/` is not touched.
-3. **Folder.** `BD_DIR` does not exist, or is a clone of this repository without a service (an interrupted run): go on.
-   Anything else: exit 4.
+   `~/Library/LaunchAgents/com.beastdash.dash.plist`. When there is one, `state/welcome.json` in that folder decides:
+   - The folder is a clone and `appliedAt` is null: an earlier run stopped before the answers were applied. Say so and
+     go on with step 3 in that folder, whatever `BD_DIR` says.
+   - Otherwise offer the update: `./install.sh --update` or `./install-mac.sh --update` in that folder. After an update
+     that worked or was declined, run `bin/welcome-finish.sh` when steps are still pending, then exit. The welcome never
+     starts.
+   - An older install has no `state/welcome.json` and gets only the update.
+3. **Folder.** `BD_DIR` does not exist, or is a clone of this repository from an interrupted run: go on.
+   Anything else, or a path the service cannot run from: exit 4.
 4. **Needs**: git, curl, tmux, Node 18+, Claude Code, and on Linux linger. One table, one question.
    - Packages: `apt`, `dnf` or `pacman` with sudo on Linux, `brew` on macOS.
    - Node: the distro package when it is 18 or newer. Otherwise the official LTS tarball, checked against its
@@ -58,17 +63,18 @@ except the parts in angle brackets.
    If that fails or is declined, run `node bin/welcome.js plain </dev/tty` instead of the chat.
 7. **Welcome chat**, with the line below.
 8. **After Claude exits**, whatever happened in it: `node bin/welcome.js report`, then `bin/welcome-finish.sh` when
-   steps are pending. When `apply` never ran, say so and offer the plain questions.
+   steps are pending. When `appliedAt` is null, say so and offer the plain questions.
 
-Running it again is safe. An existing service goes to step 2, a half-finished run goes on where it stopped, and answers
-already given are offered as defaults.
+A step is pending here when `node bin/welcome.js report --json` lists it, so one that is already done is not offered
+again. Running it again is safe: a finished install goes to the update, a half-finished run goes on where it stopped, and
+answers already given are offered as defaults.
 
 ### The line that starts Claude Code
 
 Run in `BD_DIR`, with `claude` replaced by `BD_CLAUDE_BIN` when it is set:
 
 ```bash
-claude --model sonnet --permission-mode default --system-prompt-file bin/welcome-prompt.md --allowedTools "Bash(node bin/welcome.js:*),Read,Glob,Grep" -- "Start the <product> welcome." </dev/tty
+claude --model sonnet --permission-mode default --system-prompt-file bin/welcome-prompt.md --allowedTools "Bash(node bin/welcome.js:*)" -- "Start the <product> welcome." </dev/tty
 ```
 
 - The `--` is needed. `--allowedTools` takes a list, so without it the start message is read as one more tool name.
@@ -88,8 +94,9 @@ What the allow-list lets through (Claude Code 2.1.358):
 
 Claude Code checks each part of a compound command on its own, so the pattern adds nothing beyond `welcome.js`.
 Commands that Claude Code itself treats as read-only never ask, with or without the pattern. `Read`, `Glob` and `Grep`
-on the list also cover files outside `BD_DIR`; without them only files inside it are read without a question. Allow
-rules in the person's own Claude Code settings still apply.
+are left off the list on purpose: on it they would read any file on the machine without a question. Off it, files inside
+`BD_DIR` are still read without one and files outside it ask. Allow rules in the person's own Claude Code settings still
+apply.
 
 ### Exit codes
 
@@ -119,19 +126,40 @@ The exact wording. "Name" marks the lines that carry the product name.
 | Question | `Install what is missing? [y/N]` | |
 | Clone | `Downloading to ~/beast-dash` | |
 | Signed in | `Claude Code is signed in.` | |
-| Not signed in | `Claude Code is not signed in. It needs a paid Claude plan or an API key; the free plan does not work.` | |
+| Not signed in | `Claude Code is not signed in. It needs a paid Claude plan or an Anthropic Console account; the free plan does not work.` | |
+| Before the sign-in | `Ctrl+C skips the sign-in. For a Console account skip it, run claude auth login --console yourself, then run this command again.` | |
 | Sign-in failed | `Not signed in. Going on with plain questions; the dashboard offers the sign-in again.` | |
 | Before the chat | `Claude Code opens now. It may first ask for a theme and whether you trust this folder. If it then waits silently, type: start` | |
-| `apply` never ran | `The welcome stopped before it installed anything. Answer the questions here instead? [Y/n]` | |
+| `appliedAt` is null after the chat | `The welcome stopped before the setup was done. Answer the questions here instead? [Y/n]` | |
+| Unfinished install | `The setup in <folder> was not finished. Going on with it.` | |
 | Existing install | `<product> is already installed in <folder>.` | yes |
 | Update question | `Update now? [Y/n]` | |
 | Update declined | `To update later: cd <folder> && ./install.sh --update` | |
 | Finish, start | `These steps need your password. Each command is shown first.` | |
 | Finish, one step | `  sudo tailscale up --qr --timeout 300s` and then `Run it? [y/N]` | |
-| PATH | `To use claude in new terminals, add this to your shell profile: export PATH="$HOME/.local/bin:$PATH"` | |
+| Finish, before `https` | `First turn on HTTPS Certificates at https://login.tailscale.com/admin/dns.` | |
+| Finish, before `https` on Linux | `The next command uses sudo for tailscale cert and tailscale serve.` | |
+| Finish, a step failed | `That did not finish. To run it later:` and then the command | |
+| Finish, a step left out | `Skipped <id>: Tailscale is not installed.`, `Skipped a step that is not for a Mac: <id>` or `Skipped an unknown step: <id>` | |
+| Finish, the wait | `Waiting for <product> on http://<ip>:<port>`, and after 30 seconds `It does not answer there yet.` | yes |
+| PATH, claude | `To use claude in new terminals, add this to your shell profile: export PATH="$HOME/.local/bin:$PATH"` | |
+| PATH, Node from the tarball | `To use the bd-* commands in new terminals, add this to your shell profile: export PATH="$HOME/.local/share/beast-dash/node/bin:$PATH"` | |
+| PATH, both | `To use claude and the bd-* commands in new terminals, add this to your shell profile: export PATH="$HOME/.local/bin:$HOME/.local/share/beast-dash/node/bin:$PATH"` | |
 
 The columns of the needs table are 14 and 10 characters wide. The names in it are `git`, `curl`, `tmux`, `Node 18+`,
 `Claude Code` and `after logout`. On a Mac `./install.sh` reads `./install-mac.sh` in these lines and in the ones below.
+
+Lines that explain a failure, printed before its last line:
+
+| When | Line |
+|---|---|
+| Root | `The dashboard runs commands for your chats, so it must not run as root.` and `The new user needs sudo: usermod -aG sudo <name>  (on Fedora and Arch the group is wheel)` |
+| No Homebrew | `Homebrew is missing. Its own install command, and then the steps it prints at the end:` and that command |
+| No sudo | `There is no sudo here.` |
+| Exit 5 | `The commands to run by hand:` and one command per line; for Node without a distro package `install Node 18 or newer: https://nodejs.org/en/download` |
+| `apt-get update` failed | `The package lists could not be refreshed. Going on with the old ones.` |
+| Node download | `Downloading Node 24 from https://nodejs.org`, then `There is no Node download for this processor.`, `The list of Node downloads is not what was expected.`, `The checksum of the Node download is wrong, so it was not unpacked.` or `Node 24 does not run on this system.` |
+| `BD_CLAUDE_BIN` is not a program | `BD_CLAUDE_BIN must be the path of a program` |
 
 The last line of each failure:
 
@@ -143,8 +171,12 @@ The last line of each failure:
 | 3, system | `This needs Linux with systemd, or macOS. On WSL, turn systemd on first, then run this command again.` |
 | 3, Homebrew | `Install Homebrew with the command above, then run this command again.` |
 | 4 | `<folder> already has something else in it. Pick another folder: BD_DIR=~/another-folder, then run this command again.` |
+| 4, a path with spaces or special characters | `The service cannot run from '<folder>'. Pick a path without spaces and special characters: BD_DIR=~/another-folder, then run this command again.` |
 | 5 | `Run the commands above yourself, then run this command again.` |
-| 1 | `It stopped before it was done. Running this command again is safe and goes on from here.` |
+| 1, wrong repository | `BD_REPO_URL or BD_REF does not hold <product> with this installer. Correct it, then run this command again.` |
+| 1 and 130 | `It stopped before it was done. Running this command again is safe and goes on from here.` |
+| 1 and 130, in stage 3 | `To go on with these steps later: cd <folder> && bin/welcome-finish.sh` |
+| 2, in stage 3 | `No terminal to ask in. In a terminal: cd <folder> && bin/welcome-finish.sh` |
 
 ## Stage 2: `bin/welcome.js`
 
@@ -160,7 +192,8 @@ must not be able to do anything outside the key table.
 | `plain` | asks the same questions in the terminal, sets the same keys, then does `apply` and `report` |
 
 `facts`, `set`, `apply` and `report --json` print one JSON object on stdout and nothing else. Exit codes: 0 done, 1 it
-failed, 2 unknown command, key or value. A failure prints `{ "ok": false, "error": "<one sentence>" }`; a failed `apply`
+failed, 2 unknown command, key or value. Stopped by a signal: 130 for Ctrl+C, in `plain` and in `apply`, and in `apply`
+129 for a closed terminal and 143 for SIGTERM. `plain` exits 1 when the last question gets a no. A failure prints `{ "ok": false, "error": "<one sentence>" }`; a failed `apply`
 adds `"step"` (`install`, `wait` or `answers`) and `"log"`, the last lines of the installer.
 
 ### `facts`
@@ -184,7 +217,7 @@ adds `"step"` (`install`, `wait` or `answers`) and `"log"`, the last lines of th
   "service": { "installed": false, "running": false, "dir": null },
   "defaults": { "where": "server", "tailscale": "yes", "config": "recommended", "devRoot": "~/dev", "rules": "none", "voice": "no", "fastparts": "no", "https": "no" },
   "offered": ["where", "tailscale", "config", "devRoot", "rules", "voice"],
-  "welcome": { "version": 1, "answers": {}, "appliedAt": null, "pending": [], "failed": [] }
+  "welcome": { "version": 1, "answers": {}, "appliedAt": null, "pending": [], "manual": [], "failed": [] }
 }
 ```
 
@@ -198,12 +231,14 @@ adds `"step"` (`install`, `wait` or `answers`) and `"log"`, the last lines of th
 ### `set`
 
 Prints `{ "ok": true, "key": "where", "value": "server", "defaults": {}, "offered": [] }`, with `defaults` and `offered`
-as in `facts`, worked out again. An unknown key or value stores nothing.
+as in `facts`, worked out again. An unknown key or value stores nothing. `devRoot` also follows the rule of
+`POST /api/first-run/folder`: a file, or a missing folder outside home, is exit 2 with the
+reason. `plain` prints the reason and asks again. A stored answer that stops fitting later is kept and offered.
 
 | Key | Values | Default | What `apply` does with it |
 |---|---|---|---|
 | `where` | `server`, `own` | `server` when `ssh`, else `own` | nothing in settings: it picks defaults and the wording of the report |
-| `tailscale` | `yes`, `no` | `yes` for `server`, `no` for `own`; not offered when tailscale is up, which counts as `yes` | `yes`: pending steps `tailscale-install` when missing, `tailscale-up` when not up, `ufw-tailnet` when ufw is on. `no`: the report explains localhost and the SSH tunnel |
+| `tailscale` | `yes`, `no` | `yes` for `server`, `no` for `own`; not offered when tailscale is up, which counts as `yes` | `yes`: pending steps `tailscale-install` when missing, `tailscale-up` when not up, `ufw-tailnet` when ufw is on. On macOS there is no install or connect step: the manual step `tailscale-app` when not up. `no`: the report explains localhost and the SSH tunnel |
 | `config` | `minimal`, `recommended`, `custom` | `recommended` | `minimal`: nothing. `recommended`: `plans` and `autoResume` on, and `autoRestore` on for `server`. `custom`: the `feature.<id>` answers |
 | `devRoot` | an absolute path or one that starts with `~/` | the first of `folders`, else `~/dev` | `POST /api/first-run/folder` |
 | `feature.plans`, `feature.autoResume`, `feature.autoRestore` | `on`, `off` | `off` | `POST /api/setup/apply`, used only with `config` `custom` |
@@ -211,16 +246,18 @@ as in `facts`, worked out again. An unknown key or value stores nothing.
 | `rules` | a comma list of `dashboard`, `context`, `code`, or `none` | `none` | `POST /api/setup/apply`, once per set. It edits the person's `CLAUDE.md`, so it is always a question of its own with a plain yes |
 | `voice` | `yes`, `no` | `no`; offered with python3 | `yes`: `bin/setup-whisper.sh`, or a missing item without python3 |
 | `fastparts` | `yes`, `no` | `no`; offered with `cargo.ok` | `yes`: `bin/probe-mode.sh build` and `bin/recall-build.sh`. A running dashboard uses them after its next start |
-| `https` | `yes`, `no` | `no`; offered with tailscale `yes` | `yes`: pending step `https`, and the setting in the Tailscale admin console in the report |
+| `https` | `yes`, `no` | `no`; offered with tailscale `yes` | `yes`: pending step `https`, and the setting in the Tailscale admin console in the report. On macOS it is a manual step while Tailscale is not up |
 
 ### `apply`
 
-1. Runs `./install.sh --no-sudo`, or `./install-mac.sh`, with stdin closed. With a terminal on stdin the installer would
-   ask about the agent rules itself.
+1. Saves `state/welcome.json`, so a run that stops after this is known to be unfinished. Then runs
+   `./install.sh --no-sudo`, or `./install-mac.sh`, with stdin closed. With a terminal on stdin the installer would ask
+   about the agent rules itself.
 2. Waits until `http://127.0.0.1:<port>/api/state` answers.
 3. Applies the answers. Every request goes to `127.0.0.1` with the key from `bin/local-key.sh`.
-4. Runs the optional builds and records the pending steps. A build that fails is a missing item in the report, not a
-   failed `apply`.
+4. Records `appliedAt`, the pending and the manual steps.
+5. Runs the optional builds and records what failed. A build that fails is a missing item in the report, not a failed
+   `apply`.
 
 It can take longer than the two minutes Claude Code gives a command by default: the prompt asks for a Bash timeout of
 600000 ms. Running it twice gives the same result.
@@ -235,12 +272,22 @@ makes the server treat the install as an old one. It never sets `allowedPrefixes
   "url": "http://127.0.0.1:8787",
   "applied": ["devRoot", "feature.plans", "feature.autoResume"],
   "pending": ["tailscale-up", "ufw-tailnet"],
+  "manual": [],
   "failed": [{ "key": "voice", "error": "python3 could not make a virtual environment" }],
   "runYourself": ["sudo loginctl enable-linger me"]
 }
 ```
 
-`runYourself` holds the commands `install.sh --no-sudo` printed, without those a pending step covers.
+`runYourself` holds the commands `install.sh --no-sudo` printed, without those a pending step covers and without the ufw
+one when `state/welcome-ufw-done` exists.
+
+`manual` holds steps that only the person can do. `bin/welcome-finish.sh` does not read it and runs nothing for it; the
+report says what to do. It is always `[]` on Linux.
+
+| Id | When | What the report says |
+|---|---|---|
+| `tailscale-app` | macOS, `tailscale` `yes`, not up | install Tailscale from the App Store, open it and sign in |
+| `https` | macOS, `https` `yes`, Tailscale not up yet | after that: the setting in the admin console, then `bin/enable-https.sh` |
 
 ### The two endpoints
 
@@ -266,13 +313,18 @@ makes the server treat the install as an old one. It never sets `allowedPrefixes
   "answers": { "where": "server", "tailscale": "yes", "feature.plans": "on" },
   "appliedAt": "2026-01-31T12:00:00.000Z",
   "pending": ["tailscale-install", "tailscale-up"],
+  "manual": [],
   "failed": []
 }
 ```
 
-`answers` holds only keys and values from the table. `appliedAt` is null until `apply` finished. `pending` keeps the
-order of the table in stage 3. The file belongs to `bin/welcome.js`; `bin/welcome-finish.sh` only reads it, and `report`
-leaves out a pending step that is already done.
+`answers` holds only keys and values from the table. `appliedAt` is null until the dashboard has taken the
+answers; the builds come after it. `pending` keeps the order of the table in stage 3. Only `bin/welcome.js` writes the
+file, and `report` leaves out a pending or manual step that is already done.
+
+`state/welcome-ufw-done` is an empty file that says the `ufw-tailnet` command succeeded, because reading the ufw rules
+needs root. Only `bin/welcome-finish.sh` makes it. While it exists, `apply` and `report` leave `ufw-tailnet` out of
+`pending`. `bin/welcome.js` has no command that marks a step as done, so the welcome chat cannot do it.
 
 ### The conversation
 
@@ -304,12 +356,13 @@ Five parts, always in this order, with these headings:
 | `Set up` | `done: [text]` | what was installed and turned on |
 | `Waiting for your password` | `pending: [{ id, command }]` | the steps stage 3 runs |
 | `Still missing` | `missing: [{ id, lose, add }]` | what you lose without it, and how to add it later |
-| `Next` | `next: [text]` | open the link; the dashboard goes through sign-in, projects, first chat and phone |
+| `Next` | `manual: [{ id, text }]` and `next: [text]` | first the manual steps, then: open the link; the dashboard goes through sign-in, projects, first chat and phone |
 
 An empty part says `Nothing.` Ids in `missing`:
 
 | Id | Without it |
 |---|---|
+| `hooks` | the dashboard does not learn the state of the chats. Only when a login's Claude Code `settings.json` could not be read, for example because it is not valid JSON: the report names the file, says it was left untouched, and gives the `node <folder>/bin/install-hooks.js` command to run after fixing it. The install finishes without the hooks |
 | `tailscale` | no phone; when it is installed but not connected, the report says that |
 | `https` | no push notifications. A setting in the Tailscale admin console that no script can change, then `bin/enable-https.sh` |
 | `socat` | dev servers are not reachable from other devices |
@@ -325,20 +378,27 @@ A `failed` build is listed under `python3` or `cargo` with its error, and a decl
 
 ## Stage 3: `bin/welcome-finish.sh`
 
-For each id in `pending`: print the exact command, ask on `/dev/tty`, run it there. An id that is not in this table is
-ignored with a warning.
+For each id in `pending` of `node bin/welcome.js report --json`: print the exact command, ask on `/dev/tty`, run it
+there. An id that is not in this table is ignored with a warning. Exit codes: 0 done, also when a step was declined or
+failed, 1 anything else, 2 no terminal, 130 interrupted.
 
 | Id | Command |
 |---|---|
 | `tailscale-install` | `curl -fsSL https://tailscale.com/install.sh \| sh` |
 | `tailscale-up` | `sudo tailscale up --qr --timeout 300s`; after a timeout it prints how to run it later |
-| `ufw-tailnet` | `sudo ufw allow in on tailscale0 comment 'tailnet: beast-dash + dev ports'` |
+| `ufw-tailnet` | `sudo ufw allow in on tailscale0 comment 'tailnet: beast-dash + dev ports'`; when it succeeds, the marker `state/welcome-ufw-done` |
 | `https` | `bin/enable-https.sh`, after a reminder about the admin console setting |
 
 Then it waits up to 30 seconds for the dashboard to listen on the new tailnet address, which the server checks every 15
 seconds, and prints `node bin/welcome.js report`.
 
-On macOS the Tailscale script only opens the App Store page.
+On macOS the Tailscale script only opens the App Store page, so `tailscale-install` and `tailscale-up` are never pending
+there. `apply` records the manual step `tailscale-app` instead, and this stage runs nothing for it.
+
+## `install.sh`
+
+When `node` is missing or older than 18 and the tarball Node of stage 1 is there, `install.sh` puts that folder first in
+its PATH, also for `--update` typed by hand.
 
 ## `install.sh --no-sudo`
 
