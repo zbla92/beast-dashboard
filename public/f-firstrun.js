@@ -92,7 +92,7 @@ FEAT.firstrun = (() => {
   function card(steps) {
     const all = steps.every(s => s.done), at = D.change ? 1 : steps.findIndex(s => !s.done);
     return h('section', { class: 'fr-card' },
-      h('div', { class: 'fr-top' }, h('h2', null, all ? 'All set' : 'Set up Beast Dash'), h('span', { class: 'sp' }), all ? null : button('Skip setup', finish, 'btn sm ghost')),
+      h('div', { class: 'fr-top' }, h('h2', null, all ? 'All set' : 'Set up Beast Code'), h('span', { class: 'sp' }), all ? null : button('Skip setup', finish, 'btn sm ghost')),
       h('ol', { class: 'fr-list' }, ...steps.map((s, i) => row(s, i, i === at))),
       all ? h('div', { class: 'fr-row fr-end' }, button('Open Mission Control', finish)) : null);
   }

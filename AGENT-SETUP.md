@@ -1,6 +1,6 @@
-# Setting up Beast Dash — instructions for an agent
+# Setting up Beast Code — instructions for an agent
 
-You are installing Beast Dash on the machine it will run on (the **dev server**), for a user who
+You are installing Beast Code on the machine it will run on (the **dev server**), for a user who
 will open it from another machine (laptop/phone). Read this whole file first, then work top to
 bottom and verify after every step. Do not skip the verification lines — most of what goes wrong
 here fails silently (a service that restarts in a loop, a hook that never fires).
@@ -185,7 +185,7 @@ The format and commands are in [docs/guide/plans.md](docs/guide/plans.md).
 
 ## Agent rules (optional)
 
-Beast Dash does not tell agents how to work. [docs/guide/agent-rules.md](docs/guide/agent-rules.md) has
+Beast Code does not tell agents how to work. [docs/guide/agent-rules.md](docs/guide/agent-rules.md) has
 three opt-in sets for the user's personal `~/.claude/CLAUDE.md`:
 
 - `dashboard` — how agents use the dashboard: upload folders, plans, starting other chats, background

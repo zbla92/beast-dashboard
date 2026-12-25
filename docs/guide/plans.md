@@ -1,7 +1,7 @@
 # Plans
 
 A plan is a multi-step piece of work an agent runs across sessions: phases, tasks, what is next and
-what waits on you. Beast Dash keeps plans **outside your repos** and shows them live on every
+what waits on you. Beast Code keeps plans **outside your repos** and shows them live on every
 session.
 
 ![A chat with the Plans panel and an open question](../screenshots/plan-panel.png)

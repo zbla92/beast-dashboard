@@ -157,11 +157,11 @@ systemctl --user --no-pager status beast-dash.service | head -5 || true
 if command -v tailscale >/dev/null; then
   IP="$(tailscale ip -4 2>/dev/null | head -1 || true)"
   NAME="$(tailscale status --json 2>/dev/null | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{console.log(JSON.parse(d).Self.DNSName.replace(/\.$/,""))}catch{console.log("")}})')"
-  printf '\n\033[1;32mBeast Dash: http://%s:%s\033[0m' "${IP:-127.0.0.1}" "$PORT"
+  printf '\n\033[1;32mBeast Code: http://%s:%s\033[0m' "${IP:-127.0.0.1}" "$PORT"
   [ -n "$NAME" ] && printf '   (also http://%s:%s)' "$NAME" "$PORT"
   printf '\n\n'
 else
-  printf '\n\033[1;32mBeast Dash: http://127.0.0.1:%s\033[0m   (from another machine: ssh -L %s:localhost:%s <server>)\n\n' "$PORT" "$PORT" "$PORT"
+  printf '\n\033[1;32mBeast Code: http://127.0.0.1:%s\033[0m   (from another machine: ssh -L %s:localhost:%s <server>)\n\n' "$PORT" "$PORT" "$PORT"
 fi
 DEV_CHECK="$(node -e "const s=require('./lib/settings').get(),d=require('./lib/discovery');d.scan().then(p=>console.log(s.firstRun?'first':d.devRootIssue(s.devRoot,p.length)||'ok',s.devRoot))" || true)"
 case "$DEV_CHECK" in

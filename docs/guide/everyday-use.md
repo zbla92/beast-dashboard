@@ -5,7 +5,7 @@ skip it until you miss something. The same help is in the app: press **?**.
 
 ## What it is
 
-Beast Dash runs your Claude Code chats on a machine that stays on, and shows them on your laptop and your phone. A chat
+Beast Code runs your Claude Code chats on a machine that stays on, and shows them on your laptop and your phone. A chat
 keeps working when you close the laptop. When it needs you, your phone tells you.
 
 Four words cover most of it:

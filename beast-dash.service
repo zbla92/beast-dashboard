@@ -1,5 +1,5 @@
 [Unit]
-Description=Beast Dash — dev dashboard (projects, processes, docker, tunnels)
+Description=Beast Code — dev dashboard (projects, processes, docker, tunnels)
 After=network-online.target tailscaled.service docker.service
 Wants=network-online.target
 

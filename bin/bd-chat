@@ -7,10 +7,10 @@ const localtoken = require('../lib/localtoken');
 
 const USAGE = `usage: bd-chat new [--cwd <folder>] [--account personal|company|<id>] [--json] (<message> | - | --empty)
 
-Starts a new Beast Dash chat session through the running dashboard, so it shows up as a chat
+Starts a new Beast Code chat session through the running dashboard, so it shows up as a chat
 in the UI. The message is the chat's first prompt; "-" reads it from stdin.
 
-  --cwd       folder the chat works in (default: the current folder); must be inside the dev folder or the Beast Dash folder
+  --cwd       folder the chat works in (default: the current folder); must be inside the dev folder or the Beast Code folder
   --account   Claude login to use (default: the one this shell runs under)
   --empty     open the chat without a first message
   --json      print the dashboard's answer as JSON

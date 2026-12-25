@@ -71,7 +71,7 @@ plan.md, at the path from plan path. Add phases and task cards by hand, then run
 - [ ] T1 Title · Opus
   The task card, indented by two spaces: goal, files it owns, files it must not touch, the command that must pass.
 
-Task status changes only through the commands above. Full format: docs/guide/plans.md in the Beast Dash repo.
+Task status changes only through the commands above. Full format: docs/guide/plans.md in the Beast Code repo.
 `;
 
 const SETTINGS_FILE = path.join(__dirname, '..', 'state', 'settings.json');

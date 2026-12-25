@@ -6,7 +6,7 @@
 #   beast.30s.sh   (the "30s" in the name is the refresh interval) and chmod +x it.
 # Set BEAST_URL to your dashboard's HTTPS address (tailscale serve), e.g. https://myserver.tailxxxx.ts.net — required.
 # If your dashboard pairs devices, run it once in a terminal: BEAST_URL=<address> ./beast.30s.sh pair <code>
-# <xbar.title>Beast Dash</xbar.title>
+# <xbar.title>Beast Code</xbar.title>
 # <xbar.desc>Claude sessions that need you</xbar.desc>
 URL="${BEAST_URL:-}"
 [ -n "$URL" ] || { echo "✦ ?"; echo "---"; echo "set BEAST_URL in this script (your dashboard URL) | color=red"; exit 0; }
@@ -24,7 +24,7 @@ os.replace(sys.argv[1]+".new",sys.argv[1]); print("paired")' "$TOKEN")
 fi
 auth=""; [ -r "$TOKEN" ] && auth="header = \"Authorization: Bearer $(cat "$TOKEN")\""
 j="$(curl -K <(printf '%s\n' "$auth") -s -m 4 "$URL/api/badge")" || { echo "✦ –"; echo "---"; echo "dashboard unreachable | color=red"; exit 0; }
-case "$j" in *'"pair":true'*) echo "✦ –"; echo "---"; echo "not paired: run this script with pair <code> | color=red"; echo "Open Beast Dash | href=$URL/"; exit 0;; esac
+case "$j" in *'"pair":true'*) echo "✦ –"; echo "---"; echo "not paired: run this script with pair <code> | color=red"; echo "Open Beast Code | href=$URL/"; exit 0;; esac
 need=$(echo "$j" | python3 -c 'import json,sys; print(json.load(sys.stdin)["need"])' 2>/dev/null || echo "?")
 work=$(echo "$j" | python3 -c 'import json,sys; print(json.load(sys.stdin)["working"])' 2>/dev/null || echo "?")
 cost=$(echo "$j" | python3 -c 'import json,sys; print("$%.0f" % json.load(sys.stdin)["today"])' 2>/dev/null || echo "")
@@ -42,4 +42,4 @@ for s in d["needList"]:
 if d.get("crashes"): print("▶ %d dev server(s) died | color=red href=%s/" % (d["crashes"], u))
 ' "$URL"
 echo "---"
-echo "Open Beast Dash | href=$URL/"
+echo "Open Beast Code | href=$URL/"

@@ -1,6 +1,6 @@
 {
-  "name": "Beast Dash",
-  "short_name": "Beast",
+  "name": "Beast Code",
+  "short_name": "Beast Code",
   "description": "Dev dashboard — projekti, procesi, docker, tuneli i tmux terminali na beastu",
   "start_url": "/",
   "scope": "/",

@@ -18,7 +18,7 @@ features that are gone (from before 4.0) stay in the file and are ignored:
 | `autoRestore` | `false` | bring Claude sessions back automatically after a reboot |
 | `autoResume` | `false` | a chat that hits a usage limit sends "continue" a minute after the limit resets |
 | `claudeAutoUpdate` | `true` | update Claude Code hourly; off shows an Update button in Mission Control instead |
-| `dashUpdate` | `true` | ask GitHub once an hour for a new Beast Dash release and show a window with **Update now** — see [Update](install.md#update); `false` sends nothing |
+| `dashUpdate` | `true` | ask GitHub once an hour for a new Beast Code release and show a window with **Update now** — see [Update](install.md#update); `false` sends nothing |
 | `chatAutoUpgrade` | `true` | move chats to a new Claude Code build once it passes the test start |
 | `hiddenNav` | `[]` | sidebar items to hide: `code`, `bots`, `downloads` |
 | `accountLabels` | `{personal: 'Personal', company: 'Company'}` | display names of the two Claude logins (`~/.claude`, `~/.claude-company`), and of any other login by its id, Codex ones too |
@@ -88,7 +88,7 @@ in `/api/state` says which path is live.
 
 ## Project icons
 
-Every project and every org folder gets a tile. Beast looks for an icon in the project itself, in this
+Every project and every org folder gets a tile. Beast Code looks for an icon in the project itself, in this
 order: the `expo.icon` of `app.json`, `app/icon.(png|svg)` and `app/favicon.ico` (Next.js), a
 `favicon*` / `icon*` / `apple-touch-icon*` / `logo*` file under `public/` or `static/`, `assets/icon.png`,
 `src/assets/`, and finally the Android (`mipmap-xxxhdpi/ic_launcher.png`) or iOS (`AppIcon.appiconset`)

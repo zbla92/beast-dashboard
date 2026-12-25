@@ -1,6 +1,6 @@
 # macOS
 
-Beast Dash runs on a Mac as well as on Linux. The dashboard, chats, Claude sessions, git and plans are the same
+Beast Code runs on a Mac as well as on Linux. The dashboard, chats, Claude sessions, git and plans are the same
 code; only the parts that read the machine or manage services differ.
 
 ## Install

@@ -1,13 +1,13 @@
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(refresh().catch(() => {})); });
 self.addEventListener('activate', e => e.waitUntil(Promise.all([self.clients.claim(), current().then(c => prune(c && c.v)).catch(() => {})])));
 self.addEventListener('push', e => {
-  let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'Beast Dash', body: e.data ? e.data.text() : '' }; }
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'Beast Code', body: e.data ? e.data.text() : '' }; }
   // quick replies straight from the notification (Chrome/Android/macOS show them; iOS ignores `actions` and just opens)
   const actions = d.kind === 'permission' ? [{ action: 'allow', title: 'Allow' }, { action: 'deny', title: 'Deny' }, { action: 'open', title: 'Open' }]
     : d.kind === 'done' ? [{ action: 'go', title: 'Yes, go on' }, { action: 'open', title: 'Open' }]
     : d.kind === 'plan' ? [{ action: 'archive', title: 'Archive' }, { action: 'keep', title: 'Keep open' }]
     : d.session ? [{ action: 'open', title: 'Open' }] : [];
-  e.waitUntil(self.registration.showNotification(d.title || 'Beast Dash', { body: d.body || '', tag: d.tag || 'beast', renotify: true, icon: '/icon-192.png', badge: '/icon-192.png', actions, data: { url: d.url || '/', session: d.session || null, since: d.since ?? null, plan: d.plan || null } }));
+  e.waitUntil(self.registration.showNotification(d.title || 'Beast Code', { body: d.body || '', tag: d.tag || 'beast', renotify: true, icon: '/icon-192.png', badge: '/icon-192.png', actions, data: { url: d.url || '/', session: d.session || null, since: d.since ?? null, plan: d.plan || null } }));
 });
 const post = (path, body) => fetch('/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 self.addEventListener('notificationclick', e => {

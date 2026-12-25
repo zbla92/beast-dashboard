@@ -55,7 +55,7 @@ function prefsBlock(prefs) {
   return [
     MARKS.prefs.start,
     '## Preferences',
-    'Set in Beast Dash → Settings → How Claude works. Change them there; this block is rewritten when they change.',
+    'Set in Beast Code → Settings → How Claude works. Change them there; this block is rewritten when they change.',
     ...lines.map(l => `- ${l}`),
     MARKS.prefs.end,
   ].join('\n');
@@ -242,7 +242,7 @@ function linkInstall({ home, settings, log = () => {} }) {
 function linkRemove({ home, settings, log = () => {} }) {
   return linkTargets(home, settings).map(t => {
     const state = linkState(t);
-    if (state === 'conflict' || state === 'outdated') log(`left alone ${t.file}: it is not the link Beast Dash made`);
+    if (state === 'conflict' || state === 'outdated') log(`left alone ${t.file}: it is not the link Beast Code made`);
     const written = state === 'current' && relink(t, () => fs.unlinkSync(t.file), log);
     if (written) log(`unlinked ${t.link} ${t.file}`);
     return { login: t.login, link: t.link, file: t.file, state, written };

@@ -140,9 +140,9 @@ test('background work does not count as needing the user, in the title and on th
   const showNeed = app.match(/^function showNeed[\s\S]*?^}$/m)[0];
   vm.runInNewContext(`${line('needCount')}\n${line('titleOf')}\n${showNeed}\nshowNeed(needCount()); showNeed(0);`, ctx);
   assert.deepStrictEqual(calls, [3, 'clear']);
-  assert.strictEqual(ctx.document.title, 'Beast Dash');
+  assert.strictEqual(ctx.document.title, 'Beast Code');
   vm.runInNewContext(`${line('needCount')}\n${line('titleOf')}\n${showNeed}\nshowNeed(needCount());`, { ...ctx, navigator: {} });
-  assert.strictEqual(ctx.document.title, '(3) Beast Dash');
+  assert.strictEqual(ctx.document.title, '(3) Beast Code');
 });
 
 test('no view keeps its own status words or uses a removed helper', () => {

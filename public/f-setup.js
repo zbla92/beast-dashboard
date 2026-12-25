@@ -2,7 +2,7 @@
 FEAT.setup = (() => {
   const TITLE = 'How Claude works';
   const SETS = [
-    ['dashboard', 'Dashboard', 'How an agent works with Beast Dash: uploads, plans, other chats, bots, secrets.'],
+    ['dashboard', 'Dashboard', 'How an agent works with Beast Code: uploads, plans, other chats, bots, secrets.'],
     ['context', 'Context', 'Who does what, and when to clear the context.'],
     ['code', 'Code', 'How to write code: match the repo, comments, commits, checks.'],
     ['prefs', 'Preferences', 'The choices below, written as rules. Kept up to date when you change them.'],

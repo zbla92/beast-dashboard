@@ -1,5 +1,5 @@
 [Unit]
-Description=Beast Dash — Whisper speech-to-text on the GPU (on demand: started by beast-dash, exits 1 min after the last use)
+Description=Beast Code — Whisper speech-to-text on the GPU (on demand: started by beast-dash, exits 1 min after the last use)
 After=network.target
 
 [Service]

@@ -1,4 +1,4 @@
-# Beast Dash documentation
+# Beast Code documentation
 
 **Read [the guide](everyday-use.md).** Ten minutes: the first run, chats, changes and undo, plans, bots and the phone.
 That is all you need.

@@ -74,7 +74,7 @@ test('a push arrives encrypted, with the headers Apple wants and nothing readabl
   assert.deepStrictEqual(apns.subscribe(d), { ok: true, count: 1 });
   assert.deepStrictEqual(await apns.notify(DATA), { sent: 1, dropped: 0 });
   const [{ headers, body }] = a.got, p = JSON.parse(body);
-  assert.deepStrictEqual(p.aps, { alert: { title: 'Beast Dash', body: 'Open the app' }, sound: 'default', 'mutable-content': 1 });
+  assert.deepStrictEqual(p.aps, { alert: { title: 'Beast Code', body: 'Open the app' }, sound: 'default', 'mutable-content': 1 });
   assert.deepStrictEqual(Object.keys(p), ['aps', 'e']);
   assert.strictEqual(open(d.key, p.e), JSON.stringify(DATA));
   assert.ok(!body.includes('demo-app'));

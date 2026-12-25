@@ -10,7 +10,7 @@ const ROOT = path.join(__dirname, '..');
 const TOOLS = ['bash', 'basename', 'dirname', 'sed', 'head', 'find', 'mkdir', 'rm', 'grep'];
 const LINGER = '  run this yourself: sudo loginctl enable-linger tester';
 const UFW = "  run this yourself: sudo ufw allow in on tailscale0 comment 'tailnet: beast-dash + dev ports'";
-const LINK = /Beast Dash: http:\/\/100\.64\.0\.1:4999/;
+const LINK = /Beast Code: http:\/\/100\.64\.0\.1:4999/;
 
 const FAKES = {
   sudo: '[ -z "$SUDO_FAILS" ] || { echo "sudo: a password is required" >&2; exit 1; }',

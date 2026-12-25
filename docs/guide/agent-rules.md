@@ -2,7 +2,7 @@
 
 The dashboard shows what your agents do. It does not tell them how to work. Those rules belong in Claude Code's
 personal memory file, `~/.claude/CLAUDE.md`, which every session on every project reads. The `CLAUDE.md` in this repo
-does not do that job: it applies only when an agent works on Beast Dash itself.
+does not do that job: it applies only when an agent works on Beast Code itself.
 
 This page has three ready sets, and a fourth that is written from your preferences ([below](#the-prefs-set)). Each one
 is optional, and nothing is added unless you say yes. In the dashboard, **Settings → How Claude works** shows the state of every
@@ -57,7 +57,7 @@ replaced. By hand: `node bin/agent-rules.js --link` and `--unlink`.
 
 ```markdown
 <!-- beast-dash agent rules -->
-## Working with Beast Dash
+## Working with Beast Code
 
 ### Uploaded files
 - Files the user uploads land in `.pasted` inside the dev folder, one subfolder per project.
@@ -184,7 +184,7 @@ it; a file without it is left alone. With the defaults it reads:
 ```markdown
 <!-- beast-dash prefs -->
 ## Preferences
-Set in Beast Dash → Settings → How Claude works. Change them there; this block is rewritten when they change.
+Set in Beast Code → Settings → How Claude works. Change them there; this block is rewritten when they change.
 - On a plan, stop after each finished task: mark it in the plan, report in a few lines and tell the user to clear and continue from the plan.
 - When a task doesn't name a model, start subagents with `model: "sonnet"`.
 <!-- /beast-dash prefs -->

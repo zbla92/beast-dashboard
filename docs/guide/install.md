@@ -7,7 +7,7 @@ You run one or more **Claude Code** sessions on it and want to see at a glance w
 doing, answer a permission prompt from the phone, check a diff, and get a push when an agent is
 done — without opening a laptop or juggling SSH windows.
 
-If that is you, Beast Dash is the page you leave open.
+If that is you, Beast Code is the page you leave open.
 
 ## Requirements
 
@@ -46,7 +46,7 @@ curl -fsSL https://raw.githubusercontent.com/zbla92/beast-dashboard/main/bootstr
 ```
 
 1. It lists what is missing (git, curl, tmux, Node, Claude Code) and asks before it installs anything.
-2. It downloads Beast Dash to `~/beast-dash` and signs in to Claude Code if needed.
+2. It downloads Beast Code to `~/beast-dash` and signs in to Claude Code if needed.
 3. Claude Code opens in your terminal and asks a few short questions: server or your own computer, Tailscale or not,
    how much to turn on, where your code is. Then it installs and tells you what is still missing.
 4. After you type `/exit`, the steps that need your password run one by one, each shown first, and you get your link.
@@ -102,7 +102,7 @@ Then put `myserver` into `sshHost` (and `youruser` into `sshUser`) in ⚙ Settin
 a machine that is not the author's: what to ask the user first, the access model, every step with
 its verification, and what to say when something is missing. Point your agent at it:
 
-> Read AGENT-SETUP.md in this repo and install Beast Dash on this machine.
+> Read AGENT-SETUP.md in this repo and install Beast Code on this machine.
 
 ## Update
 

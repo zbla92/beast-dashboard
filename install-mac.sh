@@ -141,10 +141,10 @@ log "status"
 launchctl print "gui/$(id -u)/com.beastdash.dash" 2>/dev/null | grep -E '^\s*(state|pid) =' || echo "  not running — see $LOGS/dash.log"
 if command -v tailscale >/dev/null; then
   IP="$(tailscale ip -4 2>/dev/null | head -1 || true)"
-  printf '\n\033[1;32mBeast Dash: http://%s:%s\033[0m\n' "${IP:-127.0.0.1}" "$PORT"
+  printf '\n\033[1;32mBeast Code: http://%s:%s\033[0m\n' "${IP:-127.0.0.1}" "$PORT"
   echo "For push on your phone, run bin/enable-https.sh."
 else
-  printf '\n\033[1;32mBeast Dash: http://127.0.0.1:%s\033[0m\n' "$PORT"
+  printf '\n\033[1;32mBeast Code: http://127.0.0.1:%s\033[0m\n' "$PORT"
 fi
 echo "A MacBook sleeps when the lid closes, and the agents stop with it. Keep it open or on a display while they work."
 echo

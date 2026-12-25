@@ -18,7 +18,7 @@ const HELP = [
       {
         h: 'What a plan is',
         md: [
-          'A plan is a piece of work too big for one chat: phases, tasks with a task card each, a **Next** note and the questions **waiting on you**. Claude writes it, works through it across sessions and `/clear`s, and Beast Dash shows its progress live.',
+          'A plan is a piece of work too big for one chat: phases, tasks with a task card each, a **Next** note and the questions **waiting on you**. Claude writes it, works through it across sessions and `/clear`s, and Beast Code shows its progress live.',
           '',
           '- Plans are off until you turn on **Settings → Plans**. That links the `plan` command into `~/.local/bin` and adds a SessionStart hook to Claude Code\'s settings. Turning it off removes both and hides plans in the UI.',
           '- When an agent should make a plan (more than about 3 tasks, parallel agents) is up to your agent rules in `CLAUDE.md`. **Settings → How Claude works** adds them and sets when a chat on a plan stops to clear.',
@@ -367,7 +367,7 @@ const HELP = [
       {
         h: 'What a checkpoint is',
         md: [
-          'When a turn edits files, Beast Dash snapshots the working tree of the repos the session was editing, up to six. The snapshot is made of git objects and creates no branch, tag or ref in your repos.',
+          'When a turn edits files, Beast Code snapshots the working tree of the repos the session was editing, up to six. The snapshot is made of git objects and creates no branch, tag or ref in your repos.',
           '',
           'Under the turn the chat shows a line like *3 files changed +42 −7* with **Diff** and **Undo**. *Changes by turn…* in the session menu lists every checkpoint of the session.',
         ].join('\n'),
@@ -693,7 +693,7 @@ const HELP = [
     id: 'accounts',
     title: 'Claude accounts',
     icon: 'layers',
-    short: 'Beast Dash can run chats on several Claude logins, for example personal and work. You name them; a badge shows which one a chat uses.',
+    short: 'Beast Code can run chats on several Claude logins, for example personal and work. You name them; a badge shows which one a chat uses.',
     docs: 'docs/guide/claude-code.md#starting-one',
     sections: [
       {
@@ -846,7 +846,7 @@ const HELP = [
     id: 'hooks',
     title: 'Claude hooks',
     icon: 'zap',
-    short: 'Beast Dash installs a small hook into Claude Code that reports what each session is doing, so a card knows within milliseconds.',
+    short: 'Beast Code installs a small hook into Claude Code that reports what each session is doing, so a card knows within milliseconds.',
     docs: 'docs/guide/claude-code.md#knowing-what-its-doing',
     sections: [
       {

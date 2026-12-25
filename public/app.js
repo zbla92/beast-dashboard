@@ -978,7 +978,7 @@ function showNeed(need) {
   (need ? navigator.setAppBadge?.(need) : navigator.clearAppBadge?.())?.catch(() => {});
 }
 const needCount = () => S.runtime.sessions.filter(s => needsYou(s.claude)).length;
-const titleOf = need => (need ? `(${need}) ` : '') + 'Beast Dash';
+const titleOf = need => (need ? `(${need}) ` : '') + 'Beast Code';
 
 // ---------- stats ----------
 const usd = v => v == null ? '–' : v < 10 ? '$' + v.toFixed(2) : '$' + v.toFixed(0);
@@ -2694,7 +2694,7 @@ function settingsModal(section) {
         row('Messages while Claude works', 'chat sessions, this device · ' + (IS_PHONE ? 'the send button does this, the second button the other' : 'Enter does this, Alt+Enter the other'), h('span', { class: 'seg' }, [['steer', 'Send now'], ['queue', 'After the turn']].map(([v, l]) => h('button', { class: 'segb' + (followUp() === v ? ' on' : ''), title: v === 'steer' ? 'goes into the running turn — Claude reads it at its next step' : 'waits in the queue and goes out when the turn is over', onclick: ev => { FEAT.queue?.setFollowUp(v); for (const b of ev.currentTarget.parentElement.children) b.classList.toggle('on', b === ev.currentTarget); renderChatPane(true); } }, l)))),
         row('Full-width chat', 'this device · the chat uses the whole pane instead of a centred column', sw(chatWide(), { onchange: e => setChatWide(e.target.checked) })),
         row('Sidebar', 'tick what to show · hidden items stay in the Cmd/Ctrl+K palette', h('span', { class: 'navpick' }, NAV_ITEMS.map(([id, l]) => h('label', { class: 'navpick-i' }, h('input', { type: 'checkbox', 'data-nav': id, checked: !(s.hiddenNav || []).includes(id) }), l)))),
-        row('Tell me about new Beast Dash versions', 'asks GitHub once an hour and shows a window with Update now; nothing is installed until you press it', sw(s.dashUpdate !== false, { 'data-f': 'dashUpdate' })),
+        row('Tell me about new Beast Code versions', 'asks GitHub once an hour and shows a window with Update now; nothing is installed until you press it', sw(s.dashUpdate !== false, { 'data-f': 'dashUpdate' })),
         row('Update Claude Code automatically', 'checks every hour and installs a new release. If that fails, Mission Control shows an Update button', sw(s.claudeAutoUpdate !== false, { 'data-f': 'claudeAutoUpdate' })),
         row('Move chats to a new Claude Code', 'when a new version passes the start check, chat sessions restart on it one by one (idle now, busy ones after their turn)', sw(s.chatAutoUpgrade !== false, { 'data-f': 'chatAutoUpgrade' })),
         row('Upload guard', 'stops a chat from searching the whole upload folder or another project\'s uploads', sw(s.pastedGuard !== false, { 'data-f': 'pastedGuard' }))),

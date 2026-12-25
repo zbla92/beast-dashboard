@@ -119,7 +119,7 @@ is sent that way until the server has an Apple push key:
    | `APNS_TOPIC` | the bundle id the app was built with |
 
 **What Apple sees:** which device gets a notification and when, its size, your app's bundle id, a hash that groups
-the notifications of one chat, and the generic text *Beast Dash · Open the app*. **What it cannot see:** the real
+the notifications of one chat, and the generic text *Beast Code · Open the app*. **What it cannot see:** the real
 title and text and the commands. The server encrypts them with a key made on the phone. The hash is made from the chat's
 id, so somebody who guesses that id can check the guess.
 

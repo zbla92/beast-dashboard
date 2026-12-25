@@ -1,6 +1,6 @@
 <div align="center">
 
-# Beast Dash
+# Beast Code
 
 **Your Linux box and your Claude Code agents, in one tab on your laptop and phone.**
 

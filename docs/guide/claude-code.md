@@ -1,6 +1,6 @@
 # Claude Code
 
-Beast Dash treats Claude Code sessions as first-class citizens. Every Claude session is a chat: a
+Beast Code treats Claude Code sessions as first-class citizens. Every Claude session is a chat: a
 headless `claude -p` that the dashboard drives itself and renders as a conversation.
 
 ## Starting one

@@ -326,12 +326,12 @@ test('applyState in a hidden tab keeps the data, skips the render, marks the pag
   const n = { renders: 0 };
   const S = { build: null };
   const UI = {};
-  const ctx = { S, UI, document: { hidden: true }, newBuild: () => {}, render: () => n.renders++, needCount: () => 2, showNeed: need => { ctx.document.title = `(${need}) Beast Dash`; } };
+  const ctx = { S, UI, document: { hidden: true }, newBuild: () => {}, render: () => n.renders++, needCount: () => 2, showNeed: need => { ctx.document.title = `(${need}) Beast Code`; } };
   vm.createContext(ctx);
   vm.runInContext(applyStateSrc, ctx);
   ctx.applyState({ projects: [{ id: 'a' }], runtime: {}, settings: {}, host: {} });
   assert.strictEqual(S.projects[0].id, 'a');
   assert.strictEqual(n.renders, 0);
   assert.strictEqual(UI.stale, true);
-  assert.strictEqual(ctx.document.title, '(2) Beast Dash');
+  assert.strictEqual(ctx.document.title, '(2) Beast Code');
 });

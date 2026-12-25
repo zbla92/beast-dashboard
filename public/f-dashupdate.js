@@ -30,7 +30,7 @@ FEAT.dashupdate = (() => {
     const box = h('div', { class: 'box settings confirm dup', role: 'dialog', 'aria-label': 'New version' },
       h('div', { class: 'cf-body' },
         h('span', { class: 'cf-ico' }, ico('arrowUp', 20)),
-        h('div', { class: 'cf-txt' }, h('h3', null, `Beast Dash ${u.version} is out`),
+        h('div', { class: 'cf-txt' }, h('h3', null, `Beast Code ${u.version} is out`),
           h('p', null, `You are on ${S.host.version}. Claude runs the update in a chat you can watch, and if something needs fixing it tells you there. Your chats, settings and logins stay.`))),
       u.notes ? h('div', { class: 'dup-notes ttext', html: mdLite(u.notes) }) : null,
       h('div', { class: 'foot' }, h('span', { class: 'sp' }), h('button', { class: 'btn ghost', onclick: later }, 'Later'),
@@ -52,13 +52,13 @@ FEAT.dashupdate = (() => {
     if (!u || UI.view !== 'home') return null;
     const button = u.chat ? h('button', { class: 'btn sm', onclick: () => openTerm(u.chat, { chat: true }) }, 'Open the chat')
       : D.starting ? null : h('button', { class: 'btn sm primary', onclick: open }, 'Update');
-    return h('div', { class: 'ban', role: 'status' }, h('span', null, h('b', null, ico('arrowUp', 14), ` Beast Dash ${u.version} is out`),
+    return h('div', { class: 'ban', role: 'status' }, h('span', null, h('b', null, ico('arrowUp', 14), ` Beast Code ${u.version} is out`),
       D.starting ? ' — starting the update…' : u.chat ? ' — the update has its own chat.' : ` — you are on ${S.host.version}.`), h('span', { style: 'flex:1' }), button);
   }
 
   function paletteItems() {
     const u = update(); if (!u) return null;
-    return { kind: 'action', label: 'Update Beast Dash', sub: `${S.host.version} → ${u.version}`, icon: 'arrowUp', hay: 'update upgrade beast dash new version release', run: () => setTimeout(open, 0), rank: 0 };
+    return { kind: 'action', label: 'Update Beast Code', sub: `${S.host.version} → ${u.version}`, icon: 'arrowUp', hay: 'update upgrade beast code dash new version release', run: () => setTimeout(open, 0), rank: 0 };
   }
 
   return { onState, banner, paletteItems };

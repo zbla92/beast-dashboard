@@ -230,7 +230,7 @@ function modelProblem(codex, model, effort) {
 }
 async function newChat(b) {
   const cwd = b.cwd === undefined ? targetCwd(b.target) : typeof b.cwd === 'string' && path.isAbsolute(b.cwd) && path.resolve(b.cwd) === __dirname ? __dirname : roots.chatFolder(b.cwd, settings.get().devRoot, projects.map(p => p.path));
-  if (!cwd) return { status: 400, body: { ok: false, error: b.cwd !== undefined ? 'cwd must be an existing folder inside the dev folder or the Beast Dash folder' : 'unknown target' } };
+  if (!cwd) return { status: 400, body: { ok: false, error: b.cwd !== undefined ? 'cwd must be an existing folder inside the dev folder or the Beast Code folder' : 'unknown target' } };
   if (botFolder(cwd)) return { status: 409, body: { ok: false, error: BOT_STAYS } };
   const codex = logins.providerOf(logins.pick(b.account, cwd, settings.get()), settings.get()) === 'codex';
   const bad = modelProblem(codex, b.model, b.effort) || (codex && b.effort != null && !CODEX_EFFORTS.includes(b.effort) ? 'effort must be one of ' + CODEX_EFFORTS.join(', ') : null);
@@ -597,7 +597,7 @@ async function weeklyDigest() {
   if (!(settings.get().notify || {}).digest) return;
   const u = usage.summary(); const { commits, projectsTouched } = await myCommits(dayWindow(7).start, Date.now());
   const sessions = Object.values(claude.all()).filter(r => Date.now() - (r.lastEventAt || 0) < 7 * 86400e3).length;
-  push.notify({ title: '📊 Beast weekly', body: `${sessions} Claude sessions · $${u.total.week.toFixed(0)} API-equiv (${accounts().map(a => `${a} $${u[a].week.toFixed(0)}`).join(', ')}) · ${commits} commits in ${projectsTouched} repos`, url: '/', tag: 'digest' }).catch(() => {});
+  push.notify({ title: '📊 Beast Code weekly', body: `${sessions} Claude sessions · $${u.total.week.toFixed(0)} API-equiv (${accounts().map(a => `${a} $${u[a].week.toFixed(0)}`).join(', ')}) · ${commits} commits in ${projectsTouched} repos`, url: '/', tag: 'digest' }).catch(() => {});
 }
 // Morning summary (08:00 local): what waits for you — sessions that need you, yesterday's spend + commits.
 let lastDailyDay = settings.get().lastDailyDay || '';
@@ -1101,7 +1101,7 @@ const dashUpdate = dashupdate.create({
   ...(TEST ? { originUrl: async () => 'https://github.com/test/test.git', fetchRelease: async () => readJson(process.env.BD_FAKE_RELEASE || '', null) } : {}),
 });
 if (!TEST) dashUpdate.watch();
-else if (process.env.BD_FAKE_RELEASE) dashUpdate.check().catch(e => console.error('beast dash update check:', e.message));
+else if (process.env.BD_FAKE_RELEASE) dashUpdate.check().catch(e => console.error('beast code update check:', e.message));
 async function saveSettings(b) {
   if (b.idleStopHours !== undefined && !idlestop.validHours(b.idleStopHours)) return { error: 'idleStopHours: 0 (off) or 1 to 72 hours' };
   const plansBefore = !!settings.get().plans;
@@ -1777,7 +1777,7 @@ async function api(req, res, url, device) {
     case 'push-remove': { if (!push.remove(b?.id)) return json(res, 404, { error: 'unknown device' }); pushState(true); return json(res, 200, { ok: true }); }
     case 'push-test': {
       if (b?.id !== undefined && !push.devices().some(d => d.id === b.id)) return json(res, 404, { error: 'unknown device' });
-      const r = await push.notify({ title: 'Beast Dash', body: 'Push works. Claude sessions will buzz you here when they need you.', url: '/', tag: 'test' }, b?.id);
+      const r = await push.notify({ title: 'Beast Code', body: 'Push works. Claude sessions will buzz you here when they need you.', url: '/', tag: 'test' }, b?.id);
       return json(res, 200, r);
     }
     case 'restart': {

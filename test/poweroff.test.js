@@ -18,7 +18,7 @@ test('logind says yes: a user timer runs systemctl poweroff a few seconds later'
   const r = await powerOff(f.exec, NOW);
   assert.deepStrictEqual(r, { ok: true, at: NOW + DELAY * 1000, delay: DELAY, unit: 'beast-poweroff-' + NOW / 1000, user: true });
   assert.strictEqual(f.calls.length, 2);
-  assert.deepStrictEqual(f.calls[1], ['systemd-run', '--user', '--on-active=' + DELAY, '--unit=beast-poweroff-' + NOW / 1000, '--description=Beast Dash: shut down', 'systemctl', 'poweroff']);
+  assert.deepStrictEqual(f.calls[1], ['systemd-run', '--user', '--on-active=' + DELAY, '--unit=beast-poweroff-' + NOW / 1000, '--description=Beast Code: shut down', 'systemctl', 'poweroff']);
 });
 
 test('logind wants a password: the same timer through sudo -n', linux, async () => {
@@ -53,7 +53,7 @@ test('logind says yes but systemd-run fails: its last stderr line', linux, async
 });
 
 test('failure: the reason from the unit log, without systemd\'s own lines', linux, async () => {
-  const f = fake({ journalctl: { ok: true, stdout: 'Started Beast Dash: shut down.\nCall to PowerOff failed: Access denied\nbeast-poweroff-1.service: Main process exited, code=exited, status=1/FAILURE\nbeast-poweroff-1.service: Failed with result \'exit-code\'.\n' } });
+  const f = fake({ journalctl: { ok: true, stdout: 'Started Beast Code: shut down.\nCall to PowerOff failed: Access denied\nbeast-poweroff-1.service: Main process exited, code=exited, status=1/FAILURE\nbeast-poweroff-1.service: Failed with result \'exit-code\'.\n' } });
   assert.strictEqual(await failure({ unit: 'beast-poweroff-1', user: true }, f.exec), 'Call to PowerOff failed: Access denied');
   assert.deepStrictEqual(f.calls[0].slice(0, 3), ['journalctl', '--user', '-u']);
   await failure({ unit: 'beast-poweroff-1', user: false }, f.exec);
