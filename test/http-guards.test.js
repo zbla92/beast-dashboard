@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const net = require('node:net');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
+const http = require('node:http');
 
 const ROOT = path.join(__dirname, '..');
 const SKIP = new Set(['.git', 'state', 'state-backups', 'node_modules', '.venv', 'target', 'worktrees']);
@@ -23,10 +24,14 @@ test.before(async () => {
   const home = path.join(tmp, 'home'), bin = path.join(tmp, 'bin'), run = path.join(tmp, 'run');
   pasted = path.join(home, 'dev', '.pasted');
   for (const d of [pasted, bin, run, path.join(app, 'state'), path.join(app, 'state-backups')]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(bin, 'tailscale'), `#!/bin/sh\n[ "$1" = status ] && echo '${JSON.stringify({ BackendState: 'Running', Self: { Online: true, DNSName: 'box.tail1.ts.net.' } })}'\nexit 0\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'tmux'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   fs.writeFileSync(path.join(pasted, 'a.png'), PNG);
   fs.writeFileSync(path.join(tmp, 'outside.txt'), 'private');
   fs.symlinkSync(path.join(tmp, 'outside.txt'), path.join(pasted, 'link.txt'));
+  fs.writeFileSync(path.join(pasted, 'a.js'), 'x()');
+  const trap = path.join(home, 'dev', 'trap'); fs.mkdirSync(trap);
+  fs.symlinkSync('/dev/zero', path.join(trap, 'package.json')); execFileSync('mkfifo', [path.join(trap, 'Makefile')]);
   const port = await freePort();
   fs.writeFileSync(path.join(app, 'state', 'settings.json'), JSON.stringify({ port, autoExpose: false, devRoot: path.join(home, 'dev'), publicHost: 'box.example' }), { mode: 0o644 });
   fs.writeFileSync(path.join(app, 'state-backups', 'state-2026-01-01.tar.gz'), 'x', { mode: 0o644 });
@@ -92,4 +97,31 @@ test('a hook dated in the future counts as now', async () => {
   assert.strictEqual((await post('hook', { hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt: 'go', cwd: tmp }, { 'x-tmux-session': 'claude-later', 'x-ts': String(at + 3600e3) })).status, 200);
   const rec = [].concat(Object.values(await (await fetch(base + '/api/claude/sessions')).json())).flat().find(r => r.tmux === 'claude-later');
   assert.ok(rec.since >= at && rec.since <= Date.now() + 5000, String(rec.since - at));
+});
+
+const status = (headers, p = '/api/version') => new Promise((resolve, reject) => http.get(base + p, { headers }, res => { res.resume(); resolve(res.statusCode); }).on('error', reject));
+
+test('it answers to its own names and to no other', async () => {
+  await until('own name', async () => await status({ host: 'other.tail2.ts.net' }) === 403);
+  const short = os.hostname().toLowerCase().split('.')[0];
+  for (const host of ['localhost', '127.0.0.1', '[::1]:1', '100.64.0.9:8787', 'box.example', 'box', 'box.tail1.ts.net', 'BOX.tail1.ts.net:443', 'mac.tail1.ts.net', short]) assert.strictEqual(await status({ host }), 200, host);
+  for (const host of ['evil', 'evil.example', 'other.tail2.ts.net', 'xtail1.ts.net', 'box.tail1.ts.net.evil.example', 'box.example.evil']) assert.strictEqual(await status({ host }), 403, host);
+});
+
+test('nothing is answered through Tailscale Funnel', async () => {
+  assert.strictEqual(await status({ 'tailscale-funnel-request': '?1' }), 403);
+  assert.strictEqual(await status({ 'tailscale-funnel-request': '?1' }, '/'), 403);
+});
+
+test('an uploaded script is text, uploads are private, and no other site can embed an answer', async () => {
+  const js = await fetch(base + '/api/file?p=' + encodeURIComponent(path.join(pasted, 'a.js')));
+  assert.deepStrictEqual([js.headers.get('content-type'), js.headers.get('cross-origin-resource-policy')], ['text/plain; charset=utf-8', 'same-origin']);
+  const up = await (await fetch(base + '/api/paste-image?name=note.txt', { method: 'POST', body: 'x' })).json();
+  assert.strictEqual((fs.statSync(up.path).mode & 0o777).toString(8), '600');
+  assert.strictEqual((fs.statSync(path.dirname(up.path)).mode & 0o777).toString(8), '700');
+});
+
+test('a push address with oversized keys is refused', async () => {
+  const sub = keys => post('push-subscribe', { subscription: { endpoint: 'https://web.push.apple.com/a', keys }, label: 'x' }).then(r => r.status);
+  assert.deepStrictEqual([await sub({ p256dh: 'x'.repeat(201), auth: 'y' }), await sub({ p256dh: 'x', auth: ['y'] })], [400, 400]);
 });

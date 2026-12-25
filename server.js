@@ -89,7 +89,7 @@ const credentialRefusal = (session, texts) => { try { accesses.refuseInSession(s
 const specialistSkills = require('./lib/specialist-skill').createSkills({ store: specialists });
 const training = require('./lib/training').createTraining({ store: specialists, headless, tmuxHas: actions.sessionExists, claudeGet: claude.get, skills: specialistSkills });
 const specialistRuns = require('./lib/specialist-runs').createRuns({ store: specialists, headless, tmuxHas: actions.sessionExists, claudeGet: claude.get, setRunner: claude.setRunner, training, skills: specialistSkills, agents: subagents, sessionOf: id => Object.entries(claude.all()).find(([, r]) => r.sessionId === id)?.[0] || null, raiseProblem: p => problems.raise(p), onArchived: name => problems.closeCards(name), endSession: async tmux => { await actions.stop(tmux); claude.forget(tmux); }, liveSessions: async () => { const r = await run('tmux', ['list-sessions', '-F', '#{session_name}']); if (!r.ok && !/no server running|error connecting to/.test(r.stderr || '')) throw new Error('tmux list-sessions failed'); return r.ok ? r.stdout.split('\n').filter(Boolean) : []; } });
-const specialistApi = require('./lib/specialist-api').createSpecialistApi({ store: specialists, runs: specialistRuns, training, skills: specialistSkills, readBody, caller: req => secrets.caller(req), onChange: () => setTimeout(tick, 200) });
+const specialistApi = require('./lib/specialist-api').createSpecialistApi({ store: specialists, runs: specialistRuns, training, skills: specialistSkills, readBody, caller: req => secrets.caller(req), fromBot: req => secrets.fromBot(req), onChange: () => setTimeout(tick, 200) });
 claude.setProjects(p => history.projectFor(p, projects));
 roots.init({ projects: () => projects });
 const liveOf = id => { const r = Object.values(claude.all()).find(x => !x.gone && x.sessionId === id); return r ? r.tmux : null; };
@@ -278,6 +278,7 @@ const secrets = require('./lib/secrets').createSecrets({
   askBot: (...a) => botAccess.ask(...a),
   onChange: () => pushState(true),
   onAsk: card => secretAsked(card),
+  ...(TEST ? { leftTmux: () => false } : {}),
 });
 const problems = require('./lib/problems').createProblems({
   file: path.join(STATE, 'problems.json'),
@@ -979,12 +980,14 @@ function allowed(req) {
 // web page open in your laptop's or phone's browser ALSO comes from the tailnet, so any site could POST to /api/shell,
 // /api/claude… or read the dashboard. So: the Host must be one of our own names, and a browser request must be same-host
 // (Origin host:port) and not cross-site. An IP literal is always fine (a rebinding attack sends the attacker's domain as Host);
-// a custom DNS name for the server (not *.ts.net) goes in `publicHost` or `allowedHosts` in state/settings.json.
+// our own names are this machine's short name and its tailnet; any other name for the server goes in `publicHost` or `allowedHosts` in state/settings.json.
 const hostName = h => { h = String(h || '').toLowerCase(); const v6 = h.match(/^\[([^\]]+)\]/); return v6 ? v6[1] : h.replace(/:\d+$/, ''); };
 const hostPort = h => String(h || '').toLowerCase().replace(/:(80|443)$/, '');   // host[:port], default ports dropped
 function hostOk(req) {
   const n = hostName(req.headers.host), s = settings.get();
-  if (n === 'localhost' || !n.includes('.') || n.endsWith('.ts.net')) return true;
+  const own = (expose.tailscaleName() || '').toLowerCase(), short = x => x.split('.')[0];
+  if (n === 'localhost' || n === short(require('os').hostname().toLowerCase()) || (own && n === short(own))) return true;
+  if (n.endsWith('.ts.net') && (!own || n.endsWith(own.slice(own.indexOf('.'))))) return true;
   if (require('net').isIP(n)) return true;   // IPv4 / IPv6 literal
   const extra = Array.isArray(s.allowedHosts) ? s.allowedHosts : [];
   return [s.publicHost, ...extra].some(x => typeof x === 'string' && x && hostName(x) === n);
@@ -1060,7 +1063,7 @@ function sendBundle(req, res, f, url) {
 // ~/Downloads on the server, browsed with the same file explorer as a project's Files tab (id "_downloads")
 const DOWNLOADS = { id: '_downloads', name: 'downloads', path: path.join(require('os').homedir(), 'Downloads'), isGit: false, parent: null, rel: '' };
 const fsRoot = async id => {
-  if (id === '_pasted') { try { fs.mkdirSync(pastedDir(), { recursive: true }); } catch {} return { id, name: 'pasted', path: pastedDir(), isGit: false, parent: null, rel: '' }; }
+  if (id === '_pasted') { try { fs.mkdirSync(pastedDir(), { recursive: true, mode: 0o700 }); } catch {} return { id, name: 'pasted', path: pastedDir(), isGit: false, parent: null, rel: '' }; }
   if (id !== '_downloads') return roots.rootOf(id);
   try { fs.mkdirSync(DOWNLOADS.path, { recursive: true }); } catch {}   // a fresh server may have no ~/Downloads yet
   return DOWNLOADS;
@@ -1116,6 +1119,7 @@ async function saveSettings(b) {
   pushState(true);
   return { settings: s };
 }
+const IN_DASHBOARD = 'a chat cannot do this, only you in the dashboard';
 const answering = new Map();
 function hangUp(self, drop) { for (const [res, device] of answering) if (res !== self && drop(device)) res.destroy(); }
 async function pairApi(req, res, parts, device) {
@@ -1128,7 +1132,7 @@ async function pairApi(req, res, parts, device) {
   if (req.method !== 'POST') return json(res, 404, { error: 'not found' });
   const b = await body(req, 1e4);
   if (route === 'POST ') {
-    const r = pairing.pair(b || {}); if (!r.ok) return json(res, r.status, { ok: false, error: r.error });
+    const r = pairing.pair(b || {}, req); if (!r.ok) return json(res, r.status, { ok: false, error: r.error });
     eventlog.log('device-paired', { id: r.id });
     if (b.kind === 'tool') return json(res, 200, { ok: true, id: r.id, token: r.token });
     res.setHeader('set-cookie', cookieOf(req, r.token));
@@ -1271,7 +1275,7 @@ async function api(req, res, url, device) {
   if (m === 'GET' && parts[0] === 'file' && !parts[1] && url.searchParams.get('p')) { // an uploaded attachment (only from <devRoot>/.pasted)
     let base, fp; try { base = fs.realpathSync(pastedDir()); fp = fs.realpathSync(path.resolve(url.searchParams.get('p'))); } catch { return json(res, 404, { error: 'missing' }); }
     if (!fp.startsWith(base + path.sep) || !fs.statSync(fp).isFile()) return json(res, 404, { error: 'missing' });
-    const ext = path.extname(fp).toLowerCase(); const type = MIME[ext] || ({ '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.pdf': 'application/pdf', '.csv': 'text/csv; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json' })[ext] || 'application/octet-stream';
+    const ext = path.extname(fp).toLowerCase(); const type = (ext === '.js' ? 'text/plain; charset=utf-8' : MIME[ext]) || ({ '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.pdf': 'application/pdf', '.csv': 'text/csv; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json' })[ext] || 'application/octet-stream';
     // an uploaded .html / .svg must not run script as the dashboard's origin: sandbox it (no scripts, opaque origin)
     res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=3600', ...(type === 'application/octet-stream' ? { 'content-disposition': 'attachment' } : {}), ...(/html|svg/.test(type) ? { 'content-security-policy': 'sandbox' } : {}) }); return fs.createReadStream(fp).on('error', () => res.destroy()).pipe(res);
   }
@@ -1432,7 +1436,7 @@ async function api(req, res, url, device) {
     const folder = pasted.projectFolder(await uploadCwd(url.searchParams), settings.get().devRoot);
     if (req.destroyed) return;
     const dir = pasted.uploadDir(base, folder, !!url.searchParams.get('keep'));
-    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     pasted.sweep(base);
     const extRaw = (url.searchParams.get('ext') || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) || 'png';
     let name = path.basename(url.searchParams.get('name') || '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[.-]+/, '').slice(0, 120);
@@ -1441,7 +1445,7 @@ async function api(req, res, url, device) {
     const fp = path.join(dir, name);
     const declared = +req.headers['content-length'] || 0;
     if (declared > UPLOAD_MAX) { res.writeHead(413, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: false, error: `too big — max ${Math.round(UPLOAD_MAX / 1e6)} MB` })); }
-    const ws = fs.createWriteStream(fp);
+    const ws = fs.createWriteStream(fp, { mode: 0o600 });
     let size = 0;
     req.on('data', c => { size += c.length; if (size > UPLOAD_MAX) { req.destroy(); ws.destroy(); try { fs.unlinkSync(fp); } catch {} } });
     req.on('error', () => { try { ws.destroy(); fs.unlinkSync(fp); } catch {} });
@@ -1723,6 +1727,7 @@ async function api(req, res, url, device) {
       if (!isChat(b.session)) return json(res, 404, { error: 'not a chat session' });
       const answerHeld = credentialRefusal(b.session, [b.message, ...(b.answers && typeof b.answers === 'object' ? Object.entries(b.answers).flat().map(String) : [])]);
       if (answerHeld) return json(res, answerHeld.status, { ok: false, error: answerHeld.error });
+      if (await secrets.fromChat(req)) return json(res, 403, { ok: false, error: IN_DASHBOARD });
       const r = await headless.answer(b.session, b.rid, b.decision, b.answers, b.message, b.scope); setTimeout(tick, 300); return json(res, r.ok ? 200 : 409, r);
     }
     case 'hl-shell': case 'hl-shell-stop': case 'hl-shell-drop': {
@@ -1731,6 +1736,7 @@ async function api(req, res, url, device) {
       if (!isChat(b.session)) return json(res, 400, { error: 'shell commands run in the terminal for terminal sessions' });
       const shellHeld = isCmd ? credentialRefusal(b.session, [cmd]) : null;
       if (shellHeld) return json(res, shellHeld.status, { ok: false, error: shellHeld.error });
+      if (isCmd && await secrets.fromChat(req)) return json(res, 403, { ok: false, error: IN_DASHBOARD });
       const r = isCmd ? await headless.shell(b.session, cmd) : parts[0] === 'hl-shell-stop' ? await headless.shellStop(b.session, b.id) : await headless.shellDrop(b.session, b.id);
       return json(res, r.ok ? 200 : 409, r);
     }
@@ -1749,6 +1755,7 @@ async function api(req, res, url, device) {
       if (!isChat(b.session)) return json(res, 400, { error: 'shell commands run in the terminal for terminal sessions' });
       const inputHeld = text ? credentialRefusal(b.session, [text]) : null;
       if (inputHeld) return json(res, inputHeld.status, { ok: false, error: inputHeld.error });
+      if (await secrets.fromChat(req)) return json(res, 403, { ok: false, error: IN_DASHBOARD });
       const r = await headless.shellInput(b.session, b.id, text, eof);
       return json(res, r.ok ? 200 : 409, r);
     }
@@ -1756,6 +1763,7 @@ async function api(req, res, url, device) {
       if (isChat(b.session)) {
         const q = claude.info(b.session).ask;
         if (!q || q.kind !== 'permission' || (Number.isFinite(b.since) && b.since !== q.at) || (b.choice !== 'allow' && b.choice !== 'deny')) return json(res, 409, { ok: false, error: 'that question is no longer open — open the app' });
+        if (await secrets.fromChat(req)) return json(res, 403, { ok: false, error: IN_DASHBOARD });
         const r = await headless.answer(b.session, q.rid, b.choice); setTimeout(tick, 300); return json(res, r.ok ? 200 : 409, r);
       }
       return json(res, 400, { error: 'not a chat session' }); }
@@ -1846,12 +1854,14 @@ function pageCsp(req) {
 async function handle(req, res) {
   res.setHeader('x-content-type-options', 'nosniff');
   if (!allowed(req)) { res.writeHead(403); return res.end('forbidden (not localhost / tailnet)'); }
-  if (!hostOk(req)) { res.writeHead(403); return res.end('forbidden (unknown Host — reach it by IP, localhost or *.ts.net, or add this name to allowedHosts in state/settings.json and restart)'); }
+  if (req.headers['tailscale-funnel-request']) { res.writeHead(403); return res.end('forbidden (the dashboard does not answer to the public internet: turn Tailscale Funnel off)'); }
+  if (!hostOk(req)) { res.writeHead(403); return res.end('forbidden (unknown Host — reach it by IP, localhost or its own tailnet name, or add this name to allowedHosts in state/settings.json and restart)'); }
   let url; try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); return res.end('bad request'); }
   if (!sameOrigin(req, url.pathname)) { res.writeHead(403); return res.end('forbidden (cross-site request)'); }
   try {
     const { ok, device } = pairing.check(req, url.pathname);
     if (url.pathname.startsWith('/api/')) {
+      res.setHeader('cross-origin-resource-policy', 'same-origin');
       if (!ok) return json(res, 401, { error: 'This device is not paired', pair: true });
       answering.set(res, device); res.on('close', () => answering.delete(res));
       return await api(req, res, url, device);

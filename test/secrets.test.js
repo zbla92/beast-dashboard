@@ -39,6 +39,7 @@ async function dash(t, folder, opts = {}, host = '127.0.0.1') {
     sessionOf: n => n === 'chat-a' ? { cwd: folder } : null,
     onChange: () => { changes.n++; },
     onAsk: c => asked.push(c),
+    leftTmux: p => p === 6000,
     ...opts,
   });
   const srv = http.createServer(async (req, res) => {
@@ -178,7 +179,7 @@ test('an ask from outside a chat or from a terminal session is refused', async t
 test('an answer from one of the host\'s own addresses runs the pane check like loopback', { skip: process.platform !== 'linux' || !OWN }, async t => {
   const dir = tmpDir(t);
   const panes = new Map([[process.pid, 'chat-a']]);
-  const d = await dash(t, dir, { peerPids, panes: async () => panes }, '0.0.0.0');
+  const d = await dash(t, dir, { peerPids, panes: async () => panes, leftTmux: () => false }, '0.0.0.0');
   const a = ask(d.port, { kind: 'secret', name: 'KEY', file: path.join(dir, '.env') });
   await until(() => a.events.length === 1);
   const url = `/api/secret/${a.events[0].id}/answer`;
@@ -596,4 +597,46 @@ test('usage errors exit 2', async () => {
   const h = io();
   assert.equal(await main(['--help'], {}, h, 'bd-sudo'), 0);
   assert.match(h.outs[0], /600000/);
+});
+
+test('a program that left its chat, or that is gone before it can be looked up, still cannot answer', { skip: process.platform !== 'linux' }, async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir);
+  const from = () => ({ socket: { remoteAddress: '127.0.0.1' } });
+  for (const [pids, chat] of [[[6000], true], [[5000], true], [null, true], [[7000], false], [[], false]]) { d.peer.pids = pids; assert.equal(await d.s.fromChat(from()), chat, String(pids)); }
+  const got = new Promise(resolve => {
+    const srv = net.createServer({ allowHalfOpen: true }, sock => { sock.resume(); sock.on('error', () => {}); setTimeout(() => peerPids(sock).then(p => { sock.destroy(); srv.close(); resolve(p); }), 400); });
+    srv.listen(0, '127.0.0.1', () => spawnSync(process.execPath, ['-e', `const c=require('net').connect(${srv.address().port},'127.0.0.1',()=>c.end('x',()=>process.exit()))`], { timeout: 5000 }));
+  });
+  assert.equal(await got, null);
+});
+
+test('when tmux does not answer, nobody is taken for the owner', async t => {
+  const d = await dash(t, tmpDir(t), { panes: async () => null });
+  assert.equal(await d.s.fromChat({ socket: { remoteAddress: '127.0.0.1' } }), true);
+});
+
+test('only a bot, or a caller that cannot be told apart from one, counts as a bot', async t => {
+  const d = await dash(t, tmpDir(t), { isBot: n => n === 'term-b' });
+  for (const [pids, bot] of [[[4242], false], [[5000], true], [[6000], true], [null, true], [[7000], false]]) { d.peer.pids = pids; assert.equal(await d.s.fromBot({ socket: { remoteAddress: '127.0.0.1' } }), bot, String(pids)); }
+});
+
+test('zero-width characters show in a command and are dropped from a note', async t => {
+  assert.equal(commandOf(['a\u200bb']), "$'a\\u200bb'");
+  const dir = tmpDir(t), d = await dash(t, dir);
+  ask(d.port, { kind: 'secret', name: 'KEY', file: path.join(dir, '.env'), note: 'for\u200b the\u202e app' });
+  await until(() => d.s.pending().length === 1);
+  assert.equal(d.s.pending()[0].note, 'for the app');
+});
+
+test('a tunnel, whose sshd hides its process, still answers', { skip: process.platform !== 'linux' }, async t => {
+  const lines = l => `#!/bin/sh\necho '${l}'\n`;
+  const dir = tmpDir(t), before = process.env.PATH;
+  process.env.PATH = dir + ':' + before; t.after(() => { process.env.PATH = before; });
+  const row = cg => `ESTAB 0 0 127.0.0.1:5 127.0.0.1:6 uid:${process.getuid()} ino:77 sk:1 cgroup:${cg} <->`;
+  const sock = { remoteAddress: '127.0.0.1', remotePort: 5, localAddress: '127.0.0.1', localPort: 6 };
+  for (const [cg, pids] of [['/user.slice/user-1000.slice/session-4.scope', []], ['/app.slice/tmux-spawn-1.scope', null], ['/app.slice/run-p1-i2.service', null]]) {
+    fs.writeFileSync(path.join(dir, 'ss'), lines(row(cg)), { mode: 0o755 });
+    assert.deepEqual(await peerPids(sock), pids, cg);
+  }
 });

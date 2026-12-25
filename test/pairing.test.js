@@ -214,3 +214,27 @@ test('a running dashboard: every route, removing a device, being locked out and 
   const logged = fs.readFileSync(path.join(app, 'state', 'event-log.jsonl'), 'utf8');
   assert.ok(logged.includes('device-paired') && !logged.includes(menubar.body.token) && !logged.includes(back.token));
 });
+
+test('one caller guessing codes does not lock out the others, is listed, and all together have a ceiling', t => {
+  const { p, clock } = unit(t);
+  paired(p);
+  const at = ip => ({ ...req({ 'user-agent': 'curl/8' }, 'POST'), socket: { remoteAddress: ip } });
+  const { code } = p.newCode();
+  for (let i = 0; i < 30; i++) assert.strictEqual(p.pair({ code: 'WRNG-WRNG' }, at('100.64.0.9')).status, 400);
+  assert.strictEqual(p.pair({ code }, at('100.64.0.9')).status, 429);
+  assert.deepStrictEqual(p.unpaired().map(c => [c.who, c.ip, c.count]), [['curl', '100.64.0.9', 30]]);
+  assert.strictEqual(p.pair({ code }, at('100.64.0.10')).ok, true);
+  for (let i = 0; i < 970; i++) assert.strictEqual(p.pair({ code: 'WRNG-WRNG' }, at('100.65.' + (i >> 4) + '.1')).status, 400);
+  assert.strictEqual(p.pair({ code: p.newCode().code }, at('100.64.0.11')).status, 429);
+  clock.t += 60e3;
+  assert.strictEqual(p.pair({ code: p.newCode().code }, at('100.64.0.11')).ok, true);
+});
+
+test('a device nobody used for 400 days has to pair again', t => {
+  const { p, clock } = unit(t);
+  const d = paired(p);
+  clock.t += 399 * 86400e3;
+  assert.strictEqual(asked(p, bearer(d.token)).device.id, d.id);
+  clock.t += 401 * 86400e3;
+  assert.strictEqual(asked(p, bearer(d.token)).device, null);
+});

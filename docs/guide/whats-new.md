@@ -13,6 +13,23 @@
 - **On the phone you go from one waiting chat straight to the next.** An open chat ends with a *Next* line while another
   one waits for your answer, and the back button shows how many others do.
 
+- **A permission card shows the whole command, or the text that would be written.** Before, it could show only Claude's
+  own description of it. Characters
+  that hide or reorder text are written out, and a notification offers *Allow* only when the whole request fits in it.
+
+- **Looking at a project never runs anything from it.** The status, diffs and history of a repo no longer start programs
+  that its git settings or hooks name, and a file that is really a device or a pipe is not opened. Filters set up only in
+  the repo itself (git-crypt, nbstripout) are not run either, so files they change can show as changed.
+
+- **The dashboard answers to fewer names.** Short names and `*.ts.net` names have to be this machine's own or its
+  tailnet's. If you open it by another name, such as one from your hosts file, add it to `allowedHosts`
+  ([Access](access.md)). Requests through Tailscale Funnel are refused.
+
+- **A chat is refused when it answers for you.** On Linux the dashboard takes no answer to a permission request and no `!`
+  command from a chat's own commands. It stops the plain way, not a program built to get around it. A bot cannot change bots, their limits or their credentials.
+
+- **Guessing a pairing code stops only the one who guesses**, and lists them under *Not paired*.
+
 ## 4.7.5
 
 - **Scrolling back in a chat no longer jumps.** Older messages used to push the chat around while they loaded, most of

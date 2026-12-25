@@ -730,6 +730,7 @@ in `specialist.json` and accesses are ISO strings.
 | Status | When |
 |---|---|
 | 400 | bad JSON, unknown or non-editable field, invalid value, bad name, runId or `from`, `files` for an `openai` / `xai` bot, bad upload file name, bad access name, undoing the starting point or a preamble commit |
+| 403 | a POST from inside a bot, other than `ask`, `chat` and `run/<id>/send`: a bot cannot change bots, their limits or their credentials |
 | 404 | no such bot, run, commit or access |
 | 409 | name already exists, profile invalid, `ifUpdatedAt` mismatch, archive while calls are active or the own chat is live, no usable key for an `openai` / `xai` bot, a run continued on another provider, the bot is busy (undo during a teaching turn, `fresh` during a turn), an undo that conflicts with later changes, a history path that is a symlink, a tmux name taken by a session that is not this bot's chat, a message containing a credential value, `chat-fork` / `handoff` on a bot session |
 | 413 | instructions over 256 KiB, task text over 100 000 chars, access value over its limit |

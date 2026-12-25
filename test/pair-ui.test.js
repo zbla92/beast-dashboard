@@ -18,11 +18,12 @@ const caller = { who: 'curl', ip: '100.64.0.9', count: 3, last: NOW };
 
 const boot = ({ answers = {}, sub = null, yes = true } = {}) => {
   const calls = [], shown = [], asked = [], toasts = [], timers = [], done = { reloads: 0, cleared: 0 };
+  const store = Object.defineProperty({ 'bd.draft.a': 'half a message', 'bd.theme': 'x' }, 'removeItem', { value: k => { delete store[k]; } });
   const el = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat().filter(k => k != null), value: '', disabled: false, textContent: '', focus() { done.focused = this; }, select() {}, remove() { shown.splice(shown.indexOf(this), 1); },
     after(...els) { shown.splice(shown.indexOf(this) + 1, 0, ...els); }, querySelector(sel) { return findAll(this, n => (n.attrs.class || '').split(' ').includes(sel.slice(1)))[0]; } });
   const answer = ep => { const a = answers[ep]; if (a instanceof Error) throw a; return typeof a === 'function' ? a() : a; };
   const ctx = {
-    FEAT: {}, h: el, console, Date, navigator: { userAgent: 'Mozilla/5.0 (iPhone; CPU) Safari/604' },
+    FEAT: {}, h: el, console, Date, localStorage: store, navigator: { userAgent: 'Mozilla/5.0 (iPhone; CPU) Safari/604' },
     document: { hidden: false, body: { append: n => shown.push(n) }, addEventListener: (type, f) => { if (type === 'visibilitychange') done.look = f; } },
     fetch: async (url, opt) => { const ep = url.replace('/api/', ''); calls.push([ep, opt?.body && JSON.parse(opt.body)]); const a = answers[ep]; return { ok: !(a instanceof Error), statusText: 'Bad', json: async () => a instanceof Error ? { error: a.message } : a || {} }; },
     api: async (ep, body) => { calls.push([ep, body]); return answer(ep); },
@@ -33,7 +34,7 @@ const boot = ({ answers = {}, sub = null, yes = true } = {}) => {
   vm.runInNewContext(src, ctx);
   const row = (label, hint, control, cls) => el('div', { class: 'sr ' + (cls || '') }, el('b', null, label), el('small', { class: 'sr-h' }, hint), control);
   const open = async () => { shown.push(...ctx.FEAT.pair.rows(row)); await settle(); return shown; };
-  return { pair: ctx.FEAT.pair, calls, shown, asked, toasts, timers, done, open, answers, look: async () => { done.look(); await settle(); } };
+  return { store, pair: ctx.FEAT.pair, calls, shown, asked, toasts, timers, done, open, answers, look: async () => { done.look(); await settle(); } };
 };
 const plain = x => JSON.parse(JSON.stringify(x));
 const button = (nodes, label) => nodes.flatMap(n => findAll(n, k => k.tag === 'button' && textOf(k) === label))[0];
@@ -42,7 +43,7 @@ const devices = over => ({ mode: 'warn', me: 'l1', devices: [laptop, phone], cal
 test('a refused page asks for a code once, and forgets what it had saved', async () => {
   const p = boot({ answers: { pair: { ok: true } }, sub: { toJSON: () => ({ endpoint: 'e' }) } });
   p.pair.refused(); p.pair.refused();
-  assert.deepStrictEqual([p.shown.length, p.done.cleared], [1, 1]);
+  assert.deepStrictEqual([p.shown.length, p.done.cleared, p.store], [1, 1, { 'bd.theme': 'x' }]);
   assert.ok(textOf(p.shown[0]).includes('bin/bd-pair'));
   const [form] = findAll(p.shown[0], n => n.tag === 'form'), [input] = findAll(form, n => n.tag === 'input');
   const submit = () => form.attrs.onsubmit({ preventDefault() {} });

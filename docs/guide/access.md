@@ -24,14 +24,14 @@ a plain reverse proxy.
 
 The IP check alone would still let any web page open in your laptop's or phone's browser (which *is*
 on the tailnet) talk to the dashboard. So it also only answers to its own names — `localhost`, IP
-addresses, `*.ts.net`, short host names — and refuses requests from any other origin (another host
-*or another port*, `Sec-Fetch-Site: cross-site`). Reach it by another DNS name (e.g. `devbox.local`, `devbox.lan`)? Add that to
+addresses, the machine's own short name and the `*.ts.net` names of its own tailnet — and refuses requests from any other origin (another host
+*or another port*, `Sec-Fetch-Site: cross-site`). Reach it by another name (e.g. `devbox.local`, `devbox.lan`, a short name from your hosts file)? Add that to
 `allowedHosts` in `state/settings.json` and restart (`systemctl --user restart beast-dash`).
 
-The port must never be reachable from outside your tailnet / LAN (keep the firewall closed), also with paired devices on.
+The port must never be reachable from outside your tailnet / LAN (keep the firewall closed), also with paired devices on. Requests that come in through Tailscale Funnel are refused.
 
 If the page says *forbidden (unknown Host)*, you open it by a name that isn't an IP,
-`localhost` or `*.ts.net` — add it to `allowedHosts` as above.
+`localhost` or the machine's own name — add it to `allowedHosts` as above.
 
 ## Paired devices
 
@@ -62,6 +62,9 @@ notifications stop, and it has to pair again. While nothing is refused, a remove
 Good to know:
 
 - The browser keeps a cookie that scripts on the page cannot read. It lasts 400 days and is renewed each time you open the page.
+  A device that was not used for 400 days has to pair again.
+- After 30 wrong codes in a minute an address has to wait for the next minute. Others can still pair, and the one that guesses
+  shows under *Not paired*.
 - The HTTPS address and `http://<ip>:8787` count as two: pair the one you use. Over plain HTTP the browser also sends the
   cookie to other ports on the same address, so your own dev servers there could read it. HTTPS avoids that, except for
   other HTTPS ports of the same name (`tailscale serve --https=<port>`): serve only programs you trust there.

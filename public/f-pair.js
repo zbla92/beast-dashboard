@@ -47,6 +47,7 @@ FEAT.pair = (() => {
     document.body.append(h('div', { class: 'modal pr-lock', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Pair this device' }, h('div', { class: 'box' }, h('h3', null, 'Pair this device'), h('p', { class: 'hint' }, 'This dashboard answers only to paired devices. ' + HOW), f.el)));
     f.input.focus();
     clearDevice().catch(() => {});
+    for (const k of Object.keys(localStorage)) if (k.startsWith('bd.draft.')) localStorage.removeItem(k);
     document.addEventListener('visibilitychange', async () => {
       if (!document.hidden && (await ask().catch(() => ({}))).paired) location.reload();
     });

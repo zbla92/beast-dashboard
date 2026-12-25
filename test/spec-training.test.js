@@ -64,7 +64,8 @@ const gitIn = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { enco
 
 const training = createTraining({ store, headless, tmuxHas, claudeGet: claude.get, goneMs: 50 });
 const runs = createRuns({ store, headless, tmuxHas, claudeGet: claude.get, training, goneMs: 50 });
-const api = createSpecialistApi({ store, runs, training, readBody });
+let botCalls = false;
+const api = createSpecialistApi({ store, runs, training, readBody, fromBot: async () => botCalls });
 const reply = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
 const srv = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -459,4 +460,20 @@ test('git: a failing git call never returns a stored access value in its error',
   accesses.set(p.dir, { name: 'BOT_HOME', value: p.dir });
   fs.rmSync(path.join(p.dir, '.git', 'HEAD'));
   await assert.rejects(training.history(p.name), e => e.status === 500 && e.message.startsWith('git log failed: ') && e.message.includes('[BOT_HOME]') && !e.message.includes(p.dir));
+});
+
+test('a bot can ask other bots, and change none of them', async t => {
+  botCalls = true; t.after(() => { botCalls = false; });
+  for (const p of ['', '/x', '/x/accesses', '/x/accesses/KEY/delete', '/x/train/undo', '/x/archive', '/x/teach', '/x/skill/sync', '/ask', '/chat', '/run/x']) assert.strictEqual((await call('POST', '/api/specialist' + p, {}))[0], 403, p);
+  for (const p of ['/none-such/ask', '/none-such/chat', '/run/none-such/send']) assert.notStrictEqual((await call('POST', '/api/specialist' + p, { text: 'x' }))[0], 403, p);
+  assert.strictEqual((await call('GET', '/api/specialists'))[0], 200);
+});
+
+test('a session called __proto__ or constructor is only a name', () => {
+  for (const name of ['__proto__', 'constructor']) {
+    assert.strictEqual(claude.get(name), null, name);
+    claude.setLabel(name, 'x');
+    assert.deepStrictEqual([claude.get(name).label, {}.label, Object.label], ['x', undefined, undefined], name);
+    claude.forget(name);
+  }
 });
