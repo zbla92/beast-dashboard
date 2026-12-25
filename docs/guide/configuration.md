@@ -99,7 +99,7 @@ for the stack (Next, React, Expo, Node, Python, Docker, …).
 
 ## Sleep button (optional)
 
-For a desktop that should not run all night: set `sleepButton: true` and ⚙ Settings gets a **Power → Sleep** row.
+For a desktop that should not run all night: set `sleepButton: true` and ⚙ Settings gets a **Power → Sleep** row. Sleep also appears under the ⌘K (Ctrl+K) list.
 It sets an RTC alarm for the next weekday (Mon–Fri 07:00) and suspends the machine; the dashboard shows when
 it will wake. It needs passwordless sudo for exactly two commands, e.g. in `/etc/sudoers.d/beast-sleep`:
 
@@ -110,7 +110,7 @@ youruser ALL=(root) NOPASSWD: /usr/sbin/rtcwake, /usr/bin/systemd-run
 ## Shut down button (optional)
 
 For a laptop or desktop you switch off at the end of the day: set `shutdownButton: true` and ⚙ Settings gets a
-**Power → Shut down** row. It powers the machine off a few seconds after you confirm (so the answer still reaches
+**Power → Shut down** row. Shut down also appears under the ⌘K (Ctrl+K) list. It powers the machine off a few seconds after you confirm (so the answer still reaches
 your phone). Nothing switches it back on over the network: someone has to press its power key. Don't turn it on for a
 server you can't reach physically.
 

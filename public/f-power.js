@@ -48,6 +48,12 @@ FEAT.power = (() => {
       return row('Shut down', p?.error ? `the try at ${hm(p.at)} did not shut it down: ${p.error}` : 'power the server off now — it stays off until someone presses its power key',
         h('button', { class: 'btn sm danger', onclick: modal }, gl('⏻ Shut down…')));
     },
+    // both are in the row under the Ctrl+K list; typing finds them in the list too
+    paletteFoot: () => [S.settings?.sleepButton && { label: '☾ Sleep…', run: sleepModal }, S.settings?.shutdownButton && { label: '⏻ Shut down…', danger: true, run: modal }],
+    paletteItems: () => (PAL.q.trim() ? [
+      S.settings?.sleepButton && { kind: 'action', label: 'Sleep', sub: `suspend ${hostName()}, asks first`, icon: '☾', hay: 'sleep suspend', run: sleepModal, rank: 37 },
+      S.settings?.shutdownButton && { kind: 'action', label: 'Shut down', sub: `power ${hostName()} off, asks first`, icon: 'power', hay: 'shut down shutdown power off poweroff turn off', run: modal, rank: 37 },
+    ] : []),
     modal,
   };
 })();

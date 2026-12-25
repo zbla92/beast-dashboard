@@ -7,6 +7,21 @@ const vm = require('node:vm');
 
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
 
+test('Sleep and Shut down are in the row under the list only when turned on, and in the list only when you type', () => {
+  const sleepModal = () => {};
+  const ctx = vm.createContext({ FEAT: {}, PAL: { q: '' }, S: { settings: {}, host: { hostname: 'box' } }, sleepModal });
+  vm.runInContext(read('f-power.js'), ctx);
+  const { paletteFoot, paletteItems, modal } = ctx.FEAT.power;
+  const names = list => [...list].filter(Boolean).map(x => x.label);
+  assert.deepEqual(names(paletteFoot()), []);
+  ctx.S.settings.shutdownButton = true;
+  assert.deepEqual([names(paletteFoot()), names(paletteItems())], [['⏻ Shut down…'], []]);
+  ctx.S.settings.sleepButton = true;
+  ctx.PAL.q = 's';
+  assert.deepEqual([names(paletteFoot()), names(paletteItems())], [['☾ Sleep…', '⏻ Shut down…'], ['Sleep', 'Shut down']]);
+  assert.deepEqual([...paletteFoot(), ...paletteItems()].map(x => x.run), [sleepModal, modal, sleepModal, modal]);
+});
+
 function paletteKeys(ua = 'X11; Linux x86_64') {
   const app = read('app.js');
   const field = { isConnected: true, focused: 0, matches: () => true, focus() { this.focused++; } };
@@ -41,11 +56,12 @@ function paletteList() {
   const app = read('app.js');
   const code = app.slice(app.indexOf('const palKey'), app.indexOf('// ---------- push notifications'));
   const el = (tag, at = {}, ...kids) => ({ tag, at, kids, classList: { on: / on\b/.test(at.class || ''), toggle(_, v) { this.on = v; } }, scrollIntoView() { ctx.followed++; } });
+  const foot = { dataset: {}, replaceChildren(...k) { this.kids = k; } };
   const list = { rows: [], scrollTop: 0, draws: 0, set innerHTML(v) { this.rows = []; this.scrollTop = 0; this.draws++; }, append(...k) { this.rows.push(...k.filter(Boolean)); }, querySelector() { return this.rows.find(r => r.classList.on); } };
-  const ctx = vm.createContext({ followed: 0, Node: class {}, PAL: { q: '', idx: 0, shownQ: null, keys: [] }, PAST: {}, items: [], h: el, gico: x => x, $: s => (s === '#pal-list' ? list : { querySelector: () => true }), document: { querySelectorAll: () => list.rows }, paletteItems: () => ctx.items });
+  const ctx = vm.createContext({ followed: 0, Node: class {}, PAL: { q: '', idx: 0, shownQ: null, keys: [] }, PAST: {}, items: [], h: el, gico: x => x, TOUCH: false, VV: null, gl: x => x, feat: () => ctx.acts || [], closePalette() {}, settingsModal: (...a) => { ctx.opened = a.length; }, $: s => (s === '#pal-list' ? list : s === '#pal-foot' ? foot : { querySelector: () => true }), document: { querySelectorAll: () => list.rows }, paletteItems: () => ctx.items });
   vm.runInContext(code, ctx);
   const chosen = () => list.rows.findIndex(r => r.classList.on);
-  return { ctx, list, chosen, set: (...labels) => { ctx.items = labels.map(label => ({ kind: 'x', label })); }, draw: follow => ctx.renderPalette(follow) };
+  return { ctx, list, foot, chosen, set: (...labels) => { ctx.items = labels.map(label => ({ kind: 'x', label })); }, draw: follow => ctx.renderPalette(follow) };
 }
 
 test('a new state leaves the open list alone, or redraws it at the same scroll with the same row chosen', () => {
@@ -102,11 +118,11 @@ test('Cmd/Ctrl+K opens the palette from a text field and gives the cursor back w
 });
 
 test('a click on the backdrop gives the cursor back too', () => {
-  const box = {};
+  const box = { dataset: {}, replaceChildren() {} };
   let left = 0;
   const h = (tag, at, ...kids) => ({ at, kids, addEventListener() {} });
   const app = read('app.js');
-  const ctx = vm.createContext({ Node: class {}, PAL: { q: '', idx: 0, shownQ: null, keys: [] }, PAST: {}, IS_PHONE: false, h, $: s => (s === '#pal-list' ? { append() {} } : Object.assign(box, { querySelector: () => null, append() {} })), paletteItems: () => [], leavePalette: () => { left++; }, closePalette() {} });
+  const ctx = vm.createContext({ Node: class {}, PAL: { q: '', idx: 0, shownQ: null, keys: [] }, PAST: {}, IS_PHONE: false, TOUCH: false, VV: null, feat: () => [], gl: x => x, h, $: s => (s === '#pal-list' ? { append() {} } : Object.assign(box, { querySelector: () => null, append() {} })), paletteItems: () => [], leavePalette: () => { left++; }, closePalette() {} });
   vm.runInContext(app.slice(app.indexOf('const palKey'), app.indexOf('// ---------- push notifications')), ctx);
   ctx.renderPalette();
   box.onclick();
@@ -120,4 +136,15 @@ test('old chats that look the same keep the chosen row apart by their session', 
   p.list.rows[1].at.onmousemove();
   p.ctx.items = [chat('c'), chat('a'), chat('b')]; p.draw();
   assert.equal(p.chosen(), 2);
+});
+
+test('the row under the list always starts with Settings, then what the features add', () => {
+  const p = paletteList();
+  p.set('a'); p.draw();
+  assert.deepEqual(p.foot.kids.map(b => b.kids[0]), ['⚙ Settings']);
+  p.foot.kids[0].at.onclick();
+  assert.equal(p.ctx.opened, 0);
+  p.ctx.acts = [{ label: '⏻ Shut down…', danger: true }];
+  p.draw();
+  assert.deepEqual(p.foot.kids.map(b => b.kids[0]), ['⚙ Settings', '⏻ Shut down…']);
 });
