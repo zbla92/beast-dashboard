@@ -304,7 +304,14 @@ function patchOf(change) {
 }
 
 function onItemCompleted(item) {
-  if (item.type === 'agentMessage') return recordAssistant([{ type: 'text', text: item.text }]);
+  if (item.type === 'agentMessage') {
+    recordAssistant([{ type: 'text', text: item.text }]);
+    if (item.delivery === 'async' && item.questions?.length) {
+      const questions = item.questions.map(q => ({ question: q.title, options: (q.options || []).map(label => ({ label })), multiSelect: false }));
+      askQuestion({ id: 'async-' + item.id, params: { threadId: run.threadId } }, questions, { asyncQuestion: true });
+    }
+    return;
+  }
   if (item.type === 'contextCompaction') return record({ type: 'system', subtype: 'compact_boundary', compactMetadata: { trigger: 'auto' } });
   run.files.delete(item.id);
   const error = (item.status ?? 'completed') !== 'completed' || (item.exitCode ?? 0) !== 0;
@@ -338,7 +345,7 @@ function endTurn(subtype, reason, isError, interrupted = false) {
   const turn = S.turn;
   if (!turn) return;
   for (const t of turn.tools) finishTool(t.id, true, '');
-  dropRequests(p => p.main);
+  dropRequests(p => p.main && (!p.asyncQuestion || interrupted || isError));
   S.turn = null; run.turnId = null; run.itemId = null; run.stopAsked = false;
   const ms = Date.now() - turn.startedAt;
   const result = { ev: 'result', subtype, reason, ms, tools: turn.tools.length, text: turn.text, truncated: turn.text.length >= MAX_TEXT, isError, end: 'turn', interrupted, wake: null };
@@ -448,7 +455,11 @@ function onFileApproval(m) {
 
 function onQuestion(m) {
   const questions = m.params.questions.map(q => ({ question: q.question, header: q.header, options: q.options || [], multiSelect: false }));
-  ask(m, { kind: 'question', tool: 'AskUserQuestion', what: 'Question', input: { questions }, questions }, { ids: Object.fromEntries(m.params.questions.map(q => [q.question, q.id])) });
+  askQuestion(m, questions, { ids: Object.fromEntries(m.params.questions.map(q => [q.question, q.id])) });
+}
+
+function askQuestion(m, questions, extra) {
+  ask(m, { kind: 'question', tool: 'AskUserQuestion', what: 'Question', input: { questions }, questions }, extra);
 }
 
 function onChildLine(l) {
@@ -476,19 +487,38 @@ function onChildMessage(m) {
 
 function respond(rid, result) {
   const p = pending.get(rid);
-  write({ id: p.id, result });
+  if (!p.asyncQuestion) write({ id: p.id, result });
   pending.delete(rid);
   emit({ ev: 'resolved', rid });
 }
 const declined = p => p.req.kind === 'question' ? { answers: {} } : { decision: 'decline' };
 
-function answer(m) {
+async function answer(m) {
   const p = pending.get(m.rid);
   if (!p) return 'no such request';
+  if (p.sending) return 'answer already in progress';
   if (m.decision === 'deny') respond(m.rid, declined(p));
   else if (m.decision !== 'allow') return 'decision must be allow or deny';
   else if (p.req.kind === 'question') {
     const given = m.answers && typeof m.answers === 'object' ? m.answers : {};
+    // Async questions are messages, so replies are user input even after the turn ends.
+    if (p.asyncQuestion) {
+      const text = p.req.questions.map(({ question }) => question + '\n' + String(given[question] ?? '').slice(0, 2000)).join('\n\n');
+      if (run.stopping || run.restarting || !run.threadId) return 'codex is not running';
+      p.sending = true;
+      if (S.turn && run.turnId) {
+        try {
+          await request('turn/steer', { threadId: run.threadId, expectedTurnId: run.turnId, input: [{ type: 'text', text }] });
+          record({ type: 'user', message: { role: 'user', content: text } });
+          line(`> ${brief(text)}`);
+        } catch (e) {
+          p.sending = false;
+          return e.message;
+        }
+      } else send(text);
+      if (pending.has(m.rid)) respond(m.rid);
+      return null;
+    }
     respond(m.rid, { answers: Object.fromEntries(Object.entries(p.ids).map(([question, id]) => [id, { answers: [String(given[question] ?? '').slice(0, 2000)] }])) });
     line(dim(`  → ${Object.values(given).join(', ')}`));
   } else respond(m.rid, { decision: 'accept' });
@@ -518,6 +548,7 @@ async function startTurn({ text, blocks }) {
 }
 
 async function clearThread() {
+  dropRequests(p => p.asyncQuestion);
   run.threadId = null;
   try {
     await startThread(randomUUID());
@@ -645,7 +676,7 @@ function onClientOp(c, m) {
       return ack({ id });
     }
     case 'interrupt': interrupt(); return ack();
-    case 'answer': return done(answer(m));
+    case 'answer': return answer(m).then(done, e => fail(e.message));
     case 'restart': restart(); if (EXIT_AFTER_RESULT) exitWhenQuiet(); return ack();
     case 'model': if (typeof m.model !== 'string') return fail('model must be a model id'); setModel(m.model).then(done); return;
     case 'effort': if (typeof m.effort !== 'string') return fail('effort must be a level'); setEffort(m.effort).then(done); return;
