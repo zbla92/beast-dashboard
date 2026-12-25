@@ -13,6 +13,37 @@
 - **On the phone you go from one waiting chat straight to the next.** An open chat ends with a *Next* line while another
   one waits for your answer, and the back button shows how many others do.
 
+- **A chat says the same thing everywhere.** The title bar, the session list and the phone now agree: *Working*,
+  *2 agents*, *Command*, *Queued*, or what it needs from you. On Linux a command left running in the background keeps
+  the chat from looking done for up to 30 minutes; a dev server does not.
+
+- **One push per phone, and the real finish always sends one.** An app registered twice got everything twice. The push
+  at the end also comes when the chat went on by itself, and when the dashboard was restarting at that moment.
+  **Settings → Notifications** lists the registered devices, with *Send test* and *Remove*. If you turn on push in both
+  the app and the browser of one phone, you still get two.
+
+- **Find an old chat by any word that was said in it.** The box in *Continue an old chat* and **⌘K** (Ctrl+K) search every
+  login and open the chat at that message, and Claude can look things up with `bd-recall`. This needs a small Rust
+  program, built once with `bin/recall-build.sh`; without it, titles and prompts are searched as before
+  ([Search inside old chats](memory.md)).
+
+- **Allow something for the whole chat.** A permission card can have a third button that says exactly what it covers. It
+  holds until the chat restarts and is never written to a settings file. Keys 1 to 9 pick an answer, with Alt while you
+  type.
+
+- **What you type stays.** Text and files are no longer lost when you switch chats or a message fails to send, answers
+  picked in a question card survive a redraw, and a message says *sent* only once it is.
+
+- **Pair your devices, if you want a second lock.** Each device proves once, with a code from `bin/bd-pair`, that it is
+  yours; then you can refuse everything else. Nothing is refused until you turn it on
+  ([Paired devices](access.md#paired-devices)).
+
+- **Lighter and faster.** Pages get only what changed, switching back to a chat is immediate, long chats are not read from
+  the start again, far less is written to the disk, and a wide screen no longer blurs the wallpaper all the time.
+
+- **A side chat no longer stops by itself.** When tmux answered late, the dashboard took every session for gone and
+  closed side chats that were working.
+
 - **A permission card shows the whole command, or the text that would be written.** Before, it could show only Claude's
   own description of it. Characters
   that hide or reorder text are written out, and a notification offers *Allow* only when the whole request fits in it.
