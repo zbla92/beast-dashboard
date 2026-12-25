@@ -216,6 +216,25 @@ test('a fresh install gets all of the newest section, and the prompt lists featu
   assert.match(prompt, /- feature:plans:on: Turn on Plans/);
 });
 
+test('the prompt tells what chats already get, which skills there are and which logins share one CLAUDE.md', async t => {
+  const h = home(t);
+  fs.writeFileSync(path.join(h, '.claude', 'CLAUDE.md'), '# Mine\n');
+  fs.symlinkSync(path.join(h, '.claude', 'CLAUDE.md'), path.join(h, '.claude-company', 'CLAUDE.md'));
+  const skill = (name, text) => { fs.mkdirSync(path.join(h, '.claude', 'skills', name), { recursive: true }); fs.writeFileSync(path.join(h, '.claude', 'skills', name, 'SKILL.md'), text); };
+  skill('my-plans', '---\nname: my-plans\ndescription: How plans\n  are run.\nmodel: opus\n---\n\nBODY TEXT\n');
+  skill('last', '---\nname: last\ndescription: Ends the block.\n---\n');
+  skill('bare', 'No frontmatter\n');
+  fs.mkdirSync(path.join(h, '.claude', 'skills', 'empty'));
+  const calls = fakeEnv(t, {});
+  const { scan } = scanIn(t, h);
+  await scan.start().done;
+  const { prompt } = calls()[0];
+  assert.match(prompt, /- company: the same file as personal\n/);
+  assert.match(prompt, /## What every chat already gets from the dashboard, without any rules set\n\n[\s\S]*bd-secret[\s\S]*bd-wait[\s\S]*bd-chat new/);
+  assert.match(prompt, /## Their skills\n\n- bare: \(no description\)\n- last: Ends the block\.\n- my-plans: How plans are run\.\n\n/);
+  assert.ok(!prompt.includes('BODY TEXT'));
+});
+
 test('the offered actions follow today\'s status', t => {
   const h = home(t);
   fs.writeFileSync(path.join(h, '.claude', 'CLAUDE.md'), `${code}\n`);
