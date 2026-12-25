@@ -711,6 +711,7 @@ function fitLayer(el, open, view) {
 // The keyboard slides for ~300ms; VV events come late/once, so follow it frame by frame for a while (same trick as the layer).
 let vvUntil = 0, vvTicking = false;
 function trackVV(ms) {
+  if (!(VV && TOUCH)) return fitTermPanel();
   vvUntil = Math.max(vvUntil, Date.now() + ms);
   if (vvTicking) return; vvTicking = true;
   (function tick() { fitTermPanel(); if (Date.now() < vvUntil) requestAnimationFrame(tick); else vvTicking = false; })();
@@ -1733,6 +1734,7 @@ function renderConversation(box, name, t, o) {
   if (lv && lv.error && !busy) items.push(h('div', { class: 'turn assistant' }, h('div', { class: 'who' }, gl('⚠ chat runner')), h('div', { class: 'mono dim' }, lv.error)));
   items.push(requestTail(box, name, o.refresh), ...feat('convTail', name, lv, t));
   syncChildren(conv, items);
+  [...conv.children].forEach((el, i, all) => el.classList.toggle('near', i >= all.length - 8));
   feat('conversation', name, conv, box, o, t);
   if (same) scroller.querySelector(':scope > .cbar').replaceWith(bar);
   else { scroller.append(bar, conv); dropZone(box, scroller); followChat(scroller, conv); FEAT.past.watch(box, scroller); }

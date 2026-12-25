@@ -1,7 +1,7 @@
 .hm-mach { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); border: 1px solid var(--card-edge, var(--line)); border-radius: var(--r-xl); background: var(--hm-card); overflow: hidden; }
 .hm-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border-left: 1px solid var(--hair); }
 .hm-mc { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 102px; padding: 12px 16px; box-shadow: 0 0 0 1px var(--hair); overflow: hidden; }
-.hm-side > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.hm-side > .hm-mc:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .hm-mc.cpu { box-shadow: none; padding: 14px 18px 16px; overflow: visible; }
 .hm-mc.clickable { cursor: pointer; transition: background .15s; }
 .hm-side > .clickable:hover { background: var(--panel2); }

@@ -46,7 +46,7 @@ body.chat-wide { --chat-col: 100%; --chat-user-max: 100%; }
 
 .conv { gap: 14px; }
 .turn { font-size: 14px; line-height: 1.6; }
-@supports (overflow-anchor: auto) { .conv > .turn.sized:not(.live):not(.pending):not(.ask):not(:nth-last-child(-n+8)), .cpast > .turn.sized { content-visibility: auto; } }
+@supports (overflow-anchor: auto) { .conv > .turn.sized:not(.live):not(.pending):not(.ask):not(.near), .cpast > .turn.sized { content-visibility: auto; } }
 .turn .who { font-size: var(--fs-xs); color: var(--dim); }
 .turn .who .mono { font-family: inherit; font-variant-numeric: tabular-nums; }
 
@@ -184,7 +184,7 @@ body.recording .cfield .qk:not(.mic) { pointer-events: none; opacity: .4; }
 }
 @keyframes recbar-in { from { opacity: 0; transform: translateX(8px); } }
 textarea:has(+ .recbar:not(.leaving)) { display: none; }
-.cline:has(> .recbar:not(.leaving)) > :not(.recbar) { display: none; }
+.cline:has(> .recbar:not(.leaving)) > :is(.ckeys, .cacts, textarea) { display: none; }
 :has(> .recbar.leaving:not(.float)) { position: relative; }
 .recbar.leaving { transition-duration: .22s; transition-timing-function: cubic-bezier(.4,0,.2,1); clip-path: inset(0 0 0 calc(100% - 46px) round 16px); opacity: 0; pointer-events: none; }
 .recbar.leaving:not(.float) { position: absolute; top: 0; left: 0; right: 0; }
