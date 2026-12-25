@@ -6,9 +6,9 @@ FEAT.queue = (() => {
   const followUp = () => { try { return localStorage.getItem(KEY) === 'queue' ? 'queue' : 'steer'; } catch { return 'steer'; } };
   const setFollowUp = v => { try { localStorage.setItem(KEY, v === 'queue' ? 'queue' : 'steer'); } catch {} };
 
-  function waitingRow(m) {
-    return h('div', { class: 'qrow waiting', title: 'Already in Claude\'s input: Claude reads it at its next step (after the running tool) — it can\'t be cancelled any more' },
-      h('div', { class: 'qtext' }, m.text), h('div', { class: 'qmeta' }, 'Waiting for Claude', h('span', { class: 'qtime' }, ' · ' + hm(m.at))));
+  function waitingRow(m, agent) {
+    return h('div', { class: 'qrow waiting', title: `Sent to ${agent}. ${agent} will read it after the current tool finishes. You can no longer cancel it.` },
+      h('div', { class: 'qtext' }, m.text), h('div', { class: 'qmeta' }, `Waiting for ${agent}`, h('span', { class: 'qtime' }, ' · ' + hm(m.at))));
   }
 
   function queuedRow(j, C, refresh) {
@@ -23,7 +23,8 @@ FEAT.queue = (() => {
   }
 
   function stack(name, o) {
-    const rows = [...o.waiting.map(waitingRow), ...o.jobs.map(j => queuedRow(j, o.C, o.refresh))];
+    const agent = isCodexChat(claudeOf(name)) ? 'Codex' : 'Claude';
+    const rows = [...o.waiting.map(m => waitingRow(m, agent)), ...o.jobs.map(j => queuedRow(j, o.C, o.refresh))];
     if (!rows.length) { more.delete(name); return null; }
     const extra = rows.length - SHOW;
     rows.slice(SHOW).forEach(r => r.classList.add('qextra'));

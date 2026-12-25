@@ -118,14 +118,14 @@ const HELP = [
     docs: 'docs/guide/claude-code.md#queue',
     sections: [
       {
-        h: 'Messages while Claude works',
+        h: 'Messages during a turn',
         md: [
-          'When Claude is in a turn, a message can go two ways:',
+          'During a turn, you can send a message two ways:',
           '',
-          '- **Send now**: it goes into the running turn and Claude reads it at its next step, after the tool it is running. It shows as *Waiting for Claude* and can no longer be cancelled.',
+          '- **Send now**: the agent reads your message after the current tool finishes. The status shows *Waiting for Codex* or *Waiting for Claude*. You can no longer cancel the message.',
           '- **After the turn**: it waits in a queue above the message box and goes out by itself when the turn is over.',
           '',
-          'Pick the default in **Settings → Sessions → Messages while Claude works**. Enter does the default, Alt+Enter the other. On a phone the send button does the default and a second button the other. The choice is kept per device.',
+          'Pick the default in **Settings → Sessions → Messages during a turn**. Enter does the default, Alt+Enter the other. On a phone the send button does the default and a second button the other. The choice is kept per device.',
         ].join('\n'),
       },
       {
