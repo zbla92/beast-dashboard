@@ -146,6 +146,34 @@ test('a terminal session remembers when it last started so older transcript task
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('a resumed chat keeps what it last said, unless that was a limit or an error', () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-bgroster-resume-')));
+  process.env.BD_TEST = '1';
+  process.env.BD_MIRROR = dir;
+  fs.writeFileSync(path.join(dir, 'claude-sessions.json'), '{}');
+  const claude = require('../lib/claude');
+  let ts = Date.now() - 60000;
+  const hook = (name, body) => claude.onHook({ 'x-tmux-session': name, 'x-ts': String(ts++) }, body);
+  const after = (name, source, last, mode = 'chat') => {
+    if (mode === 'chat') claude.markChat(name, { cwd: dir, account: 'company', sessionId: 'one' });
+    hook(name, last);
+    hook(name, { hook_event_name: 'SessionStart', source });
+    return claude.get(name).lastMessage;
+  };
+  const stop = { hook_event_name: 'Stop', last_assistant_message: 'All tests pass' };
+  try {
+    assert.strictEqual(after('claude-chat-kept', 'resume', stop), 'All tests pass');
+    assert.strictEqual(after('claude-chat-limit', 'resume', { hook_event_name: 'StopFailure', error: 'rate_limit' }), null);
+    assert.strictEqual(after('claude-chat-error', 'resume', { hook_event_name: 'StopFailure', error: 'server_error' }), null);
+    claude.markChat('claude-chat-again', { cwd: dir, account: 'company', sessionId: 'one' });
+    hook('claude-chat-again', { hook_event_name: 'StopFailure', error: 'rate_limit' });
+    assert.strictEqual(after('claude-chat-again', 'resume', { hook_event_name: 'UserPromptSubmit', prompt: 'go on' }), null);
+    assert.strictEqual(after('claude-chat-new', 'startup', stop), null);
+    assert.strictEqual(after('claude-chat-clear', 'clear', stop), null);
+    assert.strictEqual(after('claude-terminal', 'resume', stop, 'terminal'), null);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('forSession drops an agent the last Stop hook no longer lists', () => {
   const tasks = [
     { id: 'aghost', kind: 'agent', startedAt: 100, awaited: false },
