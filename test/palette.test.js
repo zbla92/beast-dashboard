@@ -11,7 +11,7 @@ test('Escape in the palette closes only the palette, the page never sees the key
   const app = read('app.js');
   const handler = /inp\.addEventListener\('keydown', (e => \{[\s\S]*?\n    \})\);/.exec(app.slice(app.indexOf('function renderPalette')))[1];
   let closed = 0, stopped = 0;
-  const ctx = vm.createContext({ PAL: { q: '', idx: 0 }, paletteItems: () => [], searchItems: () => [], renderPalette() {}, closePalette: () => { closed++; } });
+  const ctx = vm.createContext({ PAL: { q: '', idx: 0 }, paletteItems: () => [], searchItems: () => [], renderPalette() {}, leavePalette: () => { closed++; } });
   const press = vm.runInContext(handler, ctx);
   press({ key: 'Escape', preventDefault() {}, stopPropagation: () => { stopped++; } });
   assert.deepEqual([closed, stopped], [1, 1]);
@@ -48,4 +48,24 @@ test('typing starts the list from the top, and the arrow keys bring the choice i
   assert.deepEqual([p.chosen(), p.ctx.followed], [1, 1]);
   p.ctx.PAL.q = 'a'; p.ctx.PAL.idx = 0; p.draw();
   assert.equal(p.list.scrollTop, 0);
+});
+
+test('Cmd/Ctrl+K opens the palette from a text field and gives the cursor back when it closes', () => {
+  const app = read('app.js');
+  const field = { isConnected: true, focused: 0, matches: () => true, focus() { this.focused++; } };
+  const on = [];
+  const ctx = vm.createContext({ PAL: { open: false }, document: { activeElement: field, addEventListener: (type, fn, capture) => on.push([type, fn, capture]) } });
+  ctx.openPalette = () => { ctx.PAL.open = true; };
+  ctx.closePalette = () => { ctx.PAL.open = false; };
+  vm.runInContext(app.slice(app.indexOf('let palFrom'), app.indexOf("document.addEventListener('keydown', e => {\n  const ae")), ctx);
+  const [[type, press, capture]] = on;
+  assert.deepEqual([type, capture], ['keydown', true]);
+  const key = over => { let held = 0; press({ key: 'k', ctrlKey: true, preventDefault: () => { held++; }, stopPropagation() {}, ...over }); return held; };
+  assert.equal(key({ ctrlKey: false }), 0);
+  assert.equal(key({ metaKey: true, ctrlKey: false }), 1);
+  assert.equal(ctx.PAL.open, true);
+  key({ repeat: true });
+  assert.equal(ctx.PAL.open, true);
+  key();
+  assert.deepEqual([ctx.PAL.open, field.focused], [false, 1]);
 });

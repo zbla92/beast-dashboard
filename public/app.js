@@ -2918,10 +2918,22 @@ function sleepModal() {
 }
 if ($('#btn-downloads')) $('#btn-downloads').onclick = downloadsModal;   // guarded: a phone may still hold an older index.html
 $('#scrim').onclick = closeDrawer;
+// Cmd/Ctrl+K on the way down (capture): text fields keep their keys to themselves, and the browser would take this one
+let palFrom = null;
+const leavePalette = () => { closePalette(); if (palFrom && palFrom.isConnected) palFrom.focus(); };
+function paletteKey(e) {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return;
+  e.preventDefault(); e.stopPropagation();
+  if (e.repeat) return;
+  if (PAL.open) { leavePalette(); return; }
+  const ae = document.activeElement;
+  palFrom = ae && ae.matches('input, textarea') ? ae : null;
+  openPalette();
+}
+document.addEventListener('keydown', paletteKey, true);
 document.addEventListener('keydown', e => {
   const ae = document.activeElement;
   const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || ae.isContentEditable);
-  if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); PAL.open ? closePalette() : openPalette(); return; }
   if (PAL.open) return;   // the palette handles its own keys
   if (e.key === 'Escape') { if (!$('#modal').classList.contains('hidden')) $('#modal').classList.add('hidden'); else if (UI.menuOpen) closeMenu(); else if (UI.drawer) closeDrawer(); else if (TERM.open) closeTermPanel(); else if (UI.view === 'code' && FEAT.code?.back(true)) {} else if (UI.view !== 'home') goView('home'); } // drawer before term: the Changes drawer can sit on top of the terminal
   if (typing || !TERM.open || UI.drawer || UI.menuOpen || (IS_PHONE && TERM.showList) || document.body.classList.contains('recording') || !$('#modal').classList.contains('hidden')) return;
@@ -3018,7 +3030,7 @@ function renderPalette(follow) {
       if (e.key === 'ArrowDown') { e.preventDefault(); PAL.idx = Math.min(items.length - 1, PAL.idx + 1); renderPalette(true); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); PAL.idx = Math.max(0, PAL.idx - 1); renderPalette(true); }
       else if (e.key === 'Enter') { e.preventDefault(); const it = items[PAL.idx]; if (it) { closePalette(); it.run(); } }
-      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePalette(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); leavePalette(); }
     });
     m.append(h('div', { class: 'pal', onclick: ev => ev.stopPropagation() }, inp, h('div', { id: 'pal-list' })));
     m.onclick = () => closePalette();
@@ -3158,7 +3170,7 @@ setInterval(() => saveState(), STATE_SAVE_MS);
 addEventListener('pagehide', () => saveState(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveState(true); });
 connect();
-$('#btn-palette').onclick = () => openPalette();
+$('#btn-palette').onclick = () => { palFrom = null; openPalette(); };
 
 // ---------- auto-update: reload into the new build once it's safe ----------
 // The page carries its build (meta bd-ver, stamped by the server). Every minute and on every wake-up it asks for the
