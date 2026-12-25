@@ -246,3 +246,15 @@ test('the unattended note is left out of the first and last prompt', async t => 
   assert.strictEqual(it.firstPrompt, 'fix the build');
   assert.strictEqual(it.lastPrompt, 'then deploy');
 });
+
+test('an answer taken back and replaced by a longer one is counted again from the start', async t => {
+  const e = setup(t);
+  const shop = path.join(e.dev, 'acme', 'shop'), app = path.join(e.dev, 'beta', 'app');
+  const keep = user('one', 1000, { cwd: shop });
+  const f = e.write('personal', 'a', ID(22), [keep, tool(path.join(app, 'withdrawn.js'), 1500)]);
+  e.start();
+  const projects = async () => (await h.refresh(true)).files[f].entry.projects;
+  assert.deepStrictEqual(await projects(), ['acme--shop', 'beta--app']);
+  fs.writeFileSync(f, [keep, tool(path.join(shop, 'real-one-with-a-longer-name.js'), 1600), tool(path.join(shop, 'b.js'), 1700)].join('\n') + '\n');
+  assert.deepStrictEqual(await projects(), ['acme--shop']);
+});

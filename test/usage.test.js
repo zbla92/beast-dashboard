@@ -256,3 +256,13 @@ test('the day history outlives the lookback:an old transcript is counted once by
   assert.ok(!usage.bySession('sess-ancient'), 'the backfill leaves the live cache alone');
   assert.ok(JSON.parse(fs.readFileSync(path.join(tmp, 'state', 'usage-history.json'), 'utf8')).backfilled);
 });
+
+test('a request whose line was only half written at the first look is counted once it is whole', async () => {
+  const fp = path.join(dir, 'sess-half.jsonl'), second = line('h2', now - 1000, {}), cut = second.indexOf('"usage"') - 5;
+  fs.writeFileSync(fp, line('h1', now - 2000, {}) + second.slice(0, cut));
+  await usage.scan();
+  assert.strictEqual(usage.bySession('sess-half').requests, 1);
+  fs.appendFileSync(fp, second.slice(cut));
+  await usage.scan();
+  assert.strictEqual(usage.bySession('sess-half').requests, 2);
+});

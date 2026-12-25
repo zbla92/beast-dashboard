@@ -211,3 +211,12 @@ test('an index file of another version is ignored', async t => {
   edits.init({ file });
   assert.deepStrictEqual((await edits.scan(main)).map(x => x.path), ['/r/a.js']);
 });
+
+test('a line taken back and replaced by a longer one is not read on from the middle', async t => {
+  const { main } = setup(t);
+  const keep = toolUse('Edit', { file_path: '/r/kept.js' });
+  fs.writeFileSync(main, keep + toolUse('Edit', { file_path: '/r/withdrawn.js' }));
+  await edits.scan(main);
+  fs.writeFileSync(main, keep + toolUse('Write', { file_path: '/r/real-one.js' }) + toolUse('Write', { file_path: '/r/next.js' }));
+  assert.deepStrictEqual((await edits.scan(main)).map(x => x.path).sort(), ['/r/kept.js', '/r/next.js', '/r/real-one.js']);
+});

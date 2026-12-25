@@ -84,3 +84,10 @@ test('eachLine gives whole lines with their offsets over block borders, and stop
   assert.strictEqual(end, Buffer.byteLength(text) - 4);
   assert.strictEqual(await eachLine(file, end, Buffer.byteLength(text), () => assert.fail()), end);
 });
+
+test('an answer taken back and replaced by a longer one is read again', async t => {
+  const file = setup(t, chat(0, 2) + user(2) + said(9));
+  await older([file], { sid: 's', n: 2 });
+  fs.writeFileSync(file, chat(0, 2) + user(2) + said(2, 500) + user(3));
+  assert.deepStrictEqual(ids(await older([file], { sid: 's', n: 40 })), ['u0', 'a0', 'u1', 'a1', 'u2', 'a2', 'u3']);
+});

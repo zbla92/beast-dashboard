@@ -202,6 +202,19 @@ test('a turn that ended in an API error keeps its tool calls and a separate fail
   assert.deepStrictEqual(turn.steps.map(x => x.k + (x.failed ? ':failed' : '')), ['tool', 'text:failed']);
 });
 
+test('prompts reads a transcript that did not change only once, and a changed one again', t => {
+  const past = file([user('u1', null, 'before the clear', 0)]), current = file([user('u2', null, 'first', 0)]);
+  const open = t.mock.method(fs, 'openSync');
+  const reads = () => { const files = open.mock.calls.map(c => c.arguments[0]); open.mock.resetCalls(); return files; };
+  assert.deepStrictEqual(prompts([current, past]), ['first', 'before the clear']);
+  reads();
+  assert.deepStrictEqual(prompts([current, past]), ['first', 'before the clear']);
+  assert.deepStrictEqual(reads(), []);
+  fs.appendFileSync(current, JSON.stringify(user('u3', 'u2', 'second', 1)) + '\n');
+  assert.deepStrictEqual(prompts([current, past]), ['second', 'first', 'before the clear']);
+  assert.deepStrictEqual(reads(), [current]);
+});
+
 test('prompts of a missing transcript is empty', () => {
   assert.deepStrictEqual(prompts(['/nonexistent/s.jsonl']), []);
 });
@@ -283,4 +296,11 @@ test('around reads past the last 3 MB to reach an old message', async () => {
   assert.strictEqual(tail(f).more, true);
   const p = await around(f, { uuid: 'ou1', n: 2 });
   assert.deepStrictEqual([ids(p), p.more, p.newer], [['oa0', 'ou1'], true, true]);
+});
+
+test('an answer taken back and replaced by a longer one replaces it in the chat', () => {
+  const u = user('u1', null, 'hello', 0), f = file([u, said('a1', 'u1', 'taken back', 1)]);
+  tail(f);
+  fs.writeFileSync(f, [u, said('a2', 'u1', 'the answer that stayed, and it is longer', 2), user('u2', 'a2', 'next', 3)].map(r => JSON.stringify(r)).join('\n') + '\n');
+  assert.deepStrictEqual(tail(f).turns.map(x => x.id), ['u1', 'a2', 'u2']);
 });
