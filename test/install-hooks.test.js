@@ -235,7 +235,7 @@ test('a plans toggle on a fresh account does not install the guard', t => {
   assert.equal(guardGroups(read(h)).length, 0);
 });
 
-for (const [name, content] of [['hooks as a string', '{"hooks":"x"}'], ['an event as an object', '{"hooks":{"PreToolUse":{}}}'], ['a null group', '{"hooks":{"PreToolUse":[null]}}'], ['group hooks as a string', '{"hooks":{"Stop":[{"hooks":"x"}]}}'], ['null', 'null'], ['an array', '[]'], ['hooks as an array', '{"hooks":[]}']]) {
+for (const [name, content] of [['text that is not JSON', '{ not json'], ['hooks as a string', '{"hooks":"x"}'], ['an event as an object', '{"hooks":{"PreToolUse":{}}}'], ['a null group', '{"hooks":{"PreToolUse":[null]}}'], ['group hooks as a string', '{"hooks":{"Stop":[{"hooks":"x"}]}}'], ['null', 'null'], ['an array', '[]'], ['hooks as an array', '{"hooks":[]}']]) {
   test(`settings with ${name} are skipped and left as they are, the other login still gets the hooks`, t => {
     const h = home(t);
     fs.mkdirSync(path.join(h, '.claude-company'), { recursive: true });
@@ -244,7 +244,7 @@ for (const [name, content] of [['hooks as a string', '{"hooks":"x"}'], ['an even
     const logs = [];
     run({ home: h, log: m => logs.push(m) });
     assert.equal(fs.readFileSync(f, 'utf8'), content);
-    assert.ok(logs.some(l => l.startsWith(`skip ${f}`)));
+    assert.ok(logs.some(l => l.startsWith(`skip ${f}: it could not be read (`) && l.endsWith(`and was left untouched. Fix it, then run: node ${path.join(ROOT, 'bin', 'install-hooks.js')}`)), logs.join('\n'));
     assert.ok(read(h, '.claude-company').hooks.Stop);
   });
 }

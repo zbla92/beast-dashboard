@@ -62,8 +62,9 @@ function readSettings(f) {
   if (!fs.existsSync(f)) return { settings: {}, text: null };
   try {
     const text = fs.readFileSync(f, 'utf8');
-    return { settings: JSON.parse(text), text };
-  } catch (e) { return { error: e.message }; }
+    const settings = JSON.parse(text);
+    return { settings, text, error: hooksProblem(settings) };
+  } catch (e) { return { error: e instanceof SyntaxError ? 'not valid JSON' : e.message }; }
 }
 
 function writeFileAtomic(f, text) {
@@ -92,6 +93,13 @@ function accountDirs(home, settings) {
   return dirs;
 }
 
+function settingsFiles(home, settings) {
+  const { accountOf, providerOf } = require('../lib/accounts');
+  return accountDirs(home, settings).filter(d => providerOf(accountOf(d, settings, { HOME: home }), settings) !== 'codex').map(d => path.join(d, 'settings.json'));
+}
+
+const unreadable = (home, settings) => settingsFiles(home, settings).map(file => ({ file, error: readSettings(file).error })).filter(x => x.error);
+
 function run(opts = {}) {
   const home = opts.home || process.env.HOME;
   const root = opts.root || path.join(__dirname, '..');
@@ -113,14 +121,12 @@ function run(opts = {}) {
   const guard = !remove && opts.pastedGuard !== false;
   const guardBin = path.join(root, 'bin', 'pasted-guard.sh');
   const guardCmd = /\s/.test(guardBin) ? `"${guardBin}"` : guardBin;
-  const { accountOf, providerOf } = require('../lib/accounts');
-  const files = accountDirs(home, opts.settings).filter(d => providerOf(accountOf(d, opts.settings, { HOME: home }), opts.settings) !== 'codex').map(d => path.join(d, 'settings.json'));
-  for (const f of files) {
+  const selfBin = path.join(root, 'bin', 'install-hooks.js');
+  const again = `node ${/\s/.test(selfBin) ? `"${selfBin}"` : selfBin}${remove ? ' --remove' : ''}`;
+  for (const f of settingsFiles(home, opts.settings)) {
     const loaded = readSettings(f);
-    if (loaded.error) { log(`skip ${f}: ${loaded.error}`); continue; }
+    if (loaded.error) { log(`skip ${f}: it could not be read (${loaded.error}) and was left untouched. Fix it, then run: ${again}`); continue; }
     const s = loaded.settings;
-    const problem = hooksProblem(s);
-    if (problem) { log(`skip ${f}: ${problem}`); continue; }
     s.hooks = s.hooks || {};
     if (!planOnly) {
       for (const [ev, extra] of Object.entries(EVENTS)) {
@@ -164,7 +170,7 @@ function syncPlans(before, after, opts = {}) {
   return true;
 }
 
-module.exports = { run, syncPlans, accountDirs, writeFileAtomic };
+module.exports = { run, syncPlans, accountDirs, unreadable, writeFileAtomic };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
