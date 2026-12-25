@@ -39,8 +39,8 @@ class El {
   before(n) { this.parentElement.insertBefore(n, this); }
   remove() { const p = this.parentElement; if (p) { p.kids.splice(p.kids.indexOf(this), 1); this.parentElement = null; } }
   set innerHTML(v) { this.replaceChildren(); }
-  get isConnected() { return true; }
-  closest() { return null; }
+  get isConnected() { let el = this; while (el.parentElement) el = el.parentElement; return el.id === 'term-chat'; }
+  closest(sel) { let el = sel === '[data-chat]' ? this : null; while (el && !el.dataset.chat) el = el.parentElement; return el; }
   focus() {}
   walk() { return this.children.flatMap(c => [c, ...c.walk()]); }
   querySelector(sel) {
@@ -53,22 +53,22 @@ class El {
 
 const boot = () => {
   const cl = { mode: 'chat', state: 'idle' };
-  const calls = [], uploads = [];
-  const document = { createElement: tag => new El(tag), createTextNode: t => t, activeElement: null, body: new El('body') };
+  const calls = [], uploads = [], sends = [], drafts = {};
+  const document = { createElement: tag => new El(tag), createTextNode: t => t, activeElement: null, body: new El('body'), querySelectorAll: () => box.walk().filter(el => el.classList.contains('cbox2')) };
   const ctx = vm.createContext({
     document, window: {}, setTimeout: () => 0, ResizeObserver: class { observe() {} }, IS_PHONE: false, CHAT: { focus: false }, PENDING: {}, HL: { seen: new Set() }, S: { claude: { schedule: [] } },
     FEAT: { past: { merge: (box, name, t) => ({ turns: t.turns, el: null, count: 0, more: false }), watch() {}, check() {}, measure() {} } },
-    feat: () => [], claudeOf: () => cl, liveOf: () => null, loadDraft: () => '', saveDraft() {}, takeRefocus: () => false, following: () => true, pinBottom() {}, followChat() {}, fillCtx() {},
+    feat: () => [], claudeOf: () => cl, liveOf: () => null, loadDraft: n => drafts[n] || '', saveDraft(n, v) { drafts[n] = v; }, takeRefocus: () => false, following: () => true, pinBottom() {}, followChat() {}, fillCtx() {},
     turnAt: () => 0, waitingIn: () => [], inBackground: () => false, statusTitle: () => '', followUp: () => 'queue', isBusy: c => c.state === 'working', isCodexChat: () => false, isCodexLogin: () => false, canSwitchModel: () => true, multiAcct: () => false, modelName: m => m,
     modelPicker: () => new El('span'), voiceButton: () => new El('button'), requestTail: () => new El('div'), gl: s => [s], ico: () => null, mdLite: s => s, userBody: () => new El('div'), hhmm: () => null, elapsedTxt: () => '1s', toast() {}, PASTE_AS_FILE: 32768,
-    api: async (ep, body) => { calls.push({ ep, body }); return {}; },
+    api: (ep, body) => { calls.push({ ep, body }); return new Promise((ok, fail) => sends.push({ ok: () => ok({}), fail: () => fail(new Error('no connection')) })); },
     uploadFile: () => new Promise(res => uploads.push(res)),
   });
   vm.runInContext(src + ';this.renderConversation = renderConversation;', ctx);
   const box = new El('div'); box.id = 'term-chat';
   const paint = (more, name = 'claude-a') => { Object.assign(cl, more); ctx.renderConversation(box, name, { turns: [], pending: null }, { refresh() {} }); };
   paint();
-  return { box, paint, calls, uploads, ta: () => box.querySelector('.creply'), stop: () => box.querySelector('.cstop') };
+  return { box, paint, calls, uploads, sends, drafts, ta: () => box.querySelector('.creply'), stop: () => box.querySelector('.cstop') };
 };
 const settle = () => new Promise(res => setImmediate(res));
 
@@ -118,4 +118,73 @@ test('another chat in the same box gets its own message box', () => {
   const first = ta();
   paint({}, 'claude-b');
   assert.notStrictEqual(ta(), first);
+});
+
+const type = (ta, text) => { ta.value = text; ta.fire('input'); };
+const enter = ta => ta.fire('keydown', { key: 'Enter' });
+const words = el => el.kids.map(k => k instanceof El ? words(k) : k || '').join('');
+
+test('a file that finishes uploading after a look at another chat lands in the box on screen and in the draft', async () => {
+  const { box, paint, ta, uploads, drafts } = boot();
+  box.querySelector('.cbox2')._c.attachFiles([{ name: 'a.txt', type: 'text/plain', size: 1 }]);
+  paint({}, 'claude-b');
+  paint({}, 'claude-a');
+  type(ta(), 'see the file');
+  uploads[0]('/p/a.txt');
+  await settle();
+  assert.strictEqual(ta().value, 'see the file /p/a.txt ');
+  assert.strictEqual(drafts['claude-a'], 'see the file /p/a.txt ');
+});
+
+test('a file that finishes uploading while another chat is open goes to the draft of its own chat', async () => {
+  const { box, paint, ta, uploads, drafts } = boot();
+  type(ta(), 'look');
+  box.querySelector('.cbox2')._c.attachFiles([{ name: 'a.txt', type: 'text/plain', size: 1 }]);
+  paint({}, 'claude-b');
+  uploads[0]('/p/a.txt');
+  await settle();
+  assert.strictEqual(ta().value, '');
+  assert.strictEqual(drafts['claude-a'], 'look /p/a.txt ');
+});
+
+for (const [what, state] of [['sent', 'idle'], ['queued', 'working']]) test('a message that could not be ' + what + ' comes back above what was typed since', async () => {
+  const { paint, ta, sends } = boot();
+  paint({ state });
+  type(ta(), 'first');
+  enter(ta());
+  type(ta(), 'second');
+  sends[0].fail();
+  await settle();
+  assert.strictEqual(ta().value, 'first\nsecond');
+});
+
+test('a message that could not be sent comes back to its own chat, on screen or not', async () => {
+  const { paint, ta, sends, drafts } = boot();
+  type(ta(), 'one');
+  enter(ta());
+  paint({}, 'claude-b');
+  paint({}, 'claude-a');
+  sends[0].fail();
+  await settle();
+  assert.strictEqual(ta().value, 'one');
+  enter(ta());
+  paint({}, 'claude-b');
+  type(ta(), 'other chat');
+  sends[1].fail();
+  await settle();
+  assert.strictEqual(ta().value, 'other chat');
+  assert.strictEqual(drafts['claude-a'], 'one');
+});
+
+test('a message says sent only once the server has it', async () => {
+  const { box, paint, ta, sends } = boot();
+  type(ta(), 'hello');
+  enter(ta());
+  paint({ state: 'idle' });
+  assert.match(words(box), /sending…/);
+  sends[0].ok();
+  await settle();
+  paint({ state: 'idle' });
+  assert.doesNotMatch(words(box), /sending…/);
+  assert.match(words(box), / sent/);
 });

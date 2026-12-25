@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
 const slice = (from, to) => app.slice(app.indexOf(from), app.indexOf(to));
-const code = slice('async function renderChatPane', 'function chatLiveKey') + slice('const NO_TRANSCRIPT', 'function chatOffline');
+const code = slice('async function renderChatPane', 'function chatLiveKey') + slice('const NO_TRANSCRIPT', 'function chatOffline') + app.match(/^const pendingKey = .*$/m)[0];
 
 const boot = () => {
   const painted = [], asked = [], timers = [];

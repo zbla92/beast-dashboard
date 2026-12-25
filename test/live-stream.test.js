@@ -51,6 +51,7 @@ test('nothing inside an unclosed code fence is finished', () => {
   assert.strictEqual(liveCut(text + '```\n\nnext', 0), (text + '```\n\n').length);
 });
 
+const pendingSrc = appSrc.match(/^const pendingKey = .*$/m)[0];
 const liveSrc = appSrc.slice(appSrc.indexOf('function chatLiveKey('), appSrc.indexOf('function paintLive()'));
 const liveBoot = () => {
   const streams = [], timers = [], docOn = {}, winOn = {}, clock = { now: 1e6, hidden: false };
@@ -73,7 +74,7 @@ const liveBoot = () => {
     renderChatPane() {}, renderSessionDrawer() {}, paintRequests() {}, paintLive() {}, renderRail() {}, renderTermPanel() {}, feat: () => [],
     LIVE_BACKOFF: [1000, 2000, 5000, 10000],
   });
-  vm.runInContext(liveSrc + ';this.HL = HL; this.liveStream = liveStream; this.liveOf = liveOf; this.chatLiveKey = chatLiveKey;', ctx);
+  vm.runInContext(pendingSrc + liveSrc + ';this.HL = HL; this.liveStream = liveStream; this.liveOf = liveOf; this.chatLiveKey = chatLiveKey;', ctx);
   const advance = ms => {
     const end = clock.now + ms;
     for (;;) {

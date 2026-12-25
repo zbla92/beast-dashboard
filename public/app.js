@@ -316,12 +316,12 @@ async function renderChatPane(force) {
   if (document.body.classList.contains('recording')) return;   // never rebuild the reply box under a running recording; the next poll catches up
   if (!opening && chatSelected(pane)) { TERM.chatEv.held = true; return; }
   TERM.chatEv.held = false;
-  const cl = claudeOf(name) || {}; const key = [name, t.sig, t.total, cl.state, stateKey(cl), cl.lastTool, TERM.chatN, (PENDING[name] || []).length, queuedKey(name), t.pending || '', liveKey(name), tailKey(name), cl.ask ? cl.ask.rid : '', cl.model, cl.effort].join(':');
+  const cl = claudeOf(name) || {}; const key = [name, t.sig, t.total, cl.state, stateKey(cl), cl.lastTool, TERM.chatN, pendingKey(name), queuedKey(name), t.pending || '', liveKey(name), tailKey(name), cl.ask ? cl.ask.rid : '', cl.model, cl.effort].join(':');
   if (!force && TERM.chatEv.key === key) { return; }
   TERM.chatEv.key = key;
   renderConversation(pane, name, t, { n: TERM.chatN, more: () => { TERM.chatN = Math.min(200, TERM.chatN * 2); renderChatPane(true); }, refresh: () => renderChatPane(false) });
 }
-function chatLiveKey(name) { const cl = claudeOf(name) || {}; return [cl.state, stateKey(cl), cl.lastTool, (PENDING[name] || []).length, queuedKey(name), liveKey(name), tailKey(name), cl.ask ? cl.ask.rid : '', cl.model, cl.effort].join(':'); }
+function chatLiveKey(name) { const cl = claudeOf(name) || {}; return [cl.state, stateKey(cl), cl.lastTool, pendingKey(name), queuedKey(name), liveKey(name), tailKey(name), cl.ask ? cl.ask.rid : '', cl.model, cl.effort].join(':'); }
 const tailKey = name => [...(S.secrets || []).filter(c => c.session === name).map(c => 's' + c.id), ...(S.problems || []).filter(p => p.session === name).map(p => 'p' + p.id)].join(',');
 const HL = { name: null, es: null, snap: null, up: false, at: 0, timer: 0, heal: 0, retry: 0, seen: new Set() };
 const HL_QUIET = 40000;
@@ -419,6 +419,8 @@ const grantLines = grant => grant.flatMap(u => u.type === 'addRules' ? u.rules.m
   : u.type === 'addDirectories' ? u.directories.map(d => `files in ${d}`)
   : ['file edits and simple file commands (mkdir, touch, mv, cp, rm) in the folders of this chat']);
 const ASK_GAP = 400; let answeredAt = 0;
+const askKept = rid => { try { return JSON.parse(sessionStorage.getItem('bd.ask.' + rid)) || []; } catch { return []; } };
+const keepAsk = (rid, v) => { try { if (v) sessionStorage.setItem('bd.ask.' + rid, JSON.stringify(v)); else sessionStorage.removeItem('bd.ask.' + rid); } catch {} };
 function askCard(name, req, done) {
   const planText = planOf(req);
   let sending = false, card, keys = 0;
@@ -426,10 +428,10 @@ function askCard(name, req, done) {
   const reply = async (decision, answers, message, scope) => {
     if (sending || Date.now() - Math.max(answeredAt, card._at) < ASK_GAP) return; sending = true; answeredAt = Date.now(); card.classList.add('busy');
     try { await api('hl-answer', { session: name, rid: req.rid, decision, answers, message, scope }); } catch (e) {
-      if (e.message === 'no such request') { toast('Already answered'); done(); return; }
+      if (e.message === 'no such request') { toast('Already answered'); keepAsk(req.rid, null); done(); return; }
       toast(e.message, 'err'); sending = false; card.classList.remove('busy'); return;
     }
-    done();
+    keepAsk(req.rid, null); done();
   };
   if (req.kind === 'question' && !(req.questions || []).length) {
     const isPlan = req.tool === 'ExitPlanMode';
@@ -446,22 +448,22 @@ function askCard(name, req, done) {
         req.grant ? h('button', { class: 'btn sm', 'data-k': key(), 'data-scope': 'session', onclick: () => reply('allow', null, undefined, 'session') }, 'Allow for this chat') : null,
         h('button', { class: 'btn sm', 'data-k': key(), onclick: () => reply('deny', null, 'The user denied this.') }, 'Deny')));
   } else {
-    const qs = req.questions || []; const picked = qs.map(() => new Set()); const other = qs.map(() => '');
-    const instant = qs.length === 1 && !qs[0].multiSelect;
+    const qs = req.questions || [], instant = qs.length === 1 && !qs[0].multiSelect, kept = askKept(req.rid);
+    const picked = qs.map((q, i) => new Set((q.options || []).map(x => x.label).filter(l => !instant && kept[i]?.picked.includes(l)))); const other = qs.map((q, i) => kept[i]?.other || '');
     const answersOf = () => Object.fromEntries(qs.map((q, i) => [q.question, [...picked[i], other[i].trim()].filter(Boolean).join(', ')]));
     const ready = () => qs.every((q, i) => picked[i].size || other[i].trim());
-    const submit = instant ? null : h('button', { class: 'btn sm primary', disabled: true, onclick: () => { if (ready()) reply('allow', answersOf()); } }, 'Send answers');
-    const sync = () => { if (submit) submit.disabled = !ready(); };
+    const submit = instant ? null : h('button', { class: 'btn sm primary', disabled: !ready(), onclick: () => { if (ready()) reply('allow', answersOf()); } }, 'Send answers');
+    const sync = () => { if (submit) submit.disabled = !ready(); keepAsk(req.rid, qs.map((q, i) => ({ picked: [...picked[i]], other: other[i] }))); };
     const blocks = qs.map((q, i) => {
       const btns = (q.options || []).map(o => {
-        const b = h('button', { class: 'btn sm cmenu-opt askopt', 'data-k': key(), title: o.description || '', onclick: () => {
+        const b = h('button', { class: 'btn sm cmenu-opt askopt' + (picked[i].has(o.label) ? ' cur' : ''), 'data-k': key(), title: o.description || '', onclick: () => {
           if (instant) { picked[i] = new Set([o.label]); return reply('allow', answersOf()); }
           if (picked[i].has(o.label)) picked[i].delete(o.label); else { if (!q.multiSelect) picked[i].clear(); picked[i].add(o.label); }
           for (const x of btns) x.classList.toggle('cur', picked[i].has(x._label)); sync();
         } }, h('b', null, o.label), o.description ? h('span', { class: 'dim' }, o.description) : null);
         b._label = o.label; return b;
       });
-      const inp = h('input', { class: 'txt askother', placeholder: 'Other…', oninput: e => { other[i] = e.target.value; sync(); }, onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter' && ready()) reply('allow', answersOf()); } });
+      const inp = h('input', { class: 'txt askother', placeholder: 'Other…', value: other[i], oninput: e => { other[i] = e.target.value; sync(); }, onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter' && ready()) reply('allow', answersOf()); } });
       return h('div', { class: 'askq' }, h('div', { class: 'cmenu-q' }, q.header ? h('span', { class: 'ag-tag' }, q.header) : null, ' ', q.question, q.multiSelect ? h('span', { class: 'dim' }, '  (pick any)') : null), h('div', { class: 'cmenu-opts' }, btns), inp);
     });
     card = h('div', { class: 'turn assistant cmenu ask rq rq-q' }, requestHead('chat', 'Claude is asking', req.at), ...blocks,
@@ -1573,7 +1575,7 @@ async function renderSessionDrawer(full = true) {
     if (req !== SESS.req || SESS.name !== name) return;
     chatOffline(body, !t); if (!t) return;
     if (document.body.classList.contains('recording')) return;   // same as the chat pane: not while recording
-    const key = [name, t.sig, t.total, cl.state, stateKey(cl), cl.lastTool, SESS.n, (PENDING[name] || []).length, queuedKey(name), t.pending || '', liveKey(name), tailKey(name), cl.ask ? cl.ask.rid : '', cl.model, cl.effort].join(':'); if (SESS.key === key) return; SESS.key = key;
+    const key = [name, t.sig, t.total, cl.state, stateKey(cl), cl.lastTool, SESS.n, pendingKey(name), queuedKey(name), t.pending || '', liveKey(name), tailKey(name), cl.ask ? cl.ask.rid : '', cl.model, cl.effort].join(':'); if (SESS.key === key) return; SESS.key = key;
     renderConversation(body, name, t, { n: SESS.n, more: () => { SESS.n = Math.min(200, SESS.n * 2); renderSessionDrawer(); }, refresh: () => renderSessionDrawer(false) });
     return;
   }
@@ -1602,7 +1604,7 @@ async function renderSessionDrawer(full = true) {
         h('span', { class: 'chst s' + (f.tool === 'Write' ? 'A' : 'M') }, f.tool === 'Write' ? 'W' : 'E'), fileIcon(f.path), h('span', { class: 'chpath' }, r), h('span', { class: 'dim mono', style: 'font-size:11px' }, ago(f.at) + ' ago'), h('span', { class: 'caret' }, ico('chevronRight', 12)))); }
     return;
   }
-  SESS.key = [name, t.sig, t.total, cl.state, stateKey(cl), cl.lastTool, SESS.n, (PENDING[name] || []).length, queuedKey(name), t.pending || ''].join(':');
+  SESS.key = [name, t.sig, t.total, cl.state, stateKey(cl), cl.lastTool, SESS.n, pendingKey(name), queuedKey(name), t.pending || ''].join(':');
   renderConversation(body, name, t, drawerOpts);
 }
 // The conversation itself: turns, tool calls, and a reply box that grows with the text and stays above the keyboard.
@@ -1610,6 +1612,7 @@ async function renderSessionDrawer(full = true) {
 const queuedKey = name => (S.claude?.schedule || []).filter(j => j.session === name && j.whenFree && j.state === 'waiting').map(j => j.id).join(',');   // re-render the chat when its queue changes
 const followUp = () => FEAT.queue ? FEAT.queue.followUp() : 'steer';
 const PENDING = {};   // name -> [{ text, ts }] messages sent from here that the transcript hasn't shown yet
+const pendingKey = name => (PENDING[name] || []).map(pm => pm.sent ? 's' : 'w').join('');
 // Unsent text is kept per chat (localStorage, so it survives switching chats, closing the panel and reloads).
 const draftKey = n => 'bd.draft.' + n;
 const loadDraft = n => { try { return localStorage.getItem(draftKey(n)) || ''; } catch { return ''; } };
@@ -1697,7 +1700,7 @@ function renderConversation(box, name, t, o) {
   // drop local echoes once the transcript has them (or after a minute)
   const lastUser = [...t.turns].reverse().find(x => x.role === 'user');
   const lv0 = (claudeOf(name) || {}).mode === 'chat' ? liveOf(name) : null;
-  PENDING[name] = (PENDING[name] || []).filter(pm => !(pm.id && HL.name === name && HL.seen.has(pm.id)) && Date.now() - pm.ts < (pm.id && lv0 ? 300000 : 60000) && !(lastUser && lastUser.text.trim() === pm.text.trim() && (lastUser.ts || 0) >= pm.ts - 5000) && !(lv0 && (lv0.inbox || []).some(m => m.text.trim() === pm.text.trim() && m.at >= pm.ts - 5000)));
+  PENDING[name] = (PENDING[name] || []).filter(pm => !(pm.id && HL.name === name && HL.seen.has(pm.id)) && (!pm.sent || Date.now() - pm.ts < (pm.id && lv0 ? 300000 : 60000)) && !(lastUser && lastUser.text.trim() === pm.text.trim() && (lastUser.ts || 0) >= pm.ts - 5000) && !(lv0 && (lv0.inbox || []).some(m => m.text.trim() === pm.text.trim() && m.at >= pm.ts - 5000)));
   if (!same) box.innerHTML = '';
   const scroller = same ? box.querySelector('.cscroll') : h('div', { class: 'cscroll' });
   const conv = same ? scroller.querySelector('.conv') : h('div', { class: 'conv' });
@@ -1724,7 +1727,7 @@ function renderConversation(box, name, t, o) {
   C.update(cl, o, busy, justSent, jobs, compKey);
   const queued = (S.claude?.schedule || []).filter(j => j.session === name && j.whenFree && j.state === 'waiting');
   for (const m of inbox.filter(starts)) if (!(lastUser && lastUser.text.trim() === m.text.trim() && (lastUser.ts || 0) >= m.at - 5000)) items.push(h('div', { class: 'turn user pending' }, h('div', { class: 'who' }, gl('❯ you'), hhmm(m.at), h('span', { class: 'dim' }, ' · sent')), userBody(m.text)));
-  for (const pm of PENDING[name] || []) items.push(h('div', { class: 'turn user pending' }, h('div', { class: 'who' }, gl('❯ you'), h('span', { class: 'dim' }, ' sent')), userBody(pm.text)));
+  for (const pm of PENDING[name] || []) items.push(h('div', { class: 'turn user pending' }, h('div', { class: 'who' }, gl('❯ you'), h('span', { class: 'dim' }, pm.sent ? ' sent' : ' sending…')), userBody(pm.text)));
   // Feedback right away: a "working" turn appears the moment you send (before the hooks confirm it), with a Stop that
   // interrupts Claude and puts your text back in the box. Esc in the box does the same.
   const since = (lv && ((lv.turn && lv.turn.startedAt) || (lv.state === 'working' && lv.since))) || t.since || (justSent ? PENDING[name][0].ts : null);
@@ -1769,16 +1772,19 @@ function composer(box, name, conv, scroller, prevDraft) {
   let syncAct = () => {};
   const grow = () => { ta.style.height = '0px'; ta.style.height = Math.min(Math.max(IS_PHONE ? 48 : 56, ta.scrollHeight), 10 * 24 + 12) + 'px'; saveDraft(name, ta.value); syncAct(); };   // every change goes through grow() -> the draft is saved
   const shellMode = () => cl.mode === 'chat' && !!FEAT.shell && FEAT.shell.is(ta.value);
+  const here = () => ta.isConnected ? el._c : [...document.querySelectorAll('[data-chat] .cbox2')].find(x => x.closest('[data-chat]').dataset.chat === name)?._c;
+  const change = fn => { const c = here(); if (!c) { saveDraft(name, fn(loadDraft(name))); return; } c.ta.value = fn(c.ta.value); c.grow(); };
+  const putBack = text => change(now => now.trim() ? text + '\n' + now : text);
   let shelling = false;
-  const runShell = async () => { if (shelling) return; const v = ta.value; shelling = true; ta.value = ''; grow(); try { if (!(await FEAT.shell.run(name, v))) { if (!ta.value) { ta.value = v; grow(); } ta.focus(); } } finally { shelling = false; } };
+  const runShell = async () => { if (shelling) return; const v = ta.value; shelling = true; ta.value = ''; grow(); try { if (!(await FEAT.shell.run(name, v))) { change(now => now || v); here()?.ta.focus(); } } finally { shelling = false; } };
   const send = async () => { if (shellMode()) return runShell(); const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) return; const chips = FEAT.quotes?.take(name, typed); FEAT.plan2?.answersSent(chips); ta.value = ''; grow();
     const pm = { text: v, ts: Date.now() }; (PENDING[name] = PENDING[name] || []).push(pm);
     const echo = h('div', { class: 'turn user pending' }, h('div', { class: 'who' }, gl('❯ you'), h('span', { class: 'dim' }, ' sending…')), userBody(v)); conv.append(echo); scroller._follow = true; scroller.scrollTop = scroller.scrollHeight;
-    try { const r = await (FEAT.specialists?.sendCall(name, v) || api('send', { session: name, text: v })); if (r && r.id) pm.id = r.id; } catch (e) { toast(e.message, 'err'); echo.remove(); PENDING[name] = PENDING[name].filter(x => x !== pm); ta.value = typed; grow(); FEAT.quotes?.restore(name, chips); FEAT.plan2?.answersBack(chips); }
+    try { const r = await (FEAT.specialists?.sendCall(name, v) || api('send', { session: name, text: v })); if (r && r.id) pm.id = r.id; pm.sent = true; } catch (e) { toast(e.message, 'err'); echo.remove(); PENDING[name] = PENDING[name].filter(x => x !== pm); putBack(typed); FEAT.quotes?.restore(name, chips); FEAT.plan2?.answersBack(chips); }
     for (const ms of [400, 1200, 2500, 5000]) setTimeout(o.refresh, ms); };
   ta.addEventListener('input', grow);
   const queue = async () => { if (shellMode()) return runShell(); const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) { toast('type the message first'); ta.focus(); return; } const chips = FEAT.quotes?.take(name, typed); ta.value = ''; grow();
-    try { await api('schedule', { session: name, at: Date.now(), prompts: [v], whenFree: true }); toast('queued — goes out when Claude is free', 'ok'); } catch (e) { ta.value = typed; grow(); FEAT.quotes?.restore(name, chips); toast(e.message, 'err'); } };
+    try { await api('schedule', { session: name, at: Date.now(), prompts: [v], whenFree: true }); toast('queued — goes out when Claude is free', 'ok'); } catch (e) { putBack(typed); FEAT.quotes?.restore(name, chips); toast(e.message, 'err'); } };
   ta.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); (pick && ev.altKey ? second : first)(); } else if (ev.key === 'Escape' && (busy || justSent)) { ev.preventDefault(); stop(); } });
   const keepFocus = ev => ev.preventDefault();
   const sendBtn = h('button', { class: 'btn primary csend', onmousedown: keepFocus, onclick: () => first() }, ico('send', 16));
@@ -1792,12 +1798,12 @@ function composer(box, name, conv, scroller, prevDraft) {
   const drawOnAttached = async () => {
     const [path, file] = [...drawable].filter(([p]) => ta.value.includes(p)).pop();
     const blob = await FEAT.draw.edit(file); if (!blob) return;
-    try { const p = await uploadFile(new File([blob], 'drawn.png', { type: 'image/png' }), { session: name }); ta.value = ta.value.replace(path, p); drawable.delete(path); drawable.set(p, blob); grow(); syncDraw(); ta.focus(); } catch (e) { toast('upload failed: ' + e.message, 'err'); }
+    try { const p = await uploadFile(new File([blob], 'drawn.png', { type: 'image/png' }), { session: name }); drawable.delete(path); change(now => now.replace(path, p)); here()?.canDraw(p, blob); here()?.ta.focus(); } catch (e) { toast('upload failed: ' + e.message, 'err'); }
   };
   ta.addEventListener('input', syncDraw);
   const attachFiles = async files => { files = [...files].filter(Boolean); if (!files.length) return;
-    for (const f of files) { if (files.length > 1 || f.size > 2e6) toast('uploading ' + (f.name || 'image') + '…'); try { const p = await uploadFile(f, { session: name }); ta.value = (ta.value ? ta.value.replace(/\s*$/, ' ') : '') + p + ' '; if (/^image\/(png|jpeg|gif|webp)$/.test(f.type)) drawable.set(p, f); grow(); syncDraw(); } catch (e) { toast('upload failed: ' + e.message, 'err'); } }
-    ta.focus(); };
+    for (const f of files) { if (files.length > 1 || f.size > 2e6) toast('uploading ' + (f.name || 'image') + '…'); try { const p = await uploadFile(f, { session: name }); change(now => (now ? now.replace(/\s*$/, ' ') : '') + p + ' '); if (/^image\/(png|jpeg|gif|webp)$/.test(f.type)) here()?.canDraw(p, f); } catch (e) { toast('upload failed: ' + e.message, 'err'); } }
+    here()?.ta.focus(); };
   fileIn.addEventListener('change', () => { const fs = [...fileIn.files]; fileIn.value = ''; attachFiles(fs); });
   ta.addEventListener('paste', ev => { const dt = ev.clipboardData; if (!dt) return; const txt = dt.getData('text/plain'); if (txt.length >= PASTE_AS_FILE) { ev.preventDefault(); attachFiles([new File([txt], `paste-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}.txt`, { type: 'text/plain' })]); return; } if (txt) return; const fs = [...(dt.files || [])]; if (fs.length) { ev.preventDefault(); attachFiles(fs); } });
   const attach = h('button', { class: 'btn sm ghost qk', title: 'attach files — photo, screenshot, CSV, PDF, anything up to 100 MB (or drop / paste them here)', onclick: () => fileIn.click() }, ico('clip', 15));
@@ -1831,7 +1837,8 @@ function composer(box, name, conv, scroller, prevDraft) {
     foot.replaceChildren(...[cl.state ? modelPicker(name, cl) : null, sjobs, svcTag, acctTag, ctx].filter(Boolean));
     const top = ta.scrollTop; grow(); ta.scrollTop = top;
   };
-  el._c = { el, ta, grow, stop, attachFiles, update, sync: () => syncAct(), enter: alt => { if (shellMode()) { ta.focus(); return; } (pick && alt ? second : first)(); } };
+  const canDraw = (p, file) => { drawable.set(p, file); syncDraw(); };
+  el._c = { el, ta, grow, stop, attachFiles, canDraw, update, sync: () => syncAct(), enter: alt => { if (shellMode()) { ta.focus(); return; } (pick && alt ? second : first)(); } };
   dropZone(box, el);
   return el._c;
 }
@@ -2785,7 +2792,7 @@ function renderRail() {
 // ---------- events ----------
 const LIVE = { base: null, seq: null, connected: false, lastMsg: 0, offlineSince: 0, retry: 0, timer: null };
 const LIVE_BACKOFF = [1000, 2000, 5000, 10000];
-const LIVE_SILENCE = 45000;
+const LIVE_SILENCE = 25000;
 function renderLiveDot() {
   const md = $('#mdot'); document.body.classList.toggle('offline', !LIVE.connected && !!LIVE.offlineSince);
   if (!LIVE.connected && LIVE.offlineSince) { const t = 'offline since ' + new Date(LIVE.offlineSince).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); $('#hostline').textContent = t; $('#hostline').title = t + ' — showing the last known state, reconnecting'; if (md) { md.className = 'mdot off'; md.title = t; } return; }

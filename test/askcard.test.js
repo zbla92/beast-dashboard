@@ -13,9 +13,10 @@ const findAll = (n, pred, out = []) => {
   return out;
 };
 const boot = (o = {}) => {
-  const calls = [], boxes = [], toasts = [], clock = { now: 1e6 };
+  const calls = [], boxes = [], toasts = [], clock = { now: 1e6 }, store = o.store || {};
   const ctx = {
     WeakMap, Map,
+    sessionStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } },
     h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids, isConnected: true, classList: { add() {}, remove() {}, toggle() {} }, innerHTML: '' }),
     gl: x => x,
     ico: () => null,
@@ -263,4 +264,21 @@ test('bug A: a request that arrives through global state is painted into the cha
   paintRequests();
   assert.deepStrictEqual(tail.kids.map(textOf), ['Claude needs FOO']);
   assert.strictEqual(sc.scrollTop, 900);
+});
+
+test('a half-filled question comes back after a look at another chat or a reload, until it is answered', async () => {
+  const store = {}, req = { rid: 'r9', kind: 'question', tool: 'AskUserQuestion', questions: [{ question: 'Which?', options: [{ label: 'A' }, { label: 'B' }], multiSelect: true }, { question: 'Why?', options: [{ label: 'C' }] }] };
+  const other = card => findAll(card, n => n.attrs.class === 'txt askother');
+  const picked = card => findAll(card, n => /askopt cur$/.test(n.attrs.class || '')).map(textOf);
+  const send = card => buttons(card).find(b => textOf(b) === 'Send answers');
+  const first = boot({ store }).askCard('claude-x', req, () => {});
+  await press(first, 'B');
+  other(first)[1].attrs.oninput({ target: { value: 'because' } });
+  const { askCard, calls } = boot({ store });
+  const again = askCard('claude-x', req, () => {});
+  assert.deepStrictEqual([picked(again), other(again).map(n => n.attrs.value), send(again).attrs.disabled], [['B'], ['', 'because'], false]);
+  await press(again, 'Send answers');
+  await new Promise(res => setImmediate(res));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(calls[0].body.answers)), { 'Which?': 'B', 'Why?': 'because' });
+  assert.deepStrictEqual(store, {});
 });
