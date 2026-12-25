@@ -1,7 +1,7 @@
 {
   "name": "Beast Code",
   "short_name": "Beast Code",
-  "description": "Dev dashboard — projekti, procesi, docker, tuneli i tmux terminali na beastu",
+  "description": "Your Claude Code chats, projects, processes and containers in one dashboard",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

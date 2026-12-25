@@ -11,7 +11,7 @@ features that are gone (from before 4.0) stay in the file and are ignored:
 | `port` | `8787` | HTTP port |
 | `sshHost`, `sshUser` | `''` | your laptop's ssh alias for this server (VS Code links, copied commands) — see [the ssh config block](install.md#the-ssh-config-block) |
 | `publicHost` | auto | host used in generated links (defaults to the Tailscale IPv4) |
-| `allowedPrefixes` | `[]` | extra client IP prefixes to accept, e.g. `["10.8.0."]` |
+| `allowedPrefixes` | `[]` | extra client IP prefixes the access check accepts, e.g. `["10.8.0."]`. It opens no new address: the server listens only on `127.0.0.1` and the machine's Tailscale addresses, so this alone does not make a LAN or WireGuard address work — see [Access](access.md) |
 | `allowedHosts` | `[]` | extra host names the dashboard answers to (besides localhost, IPs, the machine's own short name, its own tailnet's `*.ts.net` names and `publicHost`), e.g. `["devbox.lan"]` |
 | `autoExpose` | `true` | forward loopback ports onto the tailnet with socat |
 | `idleStopHours` | `0` | stop a dev server, process or container outside tmux after this many hours (1 to 72) without traffic or CPU, with one push per sweep; `0` = off |
