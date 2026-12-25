@@ -570,7 +570,7 @@ const HELP = [
   {
     id: 'side',
     title: 'Side chat',
-    icon: 'fork',
+    icon: 'sideChat',
     short: 'Ask a quick question in a copy of the current chat without touching the main conversation, even while the main chat is working.',
     sections: [
       {

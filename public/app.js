@@ -112,6 +112,7 @@ function portUrl(port) { return `http://${publicHost()}:${port}`; }
 const ICONS = {
   terminal: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3M13 15h4"/>',
   chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.2A8 8 0 1 1 21 12z"/>',
+  sideChat: '<path d="M16 10.5a2 2 0 0 1-2 2H7L3 16V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2z"/><path d="M19.5 9a1.5 1.5 0 0 1 1.5 1.5V21l-3.5-3H11a2 2 0 0 1-2-2"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   bellOff: '<path d="M6 16V11a6 6 0 0 1 9.3-5M18 11v5l1.5 2H7"/><path d="M10 20a2 2 0 0 0 4 0M4 4l16 16"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',

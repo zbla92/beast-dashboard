@@ -125,7 +125,7 @@ FEAT.side = (() => {
     const body = h('div', { class: 'side-body' }, ...bodyItems());
     const busy = isBusy(claudeOf(ST.parent));
     const parts = [
-      h('div', { class: 'side-head' }, ico('fork', 16), h('b', null, 'Side chat'), h('span', { class: 'side-badge' }, 'not saved to chat'), h('span', { style: 'flex:1' }),
+      h('div', { class: 'side-head' }, ico('sideChat', 16), h('b', null, 'Side chat'), h('span', { class: 'side-badge' }, 'not saved to chat'), h('span', { style: 'flex:1' }),
         ST.name ? h('button', { class: 'side-tx danger', title: 'Delete this side chat', onclick: () => { ST.confirm = true; paint(); } }, ico('trash', 15), h('span', { class: 'side-lbl' }, 'Discard')) : null,
         h('button', { class: 'side-x', 'aria-label': 'hide side chat', title: 'Hide, keeps the side chat', onclick: hide }, ico('x', 16))),
       isPhone() ? busy && h('div', { class: 'side-main' }, h('i'), 'Main chat is working')
@@ -257,7 +257,7 @@ FEAT.side = (() => {
 
   function sessMenu(name, sess, cl) {
     if (!cl || !cl.sessionId || cl.mode !== 'chat' || isCodexChat(cl)) return null;
-    return [{ label: sideOf(name) ? 'Show side chat' : 'Side chat', sub: 'ask a quick question in a copy of this chat', icon: ico('fork', 15), onclick: () => open(name) }];
+    return [{ label: sideOf(name) ? 'Show side chat' : 'Side chat', sub: 'ask a quick question in a copy of this chat', icon: ico('sideChat', 15), onclick: () => open(name) }];
   }
 
   function termBar(name) {
@@ -265,7 +265,7 @@ FEAT.side = (() => {
     if (!cl || cl.mode !== 'chat' || !cl.sessionId || isCodexChat(cl)) return null;
     const side = sideOf(name); const on = !!SHOWN[name];
     return h('button', { class: 'btn sm ghost side-btn' + (on ? ' on' : ''), title: 'Side chat — ask a quick question in a copy of this chat', 'aria-pressed': on ? 'true' : 'false', onclick: toggle },
-      ico('fork', 15), side ? h('i', { class: 'side-dot' + (isBusy(claudeOf(side.name)) ? ' work' : '') }) : null);
+      ico('sideChat', 15), side ? h('i', { class: 'side-dot' + (isBusy(claudeOf(side.name)) ? ' work' : '') }) : null);
   }
 
   const termBarKey = () => { const name = TERM.active; return [name && !!SHOWN[name], name && sideOf(name)?.name || '']; };
