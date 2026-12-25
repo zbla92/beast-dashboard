@@ -3014,7 +3014,7 @@ function renderPalette() {
       if (e.key === 'ArrowDown') { e.preventDefault(); PAL.idx = Math.min(items.length - 1, PAL.idx + 1); renderPalette(); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); PAL.idx = Math.max(0, PAL.idx - 1); renderPalette(); }
       else if (e.key === 'Enter') { e.preventDefault(); const it = items[PAL.idx]; if (it) { closePalette(); it.run(); } }
-      else if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePalette(); }
     });
     m.append(h('div', { class: 'pal', onclick: ev => ev.stopPropagation() }, inp, h('div', { id: 'pal-list' })));
     m.onclick = () => closePalette();
