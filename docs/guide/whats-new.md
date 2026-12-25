@@ -1,5 +1,10 @@
 # What's new
 
+## 4.8.1
+
+- **Hide the sessions you have not used lately.** *All*, *Active* and *Inactive* above the sessions in the left rail
+  filter the list. *Active* is what works now or worked in the last 24 hours. The browser remembers your choice.
+
 ## 4.8.0
 
 - **On the phone the session list says what each chat last said.** Every row shows the name and the time, and under it
