@@ -280,7 +280,7 @@ input[type=checkbox] { accent-color: var(--accent); }
 .ag-now .mono { font-family: var(--sans); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .qk.yes { color: var(--green); border-color: color-mix(in srgb, var(--green) 40%, transparent); } .qk.no { color: var(--red); border-color: color-mix(in srgb, var(--red) 40%, transparent); }
 .spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--st-work) 25%, transparent); border-top-color: var(--st-work); animation: rot .9s linear infinite; flex: none; }
-@keyframes rot { to { transform: rotate(360deg); } }
+@keyframes rot { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
 

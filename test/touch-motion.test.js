@@ -73,6 +73,13 @@ test('a wide screen gets a wallpaper that is already blurred, so nothing blurs t
   assert.ok(fs.existsSync(path.join(pub, 'earth-soft.jpg')));
 });
 
+test('the working ring turns smoothly from an explicit start, around a round avatar', () => {
+  const rail = read('f-railflat.css'), style = read('style.css');
+  assert.match(style, /@keyframes rot \{ from \{ transform: rotate\(0deg\); \} to \{ transform: rotate\(360deg\); \} \}/);
+  assert.match(rail, /\.st-working > \.rav > \.rdot \{[^}]*animation: rot [\d.]+s linear infinite/);
+  assert.match(rail, /\.st-working > \.rav > \.av\.sm \{ border-radius: 50%; \}/);
+});
+
 test('a narrow screen gets the smaller wallpaper', () => {
   assert.match(read('f-glass.css'), /@media \(max-width: 600px\) \{ body::before \{[^}]*earth-sm\.jpg/);
   assert.ok(fs.statSync(path.join(pub, 'earth-sm.jpg')).size < fs.statSync(path.join(pub, 'earth.jpg')).size * 0.6);
