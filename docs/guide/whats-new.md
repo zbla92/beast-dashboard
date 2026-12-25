@@ -1,5 +1,9 @@
 # What's new
 
+## 4.9.1
+
+- **Side chat has its own icon.** Two speech bubbles, so you no longer mix it up with *Fork chat*.
+
 ## 4.9.0
 
 - **Heavy processes shows the GPU.** A process that keeps the graphics card at least half busy, such as a render or a
