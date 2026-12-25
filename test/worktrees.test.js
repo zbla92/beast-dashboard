@@ -46,7 +46,7 @@ async function summarySetup(t) {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-wt-bin-'));
   const log = path.join(bin, 'log');
   const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
-  fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\necho "$*" >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\necho "$*" | sed 's/^-c .* -C [^ ]* //' >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
   const before = process.env.PATH;
   process.env.PATH = bin + path.delimiter + before;
   t.after(() => { process.env.PATH = before; fs.rmSync(bin, { recursive: true, force: true }); });

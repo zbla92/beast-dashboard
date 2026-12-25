@@ -4,7 +4,8 @@ const zlib = require('zlib');
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { run, readBody, corrupted, readJson, writeJson, lockDir, flushCaches, dayWindow, STATE, ROOT, HOME } = require('./lib/util');
+const { run, readBody, corrupted, readJson, writeJson, lockDir, flushCaches, dayWindow, readSmall, STATE, ROOT, HOME } = require('./lib/util');
+const { gitRead } = require('./lib/gitread');
 const { createWhisper } = require('./lib/whisper');
 const { createBundle } = require('./lib/ui-bundle');
 const settings = require('./lib/settings');
@@ -585,7 +586,7 @@ function planResume(name) {
 // Weekly digest (Monday 09:00 local): sessions, cost per account, commits by you across all repos in the last 7 days.
 async function myCommits(start, end) {
   const me = await git.author(); let commits = 0, projectsTouched = 0;
-  for (const p of projects.filter(x => x.isGit)) { const r = await run('git', ['-C', p.path, 'log', `--since=${new Date(start).toISOString()}`, `--until=${new Date(end).toISOString()}`, '--author=' + me, '--no-merges', '--oneline'], { timeout: 8000 }); const n = r.stdout.split('\n').filter(Boolean).length; if (n) { commits += n; projectsTouched++; } }
+  for (const p of projects.filter(x => x.isGit)) { const r = await gitRead(p.path, ['log', `--since=${new Date(start).toISOString()}`, `--until=${new Date(end).toISOString()}`, '--author=' + me, '--no-merges', '--oneline'], { timeout: 8000 }); const n = r.stdout.split('\n').filter(Boolean).length; if (n) { commits += n; projectsTouched++; } }
   return { commits, projectsTouched };
 }
 let lastDigestDay = settings.get().lastDigestDay || '';
@@ -671,11 +672,11 @@ function gitHead(dir) {
     let top = fs.realpathSync(dir), gd = null;
     for (;;) {
       const g = path.join(top, '.git'); let st = null; try { st = fs.statSync(g); } catch {}
-      if (st) { gd = st.isDirectory() ? g : path.resolve(top, fs.readFileSync(g, 'utf8').match(/^gitdir:\s*(.+)$/m)[1].trim()); break; }
+      if (st) { gd = st.isDirectory() ? g : path.resolve(top, readSmall(g).match(/^gitdir:\s*(.+)$/m)[1].trim()); break; }
       const up = path.dirname(top); if (up === top) return { branch: null, top: null };
       top = up;
     }
-    const m = fs.readFileSync(path.join(gd, 'HEAD'), 'utf8').match(/^ref:\s*refs\/heads\/(.+)$/m);
+    const m = readSmall(path.join(gd, 'HEAD')).match(/^ref:\s*refs\/heads\/(.+)$/m);
     return { branch: m ? m[1].trim() : null, top };
   } catch { return { branch: null, top: null }; }
 }
