@@ -1,5 +1,15 @@
 # What's new
 
+## 4.9.0
+
+- **Heavy processes shows the GPU.** A process that keeps the graphics card at least half busy, such as a render or a
+  training run, is now listed on Mission Control with its GPU load, and with its GPU time once that reaches a minute.
+  NVIDIA cards on Linux and WSL, first card only. On WSL the driver does not say who uses how much, so several processes
+  on the card show its whole load, marked *shared*.
+
+- **The open chat stands out in the session list.** It has a blue outline and a stronger fill, so it no longer looks like
+  a chat that is working.
+
 ## 4.8.2
 
 - **The setup scan suggests less of what you already have.** It now counts what the dashboard tells every chat, your
