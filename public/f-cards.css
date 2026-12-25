@@ -166,6 +166,6 @@
   .fp2-panel, #term-ws, .cv-main { background: var(--glass-solid); }
   .ns-pick, .fp2-drop, .fp2-sh, .rv-pill, .conn, .cupd, .qacts, .qchip-list, .qpin { background: var(--glass-solid); }
 }
-#term-list { padding: 4px 12px 14px; }
+#term-list { padding: 58px 12px 14px; scroll-padding-top: 58px; }
 .tsec { padding: 10px 6px 8px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
 .navb.on .ico { color: var(--text); }

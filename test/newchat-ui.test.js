@@ -178,9 +178,10 @@ test('the New chat screen is its own place in the history and survives a reload'
   assert.match(app, /TERM\.draft\) u\.search = '\?new=chat&back=1'/);
 });
 
-test('New chat is a labelled button in the rail, the phone list and the tab bar', () => {
+test('New chat is a labelled button in the rail and the tab bar, not above the phone list', () => {
   assert.match(html, /<button class="btn primary newchat" id="btn-newterm"[^\n]*New chat<\/button>/);
   assert.match(html, /<button class="tb tb-new" data-act="new">[^\n]*<span>New chat<\/span><\/button>/);
   const list = app.slice(app.indexOf("h('div', { class: 'termside-head' }"), app.indexOf("h('div', { id: 'term-list' })"));
-  assert.match(list, /class: 'btn primary newchat'[^\n]*'New chat'/);
+  assert.match(list, /'Sessions'/);
+  assert.doesNotMatch(list, /newchat|New chat/);
 });

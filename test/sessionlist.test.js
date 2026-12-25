@@ -135,6 +135,6 @@ test('a new last message replaces only the text of that one row of the session l
 });
 
 test('the session list is drawn only while it shows on a narrow screen', () => {
-  assert.match(app, /const rowsKey = TERM\.showList && PHONE_MQ\.matches \? key \+ FEAT\.phonelist\.key\(S3\) : '';\n  if \(rowsKey && \(force \|\| rowsKey !== TERM\.rowsKey\)\) \{ TERM\.rowsKey = rowsKey; renderSessionList\(S3\); \}/);
+  assert.match(app, /const rowsKey = TERM\.showList && PHONE_MQ\.matches \? key \+ FEAT\.phonelist\.key\(S3\) : '';\n  if \(rowsKey && \(force \|\| opens \|\| rowsKey !== TERM\.rowsKey\)\) \{ TERM\.rowsKey = rowsKey; renderSessionList\(S3\); \}/);
   assert.match(app, /PHONE_MQ\.addEventListener\('change', \(\) => render\(\)\);/);
 });

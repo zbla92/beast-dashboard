@@ -49,10 +49,60 @@ FEAT.phonelist = (() => {
     ];
   }
 
-  const key = S3 => JSON.stringify(S3.claude.map(it => {
+  let only = null, scroll = false, top = 0;
+
+  const waiting = () => termSessions().claude.filter(it => needsYou(it.claude));
+
+  function shown(S3) {
+    if (!only) return S3;
+    const claude = S3.claude.filter(it => only.has(it.name));
+    if (claude.length) return { ...S3, claude, dev: [], other: [] };
+    only = null;
+    return S3;
+  }
+
+  function opening() {
+    scroll = true;
+    if (!only) return;
+    const names = waiting().map(it => it.name);
+    only = names.length ? new Set(names) : null;
+  }
+
+  const all = () => { only = null; };
+
+  function toggle() {
+    const list = $('#term-list');
+    const names = waiting().map(it => it.name);
+    if (only) only = null;
+    else if (names.length) { top = list.scrollTop; only = new Set(names); }
+    renderTermPanel(true);
+    list.scrollTop = only ? 0 : top;
+  }
+
+  function head() {
+    const bar = $('.termside-head');
+    const n = waiting().length;
+    let pill = bar.querySelector('.waitpill');
+    bar.querySelector('.termside-title').textContent = only ? 'Waiting' : 'Sessions';
+    if (!only && !n) { pill?.remove(); return; }
+    if (!pill) bar.append(pill = h('button', { type: 'button', onclick: toggle }));
+    pill.className = only ? 'btn waitpill on' : 'btn waitpill';
+    pill.textContent = only ? 'Show all' : `${n} waiting`;
+    pill.setAttribute('aria-pressed', String(!!only));
+    pill.setAttribute('aria-label', only ? 'Show all sessions' : n === 1 ? 'Show only the chat that waits' : `Show only the ${n} chats that wait`);
+  }
+
+  function termRows() {
+    head();
+    if (!scroll) return;
+    scroll = false;
+    if (TERM.active) [...document.querySelectorAll('#term-list .titem')].find(el => el.dataset.session === TERM.active)?.scrollIntoView({ block: 'nearest' });
+  }
+
+  const key = S3 => JSON.stringify([only && [...only], S3.claude.filter(it => needsYou(it.claude)).length, S3.claude.map(it => {
     const p = preview(it, 'claude');
     return [p.word, p.text];
-  }));
+  })]);
 
-  return { plain, preview, lines, key };
+  return { plain, preview, lines, key, waiting, shown, opening, all, termRows };
 })();

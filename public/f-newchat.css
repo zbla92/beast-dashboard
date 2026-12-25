@@ -70,6 +70,5 @@
   .nc-grid { grid-template-columns: minmax(0, 1fr); }
   .nc-more { min-height: 44px; }
   .btn.newchat { height: 48px; }
-  .termside > .btn.newchat { width: auto; margin: 62px 12px 4px; flex: none; }
   .tb-new svg { width: 34px; height: 34px; padding: 6px; margin: -5px 0 -4px; border-radius: 50%; background: var(--primary); color: var(--on-primary); }
 }

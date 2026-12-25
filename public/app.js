@@ -849,7 +849,7 @@ function renderSessionList(S3) {
     row._acts = acts;
     return Object.assign(row, { _key: [kind, it.name, it.pid].join(), _status: statusKey(it.claude) });
   };
-  const rows = L.sections(S3).flatMap(s => [
+  const rows = L.sections(FEAT.phonelist.shown(S3)).flatMap(s => [
     s.title ? Object.assign(h('div', { class: 'tsec' }, s.title), { _key: 'sec:' + s.title }) : null,
     Object.assign(h('div', { class: 'tcard' }), { _key: 'card:' + s.kind + s.title, _rows: s.items.map(it => item(it, s.kind)) }),
   ]).filter(Boolean);
@@ -860,16 +860,18 @@ function renderSessionList(S3) {
 function renderTermPanel(force) {
   const el = $('#termpanel'); const live = sessCount(); $('#term-count').textContent = live;
   if (TERM.open && !document.body.classList.contains('term-open')) TERM.pageY = window.scrollY;   // body goes position:fixed -> remember where the page was
+  const opens = TERM.open && TERM.showList && !document.body.classList.contains('sess-list');
   el.classList.toggle('hidden', !TERM.open); document.body.classList.toggle('term-open', TERM.open);
   document.body.classList.toggle('sess-list', TERM.open && TERM.showList); markTab();
   if (!TERM.open) { fitTermPanel(); syncPane(); return; }
   trackVV(300);
   el.classList.toggle('showlist', TERM.showList); el.classList.toggle('focus', TERM.focus); document.body.classList.toggle('focus', !!TERM.focus);
   if (!$('#term-list')) {
-    el.append(h('aside', { class: 'termside' }, h('div', { class: 'termside-head' }, h('span', { class: 'termside-title' }, 'Sessions')), h('button', { class: 'btn primary newchat', type: 'button', onclick: () => newSessionModal('new') }, ico('plus', 18), 'New chat'), h('div', { id: 'term-list' })),
+    el.append(h('aside', { class: 'termside' }, h('div', { class: 'termside-head' }, h('span', { class: 'termside-title' }, 'Sessions')), h('div', { id: 'term-list' })),
       h('section', { class: 'termmain' }, h('div', { class: 'termbar', id: 'term-bar' }), h('div', { class: 'termframes', id: 'term-frames' }, h('pre', { class: 'termpane', id: 'term-pane' }), h('div', { class: 'chatpane hidden', id: 'term-chat' }), h('div', { class: 'chatpane hidden', id: 'term-new' }))));
   }
   const S3 = termSessions();
+  if (opens) FEAT.phonelist.opening();
   // The list and the bar are rebuilt only when something they show actually changed. Rebuilding them on every
   // 3-second state tick made the sidebar flicker.
   const key = JSON.stringify([TERM.active, TERM.draft, TERM.showList && Math.floor(Date.now() / 60000), TERM.view[TERM.active] || '', TERM.focus, S3.all.map(x => [x.name, x.claude?.mode, x.claude?.state, stateKey(x.claude), x.claude?.title, x.claude?.label, x.rename, x.claude?.firstPrompt, (x.claude?.projects || []).join(), x.claude?.model, x.claude?.effort, x.claude?.branch, x.claude?.worktree?.name, x.claude?.since, x.claude?.settled?.at, x.claude?.version, x.claude?.wantVersion, (S.settings.muted || []).includes(x.name), x.ports.map(p => p.port)]), S.claude?.installed, S.claude?.update?.version, CLAUDE_UPGRADING, S.runtime.sessions.filter(s => s.name === TERM.active).map(s => s.project + (gitOf(byId()[s.project] || {})?.dirty || 0) + '|' + (s.claude?.ctx ? Math.round(s.claude.ctx.used / 1000) + '/' + s.claude.ctx.window + '/' + s.claude.ctx.compactAt : '')), feat('termBarKey', TERM.active)]);
@@ -881,7 +883,7 @@ function renderTermPanel(force) {
   feat('termShown');
   if (!FEAT.railflat) return;
   const rowsKey = TERM.showList && PHONE_MQ.matches ? key + FEAT.phonelist.key(S3) : '';
-  if (rowsKey && (force || rowsKey !== TERM.rowsKey)) { TERM.rowsKey = rowsKey; renderSessionList(S3); }
+  if (rowsKey && (force || opens || rowsKey !== TERM.rowsKey)) { TERM.rowsKey = rowsKey; renderSessionList(S3); }
   if (!force && key === TERM.listKey) return;
   TERM.listKey = key;
   const bar = $('#term-bar'); bar.innerHTML = '';
@@ -963,7 +965,7 @@ function renderHeader() {
   const need = needCount();
   // phone tab bar badges
   const tbn = (id, n) => { const e = $(id); if (e) { e.textContent = n > 99 ? '99+' : n; e.classList.toggle('hidden', !n); } };
-  tbn('#tb-sess', need);
+  tbn('#tb-sess', FEAT.phonelist.waiting().length);
   showNeed(need);
 }
 function showNeed(need) {
@@ -2844,7 +2846,7 @@ function markTab() {
 for (const b of document.querySelectorAll('#tabbar .tb')) b.onclick = () => {
   if (b.dataset.view) { if (TERM.open) closeTermPanel(false); else if (UI.view === b.dataset.view) window.scrollTo({ top: 0, behavior: 'smooth' }); goView(b.dataset.view); return; }
   if (b.dataset.act === 'new') return newSessionModal('new');
-  if (b.dataset.act === 'sessions') { TERM.open = true; TERM.showList = true; renderTermPanel(true); navTo(); }
+  if (b.dataset.act === 'sessions') { TERM.open = true; TERM.showList = true; FEAT.phonelist.all(); renderTermPanel(true); navTo(); }
 };
 $('#btn-shell').onclick = () => { if (TERM.open) return closeTermPanel(); TERM.open = true; if (!TERM.active && !TERM.draft) { const c = S.runtime.sessions.find(x => x.name.startsWith('claude-')) || S.runtime.sessions[0]; if (c) TERM.active = c.name; } renderTermPanel(); navTo(); };
 $('#btn-settings').onclick = settingsModal;

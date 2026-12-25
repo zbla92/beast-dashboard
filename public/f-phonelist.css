@@ -1,0 +1,5 @@
+@media (max-width: 900px) {
+  .termside-head > .btn.waitpill { position: relative; margin-left: auto; color: var(--signal); font-weight: 600; line-height: calc(var(--pill) - 2px); }
+  .termside-head > .btn.waitpill.on { border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 14%, var(--glass-solid)); color: var(--accent); }
+  .termside-head > .btn.waitpill::after { content: ''; position: absolute; inset: min(0px, calc((100% - 44px) / 2)); }
+}
