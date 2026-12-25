@@ -167,7 +167,7 @@ FEAT.specialists = (() => {
     const out = [];
     for (const p of V.list.filter(valid)) {
       const t = p.title || p.name;
-      out.push({ kind: 'action', label: 'Bot: ' + t, sub: p.description || modelLabel(p.model, p.provider), icon: p.iconGlyph || '◆', hay: ['bot', p.name, t, p.description].join(' '), run: () => openBot(p.name), rank: 26 });
+      out.push({ kind: 'action', label: 'Bot: ' + t, sub: p.description || modelLabel(p.model, p.provider), icon: p.iconGlyph || '◆', hay: ['bot', p.name, t, p.description].join(' '), run: () => openBot(p.name), group: 'Bots', rank: 26 });
     }
     return out;
   }
