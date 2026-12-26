@@ -730,11 +730,11 @@ test('inbox: an echo the old claude sends while a restart stops it still counts,
 
 const systemPrompts = r => r.args().filter(x => x.argv).map(x => x.argv.flatMap((a, i) => a === '--append-system-prompt' ? [x.argv[i + 1]] : []));
 
-test('every chat gets one system prompt that names bd-secret, bd-sudo, bd-wait and bd-chat, with the plan question only when asked for', async t => {
+test('every chat gets one system prompt that names bd-secret, bd-sudo, bd-wait, bd-chat and bd-clear, with the plan question only when asked for', async t => {
   const on = runner(t, 'new', {}, ['--plan-ask', 'on']); const k = await client(t, on.sock);
   await k.op({ op: 'send', text: 'hi' }); await k.until(e => e.ev === 'result');
   const [[prompt]] = systemPrompts(on);
-  assert.match(prompt, /bd-secret/); assert.match(prompt, /bd-sudo/); assert.match(prompt, /600000 ms/); assert.match(prompt, /bd-wait <task-id>/); assert.match(prompt, /bd-chat new/);
+  assert.match(prompt, /bd-secret/); assert.match(prompt, /bd-sudo/); assert.match(prompt, /600000 ms/); assert.match(prompt, /bd-wait <task-id>/); assert.match(prompt, /bd-chat new/); assert.match(prompt, /bd-clear "<note>"/);
   assert.match(prompt, /"Make a plan\?"/); assert.match(prompt, /Fable writes the plan/);
 
   const off = runner(t); const ko = await client(t, off.sock);

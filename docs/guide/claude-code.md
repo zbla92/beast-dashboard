@@ -118,6 +118,26 @@ Don't start a chat any other way. A `claude-chat-*` tmux session made by hand, o
 code in another process, runs the chat runner, but the dashboard never records it as a chat and shows it only as a
 read-only pane.
 
+### A chat clears its own context
+
+An agent with a long context and approved work left goes on in the same chat with `bd-clear`:
+
+```bash
+bd-clear "Goal: ... Done: ... Files: ... Last check: ... Decided: ... Next: ..."
+bd-clear -  < note.txt
+```
+
+It queues `/clear` and then the note (`POST /api/chat-clear` on `127.0.0.1`, `{ session, text }`). Both go out when the
+turn has ended and nothing the chat waits for is still running, so it should be the last command of the turn. The note
+is all the chat knows afterwards. A line in front of it says that the chat wrote it, not you. No done push is sent in between.
+
+Until the turn ends the note is in the chat's queue, where you can read it, take it out or cancel it. **Stop** drops it
+too. A second `bd-clear` in the same turn replaces the first. The older messages stay in the chat: scroll up past the line
+that marks the `/clear`.
+
+It works in Claude and Codex chats, not in bots. Exit codes: 0 queued, 1 refused or dashboard unreachable, 2 usage.
+`./install.sh` links it next to `bd-chat`.
+
 ## What changed
 
 Every turn that edits files gets a **checkpoint**: a snapshot of the working

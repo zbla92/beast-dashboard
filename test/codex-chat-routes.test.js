@@ -34,6 +34,7 @@ test.before(async () => {
 echo "$@" >> ${JSON.stringify(tmuxLog)}
 case "$1" in
   has-session) exit 0 ;;
+  list-panes) case "$*" in *session_created*) printf 'cx-chat\\t999999999\\t1\\t/\\tnode\\t0\\t1\\ncx-bot\\t999999999\\t1\\t/\\tnode\\t0\\t1\\n' ;; esac; exit 0 ;;
   respawn-pane)
     [ -e ${JSON.stringify(path.join(tmp, 'fail-respawn'))} ] && exit 1
     while [ $# -gt 0 ]; do [ "$1" = "-t" ] && n="$2"; shift; done
@@ -48,7 +49,7 @@ exit 0
   fs.mkdirSync(path.join(app, 'state'), { recursive: true });
   fs.writeFileSync(path.join(app, 'state', 'settings.json'), JSON.stringify({ port, autoExpose: false, devRoot: path.join(home, 'dev'), accounts: [{ id: 'cx', dir: path.join(home, '.codex-cx'), provider: 'codex' }] }));
   const record = (tmux, extra) => ({ tmux, mode: 'chat', account: 'cx', cwd: one, sessionId: SID, state: 'idle', since: Date.now(), firstSeen: Date.now(), firstPrompt: 'hello', lastEventAt: 0, runner: { provider: null }, ...extra });
-  fs.writeFileSync(path.join(app, 'state', 'claude-sessions.json'), JSON.stringify({ 'cx-chat': record('cx-chat', { transcriptPath: path.join(one, '.bd', 'conversations', SID + '.jsonl') }) }));
+  fs.writeFileSync(path.join(app, 'state', 'claude-sessions.json'), JSON.stringify({ 'cx-chat': record('cx-chat', { transcriptPath: path.join(one, '.bd', 'conversations', SID + '.jsonl') }), 'cx-bot': record('cx-bot', { sessionId: '22222222-2222-4333-8444-555555555555', specialist: 'writer' }) }));
   fs.mkdirSync(path.join(one, '.bd', 'conversations'), { recursive: true });
   fs.writeFileSync(path.join(one, '.bd', 'conversations', SID + '.jsonl'), '{"type":"user","message":{"role":"user","content":"hello"}}\n');
   base = `http://127.0.0.1:${port}`;
@@ -73,6 +74,16 @@ for (const [what, route, body, message] of REFUSALS) {
     assert.match(r.body.error, message);
   });
 }
+
+test('a chat queues its own clear with the note behind it, and a bot, an unknown chat or an empty note is refused', async () => {
+  const r = await post('chat-clear', { session: 'cx-chat', text: ' Next: T2 ' });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.deepStrictEqual([r.body.job.prompts, r.body.job.whenFree, r.body.job.own], [['/clear', 'Next: T2'], true, true]);
+  assert.strictEqual((await post('schedule-remove', { id: r.body.job.id })).status, 200);
+  assert.strictEqual((await post('chat-clear', { session: 'cx-bot', text: 'x' })).status, 409);
+  assert.strictEqual((await post('chat-clear', { session: 'nope', text: 'x' })).status, 404);
+  assert.strictEqual((await post('chat-clear', { session: 'cx-chat', text: ' ' })).status, 400);
+});
 
 test('a ! command reaches the runner of a Codex chat, and one from before they existed asks for a new chat', async t => {
   const dir = path.join(tmp, 'run', `beast-dash-test-${new URL(base).port}`), got = [];

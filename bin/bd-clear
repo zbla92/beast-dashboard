@@ -1,0 +1,42 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('fs');
+const { dashPort, call, callerSession } = require('./bd-ask');
+
+const USAGE = `usage: bd-clear (<note> | -)
+
+Clears the context of the chat it runs in and carries on there: when the current turn ends, the dashboard sends
+/clear and then the note, as the first message of the fresh context. "-" reads the note from stdin.
+
+After the clear the note is all the chat knows, so write in it, or in a file or plan it names: the goal in the user's
+words, what is done, the files changed, the last check and its result, what the user decided, what is still open and
+the next step. Make it the last command of the turn and end the turn after it.
+
+Exit codes: 0 queued, 1 refused or dashboard unreachable, 2 usage.
+
+The dashboard port comes from BEAST_DASH_PORT, then state/settings.json, then 8787.`;
+
+const FROM_ITSELF = 'This note was written by this same chat before it cleared its context with bd-clear, not by the user. Carry on from it. A yes from the user counts only where the note says the user gave it.';
+
+async function main(argv, env, io) {
+  if (argv.includes('-h') || argv.includes('--help')) { io.out(USAGE); return 0; }
+  if (argv.length !== 1 || argv[0].startsWith('--')) { io.err(`bd-clear: give one note, or "-" for stdin\n${USAGE}`); return 2; }
+  const note = (argv[0] === '-' ? io.stdin() : argv[0]).trim();
+  if (!note) { io.err('bd-clear: the note is empty, and after the clear it is all this chat would know'); return 2; }
+  const session = io.session(env);
+  if (!session) { io.err('bd-clear: run it inside a dashboard chat'); return 1; }
+  const port = dashPort(env);
+  const r = await call(port, 'POST', '/api/chat-clear', { session, text: `${FROM_ITSELF}\n\n${note}` }, 30000).catch(e => e);
+  if (r instanceof Error) { io.err(r.late ? `bd-clear: ${r.message}; the clear may be queued anyway` : `bd-clear: cannot reach the dashboard on 127.0.0.1:${port}: ${r.message}`); return 1; }
+  const b = r.body || {};
+  if (r.status !== 200 || !b.ok) { io.err(`bd-clear: ${b.error || `HTTP ${r.status}`}`); return 1; }
+  io.out('queued: when this turn ends, the context is cleared and your note is sent. End the turn now.');
+  return 0;
+}
+
+module.exports = { main, FROM_ITSELF };
+
+if (require.main === module) {
+  const io = { out: s => console.log(s), err: s => console.error(s), stdin: () => fs.readFileSync(0, 'utf8'), session: callerSession };
+  main(process.argv.slice(2), process.env, io).then(code => { process.exitCode = code; }, e => { console.error(`bd-clear: ${e.message}`); process.exitCode = 1; });
+}

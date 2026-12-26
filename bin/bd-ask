@@ -197,7 +197,7 @@ function callerSession(env) {
   } catch { return null; }
 }
 
-module.exports = { main, parse, dashPort, call };
+module.exports = { main, parse, dashPort, call, callerSession };
 
 if (require.main === module) {
   const state = {};

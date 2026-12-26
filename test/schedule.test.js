@@ -68,6 +68,26 @@ test('send now refuses an auto-resume', () => {
   schedule.remove(job.id);
 });
 
+test('a chat has one clear of its own waiting: a second one replaces it, Stop drops it, and other queued messages stay', () => {
+  const mine = () => schedule.all().filter(j => j.session === 'claude-own').map(j => j.prompts);
+  schedule.add('claude-own', Date.now(), ['a message'], { whenFree: true });
+  schedule.add('claude-own', Date.now(), ['/clear', 'first note'], { whenFree: true, own: true });
+  schedule.add('claude-own', Date.now(), ['/clear', 'second note'], { whenFree: true, own: true });
+  assert.deepStrictEqual(mine(), [['a message'], ['/clear', 'second note']]);
+  schedule.dropOwn('claude-other');
+  assert.strictEqual(mine().length, 2);
+  schedule.dropOwn('claude-own');
+  assert.deepStrictEqual(mine(), [['a message']]);
+  for (const j of schedule.all().slice()) schedule.remove(j.id);
+});
+
+test('send now refuses a clear that has a message behind it, so the message is not lost with it', () => {
+  const { job } = schedule.add('claude-own-take', Date.now(), ['/clear', 'the note'], { whenFree: true, own: true });
+  assert.strictEqual(schedule.take(job.id).status, 409);
+  assert.ok(schedule.all().includes(job));
+  schedule.remove(job.id);
+});
+
 test('a prompt over the length limit is refused', () => {
   assert.strictEqual(schedule.add('claude-l1', Date.now() + 3600e3, ['x'.repeat(100001)], { whenFree: true }).ok, false);
   assert.strictEqual(schedule.add('claude-l2', Date.now() + 3600e3, ['x'.repeat(100000)], { whenFree: true }).ok, true);

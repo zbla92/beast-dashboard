@@ -1588,6 +1588,14 @@ async function api(req, res, url, device) {
       pushState(true); return json(res, r.ok ? 200 : r.status || 500, r);
     }
     case 'schedule-remove': { const r = schedule.remove(String(b.id || '')); pushState(true); return json(res, r.ok ? 200 : 409, r); }
+    case 'chat-clear': {
+      const name = String(b.session || ''), note = String(b.text || '').trim();
+      const rec = claude.get(name); if (!rec || rec.gone || rec.mode !== 'chat') return json(res, 404, { ok: false, error: 'no live chat' });
+      if (isBotSession(name)) return json(res, 409, { ok: false, error: 'a bot cannot clear its own context' });
+      if (!note) return json(res, 400, { ok: false, error: 'the note is empty' });
+      const held = credentialRefusal(name, [note]); if (held) return json(res, held.status, { ok: false, error: held.error });
+      const r = schedule.add(name, Date.now(), ['/clear', note], { whenFree: true, own: true }); pushState(true); setTimeout(() => runSchedule().catch(() => {}), 300); return json(res, r.ok ? 200 : 400, r);
+    }
     case 'plan-auto': {
       const name = String(b.session || '');
       if (!b.on) { planAuto.remove(name); pushState(true); return json(res, 200, { ok: true, auto: null }); }
@@ -1768,7 +1776,7 @@ async function api(req, res, url, device) {
       }
       return json(res, 400, { error: 'not a chat session' }); }
     case 'key': {
-      if (isChat(b.session)) { if (b.key !== 'esc') return json(res, 400, { error: 'chat sessions only take esc (stop)' }); const r = await headless.interrupt(b.session); setTimeout(tick, 300); return json(res, r.ok ? 200 : 400, r); }
+      if (isChat(b.session)) { if (b.key !== 'esc') return json(res, 400, { error: 'chat sessions only take esc (stop)' }); schedule.dropOwn(b.session); const r = await headless.interrupt(b.session); setTimeout(tick, 300); return json(res, r.ok ? 200 : 400, r); }
       return json(res, 400, { error: 'not a chat session' }); }
     case 'push-subscribe': { const r = push.subscribe(b.subscription, b.label, device?.id); pushState(true); return json(res, r.ok ? 200 : 400, r); }
     case 'push-unsubscribe': { const r = push.unsubscribe(b.endpoint); pushState(true); return json(res, 200, r); }

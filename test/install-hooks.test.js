@@ -340,6 +340,15 @@ test('a Codex login gets no Claude hooks and its settings.json is not created', 
   assert.equal(planHooks(read(h)).length, 1);
 });
 
+test('the bd-clear command is linked next to bd-chat and taken out by --remove', t => {
+  const h = home(t);
+  const link = path.join(h, '.local', 'bin', 'bd-clear');
+  go(h, { plans: false });
+  assert.equal(fs.readlinkSync(link), path.join(ROOT, 'bin', 'bd-clear'));
+  go(h, { remove: true });
+  assert.throws(() => fs.lstatSync(link));
+});
+
 test('the bd-ask command is linked next to bd-chat and taken out by --remove', t => {
   const h = home(t);
   const link = path.join(h, '.local', 'bin', 'bd-ask');
