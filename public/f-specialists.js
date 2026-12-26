@@ -296,5 +296,5 @@ FEAT.specialists = (() => {
         h('span', { class: 'bc-task' }, cut(firstLine(r.task).replace(/^Teach: /, ''), CARD_TASK_MAX))));
   }
 
-  return { phantom, termTitle, termTile, termBar, termBarKey, chatBar, composerShown, sendCall, onState, paletteItems, homeTiles, unseenRuns, dismissRun, markSeen: seenByUser, trimSeen, openRun, create, refresh, callTitle, calledFrom, toolCard };
+  return { phantom, termTitle, termTile, termBar, termBarKey, chatBar, composerShown, callOf, sendCall, onState, paletteItems, homeTiles, unseenRuns, dismissRun, markSeen: seenByUser, trimSeen, openRun, create, refresh, callTitle, calledFrom, toolCard };
 })();
