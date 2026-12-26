@@ -570,3 +570,63 @@ for (const timing of ['now', 'later']) test('async question cards accept replies
   assert.strictEqual(msg.params.input[0].text, 'Which?\nB\n\nWhy?\nFaster');
   assert.ok(!r.sent().some(m => m.id === 'async-a1'));
 });
+
+const askCard = async (t, text) => {
+  const r = runner(t, null); const k = await client(t, r.sock);
+  await k.op({ op: 'send', text });
+  const { req } = await k.until(e => e.ev === 'pending');
+  assert.strictEqual(req.async, true);
+  const reply = which => ({ op: 'answer', rid: req.rid, decision: 'allow', answers: { 'Which?': which, 'Why?': 'x' } });
+  const open = async () => { k.clear(); k.c.write('{"op":"hello"}\n'); return (await k.until(e => e.ev === 'snapshot')).pending.map(p => p.rid); };
+  const starts = () => r.sent().filter(m => m.method === 'turn/start').map(m => m.params.input[0].text);
+  return { r, k, req, reply, open, starts };
+};
+
+test('an answer Codex refuses to steer goes out as a message, once', async t => {
+  const { k, req, reply, open, starts } = await askCard(t, 'ask now');
+  k.clear();
+  assert.strictEqual((await k.op(reply('Refused'))).ev, 'ack');
+  await k.until(e => e.ev === 'resolved' && e.rid === req.rid);
+  assert.deepStrictEqual(k.evs.filter(e => e.ev === 'inbox').map(e => e.inbox.map(m => m.text)), [['Which?\nRefused\n\nWhy?\nx']]);
+  await k.op({ op: 'interrupt' });
+  await k.until(e => e.ev === 'result' && !e.interrupted);
+  assert.deepStrictEqual(starts(), ['ask now', 'Which?\nRefused\n\nWhy?\nx']);
+  assert.deepStrictEqual(await open(), []);
+});
+
+test('an answer whose steer Codex never confirms is not sent again and keeps its card', async t => {
+  const { k, req, reply, open, starts } = await askCard(t, 'ask now');
+  k.c.write(JSON.stringify({ ...reply('Silent'), cid: 'silent' }) + '\n');
+  assert.strictEqual((await k.op(reply('Silent'))).error, 'answer already in progress');
+  await k.op({ op: 'interrupt' });
+  await k.until(e => e.ev === 'result');
+  assert.deepStrictEqual(await open(), [req.rid]);
+  assert.deepStrictEqual(starts(), ['ask now']);
+});
+
+for (const how of ['stopped', 'failed']) test('a card nobody answered stays when its turn is ' + how, async t => {
+  const { k, req, reply, open, starts } = await askCard(t, how === 'stopped' ? 'ask now' : 'ask and fail');
+  if (how === 'stopped') await k.op({ op: 'interrupt' });
+  const result = await k.until(e => e.ev === 'result');
+  assert.deepStrictEqual([result.isError, result.interrupted], [true, how === 'stopped']);
+  assert.deepStrictEqual(await open(), [req.rid]);
+  assert.strictEqual((await k.op(reply('A'))).ev, 'ack');
+  await k.until(e => e.ev === 'resolved' && e.rid === req.rid);
+  assert.strictEqual(starts()[1], 'Which?\nA\n\nWhy?\nx');
+});
+
+test('Skip removes an async card and sends Codex nothing', async t => {
+  const { r, k, req, open } = await askCard(t, 'ask later');
+  await k.until(e => e.ev === 'result');
+  assert.strictEqual((await k.op({ op: 'answer', rid: req.rid, decision: 'deny' })).ev, 'ack');
+  assert.deepStrictEqual(await open(), []);
+  assert.strictEqual(r.sent().filter(m => m.method === 'turn/start' || m.method === 'turn/steer').length, 1);
+});
+
+for (const [how, op] of [['/clear', { op: 'send', text: '/clear' }], ['a restart', { op: 'restart' }]]) test(how + ' removes an async card', async t => {
+  const { k, req, open } = await askCard(t, 'ask later');
+  await k.until(e => e.ev === 'result');
+  await k.op(op);
+  await k.until(e => e.ev === 'resolved' && e.rid === req.rid);
+  assert.deepStrictEqual(await open(), []);
+});

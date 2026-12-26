@@ -537,7 +537,7 @@ async function miseOutdated() {
 }
 async function runSchedule() {
   // busy = hooks + pane merged (so "waiting on background agents" counts as busy); exists = ask tmux directly
-  const busy = name => { const st = claude.info(name).state; return st === 'working' || st === 'background' || st === 'permission'; };
+  const busy = name => { const { state, ask } = claude.info(name); return state === 'working' || state === 'background' || (state === 'permission' && !ask?.async); };
   const exists = name => actions.sessionExists(name);
   const allow = j => !j.resume || autoresume.shouldFire({ enabled: !!settings.get().autoResume, job: j, rec: resumeRec(j.session), jobs: schedule.all() });
   autoClear();

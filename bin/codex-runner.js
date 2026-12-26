@@ -345,7 +345,7 @@ function endTurn(subtype, reason, isError, interrupted = false) {
   const turn = S.turn;
   if (!turn) return;
   for (const t of turn.tools) finishTool(t.id, true, '');
-  dropRequests(p => p.main && (!p.asyncQuestion || interrupted || isError));
+  dropRequests(p => p.main && !p.asyncQuestion);
   S.turn = null; run.turnId = null; run.itemId = null; run.stopAsked = false;
   const ms = Date.now() - turn.startedAt;
   const result = { ev: 'result', subtype, reason, ms, tools: turn.tools.length, text: turn.text, truncated: turn.text.length >= MAX_TEXT, isError, end: 'turn', interrupted, wake: null };
@@ -459,7 +459,7 @@ function onQuestion(m) {
 }
 
 function askQuestion(m, questions, extra) {
-  ask(m, { kind: 'question', tool: 'AskUserQuestion', what: 'Question', input: { questions }, questions }, extra);
+  ask(m, { kind: 'question', tool: 'AskUserQuestion', what: 'Question', input: { questions }, questions, ...(extra.asyncQuestion ? { async: true } : {}) }, extra);
 }
 
 function onChildLine(l) {
@@ -507,13 +507,14 @@ async function answer(m) {
       if (run.stopping || run.restarting || !run.threadId) return 'codex is not running';
       p.sending = true;
       if (S.turn && run.turnId) {
+        const { threadId } = run;
         try {
-          await request('turn/steer', { threadId: run.threadId, expectedTurnId: run.turnId, input: [{ type: 'text', text }] });
+          await request('turn/steer', { threadId, expectedTurnId: run.turnId, input: [{ type: 'text', text }] });
           record({ type: 'user', message: { role: 'user', content: text } });
           line(`> ${brief(text)}`);
         } catch (e) {
-          p.sending = false;
-          return e.message;
+          if (run.threadId !== threadId || run.stopping || run.restarting) { p.sending = false; return e.message; }
+          send(text);
         }
       } else send(text);
       if (pending.has(m.rid)) respond(m.rid);
@@ -589,7 +590,7 @@ async function stopTurn({ threadId, turnId, open }) {
 function interrupt() {
   if (!S.turn) return;
   if (!run.turnId) { run.stopAsked = true; return; }
-  for (const [rid, p] of pending) respond(rid, declined(p));
+  for (const [rid, p] of pending) if (!p.asyncQuestion) respond(rid, declined(p));
   for (const id of run.checking) decide(id, 'decline');
   run.checking.clear();
   line(dim(`[${clock()}] interrupt`));

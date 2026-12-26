@@ -178,6 +178,7 @@ hide the Claude-only actions.
 | `thread/status/changed {status: {type: 'active'}}`, `turn/started` | `state: working`, `S.turn = {startedAt, text: '', tools: []}` |
 | `item/agentMessage/delta {itemId, delta}` | `delta {text}`; a new `itemId` after text first sends `block` |
 | `item/completed` agentMessage (`phase` `commentary` or `final_answer`) | transcript only |
+| `item/completed` agentMessage with `delivery: 'async'` and `questions` | also `pending` with `kind: 'question'` and `async: true`. Codex does not wait: the answer goes as `turn/steer`, or as a message when no turn runs or the steer is refused. The card stays after the turn, also a failed or stopped one; Skip, `/clear`, restart and exit remove it. Once the turn is over it holds neither queued messages nor a `bd-chat --notify` report |
 | `item/started` commandExecution | `tool {id: item.id, name: 'Bash', what, at}`, `what` = `describeTool('Bash', {command})` |
 | `item/started` fileChange | one `tool` per `changes[]` entry, `name: 'Edit'`, id `<item.id>:<n>` |
 | `item/started` mcpToolCall / webSearch | `tool` with name `mcp__<server>__<tool>` / `WebSearch` |

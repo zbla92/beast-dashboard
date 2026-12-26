@@ -383,3 +383,21 @@ test('queued messages get move buttons that follow the walls of the queue', () =
   assert.deepEqual(shown([a, b, c], [a, job('r', { whenFree: false, resume: true }), job('s', { state: 'sent' }), b, c]), ['Move up off', 'Move down off', 'Move up off', 'Move down', 'Move up', 'Move down off']);
   assert.deepEqual(shown([job('x', { prompts: ['/clear', 'note'] }), a]), ['Move up off', 'Move down off']);
 });
+
+test('a chat with only an async question open is reported once its turn is over, one with another question is not', async t => {
+  const { waitingOn } = require('../lib/donepush');
+  for (const [async, reports] of [[false, 0], [true, 1]]) {
+    const w = world(t);
+    const live = () => w.chats[CHILD].live;
+    w.n = createChatNotify({
+      file: w.n.file, now: () => w.clock, sessionOf: name => w.chats[name]?.rec || null, exists: async () => true, isBot: () => false,
+      info: () => ({ state: 'permission', ask: async ? { async: true } : {} }), live: async () => live(),
+      waitsFor: (rec, L) => waitingOn(rec, L, w.clock), updatedWake: () => undefined, planGoesOn: () => false, jobs: schedule.all,
+      turns: () => [], refused: () => false, add: (session, text, key) => schedule.add(session, w.clock, [text], { whenFree: true, key }),
+    });
+    await w.started();
+    w.finish({ pending: [{ rid: 'q', ...(async ? { async: true } : {}) }] });
+    await w.rest();
+    assert.equal(w.reports().length, reports, `async ${async}`);
+  }
+});

@@ -3,6 +3,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-cxstate-')));
 process.env.BD_TEST = '1';
@@ -89,4 +90,27 @@ test('a Claude chat is left to its hooks', () => {
   claude.onRunner('cl-a', result());
   assert.strictEqual(r.state, 'idle');
   assert.deepStrictEqual(seen, []);
+});
+
+test('an async question holds queued messages only while its turn runs, any other question until it is answered', async () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  let busy;
+  const run = vm.runInNewContext(`${src.match(/^async function runSchedule\(\) \{[\s\S]*?\n\}/m)[0]}\nrunSchedule`,
+    { claude, autoClear: () => {}, schedule: { run: async isBusy => { busy = isBusy; return []; } } });
+  await run();
+  const r = chat('cx-ask', 'cx');
+  const card = (rid, async) => ({ rid, kind: 'question', tool: 'AskUserQuestion', at: 5, ...(async ? { async: true } : {}) });
+  const see = (state, pending, recorded = 'needs-you') => {
+    r.state = recorded;
+    claude.setLive(() => ({ state, pending }));
+    const i = claude.info('cx-ask');
+    return [i.state, i.ask?.rid || null, busy('cx-ask')];
+  };
+  assert.deepStrictEqual(see('working', [card('a', true)], 'working'), ['permission', 'a', true]);
+  assert.deepStrictEqual(see('idle', [card('a', true)]), ['permission', 'a', false]);
+  assert.deepStrictEqual(see('idle', [card('a', true)], 'idle'), ['permission', 'a', false]);
+  assert.deepStrictEqual(see('idle', [card('a', true)], 'error'), ['error', null, false]);
+  assert.deepStrictEqual(see('idle', [card('a', true), card('b')]), ['permission', 'b', true]);
+  assert.deepStrictEqual(see('idle', [card('b')]), ['permission', 'b', true]);
+  claude.setLive(() => null);
 });
