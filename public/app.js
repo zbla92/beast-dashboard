@@ -2927,10 +2927,22 @@ function sleepModal() {
 }
 if ($('#btn-downloads')) $('#btn-downloads').onclick = downloadsModal;   // guarded: a phone may still hold an older index.html
 $('#scrim').onclick = closeDrawer;
+// Cmd/Ctrl+K on the way down (capture): text fields keep their keys to themselves, and the browser would take this one
+let palFrom = null;
+const leavePalette = () => { closePalette(); if (palFrom && palFrom.isConnected) palFrom.focus(); };
+function paletteKey(e) {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return;
+  e.preventDefault(); e.stopPropagation();
+  if (e.repeat) return;
+  if (PAL.open) { leavePalette(); return; }
+  const ae = document.activeElement;
+  palFrom = ae && ae.matches('input, textarea') ? ae : null;
+  openPalette();
+}
+document.addEventListener('keydown', paletteKey, true);
 document.addEventListener('keydown', e => {
   const ae = document.activeElement;
   const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || ae.isContentEditable);
-  if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); PAL.open ? closePalette() : openPalette(); return; }
   if (PAL.open) return;   // the palette handles its own keys
   if (e.key === 'Escape') { if (!$('#modal').classList.contains('hidden')) $('#modal').classList.add('hidden'); else if (UI.menuOpen) closeMenu(); else if (UI.drawer) closeDrawer(); else if (TERM.open) closeTermPanel(); else if (UI.view === 'code' && FEAT.code?.back(true)) {} else if (UI.view !== 'home') goView('home'); } // drawer before term: the Changes drawer can sit on top of the terminal
   if (typing || !TERM.open || UI.drawer || UI.menuOpen || (IS_PHONE && TERM.showList) || document.body.classList.contains('recording') || !$('#modal').classList.contains('hidden')) return;
@@ -2944,7 +2956,7 @@ document.addEventListener('keydown', e => {
 window.addEventListener('resize', drawSparks);
 
 // ---------- command palette (Cmd/Ctrl+K): jump to any session or project, run the common actions ----------
-const PAL = { open: false, q: '', idx: 0 };
+const PAL = { open: false, q: '', idx: 0, shownQ: null, keys: [] };
 function paletteItems() {
   const q = PAL.q.toLowerCase().trim(); const items = [];
   const S3 = termSessions();
@@ -2993,7 +3005,7 @@ function pastItems(q, listed) {
   return items;
 }
 function fuzzy(hay, q) { let i = 0; for (const c of hay) if (c === q[i]) i++; return i === q.length; }
-function openPalette(mode) { const was = PAL.open; PAL.open = true; if (!was) pushLayer('palette'); PAL.q = mode === 'search' ? '? ' : ''; PAL.idx = 0; $('#palette').classList.remove('hidden'); renderPalette(); setTimeout(() => { const i = $('#pal-in'); if (i) { i.value = PAL.q; i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0); }
+function openPalette(mode) { const was = PAL.open; PAL.open = true; if (!was) pushLayer('palette'); PAL.q = mode === 'search' ? '? ' : ''; PAL.idx = 0; PAL.shownQ = null; $('#palette').classList.remove('hidden'); renderPalette(); setTimeout(() => { const i = $('#pal-in'); if (i) { i.value = PAL.q; i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0); }
 // "? words" in the palette = search every conversation (both accounts) for those words
 let searchTimer = null, searchRes = null, searchQ = '', searchCtl = null;
 function paletteSearch(q) {
@@ -3014,26 +3026,37 @@ function searchItems() {
   return searchRes.hits.map(hh => ({ kind: 'hit', label: (hh.title || (hh.cwd || '').split('/').pop() || hh.sessionId.slice(0, 8)), sub: (hh.role === 'user' ? 'you: ' : 'claude: ') + hh.snippet, tag: hh.account, icon: liveBySid[hh.sessionId] ? '●' : '○', extra: (hh.cwd || '').replace(/^\/home\/[^/]+\//, '~/') + ' · ' + ago(hh.ts || hh.mtime) + ' ago', run: () => { const live = liveBySid[hh.sessionId]; if (live) openSession(live, 'transcript'); else openTranscriptFile(hh); } }));
 }
 function closePalette(pop = true) { if (!PAL.open) return; PAL.open = false; stopSearch(); stopPast(); $('#palette').classList.add('hidden'); if (pop) popLayer(); }
-function renderPalette() {
+const palKey = it => JSON.stringify([it.kind, it.label, it.sub, it.extra, it.icon, it.tag, it.cls, it.head, it.hay], (k, v) => (v instanceof Node ? v.textContent : v));
+const palPick = i => { PAL.idx = i; document.querySelectorAll('#pal-list .pi').forEach((el, n) => el.classList.toggle('on', n === i)); };
+// every new state draws this again while it is open: the list stays where it was scrolled, and is left alone if nothing in it
+// changed. follow: the arrow keys moved the choice, bring it into view
+function renderPalette(follow) {
   const m = $('#palette'); if (!m.querySelector('#pal-in')) {
     const inp = h('input', { id: 'pal-in', placeholder: 'Find a chat, a project or any words…' + (IS_PHONE ? '' : ' (↑↓ Enter · Esc)'), autocomplete: 'off' });
     inp.addEventListener('input', () => { PAL.q = inp.value; PAL.idx = 0; renderPalette(); });
     inp.addEventListener('keydown', e => {
       const items = PAL.q.startsWith('?') ? searchItems() : paletteItems();
-      if (e.key === 'ArrowDown') { e.preventDefault(); PAL.idx = Math.min(items.length - 1, PAL.idx + 1); renderPalette(); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); PAL.idx = Math.max(0, PAL.idx - 1); renderPalette(); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); PAL.idx = Math.min(items.length - 1, PAL.idx + 1); renderPalette(true); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); PAL.idx = Math.max(0, PAL.idx - 1); renderPalette(true); }
       else if (e.key === 'Enter') { e.preventDefault(); const it = items[PAL.idx]; if (it) { closePalette(); it.run(); } }
-      else if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); leavePalette(); }
     });
     m.append(h('div', { class: 'pal', onclick: ev => ev.stopPropagation() }, inp, h('div', { id: 'pal-list' })));
     m.onclick = () => closePalette();
   }
-  const list = $('#pal-list'); list.innerHTML = ''; const items = PAL.q.startsWith('?') ? searchItems() : paletteItems();
+  const list = $('#pal-list'), items = PAL.q.startsWith('?') ? searchItems() : paletteItems();
+  const same = PAL.shownQ === PAL.q, keys = items.map(palKey), top = same ? list.scrollTop : 0;
+  if (same && !follow && PAL.idx > 0) { const at = keys.indexOf(PAL.keys[PAL.idx]); PAL.idx = at < 0 ? Math.min(PAL.idx, Math.max(0, items.length - 1)) : at; }
+  const drawn = same && items.length && keys.join() === PAL.keys.join();
+  PAL.shownQ = PAL.q; PAL.keys = keys;
+  if (drawn) { palPick(PAL.idx); if (follow) list.querySelector('.pi.on')?.scrollIntoView({ block: 'nearest' }); return; }
+  list.innerHTML = '';
   if (!items.length) { list.append(h('div', { class: 'pi dim' }, PAST.q && !PAST.res ? 'searching…' : 'nothing matches')); return; }
-  items.forEach((it, i) => list.append(it.head ? h('div', { class: 'tsec' }, it.head) : '', h('div', { class: 'pi ' + it.kind + (i === PAL.idx ? ' on' : '') + (it.cls ? ' ' + it.cls : ''), onmousemove: () => { if (PAL.idx !== i) { PAL.idx = i; renderPalette(); } }, onclick: () => { closePalette(); it.run(); } },
+  items.forEach((it, i) => list.append(it.head ? h('div', { class: 'tsec' }, it.head) : '', h('div', { class: 'pi ' + it.kind + (i === PAL.idx ? ' on' : '') + (it.cls ? ' ' + it.cls : ''), onmousemove: () => { if (PAL.idx !== i) palPick(i); }, onclick: () => { closePalette(); it.run(); } },
     h('span', { class: 'ico' }, gico(it.icon)), h('span', { class: 'k' }, it.label, it.tag ? h('span', { class: 'badge tag acc ' + it.tag }, acct(it.tag)) : null), h('span', { class: 'c' + (it.kind === 'hit' ? ' wrap' : '') }, it.sub || '', it.extra ? h('span', { class: 'dim', style: 'display:block;font-size:11px' }, it.extra) : null),
     it.more ? h('span', { class: 'more' }, it.more.map(mm => h('button', { class: 'btn sm ghost', title: mm.t, onclick: ev => { ev.stopPropagation(); closePalette(); mm.f(); } }, gl(mm.l)))) : null)));
-  const on = list.querySelector('.pi.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  list.scrollTop = top;
+  if (follow) list.querySelector('.pi.on')?.scrollIntoView({ block: 'nearest' });
 }
 
 // ---------- push notifications (needs HTTPS: service workers only register on a secure origin) ----------
@@ -3156,7 +3179,7 @@ setInterval(() => saveState(), STATE_SAVE_MS);
 addEventListener('pagehide', () => saveState(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveState(true); });
 connect();
-$('#btn-palette').onclick = () => openPalette();
+$('#btn-palette').onclick = () => { palFrom = null; openPalette(); };
 
 // ---------- auto-update: reload into the new build once it's safe ----------
 // The page carries its build (meta bd-ver, stamped by the server). Every minute and on every wake-up it asks for the
