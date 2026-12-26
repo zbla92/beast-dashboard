@@ -1614,7 +1614,7 @@ async function renderSessionDrawer(full = true) {
 }
 // The conversation itself: turns, tool calls, and a reply box that grows with the text and stays above the keyboard.
 // `t` is the /api/transcript payload. Draft text in the reply box survives re-renders.
-const queuedKey = name => (S.claude?.schedule || []).filter(j => j.session === name && (j.state === 'waiting' || j.state === 'running')).map(j => j.id + j.state).join(',');   // re-render the chat when its queue changes
+const queuedKey = name => (S.claude?.schedule || []).filter(j => j.session === name && (j.state === 'waiting' || j.state === 'running')).map(j => j.id + j.state + (j.idx || 0)).join(',');   // re-render the chat when its queue changes
 const followUp = () => FEAT.queue ? FEAT.queue.followUp() : 'steer';
 const PENDING = {};   // name -> [{ text, ts }] messages sent from here that the transcript hasn't shown yet
 const pendingKey = name => (PENDING[name] || []).map(pm => pm.sent ? 's' : 'w').join('');
@@ -1727,7 +1727,7 @@ function renderConversation(box, name, t, o) {
   // busy: hooks / pane say so, or the transcript ends in a tool call that hasn't returned yet (Claude is running it)
   const busy = lv ? lv.state === 'working' || !!lv.turn : cl.state === 'working' || cl.state === 'background' || !!t.pending; const justSent = (PENDING[name] || []).length > 0;
   const jobs = (S.claude?.schedule || []).filter(j => j.session === name && j.state !== 'done' && j.state !== 'failed');
-  const compKey = [name, cl.account, cl.state, cl.model, cl.effort, canSwitchModel(cl), busy, justSent, jobs.map(j => j.id + j.state).join(','), followUp()].join('|');
+  const compKey = [name, cl.account, cl.state, cl.model, cl.effort, canSwitchModel(cl), busy, justSent, jobs.map(j => j.id + j.state + (j.idx || 0)).join(','), followUp()].join('|');
   const keptComp = same && box.querySelector('.cbox2'); const C = keptComp ? keptComp._c : composer(box, name, conv, scroller, prevDraft);
   C.update(cl, o, busy, justSent, jobs, compKey);
   const queued = (S.claude?.schedule || []).filter(j => j.session === name && j.whenFree && j.state === 'waiting');
@@ -1840,8 +1840,9 @@ function composer(box, name, conv, scroller, prevDraft) {
     syncChildren(acts, [mic, live ? stopBtn : null, sendBtn].filter(Boolean));
     shBar?.el.remove(); shBar = FEAT.shell?.bar(name, cl);
     if (shBar) field.prepend(shBar.el);
-    const sj = jobs.filter(j => !(j.whenFree && j.state === 'waiting'));
-    const sjobs = sj.length ? h('span', { class: 'sjobs' }, sj.map(j => j.resume ? j.state !== 'waiting' ? null : h('span', { class: 'sjob resume', title: 'sends "continue" when the usage limit resets, if nothing was sent before that' }, ico('clock', 12), ' Resumes at ' + (j.at - Date.now() < 86400e3 ? new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date(j.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })), h('button', { class: 'x', title: 'cancel the auto-resume', onclick: () => api('schedule-remove', { id: j.id }).catch(e => toast(e.message, 'err')) }, 'Cancel')) : h('span', { class: 'sjob', title: j.prompts.join('\n\n') }, ico('clock', 12), ' ', j.whenFree ? 'when free' : new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), j.prompts.length > 1 ? ` ×${j.prompts.length}` : '', j.state === 'running' || j.state === 'sent' ? ' · ' + j.state : '', h('button', { class: 'x', title: 'remove', onclick: () => api('schedule-remove', { id: j.id }) }, ico('x', 11))))) : null;
+    const left = j => j.prompts.length - (j.idx || 0);
+    const sj = jobs.filter(j => j.state !== 'sent' && !(j.whenFree && j.state === 'waiting'));
+    const sjobs = sj.length ? h('span', { class: 'sjobs' }, sj.map(j => j.resume ? j.state !== 'waiting' ? null : h('span', { class: 'sjob resume', title: 'sends "continue" when the usage limit resets, if nothing was sent before that' }, ico('clock', 12), ' Resumes at ' + (j.at - Date.now() < 86400e3 ? new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date(j.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })), h('button', { class: 'x', title: 'cancel the auto-resume', onclick: () => api('schedule-remove', { id: j.id }).catch(e => toast(e.message, 'err')) }, 'Cancel')) : h('span', { class: 'sjob', title: 'goes out by itself:\n\n' + j.prompts.slice(j.idx || 0).join('\n\n') }, ico('clock', 12), ' ', j.state === 'waiting' ? 'Sends at ' + new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : j.prompts[0] === '/clear' && j.idx === 1 ? 'Clearing the chat, then continuing' : left(j) === 1 ? '1 more message to send' : `${left(j)} more messages to send`, j.key ? null : h('button', { class: 'x', title: "don't send the rest", onclick: () => api('schedule-remove', { id: j.id }).catch(e => toast(e.message, 'err')) }, 'Cancel')))) : null;
     const acctTag = cl.account && multiAcct() ? h('span', { class: 'tacc ' + cl.account, title: (isCodexLogin(cl.account) ? 'Codex login: ' : 'Claude Code account: ') + acct(cl.account) }, acctName(cl.account)) : null;
     const svc = isCodexChat(cl) ? ['gpt', 'Codex'] : ['claude', 'Claude'];
     const svcTag = cl.apiProvider ? null : h('span', { class: 'csvc ' + svc[0], role: 'img', title: `this chat runs ${svc[1]}`, 'aria-label': svc[1] }, ico(svc[0], 16));
