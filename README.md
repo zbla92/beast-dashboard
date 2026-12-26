@@ -8,6 +8,7 @@
 
 <p align="center">
   <a href="#install"><strong>Install</strong></a> ·
+  <a href="https://beastcode.farmablaz.com">Website</a> ·
   <a href="docs/guide/everyday-use.md">Guide</a> ·
   <a href="docs/guide/README.md">Docs</a> ·
   <a href="docs/guide/whats-new.md">What's new</a> ·
