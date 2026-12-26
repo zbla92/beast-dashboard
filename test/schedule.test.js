@@ -243,3 +243,105 @@ test('a prompt over the length limit is refused', () => {
   assert.strictEqual(schedule.add('claude-l2', Date.now() + 3600e3, ['x'.repeat(100000)], { whenFree: true }).ok, true);
   for (const j of schedule.all().slice()) schedule.remove(j.id);
 });
+
+const queued = (session, text, opts = {}) => schedule.add(session, Date.now() - 1000, [text], { whenFree: true, ...opts }).job;
+const order = (...sessions) => schedule.all().filter(j => sessions.includes(j.session) && j.state !== 'failed').map(j => j.prompts[0]);
+
+test('move swaps a queued message with the next one of its chat, past other chats and finished jobs', () => {
+  clearAll();
+  const a = queued('claude-m1', 'a');
+  queued('claude-other-m1', 'x');
+  Object.assign(queued('claude-m1', 'done one'), { state: 'done' });
+  Object.assign(queued('claude-m1', 'sent one'), { state: 'sent' });
+  const b = queued('claude-m1', 'b', { key: 'notify:child:m1' });
+  assert.deepStrictEqual(schedule.move(b.id, 'up'), { ok: true });
+  assert.deepStrictEqual(order('claude-m1', 'claude-other-m1'), ['b', 'x', 'done one', 'sent one', 'a']);
+  assert.deepStrictEqual(schedule.move(b.id, 'down'), { ok: true });
+  assert.deepStrictEqual(order('claude-m1'), ['a', 'done one', 'sent one', 'b']);
+  assert.strictEqual(schedule.move(a.id, 'up').status, 409);
+  assert.strictEqual(schedule.move(b.id, 'down').status, 409);
+  assert.strictEqual(schedule.move(a.id, 'sideways').status, 400);
+  assert.strictEqual(schedule.move('nope', 'up').status, 409);
+});
+
+test('a job that cannot move is a wall nothing moves past', () => {
+  const walls = [
+    s => resumeJob(s, Date.now() + 3600e3),
+    s => queued(s, '/clear'),
+    s => compactJob(s, 'the message'),
+    s => Object.assign(queued(s, 'begun'), { idx: 1, state: 'running' }),
+    s => Object.assign(queued(s, 'compacted'), { idx: 1 }),
+  ];
+  for (const [n, wall] of walls.entries()) {
+    clearAll();
+    const session = `claude-wall-${n}`;
+    const a = queued(session, 'a');
+    const w = wall(session);
+    const b = queued(session, 'b');
+    const before = order(session);
+    for (const [job, dir] of [[a, 'down'], [b, 'up'], [w, 'up'], [w, 'down']]) assert.strictEqual(schedule.move(job.id, dir).status, 409, `${n} ${dir}`);
+    assert.deepStrictEqual(order(session), before);
+  }
+});
+
+test('queued messages go out one per turn in the order they were moved to, also after a restart', async () => {
+  clearAll();
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-sched-')), 'schedule.json');
+  schedule.useFile(file);
+  queued('claude-m3', 'one');
+  queued('claude-m3', 'two');
+  schedule.move(queued('claude-m3', 'three').id, 'up');
+  schedule.useFile(file);
+  let working = false;
+  const send = async (s, t) => { working = true; return record(s, t); };
+  for (const want of [['one'], ['one', 'three'], ['one', 'three', 'two']]) {
+    await schedule.runOnce(() => working, send, exists);
+    await schedule.runOnce(() => working, send, exists);
+    assert.deepStrictEqual(texts(), want);
+    working = false;
+  }
+});
+
+test('a move while a tick is checking the chat sends the new first message, and each one once', async () => {
+  clearAll();
+  queued('claude-m4', 'one');
+  const two = queued('claude-m4', 'two');
+  let working = false, moved = false;
+  const moving = async () => { if (!moved) { moved = true; schedule.move(two.id, 'up'); } return true; };
+  const send = async (s, t) => { working = true; return record(s, t); };
+  await schedule.runOnce(() => working, send, moving);
+  assert.deepStrictEqual(texts(), ['two']);
+  working = false;
+  await schedule.runOnce(() => working, send, moving);
+  assert.deepStrictEqual(texts(), ['two', 'one']);
+});
+
+test('a move while a tick is sending neither repeats nor drops a message', async () => {
+  clearAll();
+  queued('claude-m5', 'first');
+  const second = queued('claude-m6', 'second');
+  const third = queued('claude-m5', 'third');
+  const fourth = queued('claude-m6', 'fourth');
+  const busy = new Set();
+  const send = async (s, t) => {
+    busy.add(s);
+    if (t === 'first') schedule.move(fourth.id, 'up');
+    if (t === 'fourth') schedule.move(third.id, 'up');
+    return record(s, t);
+  };
+  await schedule.runOnce(s => busy.has(s), send, exists);
+  assert.deepStrictEqual(texts(), ['first', 'fourth']);
+  busy.clear();
+  await schedule.runOnce(s => busy.has(s), send, exists);
+  assert.deepStrictEqual(texts(), ['first', 'fourth', 'third', 'second']);
+  assert.deepStrictEqual([second.idx, third.idx, fourth.idx], [1, 1, 1]);
+});
+
+test('a message removed while a tick is checking the chat is not sent', async () => {
+  clearAll();
+  const gone = queued('claude-m7', 'taken back');
+  queued('claude-m7', 'kept');
+  await schedule.runOnce(idle, record, async () => { schedule.remove(gone.id); return true; });
+  assert.deepStrictEqual(texts(), ['kept']);
+  clearAll();
+});

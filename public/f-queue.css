@@ -22,4 +22,7 @@
   .qtime { display: none; }
   .qacts .ql { display: none; }
   .qacts .btn { width: 36px; height: 34px; padding: 0; justify-content: center; }
+  .qrow.queued:has(.qmove):not(.qextra), .qstack.open .qrow.queued.qextra:has(.qmove) { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
+  .qrow.queued:has(.qmove) .qmeta { grid-area: 2 / 1; }
+  .qrow.queued:has(.qmove) .qacts { grid-area: 1 / 2 / 3; }
 }

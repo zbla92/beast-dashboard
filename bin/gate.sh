@@ -295,6 +295,8 @@ r="$(hlpost schedule "{\"session\":\"claude-spec-gate-lost\",\"at\":$(( $(date +
 r="$r $(sp specialist/gate-lost/accesses '{"name":"GATE_LOST","value":"gate-lost-s3cret-value"}') $(hlpost schedule-now "{\"id\":\"$GJ\"}") $(jq1 'j.error')"
 json /api/state >/dev/null
 [ "$r" = "200 200 409 this message contains one of the bot's credentials; the bot asks for a credential on a card, never type one into the chat" ] && [ "$(jq_ 'd.claude.schedule.some(j=>j.session==="claude-spec-gate-lost")')" = false ] && ok "POST schedule-now of a job holding a bot credential -> 409 and the job is not queued again" || fail "POST schedule-now credential -> $r"
+r="$(hlpost schedule-move '{"id":"gate-nope","dir":"sideways"}') $(hlpost schedule-move '{"id":"gate-nope","dir":"up"}')"
+[ "$r" = "400 409" ] && ok "POST schedule-move bad direction -> 400, unknown job -> 409" || fail "POST schedule-move -> $r"
 r="$(hlpost claude-resume "{\"cwd\":\"$GL\"}") $(jq1 'j.error') $(hlpost claude-resume "{\"cwd\":\"$TMP/specialists\"}")"
 [ "$r" = "409 a bot chat stays with its bot 409" ] && ok "POST claude-resume in a bot folder or the specialists root -> 409" || fail "POST claude-resume bot folder -> $r $(head -c 200 /tmp/gate-$$.body)"
 r="$(hlpost send '{"session":"claude-chat-gate-plain","text":"hi"}') $(jq1 'j.error')"

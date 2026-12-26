@@ -1611,7 +1611,7 @@ async function renderSessionDrawer(full = true) {
 }
 // The conversation itself: turns, tool calls, and a reply box that grows with the text and stays above the keyboard.
 // `t` is the /api/transcript payload. Draft text in the reply box survives re-renders.
-const queuedKey = name => (S.claude?.schedule || []).filter(j => j.session === name && j.whenFree && j.state === 'waiting').map(j => j.id).join(',');   // re-render the chat when its queue changes
+const queuedKey = name => (S.claude?.schedule || []).filter(j => j.session === name && (j.state === 'waiting' || j.state === 'running')).map(j => j.id + j.state).join(',');   // re-render the chat when its queue changes
 const followUp = () => FEAT.queue ? FEAT.queue.followUp() : 'steer';
 const PENDING = {};   // name -> [{ text, ts }] messages sent from here that the transcript hasn't shown yet
 const pendingKey = name => (PENDING[name] || []).map(pm => pm.sent ? 's' : 'w').join('');
@@ -1744,7 +1744,7 @@ function renderConversation(box, name, t, o) {
   if (same) scroller.querySelector(':scope > .cbar').replaceWith(bar);
   else { scroller.append(bar, conv); dropZone(box, scroller); followChat(scroller, conv); FEAT.past.watch(box, scroller); }
   if (!keptComp) box.append(scroller, C.el);
-  const stk = FEAT.queue ? FEAT.queue.stack(name, { waiting: inbox.filter(m => !starts(m)), jobs: queued, C, refresh: o.refresh }) : null, oldStk = box.querySelector(':scope > .qstack');
+  const stk = FEAT.queue ? FEAT.queue.stack(name, { waiting: inbox.filter(m => !starts(m)), jobs: queued, all: jobs, C, refresh: o.refresh }) : null, oldStk = box.querySelector(':scope > .qstack');
   if (stk) { if (oldStk) oldStk.replaceWith(stk); else C.el.before(stk); } else if (oldStk) oldStk.remove();
   feat('composerShown', box);
   fillCtx(box);

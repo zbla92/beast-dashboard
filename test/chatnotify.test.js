@@ -369,3 +369,17 @@ test('a queued report cannot be taken back into the box, a queued message can', 
   assert.deepEqual(shown(undefined), ['Send now', 'Edit', 'Cancel']);
   assert.deepEqual(shown(`${KEY}child:1`), ['Send now', 'Cancel']);
 });
+
+test('queued messages get move buttons that follow the walls of the queue', () => {
+  const FEAT = {};
+  const h = (tag, attrs, ...kids) => ({ attrs: attrs || {}, kids: kids.flat(), classList: { add() {} }, append(...more) { this.kids.push(...more.flat()); } });
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'f-queue.js'), 'utf8'), { FEAT, h, ico: () => null, localStorage: { getItem: () => null } });
+  const found = el => !el || typeof el !== 'object' ? [] : [...(el.attrs['aria-label'] ? [`${el.attrs['aria-label']}${el.attrs.disabled ? ' off' : ''}`] : []), ...el.kids.flatMap(found)];
+  const job = (id, more) => ({ id, state: 'waiting', idx: 0, whenFree: true, prompts: [id], ...more });
+  const shown = (jobs, all = jobs) => found(FEAT.queue.stack('c', { waiting: [], jobs, all }));
+  const a = job('a'), b = job('b'), c = job('c');
+  assert.deepEqual(shown([a]), []);
+  assert.deepEqual(shown([a, b]), ['Move up off', 'Move down', 'Move up', 'Move down off']);
+  assert.deepEqual(shown([a, b, c], [a, job('r', { whenFree: false, resume: true }), job('s', { state: 'sent' }), b, c]), ['Move up off', 'Move down off', 'Move up off', 'Move down', 'Move up', 'Move down off']);
+  assert.deepEqual(shown([job('x', { prompts: ['/clear', 'note'] }), a]), ['Move up off', 'Move down off']);
+});

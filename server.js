@@ -1597,6 +1597,7 @@ async function api(req, res, url, device) {
       pushState(true); return json(res, r.ok ? 200 : r.status || 500, r);
     }
     case 'schedule-remove': { const r = schedule.remove(String(b.id || '')); pushState(true); return json(res, r.ok ? 200 : 409, r); }
+    case 'schedule-move': { const r = schedule.move(String(b.id || ''), b.dir); if (r.ok) pushState(true); return json(res, r.ok ? 200 : r.status, r); }
     case 'chat-clear': {
       const name = String(b.session || ''), note = String(b.text || '').trim();
       const rec = claude.get(name); if (!rec || rec.gone || rec.mode !== 'chat') return json(res, 404, { ok: false, error: 'no live chat' });
