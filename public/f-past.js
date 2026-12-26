@@ -105,8 +105,8 @@ FEAT.past = (() => {
     const height = st.more ? PAD : 0;
     if (pad.offsetHeight === height) return;
     clearTimeout(st.rest);
-    const pastStart = !st.more && above(scroller) < 0;
-    const wait = pastStart ? 0 : st.scrolledAt + (st.more && pad.offsetHeight < PAD_LOW ? PAUSE_MS : REST_MS) - Date.now();
+    if (!st.more && above(scroller) >= 0) return;
+    const wait = st.more ? st.scrolledAt + (pad.offsetHeight < PAD_LOW ? PAUSE_MS : REST_MS) - Date.now() : 0;
     if (scroller._touch != null || wait > 0) { st.rest = setTimeout(() => refill(box), Math.max(wait, PAUSE_MS)); return; }
     keepPlace(scroller, moved => {
       pad.style.height = height + 'px';
