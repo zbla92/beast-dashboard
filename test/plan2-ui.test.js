@@ -14,6 +14,7 @@ const boot = (extra = {}) => {
     paintRequests() {},
     addEventListener() {}, setInterval() {}, matchMedia: () => ({ matches: false }), $: () => null, renderTermPanel() {},
     location: { search: '', origin: 'http://x' }, navigator: {}, URL, URLSearchParams,
+    isCodexChat: cl => cl?.account === 'codex',
     ...extra,
   });
   return FEAT.plan2;
@@ -1729,6 +1730,21 @@ test('a failed plans reload keeps stacked answers', async () => {
   await new Promise(r => setTimeout(r, 170));
   await tick();
   assert.strictEqual(t.Q.chips.length, 1);
+});
+
+test('a permission prompt and a queued answer in a Codex chat name Codex', async () => {
+  const { p, calls } = sendBoot([sess('claude-a', { state: 'permission', account: 'codex' })], 'claude-a');
+  await p.sendToSession({ sessions: ['claude-a'] }, 'hi');
+  assert.deepStrictEqual(calls.toast, [['Codex is at a permission prompt — answer it first', 'err']]);
+  const t = await openSheet();
+  t.S.runtime.sessions.find(s => s.name === 'claude-a').claude.account = 'codex';
+  const job = { id: 'j1', session: 'claude-a', state: 'waiting', prompts: ['> Plan one, q1: First?\n\nYes'] };
+  t.S.claude = { schedule: [job] };
+  t.p.onState();
+  assert.ok(t.dom.text(t.cards()[0]).includes('queued · goes out when Codex is free'));
+  job.state = 'done';
+  t.p.onState();
+  assert.ok(t.dom.text(t.cards()[0]).includes('sent · waiting for Codex'));
 });
 
 test('a queued answer shows as queued while its job waits, and clears when the job is cancelled', async () => {

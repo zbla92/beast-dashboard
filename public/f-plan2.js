@@ -193,7 +193,7 @@
     const target = targetOf(p);
     if (!isLive(target)) { toast(NOT_LIVE, 'err'); return false; }
     const cl = claudeOf(target);
-    if (cl.state === 'permission') { toast('Claude is at a permission prompt — answer it first', 'err'); return false; }
+    if (cl.state === 'permission') { toast(`${isCodexChat(cl) ? 'Codex' : 'Claude'} is at a permission prompt — answer it first`, 'err'); return false; }
     try { await api('send', { session: target, text }); } catch (e) { toast(e.message, 'err'); return false; }
     if (target !== TERM.active) toast('Sent to ' + sessLabel(target), 'ok');
     return true;
@@ -396,7 +396,7 @@
       ico('chevronRight', 14));
   }
 
-  const TAG_TEXT = { added: 'in your message', queued: 'queued · goes out when Claude is free', sent: 'sent · waiting for Claude' };
+  const tagText = agent => ({ added: 'in your message', queued: `queued · goes out when ${agent} is free`, sent: `sent · waiting for ${agent}` });
 
   function questionCard(p, w, live, target) {
     const key = p.id + '|' + w.id;
@@ -405,7 +405,7 @@
     const staged = stagedOf(p, w, target);
     const tag = tagOf(p, w, target);
     const meta = h('div', { class: 'fp2-sh-meta' }, w.id, w.asked ? ' · asked ' + askedAt(w.asked) : '', ...(w.blocks.length ? [' · blocks ', h('b', null, w.blocks.join(', '))] : []),
-      tag ? h('span', { class: 'fp2-sh-sent ' + tag }, TAG_TEXT[tag]) : null);
+      tag ? h('span', { class: 'fp2-sh-sent ' + tag }, tagText(isCodexChat(target && claudeOf(target)) ? 'Codex' : 'Claude')[tag]) : null);
     const card = h('div', { class: 'fp2-sh-q' + (on ? ' on' : '') + (small ? ' small' : '') + (staged ? ' staged' : '') },
       h('button', { class: 'fp2-sh-qh', onclick: () => { stagePicked(); QS.pick = on ? null : w.id; QS.sig = ''; renderQuestions(); } },
         h('i', { class: 'fp2-wdot' }),

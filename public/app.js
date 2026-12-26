@@ -426,6 +426,7 @@ const keepAsk = (rid, v) => { try { if (v) sessionStorage.setItem('bd.ask.' + ri
 function askCard(name, req, done) {
   const planText = planOf(req);
   let sending = false, card, keys = 0;
+  const agent = isCodexChat(claudeOf(name)) ? 'Codex' : 'Claude';
   const key = () => ++keys < 10 ? keys : null;
   const reply = async (decision, answers, message, scope) => {
     if (sending || Date.now() - Math.max(answeredAt, card._at) < ASK_GAP) return; sending = true; answeredAt = Date.now(); card.classList.add('busy');
@@ -439,12 +440,12 @@ function askCard(name, req, done) {
     const isPlan = req.tool === 'ExitPlanMode';
     const planBody = planText ? h('div', { class: 'ttext askplan' }) : null;
     if (planBody) planBody.innerHTML = mdLite(planText);
-    card = h('div', { class: 'turn assistant cmenu ask rq ' + (isPlan ? 'rq-q' : 'rq-perm') }, requestHead(isPlan ? 'fileText' : 'alert', isPlan ? 'Claude has a plan ready' : 'Claude wants to use ' + (req.tool || 'a tool'), req.at),
+    card = h('div', { class: 'turn assistant cmenu ask rq ' + (isPlan ? 'rq-q' : 'rq-perm') }, requestHead(isPlan ? 'fileText' : 'alert', agent + (isPlan ? ' has a plan ready' : ' wants to use ' + (req.tool || 'a tool')), req.at),
       planBody || (isPlan ? null : h('div', { class: 'cmenu-q mono' }, req.what || req.tool || '')),
       h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', 'data-k': key(), onclick: () => reply('allow', {}) }, isPlan ? 'Approve and start' : 'Allow'),
         h('button', { class: 'btn sm', 'data-k': key(), onclick: () => reply('deny', null, isPlan ? 'The user wants to keep planning.' : 'The user denied this.') }, isPlan ? 'Keep planning' : 'Deny')));
   } else if (req.kind !== 'question') {
-    card = h('div', { class: 'turn assistant cmenu ask rq rq-perm' }, requestHead('alert', 'Claude wants to use ' + (req.tool || 'a tool'), req.at), h('div', { class: 'cmenu-q mono' }, req.what || req.tool || ''), req.tool === 'Bash' && req.input?.description ? h('div', { class: 'dim' }, 'Claude says: ' + req.input.description) : null, req.reason ? h('div', { class: 'dim' }, req.reason) : null,
+    card = h('div', { class: 'turn assistant cmenu ask rq rq-perm' }, requestHead('alert', agent + ' wants to use ' + (req.tool || 'a tool'), req.at), h('div', { class: 'cmenu-q mono' }, req.what || req.tool || ''), req.tool === 'Bash' && req.input?.description ? h('div', { class: 'dim' }, agent + ' says: ' + req.input.description) : null, req.reason ? h('div', { class: 'dim' }, req.reason) : null,
       req.grant ? h('div', { class: 'askgrant dim' }, 'Allow for this chat covers, until the chat restarts:', grantLines(req.grant).map(t => h('div', { class: 'mono' }, t))) : null,
       h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', 'data-k': key(), onclick: () => reply('allow') }, 'Allow'),
         req.grant ? h('button', { class: 'btn sm', 'data-k': key(), 'data-scope': 'session', onclick: () => reply('allow', null, undefined, 'session') }, 'Allow for this chat') : null,
@@ -468,7 +469,7 @@ function askCard(name, req, done) {
       const inp = h('input', { class: 'txt askother', placeholder: 'Other…', value: other[i], oninput: e => { other[i] = e.target.value; sync(); }, onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter' && ready()) reply('allow', answersOf()); } });
       return h('div', { class: 'askq' }, h('div', { class: 'cmenu-q' }, q.header ? h('span', { class: 'ag-tag' }, q.header) : null, ' ', q.question, q.multiSelect ? h('span', { class: 'dim' }, '  (pick any)') : null), h('div', { class: 'cmenu-opts' }, btns), inp);
     });
-    card = h('div', { class: 'turn assistant cmenu ask rq rq-q' }, requestHead('chat', 'Claude is asking', req.at), ...blocks,
+    card = h('div', { class: 'turn assistant cmenu ask rq rq-q' }, requestHead('chat', agent + ' is asking', req.at), ...blocks,
       h('div', { class: 'askrow' }, submit, h('button', { class: 'btn sm ghost', onclick: () => reply('deny', null, 'The user dismissed the question without answering.') }, 'Skip')));
   }
   card._at = Date.now();
@@ -1767,7 +1768,7 @@ function showCursor(ta) {
 }
 function composer(box, name, conv, scroller, prevDraft) {
   let cl, o, busy, justSent, jobs, pick, first, second, shBar, live;
-  const stop = async () => { if (cl.mode !== 'chat') { toast('stop it in its terminal'); return; } const waiting = waitingIn(liveOf(name)).length; try { await api('key', { session: name, key: 'esc' }); } catch {} ta.focus(); toast(waiting ? `stopped — ${waiting} waiting message${waiting > 1 ? 's go' : ' goes'} to Claude next` : 'stopped'); setTimeout(o.refresh, 600); };
+  const stop = async () => { if (cl.mode !== 'chat') { toast('stop it in its terminal'); return; } const waiting = waitingIn(liveOf(name)).length; try { await api('key', { session: name, key: 'esc' }); } catch {} ta.focus(); toast(waiting ? `stopped — ${waiting} waiting message${waiting > 1 ? 's go' : ' goes'} to ${isCodexChat(cl) ? 'Codex' : 'Claude'} next` : 'stopped'); setTimeout(o.refresh, 600); };
   // reply box: textarea that grows to 6 lines; Enter sends, Shift+Enter = newline; Esc button interrupts Claude
   const ta = h('textarea', { class: 'creply', rows: 1, title: 'Enter sends · Shift+Enter = new line', name: 'chatsearch', autocomplete: 'off', autocapitalize: 'sentences', spellcheck: true });
   ta.value = prevDraft;
@@ -1792,11 +1793,11 @@ function composer(box, name, conv, scroller, prevDraft) {
     for (const ms of [400, 1200, 2500, 5000]) setTimeout(o.refresh, ms); };
   ta.addEventListener('input', grow);
   const queue = async () => { if (keys.stops(ta.value, 'queue')) return; if (shellMode()) return runShell(); const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) { toast('type the message first'); ta.focus(); return; } const chips = FEAT.quotes?.take(name, typed); ta.value = ''; grow();
-    await later([v], typed, chips, 'queued — goes out when Claude is free'); };
+    await later([v], typed, chips, `queued — goes out when ${isCodexChat(cl) ? 'Codex' : 'Claude'} is free`); };
   ta.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); (pick && ev.altKey ? second : first)(); } else if (ev.key === 'Escape' && (busy || justSent)) { ev.preventDefault(); stop(); } });
   const keepFocus = ev => ev.preventDefault();
   const sendBtn = h('button', { class: 'btn primary csend', onmousedown: keepFocus, onclick: () => first() }, ico('send', 16));
-  const stopBtn = h('button', { class: 'btn csend cstop', title: 'stop Claude (Escape)', onmousedown: keepFocus, onclick: stop }, h('i', { class: 'cstop-sq' }));
+  const stopBtn = h('button', { class: 'btn csend cstop', onmousedown: keepFocus, onclick: stop }, h('i', { class: 'cstop-sq' }));
   syncAct = () => { el.classList.toggle('shellmode', !!shBar && shBar.sync(ta.value)); const empty = live && !ta.value.trim() && !FEAT.quotes?.has(name); stopBtn.classList.toggle('hidden', !empty); sendBtn.classList.toggle('hidden', empty); feat('boxChanged', el); };
   // 📎 attach: any file (photo / screenshot downscaled, everything else as-is) -> ~/dev/.pasted -> its path goes into the message (Claude reads it)
   const fileIn = h('input', { type: 'file', multiple: true, style: 'display:none' });
@@ -1833,7 +1834,8 @@ function composer(box, name, conv, scroller, prevDraft) {
     live = busy || busyNow || justSent;
     delete ta.dataset.spLock; ta.disabled = sendBtn.disabled = stopBtn.disabled = false;
     ta.placeholder = cl.mode === 'chat' && cl.state === 'permission' ? 'answer above, or type a message…' : cl.state === 'permission' ? 'y / n, or type…' : isCodexChat(cl) ? 'Message Codex…' : 'Message Claude…';
-    sendBtn.title = pick === 'queue' ? 'queue it for after this turn (Enter)' : pick ? 'send now — Claude reads it right away (Enter)' : 'send (Enter)';
+    sendBtn.title = pick === 'queue' ? 'queue it for after this turn (Enter)' : pick ? (isCodexChat(cl) ? 'send now — Codex reads it when the turn ends (Enter)' : 'send now — Claude reads it right away (Enter)') : 'send (Enter)';
+    stopBtn.title = `stop ${isCodexChat(cl) ? 'Codex' : 'Claude'} (Escape)`;
     syncChildren(acts, [mic, live ? stopBtn : null, sendBtn].filter(Boolean));
     shBar?.el.remove(); shBar = FEAT.shell?.bar(name, cl);
     if (shBar) field.prepend(shBar.el);
@@ -2700,7 +2702,7 @@ function settingsModal(section) {
         row('Bring chats back after a reboot', 'each chat resumes in its folder as soon as the dashboard starts', sw(!!s.autoRestore, { 'data-f': 'autoRestore' })),
         row('Continue after a usage limit', 'chat sessions only · sends "continue" a minute after the limit resets, if nothing was sent since', sw(!!s.autoResume, { 'data-f': 'autoResume' })),
         row('Suggested reply on the phone', 'Claude chats only · tap it to put it in the box, nothing is sent · one extra request after every turn, so it uses some of your limit · running chats pick this up when their Claude process next starts', sw(!!s.promptSuggestions, { 'data-f': 'promptSuggestions' })),
-        row('Messages during a turn','chat sessions, this device · ' + (IS_PHONE ? 'the send button does this, the second button the other' : 'Enter does this, Alt+Enter the other'), h('span', { class: 'seg' }, [['steer', 'Send now'], ['queue', 'After the turn']].map(([v, l]) => h('button', { class: 'segb' + (followUp() === v ? ' on' : ''), title: v === 'steer' ? 'the agent reads it at its next step' : 'waits in the queue and goes out when the turn is over', onclick: ev => { FEAT.queue?.setFollowUp(v); for (const b of ev.currentTarget.parentElement.children) b.classList.toggle('on', b === ev.currentTarget); renderChatPane(true); } }, l)))),
+        row('Messages during a turn','chat sessions, this device · ' + (IS_PHONE ? 'the send button does this, the second button the other' : 'Enter does this, Alt+Enter the other'), h('span', { class: 'seg' }, [['steer', 'Send now'], ['queue', 'After the turn']].map(([v, l]) => h('button', { class: 'segb' + (followUp() === v ? ' on' : ''), title: v === 'steer' ? 'goes into the running turn — Claude reads it as soon as it can, a running command moves to the background · Codex reads it when the turn ends' : 'waits in the queue and goes out when the turn is over', onclick: ev => { FEAT.queue?.setFollowUp(v); for (const b of ev.currentTarget.parentElement.children) b.classList.toggle('on', b === ev.currentTarget); renderChatPane(true); } }, l)))),
         row('Full-width chat', 'this device · the chat uses the whole pane instead of a centred column', sw(chatWide(), { onchange: e => setChatWide(e.target.checked) })),
         row('Sidebar', 'tick what to show · hidden items stay in the Cmd/Ctrl+K palette', h('span', { class: 'navpick' }, NAV_ITEMS.map(([id, l]) => h('label', { class: 'navpick-i' }, h('input', { type: 'checkbox', 'data-nav': id, checked: !(s.hiddenNav || []).includes(id) }), l)))),
         row('Tell me about new Beast Code versions', 'asks GitHub once an hour and shows a window with Update now; nothing is installed until you press it', sw(s.dashUpdate !== false, { 'data-f': 'dashUpdate' })),
