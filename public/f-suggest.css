@@ -1,0 +1,1 @@
+.sugline { display: block; flex: none; width: 100%; min-height: 42px; margin: 0 auto var(--sp-2); padding: 0 var(--sp-3); border: 1px solid var(--card-edge); border-radius: 12px; color: var(--text); font: inherit; font-size: var(--fs-md); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }

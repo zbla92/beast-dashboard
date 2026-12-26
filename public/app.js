@@ -353,11 +353,12 @@ function liveStream(name, again) {
   on('tool-done', o => { const x = HL.snap && HL.snap.turn && HL.snap.turn.tools.find(y => y.id === o.id); if (x) { x.done = true; x.error = !!o.error; } paintLive(); });
   on('pending', o => { if (!HL.snap) HL.snap = { pending: [] }; HL.snap.pending = [...HL.snap.pending.filter(x => x.rid !== o.req.rid), o.req]; paintRequests(name); liveRender(false); });
   on('resolved', o => { if (HL.snap) HL.snap.pending = HL.snap.pending.filter(x => x.rid !== o.rid); paintRequests(name); liveRender(false); });
-  on('state', o => { if (!HL.snap) HL.snap = { pending: [] }; HL.snap.state = o.state; HL.snap.since = o.since; if (o.state !== 'working') HL.snap.turn = null; liveRender(false); });
+  on('state', o => { if (!HL.snap) HL.snap = { pending: [] }; HL.snap.state = o.state; HL.snap.since = o.since; if (o.state !== 'working') HL.snap.turn = null; else HL.snap.suggestion = null; liveRender(false); });
   const livePills = () => { renderRail(); if (TERM.open) renderTermPanel(); feat('onState'); };
   on('result', o => { if (HL.snap) { HL.snap.turn = null; HL.snap.lastResult = { at: Date.now(), end: o.end || 'turn', interrupted: !!o.interrupted, isError: !!o.isError, subtype: o.subtype, reason: o.reason, wakeOutcome: o.wake ? o.wake.outcome : null }; } liveRender(false); livePills(); });
   on('tasks', o => { if (!HL.snap) HL.snap = { pending: [] }; if (Array.isArray(o.tasks)) HL.snap.tasks = o.tasks; livePills(); });
   on('wake', o => { if (!HL.snap) HL.snap = { pending: [] }; HL.snap.wake = o.wake || null; livePills(); });
+  on('suggestion', o => { if (HL.snap) HL.snap.suggestion = o.suggestion; feat('onState'); });
   for (const ev of ['shell', 'shell-out', 'shells']) on(ev, o => { if (!HL.snap) HL.snap = { pending: [] }; feat('liveEvent', ev, o, HL.snap); if (ev !== 'shell-out') liveRender(false); });
   es.addEventListener('error', () => { if (HL.es !== es) return; if (HL.up) { HL.up = false; paintRequests(name); liveRender(false); } if (es.readyState === EventSource.CLOSED) liveHeal(); });
 }
@@ -1796,7 +1797,7 @@ function composer(box, name, conv, scroller, prevDraft) {
   const keepFocus = ev => ev.preventDefault();
   const sendBtn = h('button', { class: 'btn primary csend', onmousedown: keepFocus, onclick: () => first() }, ico('send', 16));
   const stopBtn = h('button', { class: 'btn csend cstop', title: 'stop Claude (Escape)', onmousedown: keepFocus, onclick: stop }, h('i', { class: 'cstop-sq' }));
-  syncAct = () => { el.classList.toggle('shellmode', !!shBar && shBar.sync(ta.value)); const empty = live && !ta.value.trim() && !FEAT.quotes?.has(name); stopBtn.classList.toggle('hidden', !empty); sendBtn.classList.toggle('hidden', empty); };
+  syncAct = () => { el.classList.toggle('shellmode', !!shBar && shBar.sync(ta.value)); const empty = live && !ta.value.trim() && !FEAT.quotes?.has(name); stopBtn.classList.toggle('hidden', !empty); sendBtn.classList.toggle('hidden', empty); feat('boxChanged', el); };
   // 📎 attach: any file (photo / screenshot downscaled, everything else as-is) -> ~/dev/.pasted -> its path goes into the message (Claude reads it)
   const fileIn = h('input', { type: 'file', multiple: true, style: 'display:none' });
   const drawable = new Map();
@@ -2697,6 +2698,7 @@ function settingsModal(section) {
       sect('sessions', 'Sessions', 'terminal', 'var(--green)',
         row('Bring chats back after a reboot', 'each chat resumes in its folder as soon as the dashboard starts', sw(!!s.autoRestore, { 'data-f': 'autoRestore' })),
         row('Continue after a usage limit', 'chat sessions only · sends "continue" a minute after the limit resets, if nothing was sent since', sw(!!s.autoResume, { 'data-f': 'autoResume' })),
+        row('Suggested reply on the phone', 'Claude chats only · tap it to put it in the box, nothing is sent · one extra request after every turn, so it uses some of your limit · running chats pick this up when their Claude process next starts', sw(!!s.promptSuggestions, { 'data-f': 'promptSuggestions' })),
         row('Messages while Claude works', 'chat sessions, this device · ' + (IS_PHONE ? 'the send button does this, the second button the other' : 'Enter does this, Alt+Enter the other'), h('span', { class: 'seg' }, [['steer', 'Send now'], ['queue', 'After the turn']].map(([v, l]) => h('button', { class: 'segb' + (followUp() === v ? ' on' : ''), title: v === 'steer' ? 'goes into the running turn — Claude reads it at its next step' : 'waits in the queue and goes out when the turn is over', onclick: ev => { FEAT.queue?.setFollowUp(v); for (const b of ev.currentTarget.parentElement.children) b.classList.toggle('on', b === ev.currentTarget); renderChatPane(true); } }, l)))),
         row('Full-width chat', 'this device · the chat uses the whole pane instead of a centred column', sw(chatWide(), { onchange: e => setChatWide(e.target.checked) })),
         row('Sidebar', 'tick what to show · hidden items stay in the Cmd/Ctrl+K palette', h('span', { class: 'navpick' }, NAV_ITEMS.map(([id, l]) => h('label', { class: 'navpick-i' }, h('input', { type: 'checkbox', 'data-nav': id, checked: !(s.hiddenNav || []).includes(id) }), l)))),

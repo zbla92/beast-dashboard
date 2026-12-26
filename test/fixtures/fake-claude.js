@@ -67,7 +67,8 @@ function moveTool(o) {
 function tool(id, name, input) { emit({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] }, parent_tool_use_id: null }); }
 function toolResult(id, content, isError) { emit({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content, is_error: !!isError }] }, parent_tool_use_id: null }); }
 function ask(request) { const rid = 'req-' + ++n; emit({ type: 'control_request', request_id: rid, request: { subtype: 'can_use_tool', ...request } }); return new Promise(r => waiting.set(rid, r)); }
-function done(subtype = 'success', reason = 'completed') { const result = subtype === 'success' ? said : ''; said = ''; emit({ type: 'result', subtype, terminal_reason: reason, duration_ms: 1, is_error: subtype !== 'success', ...(process.env.FAKE_NO_RESULT ? {} : { result }), modelUsage: { 'fake-model': { contextWindow: 1000000 } } }); }
+function done(subtype = 'success', reason = 'completed') { const result = subtype === 'success' ? said : ''; said = ''; emit({ type: 'result', subtype, terminal_reason: reason, duration_ms: 1, is_error: subtype !== 'success', ...(process.env.FAKE_NO_RESULT ? {} : { result }), modelUsage: { 'fake-model': { contextWindow: 1000000 } } }); if (flag('--prompt-suggestions') === 'true') setTimeout(() => suggest(process.env.FAKE_NEXT ?? 'Run the tests'), 30); }
+const suggest = text => emit({ type: 'prompt_suggestion', suggestion: text, uuid: 'p' + ++n });
 
 async function turn(text, uuid, content = text) {
   aborted = false;
@@ -89,6 +90,7 @@ async function turn(text, uuid, content = text) {
   }
   if (!/^noecho/.test(text)) replay(content, uuid);
   emit({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', resetsAt: 1793275200, unifiedWindows: { five_hour: { utilization: 0.07 }, seven_day: { utilization: 0.3 } } } });
+  if (text === 'stray') { await say('Working'); suggest('Too early'); await sleep(50); return done(); }
   if (text === 'crash') { process.stderr.write('boom: fake crash\n'); process.exit(3); }
   if (text === 'slow') {
     await say('Working');

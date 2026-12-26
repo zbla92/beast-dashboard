@@ -10,10 +10,10 @@ const RUNNER = path.join(__dirname, '..', 'bin', 'headless-runner.js');
 const FAKE = path.join(__dirname, 'fixtures', 'fake-claude.js');
 const SID = '11111111-2222-4333-8444-555555555555';
 
-function runner(t, start = 'new', extraEnv = {}, extraArgs = []) {
+function runner(t, start = 'new', extraEnv = {}, extraArgs = [], claude = FAKE) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-hl-'));
   const sock = path.join(dir, 'run', 's.sock'), argsLog = path.join(dir, 'args.jsonl');
-  const p = spawn(process.execPath, [RUNNER, '--sock', sock, '--cwd', dir, '--session-id', SID, '--start', start, '--claude', FAKE, '--name', 'claude-test', ...extraArgs],
+  const p = spawn(process.execPath, [RUNNER, '--sock', sock, '--cwd', dir, '--session-id', SID, '--start', start, '--claude', claude, '--name', 'claude-test', ...extraArgs],
     { env: { ...process.env, FAKE_ARGS: argsLog, CLAUDE_CODE_CHILD_SESSION: '1', ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; p.stdout.on('data', d => { log += d; });
   t.after(() => { try { p.kill('SIGKILL'); } catch {} });
@@ -894,4 +894,83 @@ test('a message marked not to steer moves nothing and is read after the tool; a 
   await two.k.op({ op: 'send', text: 'now' });
   await two.k.until(e => e.ev === 'result');
   assert.deepStrictEqual(moves(two.r), ['r1']);
+});
+
+function suggesting(t, { on = true, version = '2.1.358', env = {} } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-sg-')), bin = path.join(dir, version), from = path.join(dir, 'settings.json');
+  fs.writeFileSync(bin, `#!/usr/bin/env node\nrequire(${JSON.stringify(FAKE)});\n`, { mode: 0o755 });
+  const set = v => fs.writeFileSync(from, JSON.stringify({ promptSuggestions: v }));
+  set(on);
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return { ...runner(t, 'new', env, ['--suggest-from', from], bin), set, flagged: args => args.argv.includes('--prompt-suggestions') };
+}
+const hello = async (t, sock) => { const k = await client(t, sock); k.c.write('{"op":"hello"}\n'); return k.until(e => e.ev === 'snapshot'); };
+const suggestingClient = async (t, r) => { for (let i = 0; i < 100 && !fs.existsSync(r.sock); i++) await pause(20); const k = await client(t, r.sock); await pause(50); return k; };
+
+test('a suggestion after the result is kept while idle, survives a reconnect and goes when the next turn starts', async t => {
+  const r = suggesting(t);
+  const k = await suggestingClient(t, r);
+  await k.op({ op: 'send', text: 'hello' });
+  const got = await k.until(e => e.ev === 'suggestion');
+  assert.strictEqual(got.suggestion.text, 'Run the tests');
+  assert.ok(got.suggestion.id);
+  const snap = await hello(t, r.sock);
+  assert.deepStrictEqual([snap.state, snap.suggestion], ['idle', got.suggestion]);
+  assert.ok(!k.evs.slice(k.evs.indexOf(got)).some(e => e.ev === 'state'));
+  k.clear();
+  await k.op({ op: 'send', text: 'hang' });
+  await k.until(e => e.ev === 'delta');
+  assert.strictEqual((await hello(t, r.sock)).suggestion, null);
+  await k.op({ op: 'interrupt' });
+});
+
+test('a suggestion that arrives while a turn runs is dropped, and a long one is cut to one line', async t => {
+  const r = suggesting(t, { env: { FAKE_NEXT: 'line one\n\n' + 'x'.repeat(2000) } });
+  const k = await suggestingClient(t, r);
+  await k.op({ op: 'send', text: 'stray' });
+  const got = await k.until(e => e.ev === 'suggestion');
+  assert.strictEqual(k.evs.filter(e => e.ev === 'suggestion').length, 1);
+  assert.ok(k.evs.indexOf(got) > k.evs.findIndex(e => e.ev === 'result'));
+  assert.strictEqual(got.suggestion.text.length, 500);
+  assert.ok(got.suggestion.text.startsWith('line one x'));
+});
+
+test('an empty suggestion is dropped', async t => {
+  const r = suggesting(t, { env: { FAKE_NEXT: '  ' } });
+  const k = await suggestingClient(t, r);
+  await k.op({ op: 'send', text: 'hello' });
+  await k.until(e => e.ev === 'result');
+  await pause(200);
+  assert.ok(!k.evs.some(e => e.ev === 'suggestion'));
+});
+
+test('the flag goes out only with the switch on, read again each time claude starts', async t => {
+  const r = suggesting(t, { on: false });
+  const k = await suggestingClient(t, r);
+  assert.strictEqual(r.flagged(r.args()[0]), false);
+  r.set(true);
+  await k.op({ op: 'restart' });
+  for (let i = 0; i < 100 && r.args().length < 2; i++) await pause(20);
+  assert.strictEqual(r.flagged(r.args()[1]), true);
+});
+
+test('an older or unknown claude never gets the flag', async t => {
+  for (const version of ['2.1.355', 'claude-dev']) {
+    const r = suggesting(t, { version });
+    await suggestingClient(t, r);
+    for (let i = 0; i < 100 && !r.args().length; i++) await pause(20);
+    assert.strictEqual(r.flagged(r.args()[0]), false, version);
+  }
+});
+
+test('only an ordinary Claude chat is asked for suggestions, and the dashboard carries them', () => {
+  const headless = require('../lib/headless');
+  assert.strictEqual(headless.suggestArgs('claude-plain', { model: 'sonnet' })[0], '--suggest-from');
+  for (const extra of [{ settings: '/p/s.json' }, { agent: 'x' }, { accesses: '/p' }, { exitAfterResult: true }, { side: true }]) assert.deepStrictEqual(headless.suggestArgs('claude-plain', extra), []);
+  const snap = { pending: [] };
+  headless.apply(snap, { ev: 'suggestion', suggestion: { id: 'a', text: 'Go on' } });
+  headless.apply(snap, { ev: 'state', state: 'idle' });
+  assert.strictEqual(snap.suggestion.text, 'Go on');
+  headless.apply(snap, { ev: 'state', state: 'working' });
+  assert.strictEqual(snap.suggestion, null);
 });
