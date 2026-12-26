@@ -1,5 +1,14 @@
 # What's new
 
+## 4.13.0
+
+- **Pair the first device with one press.** While nothing is paired, **Settings → Connection → Pair this device** pairs the
+  computer you are on, with no terminal and no code to type. After that only a paired device, or `bin/bd-pair` on the
+  machine, makes codes.
+- **Connect a phone with a QR code.** On a paired device, **Settings → Connection → Connect a phone → Show QR code** shows
+  a QR code, the address and the code, each with a copy button, and the time left. It says when the phone is paired, and
+  when a newer code took its place ([Paired devices](access.md#paired-devices)).
+
 ## 4.12.1
 
 - **Codex questions show as a card in chats opened before the update too.** Such a chat kept running the old code, so a
