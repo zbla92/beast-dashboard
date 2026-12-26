@@ -131,3 +131,6 @@ notification or the Live Activity. An older one still pairs and shows the dashbo
 
 If the same phone also has web push on for the Home Screen page, every notification comes twice. Open that page →
 ⚙ Settings → **Push → Disable**.
+
+`GET /api/version` gives an app two numbers, and `api` is raised when the server gains something an app needs.
+`apiMin` is raised only when a change breaks apps made for an older number.

@@ -70,6 +70,12 @@ test('an uploaded file opens, a link in the upload folder that leads out of it d
   for (const p of [path.join(pasted, 'link.txt'), path.join(tmp, 'outside.txt'), path.join(pasted, '..', '..', '..', 'outside.txt'), pasted, path.join(pasted, 'none.txt')]) assert.strictEqual((await get(p)).status, 404, p);
 });
 
+test('the version answer also says which API the server speaks and the oldest it still serves', async () => {
+  const body = await (await fetch(base + '/api/version')).json();
+  assert.match(body.v, /^[0-9a-z]+$/);
+  assert.deepStrictEqual(body, { v: body.v, deviceCache: true, api: 1, apiMin: 1 });
+});
+
 test('state files and backups can be read only by their owner, also those from before', async () => {
   for (const p of [['state'], ['state-backups']]) assert.strictEqual(modeOf(...p), '700', p[0]);
   for (const p of [['state', 'settings.json'], ['state', 'event-log.jsonl'], ['state-backups', 'state-2026-01-01.tar.gz']]) assert.strictEqual(modeOf(...p), '600', p.join('/'));

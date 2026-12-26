@@ -367,6 +367,7 @@ let BUILD = 0, buildAt = 0;
 function build() { if (Date.now() - buildAt > 5000) { buildAt = Date.now(); try { BUILD = Math.max(...fs.readdirSync(path.join(__dirname, 'public')).map(f => fs.statSync(path.join(__dirname, 'public', f)).mtimeMs)); } catch {} } return Math.round(BUILD); }
 const STARTED_AT = Date.now();
 const VERSION = readJson(path.join(ROOT, 'package.json'), {}).version;
+const API = 1, API_MIN = 1;
 const firstRun = firstrun.createFirstRun({ home: require('os').homedir(), version: VERSION, settings: settings.get, save: saveSettings });
 const WHATS_NEW = path.join(ROOT, 'docs', 'guide', 'whats-new.md');
 const whatsNewBody = () => whatsnew.body(fs.existsSync(WHATS_NEW) ? fs.readFileSync(WHATS_NEW, 'utf8') : '', VERSION, settings.get().seenVersion);
@@ -1476,7 +1477,7 @@ async function api(req, res, url, device) {
     ws.on('error', () => { try { json(res, 500, { error: 'write failed' }); } catch {} });
     return;
   }
-  if (m === 'GET' && parts[0] === 'version') return json(res, 200, { v: uiVersion(), deviceCache: deviceCache() });
+  if (m === 'GET' && parts[0] === 'version') return json(res, 200, { v: uiVersion(), deviceCache: deviceCache(), api: API, apiMin: API_MIN });
   if (parts[0] === 'pair') return pairApi(req, res, parts, device);
   // speech-to-text: the recorded audio goes straight through to the local Whisper service (beast-whisper, GPU).
   // It runs on demand: POST /warm (sent when the mic is pressed) starts it, it loads in ~2 s while you talk, and
