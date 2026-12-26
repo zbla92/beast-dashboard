@@ -66,6 +66,12 @@ test('pressed rows, touch areas of 44 px and a fade that respects reduced motion
   assert.match(style, /prefers-reduced-motion: no-preference\) \{ \.fresh \{ animation: fresh \.16s/);
 });
 
+test('the touch area of a copy button stays on the button, so a wide table can be dragged sideways', () => {
+  assert.match(read('f-inputs.css'), /:is\(\[aria-label\^='copy' i\][^{]*::after \{[^}]*position: absolute/);
+  assert.match(read('f-preview.css'), /^\.mcopy \{ position: absolute;/m);
+  assert.match(read('f-table.css'), /^\.mtcopy \{ position: relative;/m);
+});
+
 test('a wide screen gets a wallpaper that is already blurred, so nothing blurs the whole window', () => {
   const glass = read('f-glass.css'), wide = glass.slice(glass.indexOf('@media (min-width: 901px) {'), glass.indexOf('@media (max-width: 1280px) and (min-width: 901px)', glass.indexOf('.maincol { position: fixed')));
   assert.match(wide, /body::before \{[^}]*earth-soft\.jpg/);

@@ -1,5 +1,5 @@
 .mtbl-wrap { display: flex; align-items: flex-start; gap: 4px; margin: 8px 0; }
 .mtbl-wrap > .mtbl { flex: 0 1 auto; min-width: 0; margin: 0; }
-.mtcopy { flex: none; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, #0e0f12 82%, transparent); color: var(--muted); cursor: pointer; user-select: none; -webkit-user-select: none; }
+.mtcopy { position: relative; flex: none; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, #0e0f12 82%, transparent); color: var(--muted); cursor: pointer; user-select: none; -webkit-user-select: none; }
 .mtcopy:hover { color: var(--text); }
 #menu:has(~ .modal:not(.hidden)) { z-index: 85; }

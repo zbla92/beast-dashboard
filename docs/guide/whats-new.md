@@ -1,5 +1,9 @@
 # What's new
 
+## 4.11.1
+
+- **A wide table scrolls sideways on the phone again.** The touch area of the new copy button covered the whole message.
+
 ## 4.11.0
 
 - **Send now is read right away.** A command or agent that Claude is running moves to the background and goes on there,
