@@ -10,7 +10,7 @@ const pub = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8'
 const part = (from, to) => app.slice(app.indexOf(from), app.indexOf(to));
 const src = [
   part('const h = (tag', 'const esc = '),
-  'const FEAT = globalThis.FEAT;', pub('key-shapes.js'), pub('f-keys.js'),
+  'const FEAT = globalThis.FEAT;', pub('key-shapes.js'), pub('f-keys.js'), pub('f-suggest.js'),
   part('function syncChildren', 'const elapsedTxt'),
   part('function renderConversation', 'const trim1'),
 ].join('\n');
@@ -44,7 +44,7 @@ class El {
   get isConnected() { let el = this; while (el.parentElement) el = el.parentElement; return el.id === 'term-chat'; }
   closest(sel) { let el = sel === '[data-chat]' ? this : null; while (el && !el.dataset.chat) el = el.parentElement; return el; }
   setRangeText(text, from, to) { this.value = this.value.slice(0, from) + text + this.value.slice(to); }
-  focus() {}
+  focus() { this.focused?.push(this); }
   walk() { return this.children.flatMap(c => [c, ...c.walk()]); }
   querySelector(sel) {
     const own = sel.startsWith(':scope > ');
@@ -54,14 +54,15 @@ class El {
   }
 }
 
-const boot = () => {
+const boot = ({ phone = false } = {}) => {
   const cl = { mode: 'chat', state: 'idle' };
+  const lv = { state: 'idle', pending: [], inbox: [] }, asks = [], focused = [];
   const calls = [], uploads = [], files = [], sends = [], drafts = {}, toasts = [];
   const document = { createElement: tag => new El(tag), createTextNode: t => t, activeElement: null, body: new El('body'), querySelectorAll: () => box.walk().filter(el => el.classList.contains('cbox2')) };
   const ctx = vm.createContext({
-    document, window: {}, setTimeout: () => 0, ResizeObserver: class { observe() {} }, IS_PHONE: false, CHAT: { focus: false }, PENDING: {}, HL: { seen: new Set() }, S: { claude: { schedule: [] } },
+    document, window: {}, setTimeout: () => 0, ResizeObserver: class { observe() {} }, IS_PHONE: phone, CHAT: { focus: false }, PENDING: {}, HL: { seen: new Set() }, S: { claude: { schedule: [] }, settings: { promptSuggestions: true } }, requests: () => asks,
     FEAT: { past: { merge: (box, name, t) => ({ turns: t.turns, el: null, count: 0, more: false }), watch() {}, check() {}, measure() {} } },
-    feat: () => [], claudeOf: () => cl, liveOf: () => null, loadDraft: n => ctx.FEAT.keys.back(n, drafts[n] || ''), saveDraft(n, v) { drafts[n] = ctx.FEAT.keys.keep(n, v); }, takeRefocus: () => false, following: () => true, pinBottom() {}, followChat() {}, fillCtx() {},
+    feat: (hook, ...a) => { ctx.FEAT.suggest?.[hook]?.(...a); return []; }, claudeOf: () => cl, liveOf: () => phone ? lv : null, loadDraft: n => ctx.FEAT.keys.back(n, drafts[n] || ''), saveDraft(n, v) { drafts[n] = ctx.FEAT.keys.keep(n, v); }, takeRefocus: () => false, following: () => true, pinBottom() {}, followChat() {}, fillCtx() {},
     turnAt: () => 0, waitingIn: () => [], inBackground: () => false, statusTitle: () => '', followUp: () => 'queue', isBusy: c => c.state === 'working', isCodexChat: () => false, isCodexLogin: () => false, canSwitchModel: () => true, multiAcct: () => false, modelName: m => m,
     modelPicker: () => new El('span'), voiceButton: () => new El('button'), requestTail: () => new El('div'), gl: s => [s], ico: () => null, mdLite: s => s, userBody: () => new El('div'), hhmm: () => null, elapsedTxt: () => '1s', toast: m => toasts.push(m), PASTE_AS_FILE: 32768, File: class { constructor([text], name) { Object.assign(this, { text, name, size: text.length, type: 'text/plain' }); } },
     api: (ep, body) => { calls.push({ ep, body }); return new Promise((ok, fail) => sends.push({ ok: (v = {}) => ok(v), fail: () => fail(new Error('no connection')) })); },
@@ -71,7 +72,7 @@ const boot = () => {
   const box = new El('div'); box.id = 'term-chat';
   const paint = (more, name = 'claude-a') => { Object.assign(cl, more); ctx.renderConversation(box, name, { turns: [], pending: null }, { refresh() {} }); };
   paint();
-  return { box, paint, calls, uploads, files, sends, drafts, toasts, keys: ctx.FEAT.keys, ta: () => box.querySelector('.creply'), stop: () => box.querySelector('.cstop') };
+  return { box, paint, lv, asks, ctx, focused, calls, uploads, files, sends, drafts, toasts, keys: ctx.FEAT.keys, ta: () => box.querySelector('.creply'), stop: () => box.querySelector('.cstop') };
 };
 const settle = () => new Promise(res => setImmediate(res));
 
@@ -337,4 +338,67 @@ test('a paste without a key goes in as before', () => {
   const { box, ta } = boot();
   assert.strictEqual(pasteInto(ta(), 'plain words'), false);
   assert.strictEqual(card(box), null);
+});
+
+const line = box => box.querySelector('.sugline');
+const offered = (text = 'Run the tests', id = 's1') => {
+  const env = boot({ phone: true });
+  env.lv.suggestion = { id, text };
+  env.ctx.FEAT.suggest.onState();
+  return env;
+};
+
+test('on the phone a suggestion shows as plain text, and a tap puts it in the box without sending', () => {
+  const { box, ta, calls, drafts } = offered('<b>Run</b> the tests');
+  const tap = line(box);
+  assert.deepStrictEqual(tap.kids, ['<b>Run</b> the tests']);
+  ta().focused = [];
+  tap.fire('click');
+  assert.strictEqual(ta().value, '<b>Run</b> the tests');
+  assert.strictEqual(drafts['claude-a'], '<b>Run</b> the tests');
+  assert.strictEqual(ta().focused.length, 1);
+  assert.strictEqual(line(box), null);
+  tap.fire('click');
+  assert.strictEqual(ta().value, '<b>Run</b> the tests');
+  assert.deepStrictEqual(calls, []);
+});
+
+test('typing drops the suggestion for good, and the next one shows again', () => {
+  const { box, ta, lv, ctx } = offered();
+  ta().value = 'n';
+  ta().fire('input');
+  assert.strictEqual(line(box), null);
+  ta().value = '';
+  ta().fire('input');
+  assert.strictEqual(line(box), null);
+  lv.suggestion = { id: 's2', text: 'Commit it' };
+  ctx.FEAT.suggest.onState();
+  assert.deepStrictEqual(line(box).kids, ['Commit it']);
+});
+
+test('no suggestion over a draft or an attached file, a card, a queued message, a running turn or with the switch off', () => {
+  const none = change => {
+    const env = offered();
+    assert.ok(line(env.box));
+    change(env);
+    env.ctx.FEAT.suggest.boxChanged(env.box.querySelector('.cbox2'));
+    assert.strictEqual(line(env.box), null, String(change));
+  };
+  none(({ ta }) => { ta().value = '/p/shot.png '; });
+  none(({ asks }) => asks.push({ id: 'q:1' }));
+  none(({ lv }) => lv.inbox.push({ id: 'm-1', text: 'x', at: 0 }));
+  none(({ ctx }) => ctx.S.claude.schedule.push({ session: 'claude-a', whenFree: true, state: 'waiting' }));
+  none(({ ctx }) => { ctx.PENDING['claude-a'] = [{ text: 'x' }]; });
+  none(({ lv }) => { lv.state = 'working'; });
+  none(({ lv }) => { lv.stale = true; });
+  none(({ lv }) => { delete lv.suggestion; });
+  none(({ ctx }) => { ctx.S.settings.promptSuggestions = false; });
+  none(({ ctx }) => { ctx.claudeOf('claude-a').state = 'working'; });
+});
+
+test('on the computer there is no suggestion line', () => {
+  const env = boot();
+  env.lv.suggestion = { id: 's1', text: 'Run the tests' };
+  env.ctx.FEAT.suggest.onState();
+  assert.strictEqual(line(env.box), null);
 });

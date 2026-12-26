@@ -50,6 +50,14 @@ test('a file that is not a valid object falls back to the copy in memory', () =>
   t.done();
 });
 
+test('the suggested reply is off until it is turned on', () => {
+  const t = copy();
+  assert.strictEqual(t.settings.get().promptSuggestions, false);
+  assert.strictEqual(t.settings.update({ promptSuggestions: true }).promptSuggestions, true);
+  assert.strictEqual(t.disk().promptSuggestions, true);
+  t.done();
+});
+
 test('accounts and folderAccounts are kept as saved and a bad shape is refused', () => {
   const t = copy();
   const patch = { accounts: [{ id: 'work', dir: '~/.claude-work', extra: 1 }], folderAccounts: [{ path: '~/dev/work', account: 'work' }] };

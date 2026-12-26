@@ -21,13 +21,14 @@ const ADD_DIRS = process.argv.flatMap((a, i) => a === '--add-dir' && process.arg
 const EXIT_AFTER_RESULT = process.argv.includes('--exit-after-result');
 const START_MODEL = arg('model') || null, START_EFFORT = arg('effort') || null;
 const SETTINGS = arg('settings') || null, ACCESSES = arg('accesses') || null, PLAN_ASK = arg('plan-ask') === 'on', AGENT = arg('agent') || null;
+const SUGGEST_FROM = arg('suggest-from') || null, SUGGEST_SINCE = '2.1.356', SUGGEST_MAX = 500;
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}(\[1m\])?$/;
 if (!PERMISSION_MODES.includes(PERMISSION) || ADD_DIRS.some(d => !path.isAbsolute(d)) || (START_MODEL && !MODEL_ID.test(START_MODEL)) || (START_EFFORT && !['low', 'medium', 'high', 'xhigh', 'max'].includes(START_EFFORT))) {
   process.stderr.write('headless-runner.js: bad --permission-mode, --add-dir, --model or --effort\n');
   process.exit(2);
 }
-if ((SETTINGS && !path.isAbsolute(SETTINGS)) || (ACCESSES && !path.isAbsolute(ACCESSES))) {
-  process.stderr.write('headless-runner.js: --settings needs an absolute file and --accesses an absolute profile folder\n');
+if ((SETTINGS && !path.isAbsolute(SETTINGS)) || (ACCESSES && !path.isAbsolute(ACCESSES)) || (SUGGEST_FROM && !path.isAbsolute(SUGGEST_FROM))) {
+  process.stderr.write('headless-runner.js: --settings and --suggest-from need an absolute file and --accesses an absolute profile folder\n');
   process.exit(2);
 }
 if (AGENT && !/^[a-z0-9][a-z0-9-]{0,31}$/.test(AGENT)) {
@@ -35,7 +36,7 @@ if (AGENT && !/^[a-z0-9][a-z0-9-]{0,31}$/.test(AGENT)) {
   process.exit(2);
 }
 if (!SOCK || !/^[0-9a-f-]{36}$/.test(SID || '') || !['new', 'resume', 'fork'].includes(arg('start')) || (arg('start') === 'fork' && !/^[0-9a-f-]{36}$/.test(FORK || ''))) {
-  process.stderr.write('usage: headless-runner.js --sock <path> --cwd <dir> --session-id <uuid> --start new|resume|fork [--fork-from <uuid>] [--account personal|company|<id>] [--claude <bin>] [--name <tmux name>] [--permission-mode <mode>] [--add-dir <dir>]... [--model <model>] [--effort <level>] [--exit-after-result] [--settings <file>] [--accesses <profile>] [--agent <name>] [--plan-ask on]\n');
+  process.stderr.write('usage: headless-runner.js --sock <path> --cwd <dir> --session-id <uuid> --start new|resume|fork [--fork-from <uuid>] [--account personal|company|<id>] [--claude <bin>] [--name <tmux name>] [--permission-mode <mode>] [--add-dir <dir>]... [--model <model>] [--effort <level>] [--exit-after-result] [--settings <file>] [--accesses <profile>] [--agent <name>] [--plan-ask on] [--suggest-from <settings.json>]\n');
   process.exit(2);
 }
 
@@ -44,7 +45,7 @@ const CLOCK = path.join(path.dirname(SOCK), path.basename(SOCK, '.sock') + '.clo
 const INHERITED = ['CLAUDECODE', 'CLAUDE_EFFORT', 'CLAUDE_PID'];
 const KEEP = ['CLAUDE_CODE_AUTO_COMPACT_WINDOW'];
 
-const S = { state: 'starting', since: Date.now(), turn: null, rate: null, ctx: null, model: null, effort: null, version: null, caps: [], error: null, wake: null, lastResult: null };
+const S = { state: 'starting', since: Date.now(), turn: null, suggestion: null, rate: null, ctx: null, model: null, effort: null, version: null, caps: [], error: null, wake: null, lastResult: null };
 const pending = new Map();
 const clients = new Set();
 let child = null, hasConversation = arg('start') === 'resume', stopping = false, seq = 0, stderrTail = '';
@@ -67,7 +68,7 @@ const clock = () => new Date().toTimeString().slice(0, 8);
 function snapshot() {
   return { ev: 'snapshot', v: 4, sessionId: current, state: S.state, since: S.since, turn: S.turn, pending: [...pending.values()].map(p => p.req), inbox: inboxList(),
     rate: S.rate, ctx: S.ctx, model: S.model, effort: S.effort, version: S.version, claude: CLAUDE, childAt, caps: S.caps, error: S.error, shells: shells.list(), addDirs: [...ADD_DIRS],
-    tasks: taskList(), wake: S.wake, lastResult: S.lastResult, stopTask: true };
+    tasks: taskList(), wake: S.wake, lastResult: S.lastResult, suggestion: S.suggestion, stopTask: true };
 }
 function inboxList() { return inbox.map(m => ({ id: m.id, text: m.text, at: m.at })); }
 function emitInbox() { emit({ ev: 'inbox', inbox: inboxList() }); }
@@ -96,7 +97,7 @@ function binVersion(bin) {
 function follow(id) {
   if (!UUID.test(id || '') || id === current || id === FORK) return;
   line(dim(`[${clock()}] conversation is now ${id} (was ${current})`));
-  current = id; hasConversation = true;
+  current = id; hasConversation = true; S.suggestion = null;
   emit(snapshot());
 }
 
@@ -119,13 +120,19 @@ function permissionArgs() {
   return ['--permission-prompt-tool', 'stdio', ...(PERMISSION === 'bypassPermissions' ? ['--dangerously-skip-permissions'] : ['--permission-mode', PERMISSION]), '--settings', runSettings()];
 }
 
+function suggestArgs() {
+  const version = SUGGEST_FROM && binVersion(CLAUDE);
+  if (!version || version.localeCompare(SUGGEST_SINCE, 'en', { numeric: true }) < 0) return [];
+  try { return JSON.parse(fs.readFileSync(SUGGEST_FROM, 'utf8')).promptSuggestions === true ? ['--prompt-suggestions', 'true'] : []; } catch { return []; }
+}
+
 function startChild() {
   const fork = FORK && current === SID && !forked();
   if (FORK && !fork) hasConversation = true;
   const acc = accessesForRun();
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--replay-user-messages',
     ...permissionArgs(), ...ADD_DIRS.flatMap(d => ['--add-dir', d]), ...(fork ? ['--resume', FORK, '--fork-session', '--session-id', SID] : [hasConversation ? '--resume' : '--session-id', current]),
-    ...(AGENT ? ['--agent', AGENT] : []), ...(chosenModel ? ['--model', chosenModel] : []), ...(chosenEffort ? ['--effort', chosenEffort] : []), '--append-system-prompt', chatPrompt(acc.prompt, PLAN_ASK)];
+    ...(AGENT ? ['--agent', AGENT] : []), ...(chosenModel ? ['--model', chosenModel] : []), ...(chosenEffort ? ['--effort', chosenEffort] : []), ...suggestArgs(), '--append-system-prompt', chatPrompt(acc.prompt, PLAN_ASK)];
   line(dim(`[${clock()}] claude ${fork ? 'fork of ' + FORK + ' as' : hasConversation ? 'resume' : 'new session'} ${fork ? SID : current}  (${ACCOUNT}, ${CWD})`));
   if (acc.error) line(dim(`[${clock()}] ${acc.error}`));
   stderrTail = ''; heard = false; unheard = []; S.version = binVersion(CLAUDE); S.error = acc.error; childAt = Date.now(); sentWhileWorking = false; streaming = moving = false;
@@ -208,6 +215,7 @@ function write(o) { if (child) child.stdin.write(JSON.stringify(o) + '\n'); }
 function beginTurn() {
   if (S.turn) return;
   S.turn = { startedAt: Date.now(), text: '', tools: [] };
+  S.suggestion = null;
   setState('working');
 }
 
@@ -267,6 +275,7 @@ function onChildLine(l, old) {
     return;
   }
   if (o.type === 'control_request') return onControl(o);
+  if (o.type === 'prompt_suggestion') return onSuggestion(o);
   if (o.type === 'control_response' && o.response) {
     const w = ctlWait.get(o.response.request_id);
     if (w) { ctlWait.delete(o.response.request_id); w(o.response); }
@@ -319,6 +328,13 @@ function onChildLine(l, old) {
     emit(snapshot());
     readApplied();
   }
+}
+
+function onSuggestion(o) {
+  const text = typeof o.suggestion === 'string' ? flat(o.suggestion).slice(0, SUGGEST_MAX) : '';
+  if (!text || S.state !== 'idle' || S.turn || restarting || pending.size || inbox.length || (o.session_id && o.session_id !== current)) return;
+  S.suggestion = { id: randomUUID(), text };
+  emit({ ev: 'suggestion', suggestion: S.suggestion });
 }
 
 const OWED_MS = +process.env.BD_HL_OWED_MS || 10000, ID_KEEP = 64;
