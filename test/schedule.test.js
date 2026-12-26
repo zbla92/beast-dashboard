@@ -337,6 +337,36 @@ test('a move while a tick is sending neither repeats nor drops a message', async
   assert.deepStrictEqual([second.idx, third.idx, fourth.idx], [1, 1, 1]);
 });
 
+test('a message behind a clear and its note waits until the note is out', async () => {
+  clearAll();
+  const { job } = schedule.add('claude-m8', Date.now() - 1000, ['/clear', 'the note'], { whenFree: true });
+  queued('claude-m8', 'later');
+  await schedule.runOnce(idle, record, exists);
+  await schedule.runOnce(idle, record, exists);
+  assert.deepStrictEqual(texts(), ['/clear']);
+  job.lastSentAt = Date.now() - 10000;
+  let working = false;
+  await schedule.runOnce(() => working, async (s, t) => { working = true; return record(s, t); }, exists);
+  assert.deepStrictEqual(texts(), ['/clear', 'the note']);
+});
+
+test('a turn that ends in the middle of a tick does not let the second message overtake the first', async () => {
+  clearAll();
+  queued('claude-m9', 'first');
+  queued('claude-m9', 'second');
+  let checks = 0;
+  await schedule.runOnce(() => checks < 2, record, async () => { checks++; return true; });
+  assert.deepStrictEqual(texts(), []);
+});
+
+test('a report cancelled while a tick is checking the chat is not sent', async () => {
+  clearAll();
+  const { job } = schedule.add('claude-m10', Date.now() - 1000, ['report'], { whenFree: true, key: 'notify:cancelled' });
+  await schedule.runOnce(idle, record, async () => { schedule.remove(job.id); return true; });
+  assert.deepStrictEqual(texts(), []);
+  assert.strictEqual(job.state, 'failed');
+});
+
 test('a message removed while a tick is checking the chat is not sent', async () => {
   clearAll();
   const gone = queued('claude-m7', 'taken back');
