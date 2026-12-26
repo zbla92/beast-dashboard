@@ -1779,14 +1779,16 @@ function composer(box, name, conv, scroller, prevDraft) {
   const putBack = text => change(now => now.trim() ? text + '\n' + now : text);
   let shelling = false;
   const runShell = async () => { if (shelling) return; const v = ta.value; shelling = true; ta.value = ''; grow(); try { if (!(await FEAT.shell.run(name, v))) { change(now => now || v); here()?.ta.focus(); } } finally { shelling = false; } };
-  const send = async () => { if (shellMode()) return runShell(); const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) return; const chips = FEAT.quotes?.take(name, typed); FEAT.plan2?.answersSent(chips); ta.value = ''; grow();
+  const later = async (prompts, typed, chips, note) => { try { await api('schedule', { session: name, at: Date.now(), prompts, whenFree: true }); toast(note, 'ok'); return true; } catch (e) { putBack(typed); FEAT.quotes?.restore(name, chips); toast(e.message, 'err'); return false; } };
+  const send = async () => { if (shellMode()) return runShell(); const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) return; const ahead = FEAT.cache?.ahead(name, typed, busy || justSent), chips = FEAT.quotes?.take(name, typed); FEAT.plan2?.answersSent(chips); ta.value = ''; grow();
+    if (ahead) { if (!(await later([...ahead, v], typed, chips, 'queued — goes out after compacting'))) FEAT.plan2?.answersBack(chips); setTimeout(o.refresh, 800); return; }
     const pm = { text: v, ts: Date.now() }; (PENDING[name] = PENDING[name] || []).push(pm);
     const echo = h('div', { class: 'turn user pending' }, h('div', { class: 'who' }, gl('❯ you'), h('span', { class: 'dim' }, ' sending…')), userBody(v)); conv.append(echo); scroller._follow = true; scroller.scrollTop = scroller.scrollHeight;
     try { const r = await (FEAT.specialists?.sendCall(name, v) || api('send', { session: name, text: v })); if (r && r.id) pm.id = r.id; pm.sent = true; } catch (e) { toast(e.message, 'err'); echo.remove(); PENDING[name] = PENDING[name].filter(x => x !== pm); putBack(typed); FEAT.quotes?.restore(name, chips); FEAT.plan2?.answersBack(chips); }
     for (const ms of [400, 1200, 2500, 5000]) setTimeout(o.refresh, ms); };
   ta.addEventListener('input', grow);
   const queue = async () => { if (shellMode()) return runShell(); const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) { toast('type the message first'); ta.focus(); return; } const chips = FEAT.quotes?.take(name, typed); ta.value = ''; grow();
-    try { await api('schedule', { session: name, at: Date.now(), prompts: [v], whenFree: true }); toast('queued — goes out when Claude is free', 'ok'); } catch (e) { putBack(typed); FEAT.quotes?.restore(name, chips); toast(e.message, 'err'); } };
+    await later([v], typed, chips, 'queued — goes out when Claude is free'); };
   ta.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); (pick && ev.altKey ? second : first)(); } else if (ev.key === 'Escape' && (busy || justSent)) { ev.preventDefault(); stop(); } });
   const keepFocus = ev => ev.preventDefault();
   const sendBtn = h('button', { class: 'btn primary csend', onmousedown: keepFocus, onclick: () => first() }, ico('send', 16));

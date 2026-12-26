@@ -1,7 +1,17 @@
 'use strict';
 FEAT.cache = (() => {
-  const BIG = 100000, SOON = 5;
+  const BIG = 100000, SOON = 5, COMMAND = /^(!|\/[\w:-]+(\s|$))/;
   const dismissed = new Map();
+  const compacts = (name, cl) => view(cl).offer && !FEAT.specialists?.callOf(name) && dismissed.get(name) !== (cl.usage && cl.usage.cacheAt);
+
+  const pending = name => (S.claude?.schedule || []).some(j => j.session === name && j.state === 'waiting' && j.prompts[0] === '/compact' && j.prompts.length > 1);
+
+  function ahead(name, typed, busy) {
+    if (COMMAND.test(typed)) return null;
+    if (pending(name)) return [];
+    const cl = claudeOf(name);
+    return !busy && !isBusy(cl) && compacts(name, cl) ? ['/compact'] : null;
+  }
 
   function view(cl) {
     const c = cl && cl.cache; if (!c) return { text: '', cls: 'ccache', title: '', offer: false };
@@ -21,10 +31,10 @@ FEAT.cache = (() => {
 
   function notice(name, cl) {
     const el = h('div', { class: 'ccold' },
-      h('span', { class: 'ccold-t' }, `Cache expired: your next message re-reads ${fmtTok(cl.ctx.used)} uncached. Send anyway, or`),
-      h('button', { class: 'btn sm', title: 'also re-reads the context once, but every turn after it starts small', onclick: () => compactSession(name) }, 'Compact'),
-      h('button', { class: 'btn sm', title: 're-reads nothing: starts with an empty context, this conversation stays as it is', onclick: () => newChatHere(name) }, 'New chat'),
-      h('button', { class: 'btn sm ghost', title: 'hide until this chat runs again', 'aria-label': 'Hide', onclick: () => { dismissed.set(name, cl.usage && cl.usage.cacheAt); reshape(el.parentElement, () => el.remove()); } }, ico('x', 13)));
+      h('span', { class: 'ccold-t' }, `Cache expired. Your next message compacts this chat first (${fmtTok(cl.ctx.used)} tokens).`),
+      h('button', { class: 'btn sm', title: 'send your next message without compacting, until this chat runs again', onclick: () => { dismissed.set(name, cl.usage && cl.usage.cacheAt); reshape(el.parentElement, () => el.remove()); } }, 'Send as is'),
+      h('button', { class: 'btn sm', title: 'also re-reads the context once, but every turn after it starts small', onclick: () => compactSession(name) }, 'Compact now'),
+      h('button', { class: 'btn sm', title: 're-reads nothing: starts with an empty context, this conversation stays as it is', onclick: () => newChatHere(name) }, 'New chat'));
     return el;
   }
 
@@ -36,7 +46,7 @@ FEAT.cache = (() => {
 
   function paintBox(box) {
     const name = box.dataset.chat, cl = claudeOf(name), found = box.querySelector(':scope > .ccold');
-    const on = view(cl).offer && dismissed.get(name) !== (cl.usage && cl.usage.cacheAt);
+    const on = compacts(name, cl) && !pending(name);
     if (on && !found) reshape(box, sc => { if (sc) sc.after(notice(name, cl)); });
     else if (!on && found) reshape(box, () => found.remove());
   }
@@ -46,5 +56,5 @@ FEAT.cache = (() => {
     for (const box of document.querySelectorAll('[data-chat]')) paintBox(box);
   }
 
-  return { view, ctxChip, onState, composerShown: paintBox };
+  return { view, ahead, ctxChip, onState, composerShown: paintBox };
 })();

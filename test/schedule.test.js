@@ -88,6 +88,105 @@ test('send now refuses a clear that has a message behind it, so the message is n
   schedule.remove(job.id);
 });
 
+const clearAll = () => { for (const j of schedule.all().slice()) schedule.remove(j.id); sent.length = 0; };
+const texts = () => sent.map(s => s[1]);
+const later = job => { job.lastSentAt = Date.now() - 60000; };
+const compactJob = (session, ...rest) => schedule.add(session, Date.now() - 1000, ['/compact', ...rest], { whenFree: true }).job;
+const answering = error => async (session, text) => { sent.push([session, text]); return { ok: false, error }; };
+
+test('a compact goes out first and the message stays queued until the chat is free again', async () => {
+  clearAll();
+  const job = compactJob('claude-c1', 'the message');
+  await schedule.runOnce(idle, record, exists);
+  assert.deepStrictEqual([texts(), job.state, job.idx], [['/compact'], 'waiting', 1]);
+  await schedule.runOnce(idle, record, exists);
+  assert.strictEqual(sent.length, 1);
+  later(job);
+  await schedule.runOnce(() => true, record, exists);
+  assert.strictEqual(sent.length, 1);
+  await schedule.runOnce(idle, record, exists);
+  later(job);
+  await schedule.runOnce(idle, record, exists);
+  await schedule.runOnce(idle, record, exists);
+  assert.deepStrictEqual([texts(), job.state], [['/compact', 'the message'], 'done']);
+});
+
+test('a compact that cannot be sent is skipped and the message still goes out once', async () => {
+  clearAll();
+  const job = compactJob('claude-c2', 'the message');
+  await schedule.runOnce(idle, answering('runner did not answer'), exists);
+  assert.strictEqual(job.state, 'waiting');
+  later(job);
+  await schedule.runOnce(idle, record, exists);
+  later(job);
+  await schedule.runOnce(idle, record, exists);
+  assert.deepStrictEqual(texts(), ['/compact', 'the message']);
+});
+
+test('a message behind a compact stays queued while the chat cannot take it', async () => {
+  clearAll();
+  const job = compactJob('claude-c3', 'the message');
+  await schedule.runOnce(idle, record, exists);
+  later(job);
+  await schedule.runOnce(idle, answering('chat runner is not reachable'), exists);
+  assert.deepStrictEqual([job.state, job.idx], ['waiting', 1]);
+  sent.pop();
+  await schedule.runOnce(idle, record, exists);
+  assert.deepStrictEqual(texts(), ['/compact', 'the message']);
+});
+
+test('a message behind a compact is not sent again when the runner may already have it', async () => {
+  clearAll();
+  const job = compactJob('claude-c4', 'the message');
+  await schedule.runOnce(idle, record, exists);
+  later(job);
+  await schedule.runOnce(idle, answering('runner did not answer'), exists);
+  assert.strictEqual(job.state, 'failed');
+});
+
+test('after a restart between the two prompts the message goes out once and the compact does not', async () => {
+  clearAll();
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-sched-')), 'schedule.json');
+  schedule.useFile(file);
+  compactJob('claude-c5', 'the message');
+  await schedule.runOnce(idle, record, exists);
+  schedule.useFile(file);
+  const [job] = schedule.all();
+  assert.deepStrictEqual([job.state, job.idx], ['waiting', 1]);
+  later(job);
+  await schedule.runOnce(idle, record, exists);
+  schedule.useFile(file);
+  later(schedule.all()[0]);
+  await schedule.runOnce(idle, record, exists);
+  assert.deepStrictEqual(texts(), ['/compact', 'the message']);
+});
+
+test('a second message asks for no second compact and never overtakes the first', async () => {
+  clearAll();
+  const first = compactJob('claude-c6', 'one');
+  const second = compactJob('claude-c6', 'two');
+  assert.deepStrictEqual(second.prompts, ['two']);
+  await schedule.runOnce(idle, record, exists);
+  await schedule.runOnce(idle, record, exists);
+  assert.deepStrictEqual(texts(), ['/compact']);
+  later(first);
+  let working = false;
+  await schedule.runOnce(() => working, async (s, t) => { working = true; return record(s, t); }, exists);
+  assert.deepStrictEqual(texts(), ['/compact', 'one']);
+  await schedule.runOnce(idle, record, exists);
+  assert.deepStrictEqual(texts(), ['/compact', 'one', 'two']);
+});
+
+test('send now refuses a compact that has a message behind it, and takes the message once the compact is out', async () => {
+  clearAll();
+  const job = compactJob('claude-c7', 'the message');
+  assert.strictEqual(schedule.take(job.id).status, 409);
+  await schedule.runOnce(idle, record, exists);
+  const t = schedule.take(job.id);
+  assert.deepStrictEqual(t.job.prompts.slice(t.job.idx), ['the message']);
+  clearAll();
+});
+
 test('a prompt over the length limit is refused', () => {
   assert.strictEqual(schedule.add('claude-l1', Date.now() + 3600e3, ['x'.repeat(100001)], { whenFree: true }).ok, false);
   assert.strictEqual(schedule.add('claude-l2', Date.now() + 3600e3, ['x'.repeat(100000)], { whenFree: true }).ok, true);

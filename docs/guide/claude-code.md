@@ -47,6 +47,12 @@ left rail for the short version: rename, side chat, fork, new chat here, settle 
 snooze, mark unread, mute, move to folder, kill. A chat that is waiting
 on a question or a permission prompt pushes to your phone.
 
+When the prompt cache of a chat with at least 100k tokens of context has expired, a card above the
+box says so: your next message **compacts the chat first**, then goes out by itself; until then it
+shows as queued. **Send as is** skips that until the chat runs again, **Compact now** and **New
+chat** act at once. Slash commands, `!` commands and answers to a question or a permission never
+compact, nothing compacts without a message, and Codex chats are left alone.
+
 *All*, *Active* and *Inactive* above the sessions in the left rail filter the list. *Active* is every session that
 works now or worked in the last 24 hours, *Inactive* is the rest. A restart of the machine does not count as work.
 

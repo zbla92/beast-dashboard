@@ -8,8 +8,9 @@ const vm = require('node:vm');
 const FEAT = {};
 const chips = [];
 const sessions = {};
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'f-cache.js'), 'utf8'), { FEAT, claudeOf: n => sessions[n] || null, isCodexChat: cl => !!cl && cl.account === 'cx', document: { querySelectorAll: sel => sel.includes('.ccache') ? chips : [] } });
-const { view } = FEAT.cache;
+const S = { claude: { schedule: [] } };
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'f-cache.js'), 'utf8'), { FEAT, S, claudeOf: n => sessions[n] || null, isCodexChat: cl => !!cl && cl.account === 'cx', isBusy: cl => !!cl && ['working', 'background', 'permission'].includes(cl.state), document: { querySelectorAll: sel => sel.includes('.ccache') ? chips : [] } });
+const { view, ahead } = FEAT.cache;
 const plain = v => JSON.parse(JSON.stringify(v));
 
 test('no cache information shows nothing', () => {
@@ -50,4 +51,37 @@ test('the countdown changes the chip in place and writes only what differs', () 
   FEAT.cache.onState();
   assert.strictEqual(chip.textContent, '');
   chips.length = 0;
+});
+
+const coldChat = extra => ({ mode: 'chat', state: 'needs-you', cache: { cold: true }, ctx: { used: 180000 }, usage: { cacheAt: 1 }, ...extra });
+const before = (typed, busy) => plain(ahead('c', typed, busy));
+
+test('a message to a cold chat goes behind a compact', () => {
+  sessions.c = coldChat();
+  assert.deepStrictEqual(before('hello'), ['/compact']);
+  assert.deepStrictEqual(before('/home/me/shot.png what is this'), ['/compact']);
+});
+
+test('nothing compacts for a command, a busy chat, a question or a permission', () => {
+  sessions.c = coldChat();
+  for (const typed of ['/model', '/compact', '/plan:start now', '! ls']) assert.strictEqual(before(typed), null, typed);
+  assert.strictEqual(before('hello', true), null);
+  for (const state of ['working', 'background', 'permission']) { sessions.c = coldChat({ state }); assert.strictEqual(before('yes'), null, state); }
+  for (const extra of [{ cache: { cold: false, min: 3 } }, { ctx: { used: 5000 } }, { account: 'cx' }]) { sessions.c = coldChat(extra); assert.strictEqual(before('hello'), null); }
+});
+
+test('a message typed while the compact is still ahead queues behind it and asks for no second compact', () => {
+  sessions.c = coldChat({ state: 'working', cache: null });
+  S.claude.schedule = [{ session: 'c', state: 'waiting', prompts: ['/compact', 'first'] }];
+  assert.deepStrictEqual(before('second', true), []);
+  assert.strictEqual(before('/model', true), null);
+  for (const job of [{ session: 'other', state: 'waiting', prompts: ['/compact', 'x'] }, { session: 'c', state: 'sent', prompts: ['/compact', 'x'] }]) { S.claude.schedule = [job]; assert.strictEqual(before('second', true), null); }
+  S.claude.schedule = [];
+});
+
+test('a chat that is a specialist call never compacts before a message', () => {
+  sessions.c = coldChat();
+  FEAT.specialists = { callOf: n => n === 'c' ? { runId: 'r' } : null };
+  assert.strictEqual(before('hello'), null);
+  delete FEAT.specialists;
 });
