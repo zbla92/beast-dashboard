@@ -7,7 +7,7 @@ FEAT.queue = (() => {
   const setFollowUp = v => { try { localStorage.setItem(KEY, v === 'queue' ? 'queue' : 'steer'); } catch {} };
 
   function waitingRow(m) {
-    return h('div', { class: 'qrow waiting', title: 'Already in Claude\'s input: Claude reads it at its next step (after the running tool) — it can\'t be cancelled any more' },
+    return h('div', { class: 'qrow waiting', title: 'Already in Claude\'s input: Claude reads it as soon as it can — it can\'t be cancelled any more' },
       h('div', { class: 'qtext' }, m.text), h('div', { class: 'qmeta' }, 'Waiting for Claude', h('span', { class: 'qtime' }, ' · ' + hm(m.at))));
   }
 

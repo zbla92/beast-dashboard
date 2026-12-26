@@ -27,6 +27,39 @@ async function say(text) {
   stream({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
   for (const part of text.match(/.{1,4}/gs) || []) { if (aborted) return; stream({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: part } }); await sleep(5); }
   emit({ type: 'assistant', message: { content: [{ type: 'text', text }], usage: { input_tokens: 10, cache_read_input_tokens: 4000, cache_creation_input_tokens: 990, output_tokens: 20 } }, parent_tool_use_id: null });
+  stream({ type: 'message_stop' });
+}
+const MOVE_LATE = +process.env.FAKE_MOVE_LATE || 0, TOOL_MS = +process.env.FAKE_TOOL_MS || 1500, ENDS_MS = +process.env.FAKE_ENDS_MS || 300;
+let running = null, asked = 0, tasks = [];
+const level = () => emit({ type: 'system', subtype: 'background_tasks_changed', tasks: tasks.map(t => ({ task_id: t.id, task_type: t.type, description: t.id + ' work' })) });
+async function runTools(names) {
+  const calls = names.map((name, i) => ({ id: 'r' + (i + 1), task: 'k' + (i + 1), name: name.replace('&', ''), type: name.startsWith('Agent') ? 'local_agent' : 'local_bash', background: name.endsWith('&') }));
+  stream({ type: 'message_start', message: { id: 'm' + ++n } });
+  for (const c of calls) { tool(c.id, c.name, { command: 'sleep 9', description: c.id, ...(c.background ? { run_in_background: true } : {}) }); await sleep(+process.env.FAKE_GAP_MS || 0); }
+  stream({ type: 'message_stop' });
+  for (const c of calls) {
+    emit({ type: 'system', subtype: 'task_started', task_id: c.task, tool_use_id: c.id, description: c.task + ' work', is_backgrounded: false, task_type: c.type });
+    running = c;
+    for (const end = Date.now() + TOOL_MS; Date.now() < end && !c.moved && !aborted;) await sleep(10);
+    running = null;
+    if (c.moved) await sleep(120);
+    if (aborted) return;
+    toolResult(c.id, c.moved ? 'Command was manually backgrounded by user with ID: ' + c.task : 'ok');
+  }
+}
+function moveTool(o) {
+  if (process.env.FAKE_ARGS) fs.appendFileSync(process.env.FAKE_ARGS, JSON.stringify({ request: o.request }) + '\n');
+  if (process.env.FAKE_MOVE_ERROR) return emit({ type: 'control_response', response: { subtype: 'error', request_id: o.request_id, error: process.env.FAKE_MOVE_ERROR } });
+  const c = ++asked > MOVE_LATE && running && running.id === o.request.tool_use_id ? running : null;
+  if (c) {
+    c.moved = true; tasks.push({ id: c.task, type: c.type }); level();
+    setTimeout(() => {
+      tasks = tasks.filter(t => t.id !== c.task);
+      emit({ type: 'system', subtype: 'task_notification', task_id: c.task, tool_use_id: c.id, status: 'completed', summary: c.task + ' finished' });
+      level();
+    }, ENDS_MS);
+  }
+  emit({ type: 'control_response', response: { subtype: 'success', request_id: o.request_id, response: { backgrounded: !!c } } });
 }
 function tool(id, name, input) { emit({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] }, parent_tool_use_id: null }); }
 function toolResult(id, content, isError) { emit({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content, is_error: !!isError }] }, parent_tool_use_id: null }); }
@@ -63,6 +96,20 @@ async function turn(text, uuid, content = text) {
     for (const m of inbox) { remember(m.uuid); replay(m.text, m.uuid); }
     if (inbox.length) await say(' got: ' + inbox.splice(0).map(m => m.text).join(', '));
     return aborted ? undefined : done();
+  }
+  if (text.startsWith('run ')) {
+    await runTools(text.slice(4).split(','));
+    if (aborted) return;
+    for (const m of inbox) { remember(m.uuid); replay(m.text, m.uuid); }
+    await say('got: ' + inbox.splice(0).map(m => m.text).join(', '));
+    return aborted ? undefined : done();
+  }
+  if (text === 'askrun') {
+    const r = ask({ tool_name: 'Write', display_name: 'Write', tool_use_id: 'tw', input: { file_path: '/tmp/x.txt', content: 'hi' } });
+    await runTools(['Agent']);
+    if (aborted) return;
+    await r;
+    return done();
   }
   if (text === 'longtool') {
     for (let i = 1; i <= 12; i++) await say(`Step ${i}: a paragraph of progress so the turn is long enough to scroll.\n\n`);
@@ -172,6 +219,7 @@ process.stdin.on('data', d => {
       emit({ type: 'control_response', response: { subtype: 'success', request_id: o.request_id, response: q.subtype === 'get_settings' ? { applied: { model: liveModel, effort: liveEffort } } : q.subtype === 'set_model' ? { model: liveModel } : {} } });
       continue;
     }
+    if (o.type === 'control_request' && o.request.subtype === 'background_tasks') { moveTool(o); continue; }
     if (o.type === 'control_request' && o.request.subtype === 'initialize') { emit({ type: 'control_response', response: { subtype: 'success', request_id: o.request_id, response: { commands: [] } } }); continue; }
     if (o.type !== 'user') continue;
     if (STREAM) { const seg = segments.shift() || []; busy = busy.then(() => play(seg, o.uuid, o.message.content)); continue; }

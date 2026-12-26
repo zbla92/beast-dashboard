@@ -752,3 +752,105 @@ test('a bot access prompt is joined to the chat prompt in the same single --appe
   assert.strictEqual(prompts.length, 1);
   assert.match(prompts[0], /bd-secret/); assert.match(prompts[0], /Make a plan/); assert.match(prompts[0], /Accesses, as environment variables: SHOP_KEY \(the shop\)/);
 });
+
+const pause = ms => new Promise(res => setTimeout(res, ms));
+const moves = r => r.args().filter(x => x.request && x.request.subtype === 'background_tasks').map(x => x.request.tool_use_id);
+const doneTools = k => k.evs.filter(e => e.ev === 'tool-done').map(e => e.id);
+async function working(t, text, env = {}, args = []) {
+  const r = runner(t, 'new', { BD_HL_MOVE_MS: '50', ...env }, args); const k = await client(t, r.sock);
+  await k.op({ op: 'send', text }); await k.until(e => e.ev === 'tool');
+  return { r, k };
+}
+
+for (const name of ['Bash', 'Agent'])
+  test(`send now: a running ${name} moves to the background, the message is read at once and the moved work counts as awaited until it ends`, async t => {
+    const { r, k } = await working(t, 'run ' + name, { FAKE_TOOL_MS: '8000', FAKE_ENDS_MS: '600' });
+    await pause(50);
+    const at = Date.now();
+    await k.op({ op: 'send', text: 'read me' });
+    await k.until(e => e.ev === 'inbox' && !e.inbox.length && k.evs.some(x => x.ev === 'inbox' && x.inbox.some(m => m.id === 'm-2')) && k.evs.indexOf(e) > k.evs.findIndex(x => x.ev === 'inbox' && x.inbox.some(m => m.id === 'm-2')));
+    assert.ok(Date.now() - at < 2000);
+    await k.until(e => e.ev === 'result');
+    assert.match(k.text(), /got: read me/);
+    assert.deepStrictEqual(moves(r), ['r1']);
+    const k2 = await client(t, r.sock); k2.c.write('{"op":"hello"}\n');
+    const snap = await k2.until(e => e.ev === 'snapshot');
+    assert.deepStrictEqual(snap.tasks.map(x => [x.id, x.toolUseId, x.awaited]), [['k1', 'r1', true]]);
+    const { waitingOn, holds } = require('../lib/donepush');
+    assert.strictEqual(holds(waitingOn({ askedAt: at }, { ...snap, inbox: [] })), true);
+    const wake = await k.until(e => e.ev === 'wake');
+    assert.deepStrictEqual([wake.wake.taskId, wake.wake.outcome], ['k1', 'completed']);
+    await k.until(e => e.ev === 'tasks' && !e.tasks.length);
+  });
+
+test('send now: a tool that is not registered yet is asked again until it moves', async t => {
+  const { r, k } = await working(t, 'run Bash', { FAKE_TOOL_MS: '8000', FAKE_MOVE_LATE: '3' });
+  await k.op({ op: 'send', text: 'read me' });
+  await k.until(e => e.ev === 'result');
+  assert.deepStrictEqual(moves(r), ['r1', 'r1', 'r1', 'r1']);
+});
+
+test('send now: two quick messages send one move', async t => {
+  const { r, k } = await working(t, 'run Bash', { FAKE_TOOL_MS: '8000' });
+  await pause(50);
+  await Promise.all([k.op({ op: 'send', text: 'one' }), k.op({ op: 'send', text: 'two' })]);
+  await k.until(e => e.ev === 'result');
+  assert.match(k.text(), /got: one, two/);
+  assert.deepStrictEqual(moves(r), ['r1']);
+});
+
+test('send now: a call that later calls of the same message wait behind stays in the foreground, the last one moves', async t => {
+  const { r, k } = await working(t, 'run Bash,Bash', { FAKE_TOOL_MS: '600' });
+  await k.op({ op: 'send', text: 'read me' });
+  await k.until(e => e.ev === 'result');
+  assert.ok(moves(r).length); assert.ok(moves(r).every(id => id === 'r2'));
+  assert.deepStrictEqual(doneTools(k), ['r1', 'r2']);
+  assert.deepStrictEqual(k.evs.filter(e => e.ev === 'tasks' && e.tasks.length).map(e => e.tasks[0].id).filter(id => id !== 'k2'), []);
+});
+
+test('send now: nothing moves while the message with the tool calls is still being written', async t => {
+  const { r, k } = await working(t, 'run Bash,Read', { FAKE_TOOL_MS: '300', FAKE_GAP_MS: '300' });
+  await k.op({ op: 'send', text: 'read me' });
+  await k.until(e => e.ev === 'result');
+  assert.deepStrictEqual(moves(r), []);
+});
+
+for (const [what, text, next, args] of [['another tool', 'run Read', 'read me'], ['a command that already runs in the background', 'run Bash&', 'read me'], ['a slash command', 'run Bash', '/context'], ['a bot call', 'run Bash', 'read me', ['--exit-after-result']]])
+  test(`send now: ${what} moves nothing`, async t => {
+    const { r, k } = await working(t, text, { FAKE_TOOL_MS: '500' }, args);
+    await k.op({ op: 'send', text: next });
+    await k.until(e => e.ev === 'result');
+    assert.ok(k.text().endsWith('got: ' + next));
+    assert.deepStrictEqual(moves(r), []);
+  });
+
+test('send now: nothing moves while a permission waits, and the move goes out once it is answered', async t => {
+  const { r, k } = await working(t, 'askrun', { FAKE_TOOL_MS: '8000' });
+  const p = await k.until(e => e.ev === 'pending');
+  await k.op({ op: 'send', text: 'read me' });
+  await pause(250);
+  assert.deepStrictEqual(moves(r), []);
+  await k.op({ op: 'answer', rid: p.req.rid, decision: 'allow' });
+  await k.until(e => e.ev === 'tool-done');
+  assert.deepStrictEqual(moves(r), ['r1']);
+});
+
+test('send now: a claude that refuses the move is asked once and the message is read after the tool', async t => {
+  const { r, k } = await working(t, 'run Bash', { FAKE_TOOL_MS: '500', FAKE_MOVE_ERROR: 'unknown subtype' });
+  await k.op({ op: 'send', text: 'read me' });
+  await k.until(e => e.ev === 'result');
+  assert.match(k.text(), /got: read me/);
+  assert.deepStrictEqual(moves(r), ['r1']);
+  assert.ok(!k.evs.some(e => e.ev === 'tasks' || e.ev === 'error'));
+});
+
+test('send now: Stop ends the turn and no move is asked for after it', async t => {
+  const { r, k } = await working(t, 'run Bash', { FAKE_TOOL_MS: '8000', FAKE_MOVE_LATE: '1000' });
+  await k.op({ op: 'send', text: 'read me' });
+  await k.op({ op: 'interrupt' });
+  const res = await k.until(e => e.ev === 'result');
+  assert.deepStrictEqual([res.reason, res.interrupted], ['aborted_streaming', true]);
+  const n = moves(r).length;
+  await k.until(e => e.ev === 'result' && e.subtype === 'success');
+  assert.strictEqual(moves(r).length, n);
+});

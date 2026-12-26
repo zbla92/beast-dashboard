@@ -1827,7 +1827,7 @@ function composer(box, name, conv, scroller, prevDraft) {
     live = busy || busyNow || justSent;
     delete ta.dataset.spLock; ta.disabled = sendBtn.disabled = stopBtn.disabled = false;
     ta.placeholder = cl.mode === 'chat' && cl.state === 'permission' ? 'answer above, or type a message…' : cl.state === 'permission' ? 'y / n, or type…' : isCodexChat(cl) ? 'Message Codex…' : 'Message Claude…';
-    sendBtn.title = pick === 'queue' ? 'queue it for after this turn (Enter)' : pick ? 'send now — Claude reads it at its next step (Enter)' : 'send (Enter)';
+    sendBtn.title = pick === 'queue' ? 'queue it for after this turn (Enter)' : pick ? 'send now — Claude reads it right away (Enter)' : 'send (Enter)';
     syncChildren(acts, [mic, live ? stopBtn : null, sendBtn].filter(Boolean));
     shBar?.el.remove(); shBar = FEAT.shell?.bar(name, cl);
     if (shBar) field.prepend(shBar.el);

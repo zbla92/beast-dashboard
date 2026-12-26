@@ -128,7 +128,7 @@ function startChild() {
     ...(AGENT ? ['--agent', AGENT] : []), ...(chosenModel ? ['--model', chosenModel] : []), ...(chosenEffort ? ['--effort', chosenEffort] : []), '--append-system-prompt', chatPrompt(acc.prompt, PLAN_ASK)];
   line(dim(`[${clock()}] claude ${fork ? 'fork of ' + FORK + ' as' : hasConversation ? 'resume' : 'new session'} ${fork ? SID : current}  (${ACCOUNT}, ${CWD})`));
   if (acc.error) line(dim(`[${clock()}] ${acc.error}`));
-  stderrTail = ''; heard = false; unheard = []; S.version = binVersion(CLAUDE); S.error = acc.error; childAt = Date.now(); sentWhileWorking = false;
+  stderrTail = ''; heard = false; unheard = []; S.version = binVersion(CLAUDE); S.error = acc.error; childAt = Date.now(); sentWhileWorking = false; streaming = moving = false;
   const resumed = hasConversation;
   const p = spawn(CLAUDE, args, { cwd: CWD, env: { ...childEnv(), ...acc.env }, stdio: ['pipe', 'pipe', 'pipe'] });
   child = p;
@@ -250,7 +250,7 @@ function onChildLine(l, old) {
     if (Array.isArray(o.message && o.message.content)) markAwaited(o.message.content.flatMap(fromToolUse));
     for (const b of (o.message && o.message.content) || []) {
       if (b.type !== 'tool_use' || !S.turn || S.turn.tools.some(t => t.id === b.id)) continue;
-      const t = { id: b.id, name: b.name, what: describeTool(b.name, b.input), done: false, at: Date.now() };
+      const t = { id: b.id, name: b.name, what: describeTool(b.name, b.input), background: !!(b.input && b.input.run_in_background === true), done: false, at: Date.now() };
       S.turn.tools.push(t);
       emit({ ev: 'tool', id: t.id, name: t.name, what: t.what, at: t.at });
       line(dim(`  · ${clean(t.what)}`));
@@ -423,7 +423,8 @@ function onTaskProgress(o) {
 function onStream(o) {
   if (o.parent_tool_use_id) return;
   const e = o.event || {};
-  if (e.type === 'message_start') return beginTurn();
+  if (e.type === 'message_start') { streaming = true; return beginTurn(); }
+  if (e.type === 'message_stop') { streaming = false; return; }
   if (e.type === 'content_block_start' && e.content_block && e.content_block.type === 'text') {
     beginTurn();
     if (S.turn.text) { S.turn.text += '\n\n'; emit({ ev: 'block' }); line(''); }
@@ -470,14 +471,39 @@ function respond(rid, response) {
   emit({ ev: 'resolved', rid });
 }
 
-function ctl(request) {
+function ctl(request, ms = 4000) {
   if (!child) return Promise.resolve({ subtype: 'error', error: 'claude is not running' });
   const id = `bd-${++seq}`;
   return new Promise(resolve => {
     ctlWait.set(id, resolve);
-    setTimeout(() => { if (ctlWait.delete(id)) resolve({ subtype: 'error', error: `no answer to ${request.subtype}` }); }, 4000).unref();
+    setTimeout(() => { if (ctlWait.delete(id)) resolve({ subtype: 'error', error: `no answer to ${request.subtype}` }); }, ms).unref();
     write({ type: 'control_request', request_id: id, request });
   });
+}
+
+const MOVE_MS = +process.env.BD_HL_MOVE_MS || 1000, MOVE_ANSWER_MS = 60000, MOVABLE = ['Bash', 'Agent'];
+let streaming = false, moving = false, moveTimer = null;
+function toolToMove() {
+  if (streaming || pending.size) return null;
+  const last = S.turn.tools.filter(t => !t.done).at(-1);
+  return last && !last.background && MOVABLE.includes(last.name) ? last : null;
+}
+async function moveTool() {
+  clearTimeout(moveTimer);
+  if (moving || !S.turn || bg.interrupted || !inbox.some(m => m.steer)) return;
+  const t = toolToMove();
+  if (t) {
+    moving = true;
+    const r = await ctl({ subtype: 'background_tasks', tool_use_id: t.id }, MOVE_ANSWER_MS);
+    moving = false;
+    if (r.subtype !== 'success') { for (const m of inbox) m.steer = false; return; }
+    if (r.response && r.response.backgrounded === true) {
+      t.background = true;
+      markAwaited([...roster.values()].filter(x => x.toolUseId === t.id).map(x => x.id));
+      line(dim(`  ↓ moved to the background: ${clean(t.what)}`));
+    }
+  }
+  moveTimer = setTimeout(moveTool, MOVE_MS);
 }
 
 async function readApplied() {
@@ -570,6 +596,7 @@ function deliver(m, again) {
   write({ type: 'user', uuid: m.uuid, message: { role: 'user', content: m.blocks.length ? [...m.blocks, { type: 'text', text: m.text }] : m.text } });
   if (!heard) unheard.push(m);
   hasConversation = true;
+  if (injected && !EXIT_AFTER_RESULT && !m.text.startsWith('/')) { m.steer = true; moveTool(); }
   if (!again) { line(clean(`${injected ? 'you (while working)' : 'you'}: ${short(m.text, 400)}`)); beginTurn(); }
 }
 

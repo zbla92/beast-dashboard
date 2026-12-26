@@ -96,7 +96,8 @@ line under the title, without the plan step.
 **While Claude works** you have three choices:
 
 - **After the turn**: your message waits and goes out when Claude is done.
-- **Send now**: Claude reads it at its next step. Good for "stop, not that file".
+- **Send now**: Claude reads it right away. A command or agent that is running goes on in the background. Good for
+  "stop, not that file".
 - **Stop** (or Esc): ends the turn. Say what to do instead.
 
 **When Claude needs something** a card appears in the chat, and there is always one thing to do on it: allow or deny a
