@@ -1,5 +1,11 @@
 # What's new
 
+## 4.13.1
+
+- **A chat with subagents goes on by itself after a usage limit again.** When a background agent or another session
+  reported back after the chat had reached its limit, the chat no longer showed **Limit** and the "continue" after the
+  reset was dropped. Such a report no longer counts as a message from you.
+
 ## 4.13.0
 
 - **Pair the first device with one press.** While nothing is paired, **Settings → Connection → Pair this device** pairs the
