@@ -282,11 +282,11 @@ test('mdLite: a code fence keeps its > lines as code, and fence markers inside a
 test('mdLite: tables work next to and inside a quote', () => {
   const table = '| a | b |\n| --- | --- |\n| 1 | 2 |\n';
   const beside = mdLite('> q\n\n' + table);
-  assert.ok(beside.includes('</blockquote><table'), beside);
+  assert.ok(beside.includes('</blockquote><div class="mtbl-wrap"><table'), beside);
   assert.ok(beside.includes('<td>1</td>'), beside);
   const inside = mdLite(table.trimEnd().split('\n').map(l => '> ' + l).join('\n'));
-  assert.ok(inside.startsWith('<blockquote class="mquote"><table'), inside);
-  assert.ok(inside.endsWith('</table></blockquote>'), inside);
+  assert.ok(inside.startsWith('<blockquote class="mquote"><div class="mtbl-wrap"><table'), inside);
+  assert.ok(inside.endsWith('</button></div></blockquote>'), inside);
 });
 
 test('mdLite: > in the middle of a line, or without a space, is not a quote', () => {
