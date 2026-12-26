@@ -25,6 +25,18 @@
 .hm-heat .hm-tip { top: 6px; }
 .hm-heat.hov :is(.hm-hx, .hm-tip) { opacity: 1; }
 
+.procs { margin-top: 14px; }
+.pr-r { position: relative; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border-radius: var(--r-sm); font-size: var(--fs-sm); overflow: hidden; }
+.pr-h { color: var(--dim); }
+.pr-bar { position: absolute; inset: 2px auto 2px 0; min-width: 2px; border-radius: var(--r-sm); background: var(--cyan); opacity: .22; }
+.pr-bar.rss { background: var(--indigo); } .pr-bar.gpu { background: var(--green); }
+.pr-n { position: relative; flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pr-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-n small { flex: none; color: var(--dim); }
+.pr-v { position: relative; flex: none; width: 64px; padding: 0; border: 0; background: none; color: var(--dim); font: inherit; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pr-h .pr-v { min-height: 32px; cursor: pointer; }
+.pr-v.on { color: var(--text); font-weight: 600; }
+
 @media (max-width: 900px) {
   .hm-mach { grid-template-columns: minmax(0, 1fr); }
   .hm-side { border-left: 0; border-top: 1px solid var(--hair); }
@@ -33,4 +45,5 @@
   .hm-mv { font-size: var(--fs-xl); }
   .hm-heat { min-height: 104px; }
   .hm-mc > canvas { height: 38px; }
+  .pr-v { width: 46px; }
 }

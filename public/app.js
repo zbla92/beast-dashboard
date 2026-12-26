@@ -1027,6 +1027,7 @@ function sysLive() {
   const box = $('#modal:not(.hidden) > .box.sys'); if (!box) return;
   box.querySelector('.sstats').replaceChildren(...sysNow(HIST24.kind));
   const cores = box.querySelector('.cores'); if (cores) cores.replaceChildren(...coreBars());
+  if (box.querySelector('.procs')) FEAT.machine.loadProcs();
   if (HIST24.loading || Date.now() - HIST24.at < 60000) return;
   HIST24.loading = true;
   api('temps').then(j => { HIST24.data = j; HIST24.at = Date.now(); if ($('#modal:not(.hidden) > .box.sys')) sysModal(HIST24.kind); }).catch(() => {}).finally(() => { HIST24.loading = false; });
@@ -1046,7 +1047,7 @@ async function sysModal(kind) {
   const charts = series.map(([label, col, colour, unit, lo, hi, band]) => { const vals = d.map(x => x[col]).filter(v => v != null); const mx = vals.length ? Math.max(...vals) : null, avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
     return h('div', { class: 'schart' }, h('div', { class: 'sch-h' }, h('span', { class: 'sch-l' }, h('i', { style: 'background:' + colour }), label), h('span', { class: 'sp' }), h('span', { class: 'dim mono' }, mx != null ? `max ${mx.toFixed(0)}${unit} · avg ${avg.toFixed(0)}${unit}` : 'collecting…')), h('canvas', { 'data-col': col, 'data-colour': colour, 'data-lo': lo, 'data-hi': hi, 'data-band': band })); });
   const box = h('div', { class: 'box settings sys' }, h('div', { class: 'sh' }, h('h3', null, titles[kind] + ' · last 24 h'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost icon', onclick: () => m.classList.add('hidden') }, ico('x', 15))),
-    h('div', { class: 'sbody' }, h('div', { class: 'sstats' }, sysNow(kind)), charts, kind === 'cpu' ? h('div', { class: 'cores big' }, coreBars()) : null, h('div', { class: 'hint' }, `${d.length} samples · one a minute · ${kind === 'bat' ? 'shaded: plugged in · ' : ''}history starts when the dashboard started collecting`)));
+    h('div', { class: 'sbody' }, h('div', { class: 'sstats' }, sysNow(kind)), FEAT.machine.procs(kind), charts, kind === 'cpu' ? h('div', { class: 'cores big' }, coreBars()) : null, h('div', { class: 'hint' }, `${d.length} samples · one a minute · ${kind === 'bat' ? 'shaded: plugged in · ' : ''}history starts when the dashboard started collecting`)));
   m.replaceChildren(box); m.onclick = e => { if (e.target === m) m.classList.add('hidden'); };
   requestAnimationFrame(() => { for (const c of box.querySelectorAll('canvas')) drawHist(c, d); });
 }

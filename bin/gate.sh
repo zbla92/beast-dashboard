@@ -140,6 +140,7 @@ r="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: appli
 [ "$r" = "404 404" ] && ok "savefile / paths unknown project -> 404" || fail "savefile / paths unknown project -> $r"
 json "/api/usage/models?days=7"
 json "/api/usage/history"
+json "/api/procs"
 json "/api/analytics"
 [ "$(jq_ 'd.ready===false&&Array.isArray(d.kpis)&&d.kpis.length===0&&d.progress.total===0')" = true ] && ok "analytics is not ready on an empty state" || fail "analytics shape on an empty state"
 json "/api/analytics/kpi/K3?days=7"

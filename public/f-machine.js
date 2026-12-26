@@ -105,5 +105,31 @@ FEAT.machine = (() => {
     drawHeat(); hover();
     line('mem', H.mem, 100); line('gpu', H.gpu, Math.max(20, ...H.gpu.map(v => v * 1.2))); line('net', net, Math.max(1e5, ...net));
   }
-  return { card, draw };
+  const P = { el: null, kind: null, by: null, list: null, at: 0, loading: false };
+  const SORT = { cpu: 'cpu', mem: 'rss', gpu: 'gpu' };
+  function procs(kind) {
+    if (!SORT[kind]) return null;
+    if (P.kind !== kind) { P.kind = kind; P.by = SORT[kind]; }
+    P.el ||= h('div', { class: 'procs' });
+    drawProcs(); loadProcs();
+    return P.el;
+  }
+  function loadProcs() {
+    if (P.loading || Date.now() - P.at < 3000) return;
+    P.loading = true;
+    api('procs').then(list => { P.list = list; drawProcs(); }).catch(() => {}).finally(() => { P.loading = false; P.at = Date.now(); });
+  }
+  function drawProcs() {
+    const s = S.stats; const full = { cpu: 100 * (s.cpu.count || 1), rss: s.mem.total, gpu: 100 };
+    const cols = [['cpu', 'CPU', x => x.cpu + '%'], ['rss', 'RAM', x => fmtB(x.rss)], s.gpu ? ['gpu', 'GPU', x => x.gpu ? x.gpu + '%' : '–'] : null].filter(Boolean);
+    const rows = (P.list || []).filter(x => x[P.by] > 0).sort((a, b) => b[P.by] - a[P.by]).slice(0, 10);
+    P.el.replaceChildren(
+      h('div', { class: 'pr-r pr-h' }, h('span', { class: 'pr-n' }, 'Processes'), cols.map(([k, label]) => h('button', { type: 'button', class: 'pr-v' + (k === P.by ? ' on' : ''), 'aria-pressed': String(k === P.by), title: 'sort by ' + label, onclick: () => { P.by = k; drawProcs(); } }, label))),
+      ...rows.map(x => h('div', { class: 'pr-r' },
+        h('i', { class: 'pr-bar ' + P.by, style: `width:${Math.min(100, x[P.by] / full[P.by] * 100)}%` }),
+        h('span', { class: 'pr-n', title: x.name }, h('span', { class: 'pr-t' }, x.name), x.count > 1 ? h('small', null, '×' + x.count) : null, x.container ? h('span', { class: 'badge tag' }, 'docker') : null),
+        cols.map(([k, , text]) => h('span', { class: 'pr-v' + (k === P.by ? ' on' : ''), title: k === 'gpu' && x.gpuShared ? 'load of the whole GPU: the driver does not say which process uses how much' : null }, text(x))))),
+      rows.length ? h('div', { class: 'hint' }, 'CPU: 100% = one core · same programs are added up') : h('div', { class: 'hint' }, P.list ? 'Nothing is using it right now' : 'Loading…'));
+  }
+  return { card, draw, procs, loadProcs };
 })();

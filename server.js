@@ -1327,6 +1327,7 @@ async function api(req, res, url, device) {
   if (m === 'GET' && parts[0] === 'push' && parts[1] === 'key') return json(res, 200, { key: push.publicKey(), subs: push.subscriptions().length });
   if (m === 'GET' && parts[0] === 'push' && parts[1] === 'devices') return json(res, 200, { devices: push.devices() });
   if (m === 'GET' && parts[0] === 'usage') return json(res, 200, usage.summary());
+  if (m === 'GET' && parts[0] === 'procs') return json(res, 200, hogs.top(new Map(snapshot.containers.map(c => [c.id, c.name]))));
   if (m === 'GET' && parts[0] === 'temps') return json(res, 200, sys.tempsHistory(Number(url.searchParams.get('days')) || 1));
   if (m === 'GET' && parts[0] === 'claude' && parts[1] === 'sessions') return json(res, 200, claude.all());
   if (m === 'GET' && parts[0] === 'checkpoints' && parts[1]) { const name = decodeSeg(parts[1]); if (name === null) return json(res, 400, { error: 'bad name' }); return json(res, 200, { items: checkpoints.items(name), busy: checkpoints.IN_TURN.has(claude.get(name)?.state) }); }

@@ -19,6 +19,13 @@ test('a process that only keeps the GPU busy is heavy and collects GPU time', ()
   assert.deepStrictEqual([list[0].cpu, list[0].gpu], [0, { pct: 100, ms: 120000, shared: false }]);
 });
 
+test('the process list adds up processes with the same name and skips idle small ones', () => {
+  hogs.sample(4e6, new Map());
+  const rows = ticks => new Map([[PID, 'render', ticks, 40], [OTHER, 'render', ticks, 60], [4100003, 'idle', 0, 1]].map(([pid, comm, cpuTicks, mb]) => [pid, { pid, comm, ppid: 1, cpuTicks, start: 5, rss: mb * 2 ** 20 }]));
+  for (let i = 0; i <= 60; i++) hogs.sample(5e6 + i * 5000, rows(i * 250));
+  assert.deepStrictEqual(hogs.top().map(x => [x.name, x.count, x.cpu, x.rss]), [['render', 2, 100, 100 * 2 ** 20]]);
+});
+
 test('load the driver cannot split is marked shared and adds no GPU time', () => {
   hogs.sample(2e6, new Map());
   const both = new Map([PID, OTHER].map(pid => [pid, { pct: 90, shared: true }]));
