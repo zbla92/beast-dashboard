@@ -5,7 +5,7 @@ const path = require('path');
 const http = require('http');
 const localtoken = require('../lib/localtoken');
 
-const USAGE = `usage: bd-chat new [--cwd <folder>] [--account personal|company|<id>] [--json] (<message> | - | --empty)
+const USAGE = `usage: bd-chat new [--cwd <folder>] [--account personal|company|<id>] [--notify] [--json] (<message> | - | --empty)
 
 Starts a new Beast Code chat session through the running dashboard, so it shows up as a chat
 in the UI. The message is the chat's first prompt; "-" reads it from stdin.
@@ -13,6 +13,8 @@ in the UI. The message is the chat's first prompt; "-" reads it from stdin.
   --cwd       folder the chat works in (default: the current folder); must be inside the dev folder or the Beast Code folder
   --account   Claude login to use (default: the one this shell runs under)
   --empty     open the chat without a first message
+  --notify    from a chat: when the new chat is done, failed, stopped or closed, send its outcome and last
+              answer back to this chat as one message (waits up to 24 hours)
   --json      print the dashboard's answer as JSON
 
 The dashboard port comes from BEAST_DASH_PORT, then state/settings.json, then 8787.`;
@@ -28,7 +30,7 @@ function parse(argv) {
     } else if (a.startsWith('--cwd=') || a.startsWith('--account=')) {
       const at = a.indexOf('=');
       o[a.slice(2, at)] = a.slice(at + 1);
-    } else if (a === '--empty' || a === '--json') o[a.slice(2)] = true;
+    } else if (a === '--empty' || a === '--json' || a === '--notify') o[a.slice(2)] = true;
     else if (a === '-h' || a === '--help') o.help = true;
     else if (a.startsWith('--')) throw new Error(`unknown flag ${a}`);
     else o.args.push(a);
@@ -73,6 +75,7 @@ async function main(argv, env, io) {
   const [cmd, ...rest] = o.args;
   if (cmd !== 'new') { io.err(`bd-chat: unknown command ${cmd}\n${USAGE}`); return 2; }
   if (o.empty ? rest.length : rest.length !== 1) { io.err(`bd-chat: give one message, "-" for stdin, or --empty\n${USAGE}`); return 2; }
+  if (o.notify && o.empty) { io.err('bd-chat: --notify needs a first message: an empty chat has no run to report'); return 2; }
   const account = o.account || currentAccount(env);
   const present = require('../lib/accounts').ids(savedSettings(), env);
   if (o.account && !present.includes(account)) { io.err(`bd-chat: --account is one of ${present.join(', ')}`); return 2; }
@@ -80,13 +83,13 @@ async function main(argv, env, io) {
   if (!o.empty && !text.trim()) { io.err('bd-chat: the message is empty'); return 2; }
   const cwd = path.resolve(io.cwd, o.cwd || '.');
   const port = dashPort(env);
-  const r = await post(port, '/api/chat-new', o.empty ? { empty: true, account, cwd } : { text, account, cwd }).catch(e => e);
+  const r = await post(port, '/api/chat-new', o.empty ? { empty: true, account, cwd } : { text, account, cwd, ...(o.notify ? { notify: true } : {}) }).catch(e => e);
   if (r instanceof Error) { io.err(r.late ? `bd-chat: ${r.message}; the chat may have started anyway, look in the dashboard before trying again` : `bd-chat: cannot reach the dashboard on 127.0.0.1:${port}: ${r.message}`); return 1; }
   const b = r.body || {};
   if (o.json) io.out(JSON.stringify(b));
   if (r.status !== 200 || !b.ok) { if (!o.json) io.err(`bd-chat: ${b.error || `HTTP ${r.status}`}`); return 1; }
   if (!o.empty && b.sent === false) { if (!o.json) io.err(`bd-chat: started ${b.name}, but the first message was not sent: ${b.error || 'unknown error'}. Do not start another one; send the message to ${b.name} from the dashboard`); return 1; }
-  if (!o.json) io.out(`started ${b.name} in ${b.cwd || cwd} (${b.account || account})${o.empty ? ', empty' : ''}`);
+  if (!o.json) io.out(`started ${b.name} in ${b.cwd || cwd} (${b.account || account})${o.empty ? ', empty' : ''}${b.notify ? '; a report comes to this chat when it is done' : ''}`);
   return 0;
 }
 
