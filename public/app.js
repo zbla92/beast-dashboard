@@ -2930,8 +2930,10 @@ $('#scrim').onclick = closeDrawer;
 // Cmd/Ctrl+K on the way down (capture): text fields keep their keys to themselves, and the browser would take this one
 let palFrom = null;
 const leavePalette = () => { closePalette(); if (palFrom && palFrom.isConnected) palFrom.focus(); };
+const IS_MAC = /Macintosh|iPhone|iPad/.test(navigator.userAgent);
 function paletteKey(e) {
-  if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return;
+  if (e.key === 'Escape' && PAL.open) { e.preventDefault(); e.stopPropagation(); leavePalette(); return; }
+  if (!(e.metaKey || (e.ctrlKey && !IS_MAC)) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return;
   e.preventDefault(); e.stopPropagation();
   if (e.repeat) return;
   if (PAL.open) { leavePalette(); return; }
@@ -2939,7 +2941,7 @@ function paletteKey(e) {
   palFrom = ae && ae.matches('input, textarea') ? ae : null;
   openPalette();
 }
-document.addEventListener('keydown', paletteKey, true);
+window.addEventListener('keydown', paletteKey, true);
 document.addEventListener('keydown', e => {
   const ae = document.activeElement;
   const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || ae.isContentEditable);
@@ -3023,10 +3025,10 @@ function searchItems() {
   if (searchRes.error) return [{ kind: 'hint', label: searchRes.error, sub: '', icon: '⚠', run: () => {} }];
   if (!searchRes.hits.length) return [{ kind: 'hint', label: 'no matches for "' + q + '"', sub: '', icon: '🔍', run: () => {} }];
   const liveBySid = {}; for (const x of S.runtime.sessions) if (x.claude?.sessionId) liveBySid[x.claude.sessionId] = x.name;
-  return searchRes.hits.map(hh => ({ kind: 'hit', label: (hh.title || (hh.cwd || '').split('/').pop() || hh.sessionId.slice(0, 8)), sub: (hh.role === 'user' ? 'you: ' : 'claude: ') + hh.snippet, tag: hh.account, icon: liveBySid[hh.sessionId] ? '●' : '○', extra: (hh.cwd || '').replace(/^\/home\/[^/]+\//, '~/') + ' · ' + ago(hh.ts || hh.mtime) + ' ago', run: () => { const live = liveBySid[hh.sessionId]; if (live) openSession(live, 'transcript'); else openTranscriptFile(hh); } }));
+  return searchRes.hits.map(hh => ({ kind: 'hit', sid: hh.sessionId, label:(hh.title || (hh.cwd || '').split('/').pop() || hh.sessionId.slice(0, 8)), sub: (hh.role === 'user' ? 'you: ' : 'claude: ') + hh.snippet, tag: hh.account, icon: liveBySid[hh.sessionId] ? '●' : '○', extra: (hh.cwd || '').replace(/^\/home\/[^/]+\//, '~/') + ' · ' + ago(hh.ts || hh.mtime) + ' ago', run: () => { const live = liveBySid[hh.sessionId]; if (live) openSession(live, 'transcript'); else openTranscriptFile(hh); } }));
 }
 function closePalette(pop = true) { if (!PAL.open) return; PAL.open = false; stopSearch(); stopPast(); $('#palette').classList.add('hidden'); if (pop) popLayer(); }
-const palKey = it => JSON.stringify([it.kind, it.label, it.sub, it.extra, it.icon, it.tag, it.cls, it.head, it.hay], (k, v) => (v instanceof Node ? v.textContent : v));
+const palKey = it => JSON.stringify([it.kind, it.sid, it.label, it.sub, it.extra, it.icon, it.tag, it.cls, it.head, it.hay],(k, v) => (v instanceof Node ? v.textContent : v));
 const palPick = i => { PAL.idx = i; document.querySelectorAll('#pal-list .pi').forEach((el, n) => el.classList.toggle('on', n === i)); };
 // every new state draws this again while it is open: the list stays where it was scrolled, and is left alone if nothing in it
 // changed. follow: the arrow keys moved the choice, bring it into view
@@ -3039,10 +3041,9 @@ function renderPalette(follow) {
       if (e.key === 'ArrowDown') { e.preventDefault(); PAL.idx = Math.min(items.length - 1, PAL.idx + 1); renderPalette(true); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); PAL.idx = Math.max(0, PAL.idx - 1); renderPalette(true); }
       else if (e.key === 'Enter') { e.preventDefault(); const it = items[PAL.idx]; if (it) { closePalette(); it.run(); } }
-      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); leavePalette(); }
     });
     m.append(h('div', { class: 'pal', onclick: ev => ev.stopPropagation() }, inp, h('div', { id: 'pal-list' })));
-    m.onclick = () => closePalette();
+    m.onclick = leavePalette;
   }
   const list = $('#pal-list'), items = PAL.q.startsWith('?') ? searchItems() : paletteItems();
   const same = PAL.shownQ === PAL.q, keys = items.map(palKey), top = same ? list.scrollTop : 0;

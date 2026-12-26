@@ -156,7 +156,7 @@ FEAT.newchat = (() => {
     const last = it.lastPrompt && FEAT.problems.previewOf(it.lastPrompt);
     return last && last !== it.firstPrompt ? [ico('prompt', 11), ' ' + last] : F.tilde(it.cwd);
   };
-  const paletteItem = (it, q) => ({ kind: 'hit', label: titleOf(it), tag: it.account, icon: it.live ? '●' : '○', sub: lineOf(it, q.split(/\s+/)), extra: F.tilde(it.cwd) + ' · ' + ago(it.lastAt) + ' ago', run: () => resume(it, q) });
+  const paletteItem = (it, q) => ({ kind: 'hit', sid: it.id, label:titleOf(it), tag: it.account, icon: it.live ? '●' : '○', sub: lineOf(it, q.split(/\s+/)), extra: F.tilde(it.cwd) + ' · ' + ago(it.lastAt) + ' ago', run: () => resume(it, q) });
   function histRow(it, words = []) {
     const ids = it.projects || [], pid = it.project || ids[0], sub = lineOf(it, words);
     return h('div', { class: 'ntrow ns-hrow', onclick: () => resume(it, words.join(' ')) },
