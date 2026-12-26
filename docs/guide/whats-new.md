@@ -1,5 +1,11 @@
 # What's new
 
+## 4.12.0
+
+- **See what is using the machine.** Click CPU, Memory or GPU in Mission Control: under the numbers is a list of the
+  programs that use the most, each with its CPU, memory and GPU. Click a column to sort by it. Processes of the same
+  program are added up in one row, and Claude Code has a row per project.
+
 ## 4.11.1
 
 - **A wide table scrolls sideways on the phone again.** The touch area of the new copy button covered the whole message.
