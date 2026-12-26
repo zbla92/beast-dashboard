@@ -363,7 +363,7 @@ test('a report held for the auto-resume of the watched chat does not hold its ow
 test('a queued report cannot be taken back into the box, a queued message can', () => {
   const FEAT = {};
   const h = (tag, attrs, ...kids) => ({ attrs: attrs || {}, kids: kids.flat(), classList: { add() {} }, append(...more) { this.kids.push(...more.flat()); } });
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'f-queue.js'), 'utf8'), { FEAT, h, ico: () => null, localStorage: { getItem: () => null } });
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'f-queue.js'), 'utf8'), { FEAT, h, ico: () => null, claudeOf: () => null, isCodexChat: () => false, localStorage: { getItem: () => null } });
   const buttons = el => !el || typeof el !== 'object' ? [] : [...(el.attrs.onclick ? [el.kids.filter(k => k && k.kids).flatMap(k => k.kids)[0]] : []), ...el.kids.flatMap(buttons)];
   const shown = key => buttons(FEAT.queue.stack('c', { waiting: [], jobs: [{ id: 'j', key, prompts: ['text'] }] }));
   assert.deepEqual(shown(undefined), ['Send now', 'Edit', 'Cancel']);
@@ -373,7 +373,7 @@ test('a queued report cannot be taken back into the box, a queued message can', 
 test('queued messages get move buttons that follow the walls of the queue', () => {
   const FEAT = {};
   const h = (tag, attrs, ...kids) => ({ attrs: attrs || {}, kids: kids.flat(), classList: { add() {} }, append(...more) { this.kids.push(...more.flat()); } });
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'f-queue.js'), 'utf8'), { FEAT, h, ico: () => null, localStorage: { getItem: () => null } });
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'f-queue.js'), 'utf8'), { FEAT, h, ico: () => null, claudeOf: () => null, isCodexChat: () => false, localStorage: { getItem: () => null } });
   const found = el => !el || typeof el !== 'object' ? [] : [...(el.attrs['aria-label'] ? [`${el.attrs['aria-label']}${el.attrs.disabled ? ' off' : ''}`] : []), ...el.kids.flatMap(found)];
   const job = (id, more) => ({ id, state: 'waiting', idx: 0, whenFree: true, prompts: [id], ...more });
   const shown = (jobs, all = jobs) => found(FEAT.queue.stack('c', { waiting: [], jobs, all }));
