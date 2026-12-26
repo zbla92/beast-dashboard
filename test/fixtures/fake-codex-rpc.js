@@ -34,6 +34,11 @@ function onTurn(m) {
   if (text === 'slow') return setTimeout(() => { send({ id: m.id, result: { turn: { id: 't' + turn } } }); started(); }, 300);
   send({ id: m.id, result: { turn: { id: 't' + turn } } });
   started();
+  if (text === 'ask now' || text === 'ask later') {
+    notify('item/completed', { item: { type: 'agentMessage', id: 'a' + turn, delivery: 'async', text: 'Which?\n- A\n- B\nWhy?',
+      questions: [{ title: 'Which?', options: ['A', 'B'] }, { title: 'Why?', options: null }] } });
+    return text === 'ask later' ? finish('completed') : undefined;
+  }
   if (text === 'hang') return;
   if (text === 'spawn') { runSubagent('sub-done', 't' + turn); notify('turn/completed', { threadId: 'sub-done', turn: { id: 'sub-done-t', status: 'completed' } }); runSubagent('sub-a', 't' + turn); return notify('item/agentMessage/delta', { turnId: 't' + turn, itemId: 'a' + turn, delta: 'spawned' }); }
   if (text === 'run' || text === 'run in background') {

@@ -553,3 +553,20 @@ test('typing into a running command is off and the question tool is on when a th
     assert.deepStrictEqual([config['features.unified_exec_tty'], config['features.default_mode_request_user_input']], [false, true], method);
   }
 });
+
+for (const timing of ['now', 'later']) test('async question cards accept replies ' + timing, async t => {
+  const r = runner(t, null); const k = await client(t, r.sock);
+  await k.op({ op: 'send', text: 'ask ' + timing });
+  const { req } = await k.until(e => e.ev === 'pending');
+  assert.strictEqual(req.kind, 'question');
+  assert.deepStrictEqual(req.questions.map(q => q.options.map(o => o.label)), [['A', 'B'], []]);
+  if (timing === 'later') await k.until(e => e.ev === 'result');
+  const reply = await k.op({ op: 'answer', rid: req.rid, decision: 'allow', answers: { 'Which?': 'B', 'Why?': 'Faster' } });
+  assert.strictEqual(reply.ev, 'ack');
+  await k.until(e => e.ev === 'resolved' && e.rid === req.rid);
+  if (timing === 'later') await k.until(e => e.ev === 'delta');
+  const msg = r.sent().filter(m => m.method === 'turn/steer' || m.method === 'turn/start')[1];
+  assert.strictEqual(msg.method, timing === 'now' ? 'turn/steer' : 'turn/start');
+  assert.strictEqual(msg.params.input[0].text, 'Which?\nB\n\nWhy?\nFaster');
+  assert.ok(!r.sent().some(m => m.id === 'async-a1'));
+});
