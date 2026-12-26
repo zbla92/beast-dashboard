@@ -39,9 +39,11 @@ If the page says *forbidden (unknown Host)*, you open it by a name that isn't an
 Each device proves once that it is yours. Without this, any device on your tailnet and any program on the machine can use
 the dashboard.
 
-1. On the machine, in the dashboard's folder, run `bin/bd-pair`. It prints a code that works once, for 5 minutes.
-2. On the device, open ⚙ **Settings → Connection → Pair this device** and type the code.
-3. Pair the rest the same way. A paired device can also make the code: **Pair another device → Show a code**.
+1. On your computer, open ⚙ **Settings → Connection** and press **Pair this device**. The first device needs no code.
+2. From then on a paired device makes the code for the next one: **Connect a phone → Show QR code**. It also shows the
+   address and the code as text. The code works once, for 5 minutes.
+3. On the new device, open the address, go to ⚙ **Settings → Connection → Pair this device**, type the code and press
+   **Pair**.
 4. Look at the *Not paired* rows below: they are the callers that would stop working. When none of yours is left,
    press **Refuse everything that is not paired → Turn on**.
 
@@ -57,8 +59,9 @@ so turn push on again on a device you paired late.
 **Lost a phone?** Remove it, and check that refusing is on. **Remove** then takes effect at once: its open page stops, its
 notifications stop, and it has to pair again. While nothing is refused, a removed device still gets in like any other.
 
-**Locked out?** `bin/bd-pair` on the machine always works, because it uses a key only your user can read
-(`state/local-token`). `bin/bd-pair list` shows the devices, `remove <id>` removes one, `off` stops refusing.
+**Locked out, or no paired device at hand?** Run `bin/bd-pair` in the dashboard's folder on the machine and type the code
+it prints. It always works, because it uses a key only your user can read (`state/local-token`). `bin/bd-pair list` shows
+the devices, `remove <id>` removes one, `off` stops refusing.
 
 Good to know:
 
