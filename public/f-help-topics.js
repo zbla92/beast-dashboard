@@ -132,6 +132,7 @@ const HELP = [
         h: 'The queue',
         md: [
           '- Each queued message has **Send now** (into the running turn), **Edit** (back into the box) and **Cancel**.',
+          '- With two or more, **Move up** and **Move down** change the order. They go out in the order you see.',
           '- Three rows show at a time; the rest are behind *N more*.',
           '- Esc in the message box stops Claude while it works.',
           '- Unsent text in the box is kept per chat.',

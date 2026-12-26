@@ -102,7 +102,8 @@ line under the title, without the plan step.
 
 **When Claude needs something** a card appears in the chat, and there is always one thing to do on it: allow or deny a
 command, choose an answer, or type a key. A key or a password you type on such a card never becomes part of the
-conversation. Never paste one into a message.
+conversation. Never paste one into a message. If you do, a card offers to save it to `.env` instead, but it knows only
+private keys and tokens with a known prefix, not passwords.
 
 Useful in the message box:
 
@@ -110,6 +111,7 @@ Useful in the message box:
 - `!git status` runs the command right there and gives Claude the output with your next message.
 - **↑** brings back what you sent before.
 - Select text in a reply and press **Ask Claude** to ask about exactly that part.
+- The button next to a table copies it as text or as an image.
 
 For a quick question that should not disturb the work, open a **side chat** (the fork button, or Ctrl/⌘+Shift+L). It
 knows the conversation but changes nothing. **Put into chat** brings its answer back.
@@ -165,6 +167,9 @@ the title of an open chat for the next or the previous one, swipe a chat in the 
 When another chat waits for you, the open one ends with a **Next** line: tap it to go straight there, without the list in
 between. The number on the back button says how many others wait. A chat at its usage limit is counted there, but
 **Next** passes over it, because you cannot do anything in it yet.
+
+**Settings → Sessions → Suggested reply on the phone** shows a possible next message above the box when Claude is done. A
+tap puts it into the box; you still press send. It costs one extra request after every turn, so it is off at first.
 
 To get messages when a chat finishes or needs you:
 

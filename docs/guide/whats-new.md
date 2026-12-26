@@ -1,5 +1,40 @@
 # What's new
 
+## 4.11.0
+
+- **Send now is read right away.** A command or agent that Claude is running moves to the background and goes on there,
+  so your message no longer waits for a long test to end.
+
+- **A chat you come back to later compacts first.** When its prompt cache has expired and it holds at least 100k tokens,
+  a card above the box says so, and your next message goes out right after the compact. *Send as is* skips that. Nothing
+  compacts without a message from you.
+
+- **A started chat reports back.** `bd-chat new --notify` sends the outcome and the last answer to the chat that started
+  it ([From an agent or a script](claude-code.md#from-an-agent-or-a-script)).
+
+- **A chat can clear its own context and carry on.** `bd-clear "<note>"` clears the chat when the turn ends and sends it
+  the note ([A chat clears its own context](claude-code.md#a-chat-clears-its-own-context)).
+
+- **A key pasted into the message box is caught before it is sent.** A card saves it to the `.env` of the chat's folder
+  and puts only its name in the message. It knows private keys and tokens with a known prefix, not passwords
+  ([Secrets](secrets.md#a-key-pasted-into-the-message-box)).
+
+- **Queued messages can change places.** Each one has *Move up* and *Move down*, and they go out in the order you see.
+  `/clear`, `/compact` and the message that continues after a usage limit stay where they are.
+
+- **Copy a table from a chat.** The button next to it copies the table as text with even columns, or as an image. A table
+  at the very end of a reply no longer shows its last row as raw text.
+
+- **A suggested reply on the phone, if you want it.** When Claude is done, one line above the box offers the next message;
+  a tap puts it into the box and sends nothing. It is off, because it costs one extra request after every turn:
+  **Settings → Sessions → Suggested reply on the phone**. Chats opened before this update get it once you open them again.
+
+- **Codex questions show as a card.** A question that Codex asks while it goes on working now has its choices to tap, and
+  a waiting message says which agent it waits for.
+
+- **⌘K (Ctrl+K) works while you type.** Esc closes only the palette, the cursor goes back into your message, and the list
+  no longer jumps while you scroll.
+
 ## 4.10.0
 
 - **New name and icon.** Beast Dash is now called Beast Code. Nothing else changes for an existing install. A phone

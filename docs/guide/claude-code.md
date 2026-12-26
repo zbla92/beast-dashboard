@@ -251,7 +251,11 @@ The hook only stops the search. To have agents follow the same rule from the sta
 
 ## Queue
 
-While Claude works, **After the turn** queues a message and it goes out when the turn is over; **Send now** puts it into the running turn. So that Claude reads it right away, a command or agent it is running moves to the background and goes on there; the chat stays busy until it ends. Another tool finishes first, and so does a call that later calls of the same step wait for. Settings → Sessions → *Continue after a usage limit* sends a "continue" a minute after the limit resets.
+While Claude works, **After the turn** queues a message and it goes out when the turn is over; **Send now** puts it into the running turn. So that Claude reads it right away, a command or agent it is running moves to the background and goes on there; the chat stays busy until it ends. Another tool finishes first, and so does a call that later calls of the same step wait for.
+
+Queued messages go out in the order you see. *Move up* and *Move down* change it (`POST /api/schedule-move`, `{ id, dir }` with `up` or `down`). A `/clear`, a `/compact`, a "continue" after a usage limit and a message that has already started do not move, and nothing moves past them.
+
+Settings → Sessions → *Continue after a usage limit* sends a "continue" a minute after the limit resets.
 
 ## Cost and limits
 
