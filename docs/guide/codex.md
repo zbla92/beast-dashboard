@@ -124,7 +124,7 @@ Start-up (`handshake.jsonl`):
    state `exited` with the reason in `error`.
 
 The dashboard chat prompt (bd-secret, bd-sudo, bd-wait, bd-chat, bd-clear, the plan question, a bot's access prompt) goes in
-`developerInstructions`, on start and on every resume. `developer-instructions.jsonl` kept a 7 KB text whole.
+`developerInstructions`, on start and on every resume. The plan question names Codex's own tool, `request_user_input`. `developer-instructions.jsonl` kept a 7 KB text whole.
 Do not use `turn/start.additionalContext` for it: `additional-context.jsonl` shows a 7 KB entry cut in the middle to
 about 1000 tokens with no marker (the start and the end survive, the middle is gone).
 
@@ -164,12 +164,19 @@ a `<bash-stdout>`/`<bash-stderr>` text item for each, then the text. `/clear` ta
 
 ```
 {ev: 'snapshot', v: 4, sessionId, state, since, turn, pending, inbox, rate, ctx, model, effort,
- version: '<codex version>', claude: null, provider: 'codex', childAt, caps: [], error, shells, addDirs,
+ version: '<codex version>', claude: null, provider: 'codex', app: '<Beast Code version>', childAt, caps: [],
+ error, shells, addDirs,
  tasks: [], wake: null, lastResult, stopTask: false}
 ```
 
 `state` is `idle`, `working` or `exited`. `/api/state` gives a Codex chat `provider: 'codex'`, which the UI uses to
 hide the Claude-only actions.
+
+`app` is the version the runner was started from. An update of the dashboard leaves the runners of open chats running,
+so `rollCodexChats` in `server.js` starts an idle chat whose `app` is not the current version on the current runner, one
+per tick, with its conversation, model and effort. It leaves a chat alone while Codex has a child process (a command
+still running, an MCP server), a question, a queued message or a `!` command is open, or there is no answer yet: Codex
+cannot resume a thread without a turn. The setting `chatAutoUpgrade` turns it off.
 
 ### Events
 

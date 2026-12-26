@@ -90,7 +90,7 @@ const older = (a, b) => { const i = b.findIndex((n, k) => a[k] !== n); return i 
 
 function snapshot() {
   return { ev: 'snapshot', v: 4, sessionId: run.sid, state: S.state, since: S.since, turn: S.turn, pending: [...pending.values()].map(p => p.req), inbox: inboxList(),
-    rate: S.rate, ctx: S.ctx, model: S.model, effort: S.effort, version: S.version, claude: null, provider: 'codex', childAt: run.childAt, caps: [], error: S.error, shells: shells.list(), addDirs: [...ADD_DIRS],
+    rate: S.rate, ctx: S.ctx, model: S.model, effort: S.effort, version: S.version, claude: null, provider: 'codex', app: pkg.version, childAt: run.childAt, caps: [], error: S.error, shells: shells.list(), addDirs: [...ADD_DIRS],
     tasks: [], wake: null, lastResult: S.lastResult, stopTask: false };
 }
 const inboxList = () => inbox.map(m => ({ id: m.id, text: m.text, at: m.at }));
@@ -146,7 +146,7 @@ async function distrusted() {
 }
 async function threadParams() {
   refuseRules();
-  return { cwd: CWD, model: S.model || undefined, config: { model_reasoning_effort: S.effort || undefined, projects: await distrusted(), 'features.unified_exec_tty': false, 'features.default_mode_request_user_input': true }, approvalPolicy: 'untrusted', sandbox: 'read-only', developerInstructions: chatPrompt(run.acc.prompt, PLAN_ASK) };
+  return { cwd: CWD, model: S.model || undefined, config: { model_reasoning_effort: S.effort || undefined, projects: await distrusted(), 'features.unified_exec_tty': false, 'features.default_mode_request_user_input': true }, approvalPolicy: 'untrusted', sandbox: 'read-only', developerInstructions: chatPrompt(run.acc.prompt, PLAN_ASK, 'request_user_input') };
 }
 
 function adopt(r) {

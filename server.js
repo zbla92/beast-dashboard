@@ -260,6 +260,17 @@ async function oldRunnerUpgrade(name) {
   if (r.ok) console.log(`chat upgrade ${name}: its runner predates live upgrades, restarted it on the current runner`);
   return r;
 }
+const codexRolled = new Set();
+const codexAnswered = name => { try { return fs.readFileSync(claude.get(name).transcriptPath, 'utf8').includes('"type":"assistant"'); } catch { return false; } };
+async function rollCodexChats() {
+  if (settings.get().chatAutoUpgrade === false || SWITCHING.size) return;
+  const s = snapshot.sessions.find(({ name, codexRuns }) => codexRuns === 0 && !codexRolled.has(name) && isChat(name) && !isBotSession(name) && headless.oldCodexRunner(headless.live(name))
+    && quietChat(name) && !(headless.live(name).inbox || []).length && !(headless.live(name).shells || []).length && codexAnswered(name));
+  if (!s) return;
+  codexRolled.add(s.name);
+  const r = await restartChat(s.name);
+  console.log(`codex chat ${s.name}: ${r.ok ? 'moved to the current runner' : r.error}`);
+}
 let chatPushTimer = null;
 const providers = require('./lib/providers');
 const authLogin = require('./lib/authlogin').createAuthLogin({
@@ -482,6 +493,7 @@ async function tickBody() {
     if (!TEST) startWindows();
     pushState(false);
     autoRestore().catch(e => console.error('auto-restore', e));
+    rollCodexChats().catch(e => console.error('codex chats', e));
     refreshGit(false).then(() => pushState(false)).catch(e => console.error('refresh-git:', e.message));
   } catch (e) { console.error('tick failed', e); }
 }

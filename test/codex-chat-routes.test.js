@@ -9,7 +9,9 @@ const { spawn } = require('node:child_process');
 const ROOT = path.join(__dirname, '..');
 const SID = '11111111-2222-4333-8444-555555555555';
 const SKIP = new Set(['.git', 'state', 'state-backups', 'node_modules', '.venv', 'target', 'worktrees']);
+const ROLLS = { 'cx-old': '33333333-2222-4333-8444-555555555555', 'cx-runs': '44444444-2222-4333-8444-555555555555', 'cx-empty': '55555555-2222-4333-8444-555555555555', 'cx-new': '66666666-2222-4333-8444-555555555555' };
 let tmp, proc, base, home, one, two, tmuxLog, failRespawn;
+const codexes = [];
 
 const freePort = () => new Promise(resolve => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 const post = async (route, body) => {
@@ -30,11 +32,14 @@ test.before(async () => {
   const socks = path.join(tmp, 'run');
   fs.mkdirSync(socks);
   const port = await freePort();
+  fs.copyFileSync(process.execPath, path.join(tmp, 'codex'));
+  for (const name of Object.keys(ROLLS)) codexes.push(spawn(path.join(tmp, 'codex'), ['-e', `${name === 'cx-runs' ? "require('child_process').spawn('sleep', ['60']);" : ''}process.title = 'codex'; setInterval(() => {}, 1000)`], { stdio: 'ignore' }));
+  const panes = Object.keys(ROLLS).map((name, i) => `${name}\\t${codexes[i].pid}\\t1\\t/\\tnode\\t0\\t1\\n`).join('');
   fs.writeFileSync(path.join(bin, 'tmux'), `#!/bin/sh
 echo "$@" >> ${JSON.stringify(tmuxLog)}
 case "$1" in
   has-session) exit 0 ;;
-  list-panes) case "$*" in *session_created*) printf 'cx-chat\\t999999999\\t1\\t/\\tnode\\t0\\t1\\ncx-bot\\t999999999\\t1\\t/\\tnode\\t0\\t1\\n' ;; esac; exit 0 ;;
+  list-panes) case "$*" in *session_created*) printf 'cx-chat\\t999999999\\t1\\t/\\tnode\\t0\\t1\\ncx-bot\\t999999999\\t1\\t/\\tnode\\t0\\t1\\n${panes}' ;; esac; exit 0 ;;
   respawn-pane)
     [ -e ${JSON.stringify(path.join(tmp, 'fail-respawn'))} ] && exit 1
     while [ $# -gt 0 ]; do [ "$1" = "-t" ] && n="$2"; shift; done
@@ -51,12 +56,19 @@ exit 0
   const record = (tmux, extra) => ({ tmux, mode: 'chat', account: 'cx', cwd: one, sessionId: SID, state: 'idle', since: Date.now(), firstSeen: Date.now(), firstPrompt: 'hello', lastEventAt: 0, runner: { provider: null }, ...extra });
   fs.writeFileSync(path.join(app, 'state', 'claude-sessions.json'), JSON.stringify({ 'cx-chat': record('cx-chat', { transcriptPath: path.join(one, '.bd', 'conversations', SID + '.jsonl') }), 'cx-bot': record('cx-bot', { sessionId: '22222222-2222-4333-8444-555555555555', specialist: 'writer' }) }));
   fs.mkdirSync(path.join(one, '.bd', 'conversations'), { recursive: true });
+  const stateFile = path.join(app, 'state', 'claude-sessions.json'), records = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  for (const [name, sessionId] of Object.entries(ROLLS)) {
+    const transcriptPath = path.join(one, '.bd', 'conversations', sessionId + '.jsonl');
+    fs.writeFileSync(transcriptPath, '{"type":"user","message":{"role":"user","content":"hello"}}\n' + (name === 'cx-empty' ? '' : '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"hi"}]}}\n'));
+    records[name] = record(name, { sessionId, transcriptPath });
+  }
+  fs.writeFileSync(stateFile, JSON.stringify(records));
   fs.writeFileSync(path.join(one, '.bd', 'conversations', SID + '.jsonl'), '{"type":"user","message":{"role":"user","content":"hello"}}\n');
   base = `http://127.0.0.1:${port}`;
   proc = spawn('node', ['server.js'], { cwd: app, env: { ...process.env, BD_TEST: '1', HOME: home, XDG_RUNTIME_DIR: socks, PATH: bin + ':' + process.env.PATH }, stdio: 'ignore' });
   for (let i = 0; i < 120; i++) { if (await fetch(`${base}/api/version`).then(r => r.ok, () => false)) break; await new Promise(r => setTimeout(r, 250)); }
 });
-test.after(() => { if (proc) proc.kill('SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true }); });
+test.after(() => { if (proc) proc.kill('SIGKILL'); for (const c of codexes) c.kill('SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true }); });
 
 const REFUSALS = [
   ['restart', 'claude-restart', { session: 'cx-chat' }, /Restart on a new version is not available in Codex chats/],
@@ -134,4 +146,27 @@ test('moving a Codex chat takes its conversation file along and leaves the old f
   assert.ok(fs.existsSync(path.join(two, '.bd', 'conversations', SID + '.jsonl')));
   assert.strictEqual(fs.readFileSync(path.join(two, '.bd', '.gitignore'), 'utf8'), '*\n');
   assert.ok(!fs.existsSync(path.join(one, '.bd', 'conversations', SID + '.jsonl')));
+});
+
+test('a quiet Codex chat on the runner of an earlier version moves to the current one with its model, and one that still runs something, has no answer yet or is current stays', async t => {
+  const dir = path.join(tmp, 'run', `beast-dash-test-${new URL(base).port}`), socks = new Set();
+  const { version } = require('../package.json');
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [name, sessionId] of Object.entries(ROLLS)) {
+    const srv = net.createServer(c => {
+      socks.add(c);
+      c.on('error', () => {});
+      c.write(JSON.stringify({ ev: 'snapshot', v: 4, provider: 'codex', state: 'idle', sessionId, model: 'm-b', effort: 'low', pending: [], inbox: [], shells: [], tasks: [], ...(name === 'cx-new' ? { app: version } : {}) }) + '\n');
+    });
+    await new Promise(resolve => srv.listen(path.join(dir, name + '.sock'), resolve));
+    t.after(() => srv.close());
+  }
+  t.after(() => { for (const c of socks) c.destroy(); });
+  const moved = () => fs.readFileSync(tmuxLog, 'utf8').split('\n').filter(l => l.startsWith('respawn-pane') && /=cx-(old|runs|empty|new):/.test(l));
+  for (let i = 0; i < 120 && !moved().length; i++) await new Promise(r => setTimeout(r, 250));
+  assert.strictEqual(moved().length, 1);
+  assert.match(moved()[0], /=cx-old:/); assert.match(moved()[0], new RegExp(ROLLS['cx-old']));
+  assert.match(moved()[0], /codex-runner\.js/); assert.match(moved()[0], /--start\W+resume/); assert.match(moved()[0], /--model\W+m-b/); assert.match(moved()[0], /--effort\W+low/);
+  await new Promise(r => setTimeout(r, 6000));
+  assert.strictEqual(moved().length, 1);
 });

@@ -20,7 +20,7 @@ features that are gone (from before 4.0) stay in the file and are ignored:
 | `promptSuggestions` | `false` | on the phone a Claude chat that is done offers the next message above the box; one extra request after every turn, needs Claude Code 2.1.356 or newer |
 | `claudeAutoUpdate` | `true` | update Claude Code hourly; off shows an Update button in Mission Control instead |
 | `dashUpdate` | `true` | ask GitHub once an hour for a new Beast Code release and show a window with **Update now** — see [Update](install.md#update); `false` sends nothing |
-| `chatAutoUpgrade` | `true` | move chats to a new Claude Code build once it passes the test start |
+| `chatAutoUpgrade` | `true` | move chats to a new Claude Code build once it passes the test start, and idle Codex chats to the current runner after a dashboard update |
 | `hiddenNav` | `[]` | sidebar items to hide: `code`, `bots`, `downloads` |
 | `accountLabels` | `{personal: 'Personal', company: 'Company'}` | display names of the two Claude logins (`~/.claude`, `~/.claude-company`), and of any other login by its id, Codex ones too |
 | `accounts` | `[]` | more logins, e.g. `[{"id": "work", "dir": "~/.claude-work"}]`; `provider: "codex"` makes one a Codex login whose `dir` (named `.codex-<id>`) is its `CODEX_HOME` — see [Codex logins](codex.md) |

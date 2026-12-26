@@ -50,7 +50,7 @@ test('hello answers a v4 snapshot of a Codex chat once the thread is started', a
   await k.until(e => (e.ev === 'state' || e.ev === 'snapshot') && e.state === 'idle');
   k.clear(); k.c.write('{"op":"hello"}\n');
   const snap = await k.until(e => e.ev === 'snapshot');
-  assert.strictEqual(snap.v, 4); assert.strictEqual(snap.provider, 'codex'); assert.strictEqual(snap.sessionId, SID);
+  assert.strictEqual(snap.v, 4); assert.strictEqual(snap.provider, 'codex'); assert.strictEqual(snap.app, require('../package.json').version); assert.strictEqual(snap.sessionId, SID);
   assert.strictEqual(snap.state, 'idle'); assert.strictEqual(snap.model, 'gpt-6-luna');
   const start = r.sent().find(m => m.method === 'thread/start');
   assert.strictEqual(start.params.cwd, r.dir); assert.strictEqual(start.params.approvalPolicy, 'untrusted');
@@ -157,7 +157,7 @@ test('thread/start carries the chat prompt as developerInstructions, with the pl
   await kf.until(e => (e.ev === 'state' || e.ev === 'snapshot') && e.state === 'idle');
   const text = full.sent().find(m => m.method === 'thread/start').params.developerInstructions;
   assert.ok(text.startsWith(plain));
-  assert.match(text, /Make a plan/); assert.match(text, /Accesses, as environment variables: SHOP_KEY \(the shop\)/);
+  assert.match(text, /ask with request_user_input "Make a plan\?"/); assert.doesNotMatch(text, /AskUserQuestion/); assert.match(text, /Accesses, as environment variables: SHOP_KEY \(the shop\)/);
   assert.ok(!full.sent().some(m => m.method === 'turn/start'));
 });
 
