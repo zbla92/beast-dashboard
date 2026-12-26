@@ -108,8 +108,9 @@ session the dashboard starts has. `./install.sh` links the command into `~/.loca
 
 With `--notify` the chat that ran the command hears how it ended. When the new chat's first run is over, including the
 background work it waits on, the caller gets one queued message: the chat's name, the outcome (done, failed, stopped by
-the user or chat closed) and its last answer, cut to 1,500 characters. The message says it comes from the dashboard and
-not from you, and the chat shows it as an event line. The dashboard works out the calling chat itself, so `--notify`
+the user, restarted before it finished or chat closed) and its last answer, cut to 1,500 characters. The message says it
+comes from the dashboard and not from you, and the chat shows it as an event line. A caller that reached its usage limit
+gets it after the auto-resume. The dashboard works out the calling chat itself, so `--notify`
 needs a chat it runs, on Linux, and a first message (not `--empty`). The wait survives a restart of the dashboard and is
 dropped after 24 hours. A caller that was closed in the meantime, or a bot, gets nothing.
 

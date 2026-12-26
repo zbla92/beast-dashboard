@@ -13,8 +13,8 @@ in the UI. The message is the chat's first prompt; "-" reads it from stdin.
   --cwd       folder the chat works in (default: the current folder); must be inside the dev folder or the Beast Code folder
   --account   Claude login to use (default: the one this shell runs under)
   --empty     open the chat without a first message
-  --notify    from a chat: when the new chat is done, failed, stopped or closed, send its outcome and last
-              answer back to this chat as one message (waits up to 24 hours)
+  --notify    from a chat: when the new chat is done, failed, stopped, restarted or closed, send its outcome
+              and last answer back to this chat as one message (waits up to 24 hours)
   --json      print the dashboard's answer as JSON
 
 The dashboard port comes from BEAST_DASH_PORT, then state/settings.json, then 8787.`;

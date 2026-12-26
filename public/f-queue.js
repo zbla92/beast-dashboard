@@ -19,7 +19,7 @@ FEAT.queue = (() => {
       h('div', { class: 'qtext' }, text), h('div', { class: 'qmeta' }, compact ? 'After compact' : 'Queued' + (j.prompts.length > 1 ? ` · ${j.prompts.length} messages` : '')),
       h('div', { class: 'qacts' },
         h('button', { class: 'btn sm ghost', title: 'send it now — into the running turn', onclick: () => api('schedule-now', { id: j.id }).then(() => { toast('sent'); setTimeout(refresh, 800); }).catch(e => toast(e.message, 'err')) }, ico('send', 13), h('span', { class: 'ql' }, 'Send now')),
-        h('button', { class: 'btn sm ghost', title: 'take it out of the queue and back into the box', onclick: ev => { const box = ev.currentTarget.closest('[data-chat]'); drop().then(() => { const c = (box && box.querySelector('.cbox2') || {})._c || C, cur = c.ta.value.trim(); c.ta.value = cur ? cur + '\n\n' + text : text; c.grow(); c.ta.focus(); }).catch(e => toast(e.message, 'err')); } }, ico('pencil', 13), h('span', { class: 'ql' }, 'Edit')),
+        j.key && j.key.startsWith('notify:') ? null : h('button', { class: 'btn sm ghost', title: 'take it out of the queue and back into the box', onclick: ev => { const box = ev.currentTarget.closest('[data-chat]'); drop().then(() => { const c = (box && box.querySelector('.cbox2') || {})._c || C, cur = c.ta.value.trim(); c.ta.value = cur ? cur + '\n\n' + text : text; c.grow(); c.ta.focus(); }).catch(e => toast(e.message, 'err')); } }, ico('pencil', 13), h('span', { class: 'ql' }, 'Edit')),
         h('button', { class: 'btn sm ghost danger', title: 'remove from the queue', onclick: () => drop().then(() => toast('removed from the queue')).catch(e => toast(e.message, 'err')) }, ico('x', 13), h('span', { class: 'ql' }, 'Cancel'))));
   }
 

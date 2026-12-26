@@ -136,12 +136,63 @@ test('a message behind a compact stays queued while the chat cannot take it', as
 });
 
 test('a message behind a compact is not sent again when the runner may already have it', async () => {
+  for (const error of ['runner did not answer', 'runner went away']) {
+    clearAll();
+    const job = compactJob('claude-c4', 'the message');
+    await schedule.runOnce(idle, record, exists);
+    later(job);
+    await schedule.runOnce(idle, answering(error), exists);
+    assert.strictEqual(job.state, 'failed', error);
+  }
+});
+
+const resumeJob = (session, at) => schedule.add(session, at, ['continue'], { key: `resume:${session}:${Math.random()}`, resume: { limitAt: 1, resetsAt: 2 } }).job;
+const reportJob = session => schedule.add(session, Date.now() - 1000, ['the report'], { whenFree: true, key: `notify:${session}:${Math.random()}` }).job;
+
+test('a report and a compact-first message wait for the auto-resume of a chat at its limit, then go out', async () => {
+  for (const held of [reportJob, s => compactJob(s, 'the message')]) {
+    clearAll();
+    const waiting = held('claude-r1');
+    const resume = resumeJob('claude-r1', Date.now() + 3600e3);
+    await schedule.runOnce(idle, record, exists);
+    assert.deepStrictEqual([texts(), waiting.state, waiting.idx], [[], 'waiting', 0]);
+    resume.at = Date.now() - 1;
+    await schedule.runOnce(idle, record, exists);
+    await schedule.runOnce(idle, record, exists);
+    assert.deepStrictEqual(texts(), ['continue']);
+    later(resume);
+    await schedule.runOnce(() => true, record, exists);
+    assert.deepStrictEqual(texts(), ['continue']);
+    await schedule.runOnce(idle, record, exists);
+    assert.deepStrictEqual(texts(), ['continue', waiting.prompts[0]]);
+  }
+});
+
+test('a message whose compact hit the limit goes out after the auto-resume, which it does not block', async () => {
   clearAll();
-  const job = compactJob('claude-c4', 'the message');
+  const job = compactJob('claude-r2', 'the message');
   await schedule.runOnce(idle, record, exists);
   later(job);
-  await schedule.runOnce(idle, answering('runner did not answer'), exists);
-  assert.strictEqual(job.state, 'failed');
+  const resume = resumeJob('claude-r2', Date.now() - 1);
+  await schedule.runOnce(idle, record, exists);
+  assert.deepStrictEqual(texts(), ['/compact', 'continue']);
+  later(resume);
+  await schedule.runOnce(idle, record, exists);
+  assert.deepStrictEqual(texts(), ['/compact', 'continue', 'the message']);
+});
+
+test('an auto-resume that will not fire holds nothing back, and neither does another chat\'s or a plain message', async () => {
+  clearAll();
+  reportJob('claude-r3');
+  resumeJob('claude-r3', Date.now() + 3600e3);
+  await schedule.runOnce(idle, record, exists, j => !j.resume);
+  assert.deepStrictEqual(texts(), ['the report']);
+  clearAll();
+  reportJob('claude-r4');
+  resumeJob('claude-r5', Date.now() + 3600e3);
+  schedule.add('claude-r5', Date.now() - 1000, ['typed by hand'], { whenFree: true });
+  await schedule.runOnce(idle, record, exists);
+  assert.deepStrictEqual(texts(), ['the report', 'typed by hand']);
 });
 
 test('after a restart between the two prompts the message goes out once and the compact does not', async () => {
