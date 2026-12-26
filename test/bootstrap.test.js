@@ -181,6 +181,9 @@ describe('bootstrap.sh without a terminal', { concurrency: 4 }, () => {
     const line = CONTRACT.match(/^claude (--model .*<\/dev\/tty)$/m)[1].replace('<product>', '$PRODUCT');
     const source = fs.readFileSync(BOOTSTRAP, 'utf8'), finish = fs.readFileSync(path.join(ROOT, 'bin/welcome-finish.sh'), 'utf8');
     assert.ok(source.includes(`"$CLAUDE" ${line}`));
+    const hint = CONTRACT.match(/^\| Before the chat \| `(.+?)`/m)[1];
+    assert.match(hint, /choose Yes/);
+    assert.ok(source.includes(`echo "${hint}"`), hint);
     const table = CONTRACT.split('## Stage 3')[1].split('## `install.sh')[0];
     const commands = [...table.matchAll(/^\| `[a-z-]+` \| `(.+?)`[ ;,]/gm)].map(m => m[1].replaceAll('\\|', '|'));
     assert.equal(commands.length, 4);

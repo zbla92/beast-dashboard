@@ -410,7 +410,7 @@ main() {
   welcome_chat() {
     local terminal
     terminal="$(stty -g </dev/tty 2>/dev/null || true)"
-    echo "Claude Code opens now. It may first ask for a theme and whether you trust this folder. If it then waits silently, type: start"
+    echo "Claude Code opens now. It may first ask for a theme and whether you trust this folder: choose Yes there, the choice it starts on is No and exits. If it then waits silently, type: start"
     trap : INT
     "$CLAUDE" --model sonnet --permission-mode default --system-prompt-file bin/welcome-prompt.md --allowedTools "Bash(node bin/welcome.js:*)" -- "Start the $PRODUCT welcome." </dev/tty || true
     trap interrupted INT

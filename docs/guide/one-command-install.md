@@ -129,7 +129,7 @@ The exact wording. "Name" marks the lines that carry the product name.
 | Not signed in | `Claude Code is not signed in. It needs a paid Claude plan or an Anthropic Console account; the free plan does not work.` | |
 | Before the sign-in | `Ctrl+C skips the sign-in. For a Console account skip it, run claude auth login --console yourself, then run this command again.` | |
 | Sign-in failed | `Not signed in. Going on with plain questions; the dashboard offers the sign-in again.` | |
-| Before the chat | `Claude Code opens now. It may first ask for a theme and whether you trust this folder. If it then waits silently, type: start` | |
+| Before the chat | `Claude Code opens now. It may first ask for a theme and whether you trust this folder: choose Yes there, the choice it starts on is No and exits. If it then waits silently, type: start` | |
 | `appliedAt` is null after the chat | `The welcome stopped before the setup was done. Answer the questions here instead? [Y/n]` | |
 | Unfinished install | `The setup in <folder> was not finished. Going on with it.` | |
 | Existing install | `<product> is already installed in <folder>.` | yes |
