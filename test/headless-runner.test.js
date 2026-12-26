@@ -854,3 +854,44 @@ test('send now: Stop ends the turn and no move is asked for after it', async t =
   await k.until(e => e.ev === 'result' && e.subtype === 'success');
   assert.strictEqual(moves(r).length, n);
 });
+
+test('send now: a moved command that turns out to be a server no longer holds the chat, any other one still does', async t => {
+  const { r, k } = await working(t, 'run Bash', { FAKE_TOOL_MS: '8000', FAKE_ENDS_MS: '8000' });
+  await k.op({ op: 'send', text: 'read me' });
+  await k.until(e => e.ev === 'result');
+  const k2 = await client(t, r.sock); k2.c.write('{"op":"hello"}\n');
+  const snap = await k2.until(e => e.ev === 'snapshot');
+  assert.deepStrictEqual(snap.tasks.map(x => [x.id, x.awaited, x.moved]), [['k1', true, true]]);
+  const { waitingOn, holds, MAX_WAIT } = require('../lib/donepush');
+  const as = kind => waitingOn({ askedAt: 1 }, { ...snap, inbox: [] }, Date.now(), MAX_WAIT, () => kind);
+  assert.deepStrictEqual([as('server').servers.map(x => x.id), holds(as('server'))], [['k1'], false]);
+  for (const kind of ['work', null]) assert.deepStrictEqual([as(kind).shells.map(x => x.id), holds(as(kind))], [['k1'], true], String(kind));
+});
+
+for (const when of ['first', 'later'])
+  test(`send now: a moved command named with bd-wait is strictly awaited (named ${when === 'first' ? 'before the move is answered' : 'after the move'})`, async t => {
+    const { r, k } = await working(t, 'run Bash', { FAKE_TOOL_MS: '8000', FAKE_ENDS_MS: '8000', FAKE_BDWAIT: when });
+    await k.op({ op: 'send', text: 'read me' });
+    await k.until(e => e.ev === 'tool' && e.id === 'w1');
+    await pause(200);
+    const k2 = await client(t, r.sock); k2.c.write('{"op":"hello"}\n');
+    const snap = await k2.until(e => e.ev === 'snapshot');
+    assert.deepStrictEqual(snap.tasks.map(x => [x.id, x.awaited, x.moved]), [['k1', true, false]]);
+    const { waitingOn, holds, MAX_WAIT } = require('../lib/donepush');
+    assert.strictEqual(holds(waitingOn({ askedAt: 1 }, { ...snap, turn: null, state: 'idle', inbox: [] }, Date.now(), MAX_WAIT, () => 'server')), true);
+  });
+
+test('a message marked not to steer moves nothing and is read after the tool; a later Send now still moves it', async t => {
+  const { r, k } = await working(t, 'run Bash', { FAKE_TOOL_MS: '500' });
+  await k.op({ op: 'send', text: 'after the turn', steer: false });
+  await k.until(e => e.ev === 'result');
+  assert.match(k.text(), /got: after the turn/);
+  assert.deepStrictEqual(moves(r), []);
+  const two = await working(t, 'run Bash', { FAKE_TOOL_MS: '8000' });
+  await two.k.op({ op: 'send', text: 'queued', steer: false });
+  await pause(200);
+  assert.deepStrictEqual(moves(two.r), []);
+  await two.k.op({ op: 'send', text: 'now' });
+  await two.k.until(e => e.ev === 'result');
+  assert.deepStrictEqual(moves(two.r), ['r1']);
+});

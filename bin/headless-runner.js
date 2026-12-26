@@ -327,7 +327,7 @@ const roster = new Map(), toolNames = new Map(), taskTools = new Map(), expired 
 const bg = { interrupted: false, wakeSince: null, sent: '[]' };
 const cap = (s, n) => typeof s === 'string' ? s.trim().slice(0, n) : '';
 const keep = (m, k, v) => { m.delete(k); m.set(k, v); if (m.size > ID_KEEP) m.delete(m.keys().next().value); };
-const pubTask = t => ({ id: t.id, kind: t.kind, description: t.description, startedAt: t.startedAt, toolUseId: t.toolUseId, awaited: t.awaited, progress: t.progress, owed: t.owed });
+const pubTask = t => ({ id: t.id, kind: t.kind, description: t.description, startedAt: t.startedAt, toolUseId: t.toolUseId, awaited: t.awaited, moved: t.moved, progress: t.progress, owed: t.owed });
 function taskList() { return [...roster.values()].map(pubTask); }
 function emitTasks() {
   const tasks = taskList(), j = JSON.stringify(tasks);
@@ -345,7 +345,7 @@ function settle(t) {
   t.kind = t.type === 'local_agent' || t.type === 'remote_agent' ? 'agent' : t.type === 'local_bash' ? toolNames.get(t.toolUseId) === 'Monitor' ? 'monitor' : 'shell' : 'task';
 }
 function addTask(id) {
-  const t = { id, type: null, kind: 'task', description: '', startedAt: Date.now(), toolUseId: taskTools.get(id) || null, awaited: marked.has(id), progress: null, owed: false, timer: null };
+  const t = { id, type: null, kind: 'task', description: '', startedAt: Date.now(), toolUseId: taskTools.get(id) || null, awaited: marked.has(id), moved: marked.get(id) === 'moved', progress: null, owed: false, timer: null };
   roster.set(id, t);
   expired.delete(id);
   return t;
@@ -361,9 +361,14 @@ function clearRoster() {
   roster.clear(); taskTools.clear(); expired.clear(); marked.clear(); bg.wakeSince = null;
   emitTasks();
 }
-function markAwaited(ids) {
+function markAwaited(ids, by = 'named') {
   if (!ids.length) return;
-  for (const id of ids) { keep(marked, id, true); const t = roster.get(id); if (t) t.awaited = true; }
+  for (const id of ids) {
+    const how = marked.get(id) === 'named' ? 'named' : by;
+    keep(marked, id, how);
+    const t = roster.get(id);
+    if (t) { t.awaited = true; t.moved = how === 'moved'; }
+  }
   emitTasks();
 }
 const taskStops = new Set();
@@ -499,7 +504,7 @@ async function moveTool() {
     if (r.subtype !== 'success') { for (const m of inbox) m.steer = false; return; }
     if (r.response && r.response.backgrounded === true) {
       t.background = true;
-      markAwaited([...roster.values()].filter(x => x.toolUseId === t.id).map(x => x.id));
+      markAwaited([...roster.values()].filter(x => x.toolUseId === t.id).map(x => x.id), 'moved');
       line(dim(`  ↓ moved to the background: ${clean(t.what)}`));
     }
   }
@@ -580,8 +585,8 @@ function sweep() {
   dropUntaken('no echo from claude', stale);
 }
 
-function send(text, deadline) {
-  const m = { id: `m-${++msgSeq}`, uuid: randomUUID(), text, at: Date.now(), blocks: text.startsWith('/') ? [] : shells.take() };
+function send(text, deadline, steer) {
+  const m = { id: `m-${++msgSeq}`, uuid: randomUUID(), text, at: Date.now(), blocks: text.startsWith('/') ? [] : shells.take(), ...(steer === false ? { steer } : {}) };
   mine.add(m.uuid);
   inbox.push(m); emitInbox();
   if (deadline) clockOn(deadline);
@@ -596,7 +601,7 @@ function deliver(m, again) {
   write({ type: 'user', uuid: m.uuid, message: { role: 'user', content: m.blocks.length ? [...m.blocks, { type: 'text', text: m.text }] : m.text } });
   if (!heard) unheard.push(m);
   hasConversation = true;
-  if (injected && !EXIT_AFTER_RESULT && !m.text.startsWith('/')) { m.steer = true; moveTool(); }
+  if (injected && m.steer !== false && !EXIT_AFTER_RESULT && !m.text.startsWith('/')) { m.steer = true; moveTool(); }
   if (!again) { line(clean(`${injected ? 'you (while working)' : 'you'}: ${short(m.text, 400)}`)); beginTurn(); }
 }
 
@@ -664,7 +669,7 @@ function onClientOp(c, m) {
       const text = typeof m.text === 'string' ? m.text : '';
       if (!text.trim() || text.length > MAX_SEND) return fail(`text must be 1..${MAX_SEND} chars`);
       if (m.deadline !== undefined && !(Number.isFinite(m.deadline) && m.deadline > Date.now())) return fail('deadline must be a future time in ms');
-      return c.write(JSON.stringify({ ev: 'ack', cid: m.cid, id: send(text, m.deadline) }) + '\n');
+      return c.write(JSON.stringify({ ev: 'ack', cid: m.cid, id: send(text, m.deadline, m.steer) }) + '\n');
     }
     case 'interrupt': interrupt(); return ack();
     case 'shell': case 'shell-stop': case 'shell-input': case 'shell-drop': {

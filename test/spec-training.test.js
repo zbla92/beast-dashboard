@@ -426,6 +426,25 @@ test('own chat: a turn that starts right after a result is marked, guarded and c
   assert.strictEqual(gitIn(p.dir, 'log', '-1', '--format=%b').trim(), 'Bd-Source: chat');
 });
 
+test('own chat: a queued message keeps its no-steer mark, on the first send and into a running turn', async () => {
+  const p = await repoOf();
+  const tmux = store.threadName(p.name, 'personal');
+  store.setThread(p.name, { account: 'personal', seq: 0 });
+  const steers = [];
+  const fake = {
+    subscribe: () => () => {},
+    live: () => null,
+    status: async () => ({ state: 'idle' }),
+    send: async (...a) => { steers.push(a[4]); return { ok: true }; },
+    waitForRunner: async () => ({ up: true }),
+  };
+  const own = createTraining({ store, headless: fake, tmuxHas: async () => true, goneMs: 50 });
+  await own.chatTurn(tmux, 'queued', false);
+  await own.chatTurn(tmux, 'queued too', false);
+  await own.chatTurn(tmux, 'typed');
+  assert.deepStrictEqual(steers, [false, false, undefined]);
+});
+
 test('guard: CLAUDE.local.md made or changed during a teaching turn is put back', async () => {
   const p = await repoOf();
   const tmux = store.threadName(p.name, 'personal');

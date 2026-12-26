@@ -3,6 +3,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const vm = require('vm');
 const { spawn } = require('child_process');
 const { createBgProcs } = require('../lib/bgprocs');
 const { waitingOn, holds, MAX_WAIT, GUESS_WAIT } = require('../lib/donepush');
@@ -48,6 +49,15 @@ test('a guessed command lets go after 30 minutes, a marked one never does, not e
   const ids = now => waitingOn(asked, chat(tasks), now, MAX_WAIT, kindOf).shells.map(t => t.id);
   assert.deepStrictEqual(ids(2000 + GUESS_WAIT), ['job', 'marked']);
   assert.deepStrictEqual(ids(2001 + GUESS_WAIT), ['marked']);
+});
+
+test('the server looks at unmarked and moved commands, never at ones named with bd-wait', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const tasks = [shell('plain', 1), shell('named', 1, { awaited: true }), shell('moved', 1, { awaited: true, moved: true })];
+  let asked = null;
+  const look = vm.runInNewContext(`(${src.match(/^function lookAtCommands[\s\S]*?\n\}/m)[0]})`, { claude: { get: () => null }, terminalRoster: () => null, headless: { live: () => ({ tasks }) }, bgProcs: { refresh: ids => { asked = [...ids]; } } });
+  look({ sessions: [{ name: 'a' }], ports: [] });
+  assert.deepStrictEqual(asked, ['plain', 'moved']);
 });
 
 test('after an interrupted turn the 30 minutes count from its result', () => {

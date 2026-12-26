@@ -53,6 +53,9 @@ function moveTool(o) {
   const c = ++asked > MOVE_LATE && running && running.id === o.request.tool_use_id ? running : null;
   if (c) {
     c.moved = true; tasks.push({ id: c.task, type: c.type }); level();
+    const wait = () => tool('w1', 'Bash', { command: 'bd-wait ' + c.task });
+    if (process.env.FAKE_BDWAIT === 'first') wait();
+    if (process.env.FAKE_BDWAIT === 'later') setTimeout(wait, 80);
     setTimeout(() => {
       tasks = tasks.filter(t => t.id !== c.task);
       emit({ type: 'system', subtype: 'task_notification', task_id: c.task, tool_use_id: c.id, status: 'completed', summary: c.task + ' finished' });

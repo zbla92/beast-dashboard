@@ -108,11 +108,11 @@ const isChat = name => typeof name === 'string' && claude.get(name)?.mode === 'c
 const codexChat = name => isChat(name) && logins.providerOf(headless.recordAccount(claude.get(name)) || 'personal', settings.get()) === 'codex';
 const NOT_IN_CODEX = what => `${what} is not available in Codex chats`;
 const codexCompact = (name, text) => codexChat(name) && /^\s*\/compact\s*$/.test(text);
-const sessionSend = (name, text) => {
+const sessionSend = (name, text, steer) => {
   if (codexCompact(name, text)) return { ok: false, refused: true, status: 400, error: NOT_IN_CODEX('Compact') };
   const held = credentialRefusal(name, [text]);
   if (held) return { ok: false, refused: true, status: held.status, error: held.error };
-  return isChat(name) ? chatSend(name, text) : { ok: false, error: 'not a chat session' };
+  return isChat(name) ? chatSend(name, text, steer) : { ok: false, error: 'not a chat session' };
 };
 async function uploadCwd(params) {
   const session = params.get('session');
@@ -215,10 +215,10 @@ const SWITCHING = new Set();
 const pathVersion = () => claudever.status().current || CLAUDE_VERSION;
 const chatBinFor = () => { const st = claudever.status(); return st.using && path.isAbsolute(st.bin || '') ? st.bin : null; };
 const isBotChat = name => !!specialists.botOfThread(name);
-const chatSend = async (name, text) => {
+const chatSend = async (name, text, steer) => {
   const held = credentialRefusal(name, [text]);
   if (held) return { ok: false, refused: true, status: held.status, error: held.error };
-  return isBotChat(name) ? training.chatTurn(name, text) : headless.send(name, text);
+  return isBotChat(name) ? training.chatTurn(name, text, steer) : headless.send(name, text, undefined, undefined, steer);
 };
 const isBotSession = name => { const rec = claude.get(name); return !!((rec && rec.specialist) || specialists.specialistOfTmux(name)); };
 const BOT_STAYS = specialists.BOT_STAYS;
@@ -541,7 +541,7 @@ async function runSchedule() {
   const exists = name => actions.sessionExists(name);
   const allow = j => !j.resume || autoresume.shouldFire({ enabled: !!settings.get().autoResume, job: j, rec: resumeRec(j.session), jobs: schedule.all() });
   autoClear();
-  const done = await schedule.run(busy, sessionSend, exists, allow);
+  const done = await schedule.run(busy, (name, text) => sessionSend(name, text, false), exists, allow);
   for (const j of done) {
     if ((j.whenFree || j.resume) && j.state === 'done') continue;   // the session's own "done" push already covers it
     if (j.key?.startsWith(chatnotify.KEY) && j.error === 'session gone') continue;
@@ -711,7 +711,7 @@ const waitsFor = (r, live) => waitingOn(r, live, Date.now(), MAX_WAIT, bgProcs.k
 function lookAtCommands(snap) {
   const names = snap.sessions.map(s => s.name);
   const tasks = names.flatMap(name => (terminalRoster(claude.get(name)) || headless.live(name) || {}).tasks || []);
-  bgProcs.refresh(tasks.filter(t => t && t.kind === 'shell' && !t.awaited).map(t => t.id), snap.ports);
+  bgProcs.refresh(tasks.filter(t => t && t.kind === 'shell' && (!t.awaited || t.moved)).map(t => t.id), snap.ports);
 }
 const terminalRoster = r => { if (!r || r.mode === 'chat' || !r.transcriptPath) return null; const tasks = bgroster.forSession(r); return tasks ? { source: 'transcript', tasks } : null; };
 // Should this event buzz? Respects the per-event toggles, quiet hours and muted sessions from settings.

@@ -3,6 +3,8 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const net = require('node:net');
+const vm = require('node:vm');
 const { spawn } = require('node:child_process');
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-follow-')));
@@ -197,4 +199,26 @@ test('restartChat: after /clear the restart resumes the conversation the chat is
   assert.ok(argv.includes('--resume') && argv.includes(NEW) && !argv.includes(OLD));
   assert.strictEqual(claude.get(name).sessionId, NEW);
   assert.strictEqual((await headless.restartChat(name, { ...rec, mode: undefined })).ok, false);
+});
+
+test('a queued message reaches the runner marked not to steer, a typed one unmarked', async t => {
+  headless.init({ port: 8797, test: true });
+  const name = 'claude-chat-steer', sock = headless.sockPath(name), ops = [];
+  fs.mkdirSync(path.dirname(sock), { recursive: true });
+  const peers = [];
+  const server = net.createServer(c => {
+    peers.push(c);
+    c.on('data', d => { for (const l of String(d).split('\n').filter(Boolean)) { const m = JSON.parse(l); if (m.op === 'send') ops.push(m); c.write(JSON.stringify(m.op === 'hello' ? { ev: 'snapshot', state: 'idle' } : { ev: 'ack', cid: m.cid }) + '\n'); } });
+  });
+  await new Promise(r => server.listen(sock, r));
+  t.after(() => { headless.forget(name); peers.forEach(c => c.destroy()); server.close(); });
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const part = re => src.match(re)[0];
+  const sends = [];
+  const run = vm.runInNewContext(`${part(/^const sessionSend = [\s\S]*?\n\};/m)}\n${part(/^const chatSend = [\s\S]*?\n\};/m)}\n${part(/^async function runSchedule\(\) \{[\s\S]*?\n\}/m)}\n({ runSchedule, sessionSend })`,
+    { headless, codexCompact: () => false, credentialRefusal: () => null, isChat: () => true, isBotChat: () => false, autoClear: () => {}, schedule: { run: async (busy, send) => { sends.push(send); return []; } } });
+  await run.runSchedule();
+  assert.strictEqual((await sends[0](name, 'queued')).ok, true);
+  assert.strictEqual((await run.sessionSend(name, 'typed')).ok, true);
+  assert.deepStrictEqual(ops.map(o => [o.text, o.steer]), [['queued', false], ['typed', undefined]]);
 });
