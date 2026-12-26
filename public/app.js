@@ -2249,7 +2249,7 @@ function mdLite(t) {
     let x = esc(p);
     if (x.startsWith('&gt; ')) x = '<blockquote class="mquote">\n' + x.trimEnd().replace(/^&gt; ?/gm, '') + '\n</blockquote>';
     // pipe tables: header row + separator row + body rows
-    x = x.replace(/(?:^|\n)((?:\|[^\n]*\|\s*\n)+)/g, (m, block) => { const rows = block.trim().split('\n').map(r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim())); if (rows.length < 2 || !rows[1].every(c => /^:?-{2,}:?$/.test(c))) return m; const head = rows[0], body = rows.slice(2); return '\n<table class="mtbl"><thead><tr>' + head.map(c => '<th>' + c + '</th>').join('') + '</tr></thead><tbody>' + body.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>\n'; });
+    x = x.replace(/(?:^|\n)((?:\|[^\n]*\|\s*(?:\n|$))+)/g, (m, block) => { const rows = block.trim().split('\n').map(r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim())); if (rows.length < 2 || !rows[1].every(c => /^:?-{2,}:?$/.test(c))) return m; const head = rows[0], body = rows.slice(2); return '\n<table class="mtbl"><thead><tr>' + head.map(c => '<th>' + c + '</th>').join('') + '</tr></thead><tbody>' + body.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>\n'; });
     // links: [text](url) and bare URLs, http(s) only so a link can't run script here; `code` spans are matched first and left for the rule below
     const links = [];
     const pictures = new Set();
@@ -2290,7 +2290,8 @@ function mdLite(t) {
       return line.replace(/(<\/span>)?$/, end => row + end);
     });
     x = x.replace(/\u0000(\d+)\u0000/g, (m, i) => links[i] ?? '');
-    return x.replace(/\n(?=<table)/g, '').replace(/(<\/table>)\n/g, '$1').replace(/^(<blockquote class="mquote">)\n/, '$1').replace(/\n<\/blockquote>$/, '</blockquote>').replace(/\n/g, '<br>');
+    x = x.replace(/\n(?=<table)/g, '').replace(/(<\/table>)\n/g, '$1').replace(/<table class="mtbl">.*?<\/table>/g, table => `<div class="mtbl-wrap">${table}<button type="button" class="mtcopy" title="copy table" aria-label="copy table">${ico('copy', 14).outerHTML}</button></div>`);
+    return x.replace(/^(<blockquote class="mquote">)\n/, '$1').replace(/\n<\/blockquote>$/, '</blockquote>').replace(/\n/g, '<br>');
   }).join('').replace(/(?:<br>)+(?=<blockquote class="mquote">)/g, '');
 }
 

@@ -23,7 +23,7 @@
 .hpmodal .hp-sec h4 { margin: 0 2px 6px; font-size: var(--fs-md); font-weight: 600; color: var(--text); }
 .hpmodal .hp-md { padding: 12px 14px; border-radius: var(--r); background: var(--bg2); font-size: var(--fs-md); line-height: 1.55; color: var(--muted); overflow-x: auto; }
 .hpmodal .hp-md b, .hpmodal .hp-md code { color: var(--text); }
-.hpmodal .hp-md .mtbl { margin: 4px 0; }
+.hpmodal .hp-md .mtbl-wrap { margin: 4px 0; }
 .hpmodal .hp-md .mcode { margin: 4px 0; }
 .hpmodal .hp-now { margin: 0 2px 4px; color: var(--dim); font-size: var(--fs-sm); }
 .setmodal .hp-err { margin: 12px 2px; color: var(--red); font-size: var(--fs-md); }
