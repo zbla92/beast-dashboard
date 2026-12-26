@@ -1,131 +1,129 @@
-<div align="center">
+<p align="center">
+  <img src="public/icon.svg" width="88" height="88" alt="Beast Code logo">
+</p>
 
-# Beast Code
+<h1 align="center">Beast Code</h1>
 
-**Your Linux box and your Claude Code agents, in one tab on your laptop and phone.**
+<p align="center">All your AI agents, live in one dashboard.</p>
 
-Close the laptop. The agents keep working. Your phone tells you when one needs you.
+<p align="center">
+  <a href="#install"><strong>Install</strong></a> ·
+  <a href="docs/guide/everyday-use.md">Guide</a> ·
+  <a href="docs/guide/README.md">Docs</a> ·
+  <a href="docs/guide/whats-new.md">What's new</a> ·
+  <a href="https://github.com/zbla92/beast-dashboard/releases">Releases</a>
+</p>
 
-![release](https://img.shields.io/github/v/release/zbla92/beast-dashboard?style=flat-square&color=6366f1&label=release)
-![zero dependencies](https://img.shields.io/badge/npm%20dependencies-0-22d3ee?style=flat-square)
-![self-hosted](https://img.shields.io/badge/self--hosted-no%20cloud-ff6b95?style=flat-square)
-![license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)
+<p align="center">
+  <img src="docs/screenshots/hero.webp" width="100%" alt="Mission Control on a laptop: CPU cores over time, memory, GPU, limits, spend and running servers. In front of it a phone with the list of chats, two of them waiting for an answer">
+</p>
 
-</div>
+Beast Code runs Claude Code and Codex on a computer that stays on. Your laptop only opens a browser tab, so its memory and battery stay free. Close it, and the agents keep working. Your phone tells you which one needs you.
 
-<br>
+## What you get
 
-<table>
-<tr>
-<td width="50%" valign="top">
+- **Every agent, live.** Run several chats at once. Each one says in a word where it is: working, done, or waiting for you.
+- **Your own subscriptions.** It drives the Claude Code and Codex logins you already have. Keep work and private apart, folder by folder.
+- **Laptop and phone.** The same chats on both. Approve a command, answer a question or read a diff from the bus.
+- **See what changed.** The diff sits next to the chat. Comment on a line, undo a single turn, then commit and push.
+- **Plans you can follow.** Long work runs as a list of steps that tick off live, with the open questions on top.
+- **The whole machine.** CPU, memory, GPU, dev servers, usage limits and what you spent today, on one page.
+- **Zero npm dependencies.** One Node process and plain JavaScript. No account to make and no server of ours in the middle.
+- **Yours to change.** MIT licensed. Take it, change it, do whatever you want with it.
 
-### Know who needs you
-Every session at a glance: *working*, *done*, *needs permission*. The ones waiting on you light up, and none of them ever moves.
-
-</td>
-<td width="50%" valign="top">
-
-### Talk to it like a chat
-Claude's turn in order: what it said, what it ran, what it changed. Reply, steer or queue.
-
-</td>
-</tr>
-<tr>
-<td><img src="docs/screenshots/home.png" alt="Mission Control"></td>
-<td><img src="docs/screenshots/chat.png" alt="A chat: a request, the work folded into one line, the answer"></td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-### See exactly what changed
-Real diffs for every edit, a checkpoint per turn, undo just that turn.
-
-</td>
-<td width="50%" valign="top">
-
-### Start in one click
-Pick the folder, login, model and effort, and type. Nothing runs until you send it.
-
-</td>
-</tr>
-<tr>
-<td><img src="docs/screenshots/chat-tools.png" alt="Tool calls opened: diffs and test output"></td>
-<td><img src="docs/screenshots/new-chat.png" alt="New chat with the folder, login, model and effort at the top"></td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-### Follow the plan
-Phases and tasks tick off live beside the chat. Questions for you wait on top.
-
-</td>
-<td width="50%" valign="top">
-
-### Review beside the chat
-The changes open next to the conversation. Click a line to comment on it.
-
-</td>
-</tr>
-<tr>
-<td><img src="docs/screenshots/plan-panel.png" alt="A chat with the Plans panel and an open question"></td>
-<td><img src="docs/screenshots/changes.png" alt="The changed files beside the chat"></td>
-</tr>
-</table>
-
-<div align="center">
-
-### Made for the phone, too
-
-<img src="docs/screenshots/phone-strip.png" alt="On the phone: Mission Control, sessions, a chat, the changes" width="100%">
-
-</div>
-
-## Also in the box
-
-<table>
-<tr><td width="33%">🔔 <b>Push</b><br><sub>tap it, land in that chat</sub></td><td width="33%">🎙 <b>Voice</b><br><sub>talk, transcribed on your own server</sub></td><td width="33%">🗂 <b>Code view</b><br><sub>every repo with work in progress: stage, commit, push</sub></td></tr>
-<tr><td width="33%">🌿 <b>Git</b><br><sub>diffs, branches, worktrees</sub></td><td width="33%">👀 <b>Peek</b><br><sub>a panel beside the chat: what changed, any file, edit in place</sub></td><td width="33%">📝 <b>Review tray</b><br><sub>comment on diff lines, send as one message</sub></td></tr>
-<tr><td width="33%">📊 <b>Mission Control</b><br><sub>what is happening now, limits per login, spend by day, week, month, year</sub></td><td width="33%">🔥 <b>System</b><br><sub>CPU, GPU, memory, the processes eating them</sub></td><td width="33%">🌐 <b>Tunnels</b><br><sub><code>localhost:5173</code> reachable from any of your devices</sub></td></tr>
-<tr><td width="33%">🗺 <b>Plans</b><br><sub>agents keep multi-step work outside your repos, you watch it live</sub></td><td width="33%">🔐 <b>Secrets & sudo</b><br><sub>a chat asks on a card; the value never enters the conversation</sub></td><td width="33%">📁 <b>Downloads</b><br><sub>grab what Claude made, from your phone</sub></td></tr>
-<tr><td width="33%">📎 <b>Uploads by project</b><br><sub>one project's files stay out of another's session</sub></td><td width="33%">📜 <b>Agent rules</b><br><sub>three opt-in sets for your <code>CLAUDE.md</code></sub></td><td width="33%">📈 <b>Cost</b><br><sub>what your sessions cost, per day and per model</sub></td></tr>
-</table>
-
-### Bots
-
-A bot is a standing agent with a name, its own chat, memory and settings. Ask one from its chat, or from any other chat or script with `bd-bot <name> "<task>"`; only its answer comes back. Credentials for other providers live in its settings. Teach it by telling it in its chat: "remember ...". See [Bots](docs/guide/bots.md).
-
-One Node process. **Zero npm dependencies.** No accounts, no cloud. Nothing leaves your tailnet.
-
-## Try it
+## Install
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/zbla92/beast-dashboard/main/bootstrap.sh | bash
 ```
 
-It checks what is missing and asks before it installs anything. Then Claude Code opens in your terminal, asks a few short questions, sets the dashboard up and tells you what is still missing. Steps that need your password run in your terminal, each shown first.
+It checks what is missing and asks before it installs anything. Then Claude Code opens in your terminal, asks a few short questions and sets the dashboard up with you.
 
-Or by hand:
+| You need | |
+| --- | --- |
+| A computer that stays on | Linux with systemd, or macOS (beta) |
+| Tools | Node 18+, tmux and git |
+| An agent | [Claude Code](https://claude.com/product/claude-code), signed in. [Codex](docs/guide/codex.md) can be added next to it |
+| For the phone | [Tailscale](https://tailscale.com/download), optional |
+
+<details>
+<summary><strong>Install by hand</strong></summary>
 
 ```bash
 git clone https://github.com/zbla92/beast-dashboard.git ~/beast-dash
 cd ~/beast-dash && ./install.sh
 ```
 
-Open the link it prints. Four steps on the first page do the rest: sign in to Claude, projects folder, first chat, phone.
+On a Mac run `./install-mac.sh` instead, see [macOS](docs/guide/macos.md). Open the link it prints; the first page walks you through the rest. You can also hand [AGENT-SETUP.md](AGENT-SETUP.md) to an agent and let it do the work.
 
-Needs Linux with systemd (or macOS), Node 18+, tmux (used under the hood, you never touch it) and Claude Code; Tailscale to reach it from your devices.
-On a Mac the one command is the same; by hand, run `./install-mac.sh` instead, see [macOS](docs/guide/macos.md).
-**Read [Access](docs/guide/access.md) before you expose it.** Prefer to let an agent set it up? Hand it [AGENT-SETUP.md](AGENT-SETUP.md).
+</details>
 
-To update: `./install.sh --update` (`./install-mac.sh --update` on a Mac) from the folder the dashboard runs from, then reload the page. From 4.2 or older, once: `git pull --ff-only && ./install.sh`.
+<details>
+<summary><strong>Update</strong></summary>
 
-## Learn more
+Run this in the folder the dashboard runs from, then reload the page:
 
-**[The guide](docs/guide/everyday-use.md)**: ten minutes, everything you need every day.
+```bash
+./install.sh --update
+```
 
-[Install](docs/guide/install.md) ·
-[Access](docs/guide/access.md) ·
-[What's new](docs/guide/whats-new.md) ·
-[Reference](docs/guide/README.md#reference), for when you need one detail
+On a Mac it is `./install-mac.sh --update`. From 4.2 or older, once: `git pull --ff-only && ./install.sh`.
 
-<sub>MIT licensed.</sub>
+</details>
+
+Beast Code can run commands on your machine, so **read [Access](docs/guide/access.md) before you open it to other devices.**
+
+## A closer look
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/changes.png" alt="A chat with the diff of the changed files next to it"></td>
+<td width="50%"><img src="docs/screenshots/plan-panel.png" alt="A chat with its plan next to it: finished steps, the running one and an open question"></td>
+</tr>
+<tr>
+<td valign="top"><strong>The diff next to the chat.</strong> Every file the agent touched, line by line, before you commit anything.</td>
+<td valign="top"><strong>The plan next to the chat.</strong> What is done, what is running, and the question that blocks the next step.</td>
+</tr>
+</table>
+
+<p align="center">
+  <img src="docs/screenshots/phone-strip.png" width="100%" alt="Four phone screens: Mission Control, the list of chats, a chat and its changes">
+</p>
+
+Also in the box, all optional: [bots](docs/guide/bots.md) you teach once and ask from any chat, voice input transcribed on your own machine, push notifications, tunnels to your dev servers, and [secrets](docs/guide/secrets.md) that reach a chat without entering the conversation.
+
+## Why I built it
+
+I built a gaming PC for a sim rig. Then work on AI took over, up to 20 hours a day, and there was no time left to drive. The most powerful computer I own was sitting around doing nothing.
+
+So I put it to use. It now runs the databases, backends and frontends I work on, and the agents that write most of the code. I send a prompt from a café, and the heavy work happens at home.
+
+With several agents running at once, terminal tabs stopped being enough. I could not tell which chat had finished and which one was waiting for my approval. I built Beast Code to see all of it in one place.
+
+It is a starting point, not a finished box. Open a chat in the dashboard, describe what you miss, and let an agent build it into your copy.
+
+## Documentation
+
+- [The guide](docs/guide/everyday-use.md): ten minutes, everything you need every day
+- [Install, update, uninstall](docs/guide/install.md)
+- [Access from a phone or another computer](docs/guide/access.md)
+- [Codex logins](docs/guide/codex.md)
+- [Configuration](docs/guide/configuration.md)
+- [How it fits together](docs/guide/architecture.md)
+
+[All docs](docs/guide/README.md) has the full list.
+
+## Contributing
+
+Small, focused fixes are the easiest to merge. For anything bigger, open an [issue](https://github.com/zbla92/beast-dashboard/issues) first. Please don't add npm packages: having none is the point.
+
+```bash
+node --test test/*.test.js
+bin/gate.sh 4999
+```
+
+The first runs the tests. The second boots an isolated copy on a free port and checks every route.
+
+## License
+
+[MIT](LICENSE). Made by TGCode.
