@@ -92,12 +92,20 @@ An agent that hands work to a new session, for example in another repo, starts i
 bd-chat new --cwd ~/dev/org/repo "Continue the plan: plan show, then T2"
 bd-chat new --account company -  < first-message.txt
 bd-chat new --empty
+bd-chat new --notify "Fix the failing test"
 ```
 
 It asks the running dashboard to start the chat (`POST /api/chat-new` on `127.0.0.1`), so it is a chat in the UI
 like one you started. The folder defaults to the current one and must be inside `devRoot` or a project, and not in `.pasted`. The account
 defaults to the login the shell runs under (`CLAUDE_CONFIG_DIR`). The port comes from `BEAST_DASH_PORT`, which every
 session the dashboard starts has. `./install.sh` links the command into `~/.local/bin`, and `--remove` takes it out.
+
+With `--notify` the chat that ran the command hears how it ended. When the new chat's first run is over, including the
+background work it waits on, the caller gets one queued message: the chat's name, the outcome (done, failed, stopped by
+the user or chat closed) and its last answer, cut to 1,500 characters. The message says it comes from the dashboard and
+not from you, and the chat shows it as an event line. The dashboard works out the calling chat itself, so `--notify`
+needs a chat it runs, on Linux, and a first message (not `--empty`). The wait survives a restart of the dashboard and is
+dropped after 24 hours. A caller that was closed in the meantime, or a bot, gets nothing.
 
 To hand a task to a [bot](bots.md) and get back only its answer, use `bd-bot` (`bd-ask` is its older name):
 

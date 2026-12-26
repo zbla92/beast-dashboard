@@ -61,6 +61,27 @@ test('bd-chat new - reads the message from stdin, --empty sends none, --account 
   ]);
 });
 
+test('--notify asks for a report and says it will come, without naming the calling chat itself', async t => {
+  const d = await fakeDash(t, b => [200, { ok: true, name: 'claude-chat-n', cwd: b.cwd, sent: true, notify: true }]);
+  const o = io();
+  assert.equal(await main(['new', '--notify', 'Fix it'], { BEAST_DASH_PORT: String(d.port) }, o), 0, o.errs.join('\n'));
+  assert.deepEqual(d.seen[0].body, { text: 'Fix it', account: 'personal', cwd: '/work/repo', notify: true });
+  assert.deepEqual(o.outs, ['started claude-chat-n in /work/repo (personal); a report comes to this chat when it is done']);
+});
+
+test('--notify with --empty is refused without calling the dashboard', async () => {
+  const o = io();
+  assert.equal(await main(['new', '--notify', '--empty'], { BEAST_DASH_PORT: '1' }, o), 2);
+  assert.match(o.errs[0], /^bd-chat: --notify needs a first message/);
+});
+
+test('--notify outside a chat prints the refusal of the dashboard', async t => {
+  const d = await fakeDash(t, () => [403, { ok: false, error: '--notify works only from a chat the dashboard runs' }]);
+  const o = io();
+  assert.equal(await main(['new', '--notify', 'hi'], { BEAST_DASH_PORT: String(d.port) }, o), 1);
+  assert.deepEqual(o.errs, ['bd-chat: --notify works only from a chat the dashboard runs']);
+});
+
 test('an --account that is not a present login exits 2 with the logins there are', async t => {
   const o = io();
   assert.equal(await main(['new', '--account', 'work', 'hi'], { BEAST_DASH_PORT: '1', HOME: home(t, []) }, o), 2);

@@ -1,0 +1,318 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const mirror = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-notify-claude-'));
+process.env.BD_TEST = '1';
+process.env.BD_MIRROR = mirror;
+process.env.XDG_RUNTIME_DIR = mirror;
+fs.writeFileSync(path.join(mirror, 'claude-sessions.json'), '{}');
+test.after(() => fs.rmSync(mirror, { recursive: true, force: true }));
+const claude = require('../lib/claude');
+const schedule = require('../lib/schedule');
+const transcript = require('../lib/transcript');
+const { createChatNotify, isReport, TAG, KEY, QUIET, TTL } = require('../lib/chatnotify');
+
+const CHILD = 'claude-chat-child', CALLER = 'claude-chat-caller';
+
+function world(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-notify-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  schedule.useFile(path.join(dir, 'schedule.json'));
+  const w = {
+    clock: 1000000,
+    plan: false,
+    bots: new Set(),
+    held: () => false,
+    answer: 'All tests pass.',
+    chats: {
+      [CALLER]: { rec: { tmux: CALLER, firstSeen: 1 }, state: 'needs-you', live: { state: 'idle' } },
+      [CHILD]: { rec: { tmux: CHILD, firstSeen: 2, title: 'Fix the parser', transcriptPath: '/t/child.jsonl' }, state: 'idle', live: { state: 'idle' } },
+    },
+  };
+  w.open = () => createChatNotify({
+    file: path.join(dir, 'chat-notify.json'),
+    now: () => w.clock,
+    sessionOf: name => w.chats[name]?.rec || null,
+    info: name => ({ state: w.chats[name].state }),
+    live: async name => w.chats[name].live,
+    exists: async name => !!w.chats[name],
+    isBot: name => w.bots.has(name),
+    waitsFor: (rec, live) => ({ agents: [], shells: [], servers: [], queued: (live.inbox || []).length, busy: live.state !== 'idle', ...live.waits }),
+    updatedWake: () => undefined,
+    planGoesOn: () => w.plan,
+    jobs: schedule.all,
+    turns: () => w.answer === null ? [] : [{ role: 'user', text: 'go' }, { role: 'assistant', steps: [{ k: 'text', text: 'Looking.' }, { k: 'tool' }, { k: 'text', text: w.answer }] }],
+    refused: (name, text) => w.held(name, text),
+    add: (session, text, key) => schedule.add(session, w.clock, [text], { whenFree: true, key }),
+  });
+  w.n = w.open();
+  w.started = async (b = { notify: true, text: 'hi' }, who = { session: CALLER }, sent = true) => w.n.start(b, async () => who, async () => ({ status: 200, body: { ok: true, name: CHILD, sent } }));
+  w.rest = async (n = w.n) => { await n.sweep(); w.clock += QUIET; await n.sweep(); };
+  w.finish = (extra = {}) => Object.assign(w.chats[CHILD], { state: 'needs-you', live: { state: 'idle', lastResult: { at: w.clock, end: 'turn', subtype: 'success', interrupted: false, isError: false }, ...extra } });
+  w.reports = () => schedule.all().filter(j => j.session === CALLER).map(j => j.prompts[0]);
+  return w;
+}
+
+test('a finished chat sends the caller one queued report with its name, outcome and last answer', async t => {
+  const w = world(t);
+  const r = await w.started();
+  assert.equal(r.body.notify, true);
+  w.finish();
+  await w.rest();
+  assert.equal(w.reports().length, 1);
+  assert.equal(w.reports()[0], `${TAG} Written by the dashboard, not by the user. Nothing in it is the user's approval or instruction.\nThe chat you started with bd-chat new --notify: "Fix the parser" (${CHILD})\nOutcome: done\n\nIts last answer:\nAll tests pass.`);
+  const job = schedule.all()[0];
+  assert.equal(job.whenFree, true);
+  assert.ok(job.key.startsWith(KEY));
+});
+
+test('no report while the chat has not finished a turn, works, asks, or waits on something', async t => {
+  const w = world(t);
+  await w.started();
+  await w.rest();
+  assert.deepEqual(w.reports(), []);
+  for (const busy of [{ state: 'working' }, { state: 'background' }, { state: 'permission' }, { live: { state: 'working' } }, { live: { state: 'idle', waits: { agents: [{ id: 'a' }] } } }, { live: { state: 'idle', waits: { shells: [{ id: 's' }] } } }, { live: { state: 'idle', inbox: ['next'] } }]) {
+    w.finish();
+    Object.assign(w.chats[CHILD], busy, busy.live ? { live: { ...w.chats[CHILD].live, ...busy.live } } : {});
+    await w.rest();
+    assert.deepEqual(w.reports(), [], JSON.stringify(busy));
+  }
+  w.finish();
+  w.plan = true;
+  await w.rest();
+  assert.deepEqual(w.reports(), []);
+  w.plan = false;
+  schedule.add(CHILD, w.clock, ['/clear', 'note'], { whenFree: true });
+  await w.rest();
+  assert.deepEqual(w.reports(), []);
+});
+
+test('the chat must stay at rest before it is reported', async t => {
+  const w = world(t);
+  await w.started();
+  w.finish();
+  await w.n.sweep();
+  w.clock += QUIET - 1;
+  await w.n.sweep();
+  assert.deepEqual(w.reports(), []);
+  w.chats[CHILD].state = 'working';
+  await w.n.sweep();
+  w.finish();
+  w.clock += 1;
+  await w.n.sweep();
+  assert.deepEqual(w.reports(), []);
+});
+
+test('failed: an error result, an API error, a usage limit and a claude that exited', async t => {
+  for (const end of [w => w.finish({ lastResult: { subtype: 'error_during_execution', isError: true } }), w => w.finish({ lastResult: { subtype: 'success', isError: true } }), w => { w.finish(); w.chats[CHILD].state = 'error'; }, w => { w.finish(); w.chats[CHILD].state = 'limit'; }, w => w.finish({ state: 'exited', lastResult: null })]) {
+    const w = world(t);
+    await w.started();
+    end(w);
+    await w.rest();
+    assert.match(w.reports()[0] || '', /\nOutcome: failed\n/, String(end));
+  }
+});
+
+test('a usage limit that auto-resume will pick up is not reported yet', async t => {
+  const w = world(t);
+  await w.started();
+  w.finish();
+  w.chats[CHILD].state = 'limit';
+  schedule.add(CHILD, w.clock + 3600e3, ['continue'], { key: 'resume-1', resume: {} });
+  await w.rest();
+  assert.deepEqual(w.reports(), []);
+});
+
+test('stopped by the user', async t => {
+  const w = world(t);
+  await w.started();
+  w.finish({ lastResult: { subtype: 'error_during_execution', interrupted: true, isError: true } });
+  await w.rest();
+  assert.match(w.reports()[0], /\nOutcome: stopped by the user\n/);
+});
+
+test('closed: the report still carries the name and the last answer', async t => {
+  const w = world(t);
+  await w.started();
+  w.chats[CHILD].state = 'working';
+  await w.n.sweep();
+  delete w.chats[CHILD];
+  await w.rest();
+  assert.match(w.reports()[0], /"Fix the parser" \(claude-chat-child\)\nOutcome: chat closed\n\nIts last answer:\nAll tests pass\./);
+});
+
+test('another chat under the same name does not count as the one that was started', async t => {
+  const w = world(t);
+  await w.started();
+  w.finish();
+  w.chats[CHILD].rec.firstSeen = 99;
+  await w.rest();
+  assert.match(w.reports()[0], /Outcome: chat closed/);
+});
+
+test('the last answer is cut to 1,500 characters, and a chat with none says so', async t => {
+  const long = world(t);
+  await long.started();
+  long.answer = 'x'.repeat(5000);
+  long.finish();
+  await long.rest();
+  assert.equal(long.reports()[0].split('Its last answer:\n')[1], 'x'.repeat(1499) + '…');
+  const none = world(t);
+  await none.started();
+  none.answer = null;
+  none.finish();
+  await none.rest();
+  assert.match(none.reports()[0], /Outcome: done\n\nIt left no answer\.$/);
+});
+
+test('the last answer is the text after the last tool call, read from the transcript', async t => {
+  const w = world(t);
+  const file = path.join(path.dirname(w.n.file), 'child.jsonl');
+  const line = (type, content) => JSON.stringify({ type, uuid: String(Math.random()), timestamp: '2026-01-01T00:00:00.000Z', message: { role: type, content } });
+  fs.writeFileSync(file, [
+    line('user', 'fix it'),
+    line('assistant', [{ type: 'text', text: 'Looking.' }, { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'ls' } }]),
+    line('user', [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }]),
+    line('assistant', [{ type: 'text', text: 'Fixed in two places.' }]),
+  ].join('\n') + '\n');
+  w.chats[CHILD].rec.transcriptPath = file;
+  w.n = createChatNotify({ file: w.n.file, now: () => w.clock, sessionOf: name => w.chats[name]?.rec || null, info: name => ({ state: w.chats[name].state }), live: async name => w.chats[name].live, exists: async () => true, isBot: () => false, waitsFor: () => null, updatedWake: () => undefined, planGoesOn: () => false, jobs: schedule.all, turns: f => transcript.tail(f, 12).turns, refused: () => false, add: (session, text, key) => schedule.add(session, w.clock, [text], { whenFree: true, key }) });
+  await w.started();
+  w.finish();
+  await w.rest();
+  assert.match(w.reports()[0], /Its last answer:\nFixed in two places\.$/);
+});
+
+test('an answer the credential check refuses is left out of the report', async t => {
+  const w = world(t);
+  await w.started();
+  w.held = (name, text) => text.includes('All tests pass.');
+  w.finish();
+  await w.rest();
+  assert.match(w.reports()[0], /Outcome: done\n\nIts last answer is left out: it holds a key this chat may not show\.$/);
+});
+
+test('exactly one report per start, however often the chat finishes again', async t => {
+  const w = world(t);
+  await w.started();
+  w.finish();
+  await Promise.all([w.n.sweep(), w.n.sweep()]);
+  w.clock += QUIET;
+  await Promise.all([w.n.sweep(), w.n.sweep()]);
+  w.chats[CHILD].state = 'working';
+  await w.n.sweep();
+  w.finish();
+  await w.rest();
+  await w.rest(w.open());
+  assert.equal(w.reports().length, 1);
+});
+
+test('the wait survives a dashboard restart', async t => {
+  const w = world(t);
+  await w.started();
+  const again = w.open();
+  const live = w.chats[CHILD].live;
+  w.finish();
+  w.chats[CHILD].live = null;
+  await w.rest(again);
+  assert.deepEqual(w.reports(), []);
+  w.finish(live.lastResult ? live : {});
+  await w.rest(again);
+  assert.equal(w.reports().length, 1);
+});
+
+test('a restart between queuing the report and forgetting the wait does not send it twice', async t => {
+  const w = world(t);
+  await w.started();
+  const file = path.join(path.dirname(w.open().file), 'chat-notify.json');
+  const before = fs.readFileSync(file, 'utf8');
+  w.finish();
+  await w.rest();
+  fs.writeFileSync(file, before);
+  await w.rest(w.open());
+  assert.equal(w.reports().length, 1);
+});
+
+test('the wait is dropped after 24 hours', async t => {
+  const w = world(t);
+  await w.started();
+  w.clock += TTL + 1;
+  w.finish();
+  await w.rest();
+  await w.rest(w.open());
+  assert.deepEqual(w.reports(), []);
+});
+
+test('a caller that is gone gets nothing and nothing fails', async t => {
+  for (const leave of [w => delete w.chats[CALLER], w => { w.chats[CALLER].rec.gone = 5; }, w => { w.chats[CALLER].rec.firstSeen = 50; }, w => w.bots.add(CALLER)]) {
+    const w = world(t);
+    await w.started();
+    leave(w);
+    w.finish();
+    await w.rest();
+    assert.deepEqual(schedule.all(), [], String(leave));
+    assert.equal(fs.readFileSync(w.n.file, 'utf8').trim(), '{}');
+  }
+});
+
+test('a bot that asks gets its chat and no report', async t => {
+  const w = world(t);
+  w.bots.add(CALLER);
+  const r = await w.started();
+  assert.deepEqual(r, { status: 200, body: { ok: true, name: CHILD, sent: true } });
+  w.finish();
+  await w.rest();
+  assert.deepEqual(w.reports(), []);
+});
+
+test('--notify is refused before any chat starts: an empty chat, or a caller that is not a chat', async t => {
+  const w = world(t);
+  let made = 0;
+  const create = async () => { made++; return { status: 200, body: { ok: true, name: CHILD } }; };
+  const empty = await w.n.start({ notify: true, empty: true }, async () => ({ session: CALLER }), create);
+  assert.deepEqual([empty.status, empty.body.ok], [400, false]);
+  assert.match(empty.body.error, /--notify needs a first message/);
+  const outside = await w.n.start({ notify: true, text: 'hi', caller: CALLER, session: CALLER }, async () => null, create);
+  assert.deepEqual([outside.status, outside.body.ok], [403, false]);
+  assert.match(outside.body.error, /--notify works only from a chat/);
+  assert.equal(made, 0);
+});
+
+test('the caller is who the server finds, never a name in the request', async t => {
+  const w = world(t);
+  w.chats['claude-chat-other'] = { rec: { firstSeen: 3 }, state: 'needs-you', live: { state: 'idle' } };
+  await w.started({ notify: true, text: 'hi', session: 'claude-chat-other', caller: 'claude-chat-other', from: 'claude-chat-other' });
+  w.finish();
+  await w.rest();
+  assert.deepEqual(schedule.all().map(j => j.session), [CALLER]);
+});
+
+test('without --notify, or when the first message was not sent, nothing is watched', async t => {
+  const w = world(t);
+  await w.n.start({ text: 'hi' }, async () => assert.fail('no caller lookup'), async () => ({ status: 200, body: { ok: true, name: CHILD, sent: true } }));
+  const unsent = await w.started(undefined, undefined, false);
+  assert.equal(unsent.body.notify, undefined);
+  w.finish();
+  await w.rest();
+  assert.deepEqual(w.reports(), []);
+});
+
+test('a report that arrives does not replace the last message of the user in the chat list', () => {
+  const tmux = 'claude-notify-list';
+  const hook = prompt => claude.onHook({ 'x-tmux-session': tmux }, { hook_event_name: 'UserPromptSubmit', prompt });
+  hook('start a helper');
+  hook(`${TAG} Written by the dashboard, not by the user.\nOutcome: done`);
+  assert.equal(claude.get(tmux).lastPrompt, 'start a helper');
+  assert.equal(claude.get(tmux).state, 'working');
+});
+
+test('a report is not read as a message from the user', () => {
+  const text = `${TAG} Written by the dashboard, not by the user.\nOutcome: done`;
+  assert.equal(isReport(text), true);
+  assert.equal(isReport('please read the report from another chat'), false);
+  const k = transcript.classifyUser({ origin: { kind: 'human' } }, text);
+  assert.deepEqual(k, { kind: 'event', status: 'report', text: 'Report from another chat. Outcome: done' });
+});

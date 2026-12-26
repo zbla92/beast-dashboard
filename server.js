@@ -40,6 +40,7 @@ const history = require('./lib/history');
 const guess = require('./lib/guess');
 const icons = require('./lib/icons');
 const schedule = require('./lib/schedule');
+const chatnotify = require('./lib/chatnotify');
 const autoresume = require('./lib/autoresume');
 const planAuto = require('./lib/planauto');
 const windowstart = require('./lib/windowstart');
@@ -543,6 +544,7 @@ async function runSchedule() {
   const done = await schedule.run(busy, sessionSend, exists, allow);
   for (const j of done) {
     if ((j.whenFree || j.resume) && j.state === 'done') continue;   // the session's own "done" push already covers it
+    if (j.key?.startsWith(chatnotify.KEY) && j.error === 'session gone') continue;
     const ok = j.state === 'done'; const who = j.session.replace(/^claude-/, '').replace(nameSuffix(), ''); const at = Date.now(); const opened = j.session;
     if (pushAllowed('done', j.session)) pushOrHold('sched-' + j.id, { who, session: j.session, kind: 'done', push: { title: `${who} · scheduled ${ok ? 'done' : 'failed'}`, body: oneLine(ok ? j.prompts[0] : (j.error || ''), 80), url: `/?term=${encodeURIComponent(opened)}`, tag: 'sched-' + j.id }, check: { type: 'seen', session: opened, at } }); }
   if (done.length) setTimeout(tick, 200);
@@ -774,6 +776,13 @@ headless.onEvent(eventlog.runnerEvents(headless.live));
 claude.onChange((ev, r) => { if (settle.onChange(ev, r)) pushState(true); });
 const rosterWatch = createRosterWatch();
 const updatedWake = new Map();
+const chatNotify = chatnotify.createChatNotify({
+  sessionOf: claude.get, info: claude.info, live: headless.status, exists: actions.sessionExists, isBot: isBotSession, waitsFor, planGoesOn, jobs: schedule.all,
+  updatedWake: name => updatedWake.get(name),
+  turns: file => transcript.tail(file, 12).turns,
+  refused: (name, text) => !!credentialRefusal(name, [text]),
+  add: (session, text, key) => { schedule.add(session, Date.now(), [text], { whenFree: true, key }); pushState(true); },
+});
 const LONG_TURN = 120000;
 function doneVerdict(name, since, owed) {
   const r = claude.get(name);
@@ -1631,7 +1640,7 @@ async function api(req, res, url, device) {
       setTimeout(tick, 300); setTimeout(tick, 2500);
       return json(res, r.ok ? 200 : 500, { ...r, targets: job.targets, prompt: job.prompt });
     }
-    case 'chat-new': { const r = await newChat(b); return json(res, r.status, r.body); }
+    case 'chat-new': { const r = await chatNotify.start(b, () => secrets.caller(req), () => newChat(b)); return json(res, r.status, r.body); }
     case 'claude-settle': {
       const name = String(b.session || '');
       if (!claude.get(name) && !snapshot?.sessions?.some(s => s.name === name)) return json(res, 404, { ok: false, error: 'unknown session' });
@@ -1926,6 +1935,7 @@ async function bindTailnet(port) {
     limits.start(() => pushState(false));   // plan limits (5 h / 7 d / Fable) per account, every minute
     analytics.start();
     setInterval(() => runSchedule().catch(e => console.error('schedule', e)), 5000);
+    setInterval(() => chatNotify.sweep().catch(e => console.error('chat notify', e)), 5000);
     setInterval(() => dailySummary().catch(e => console.error('daily', e)), 60000);   // scheduled prompts: own clock, not tied to the (slow when unwatched) tick
     setInterval(() => idleStop.sweep(snapshot).then(stopped => { if (stopped.length) setTimeout(tick, 500); }).catch(e => console.error('idle-stop', e)), idlestop.EVERY);
   }
