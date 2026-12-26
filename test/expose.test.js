@@ -1,5 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const expose = require('../lib/expose');
 const { plan } = expose;
 
@@ -55,6 +58,23 @@ test('ours without an ip accepts only tailnet binds forwarding to the same loopb
   assert.ok(expose.ours({ port: 3000, bind: '100.64.1.2', target: '127.0.0.1:3000' }, null));
   assert.ok(!expose.ours({ port: 5433, bind: '127.0.0.1', target: '10.0.0.9:5432' }, null));
   assert.ok(!expose.ours({ port: 3000, bind: '192.168.1.5', target: '127.0.0.1:3000' }, null));
+});
+
+test('the address for a phone is one that tailscale serves over https, not one it serves over http', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-serve-')), PATH = process.env.PATH;
+  t.after(() => { process.env.PATH = PATH; fs.rmSync(dir, { recursive: true, force: true }); });
+  process.env.PATH = dir + ':' + PATH;
+  const web = (...ports) => Object.fromEntries(ports.map(p => [`box.tail1.ts.net:${p}`, { Handlers: { '/': { Proxy: 'http://127.0.0.1:8787' } } }]));
+  const http = { HTTP: true }, https = { HTTPS: true };
+  for (const [status, address] of [
+    [{ TCP: { 80: http }, Web: web(80) }, null],
+    [{ TCP: { 80: http, 8443: https }, Web: web(80, 8443) }, 'https://box.tail1.ts.net:8443'],
+    [{ TCP: { 80: http, 443: https }, Web: web(80, 443) }, 'https://box.tail1.ts.net'],
+    [{ Web: web(443) }, null], [{}, null],
+  ]) {
+    fs.writeFileSync(path.join(dir, 'tailscale'), `#!/bin/sh\necho '${JSON.stringify(status)}'\n`, { mode: 0o755 });
+    assert.strictEqual(await expose.httpsAddress(8787), address, JSON.stringify(status.TCP));
+  }
 });
 
 test('the Node inspector port is not auto-forwarded and a bad exposeDeny value is ignored', () => {

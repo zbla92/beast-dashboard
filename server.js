@@ -1148,7 +1148,7 @@ async function pairApi(req, res, parts, device) {
   if (route === 'GET ') return json(res, 200, { mode: pairing.mode(), paired: !!device });
   if (route === 'GET devices') {
     const withPush = new Set(push.devices().map(d => d.device));
-    return json(res, 200, { mode: pairing.mode(), me: device?.id || null, devices: pairing.devices().map(d => ({ ...d, push: withPush.has(d.id) })), callers: pairing.unpaired(), loosePush: push.devices().filter(d => !d.device).length });
+    return json(res, 200, { mode: pairing.mode(), me: device?.id || null, devices: pairing.devices().map(d => ({ ...d, push: withPush.has(d.id) })), callers: pairing.unpaired(), codeUntil: pairing.codeUntil(), loosePush: push.devices().filter(d => !d.device).length });
   }
   if (req.method !== 'POST') return json(res, 404, { error: 'not found' });
   const b = await body(req, 1e4);
@@ -1159,8 +1159,8 @@ async function pairApi(req, res, parts, device) {
     res.setHeader('set-cookie', cookieOf(req, r.token));
     return json(res, 200, { ok: true, id: r.id });
   }
-  if (!device) return json(res, 403, { error: 'Only a paired device, or bin/bd-pair on the machine, can do this' });
-  if (route === 'POST code') return json(res, 200, pairing.newCode());
+  if (!device && !(route === 'POST code' && pairing.mode() === 'off')) return json(res, 403, { error: 'Only a paired device, or bin/bd-pair on the machine, can do this' });
+  if (route === 'POST code') return json(res, 200, { ...pairing.newCode(), address: await expose.httpsAddress(settings.get().port) });
   if (route === 'POST remove') {
     if (!pairing.remove(b?.id)) return json(res, 404, { error: 'unknown device' });
     eventlog.log('device-removed', { id: b.id });

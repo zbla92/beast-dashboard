@@ -9,7 +9,20 @@
 .pr-shown { font-family: var(--mono); font-size: var(--fs-lg); letter-spacing: .08em; user-select: all; }
 .pr-row .sr-c { width: 280px; }
 .pr-row .pr-form { width: 100%; }
+.modal .box.pr-panel { width: min(400px, 94vw); background: linear-gradient(var(--panel), var(--panel)), var(--bg); max-height: 92vh; max-height: 92dvh; overflow-y: auto; }
+.pr-body { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); margin-top: var(--sp-4); }
+.pr-qr { width: min(260px, 100%); overflow: hidden; border-radius: var(--r); }
+.pr-qr svg { display: block; width: 100%; height: auto; }
+.pr-say { margin: 0; color: var(--muted); font-size: var(--fs-sm); text-align: center; text-wrap: pretty; }
+.pr-left { font-variant-numeric: tabular-nums; }
+.pr-copy { display: flex; align-items: center; gap: var(--sp-3); width: 100%; }
+.pr-copy .pr-k { flex: none; width: 56px; color: var(--muted); font-size: var(--fs-sm); }
+.pr-copy .pr-shown { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pr-copy .pr-url { font-size: var(--fs-sm); letter-spacing: 0; }
+.pr-copy .btn { flex: none; }
 @media (max-width: 900px) {
+  .modal .box.pr-panel { width: 100vw; }
+  .pr-body .btn { min-height: 44px; }
   .sr.pr-row { flex-direction: column; align-items: stretch; }
   .pr-row .sr-l { flex: none; }
   .pr-row .sr-c { width: 100%; }

@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
+const http = require('node:http');
 const net = require('node:net');
 const path = require('node:path');
 const { spawn, execFile } = require('node:child_process');
@@ -37,6 +38,18 @@ test('nothing is asked before the first device, then only noted, then refused', 
   assert.strictEqual(asked(p, { ...bearer('A'.repeat(43)), cookie: `bd_device=${d.token}` }).ok, false, 'a wrong header does not fall back to the cookie');
   assert.ok(p.remove(d.id));
   assert.deepStrictEqual([p.mode(), asked(p, bearer(d.token)).ok], ['on', false], 'still closed without a device');
+  assert.strictEqual(asked(p, {}, '/api/pair/code', 'POST').ok, false, 'and nobody gets a code');
+});
+
+test('the panel can tell whether its code still works', t => {
+  const { p, clock } = unit(t);
+  assert.strictEqual(p.codeUntil(), null);
+  const first = p.newCode();
+  assert.deepStrictEqual([p.codeUntil(), first.lastsMs], [first.expiresAt, 5 * 60e3]);
+  clock.t += 1000;
+  assert.notStrictEqual(p.newCode().expiresAt, first.expiresAt);
+  paired(p); assert.strictEqual(p.codeUntil(), null, 'used');
+  p.newCode(); clock.t += 5 * 60e3; assert.strictEqual(p.codeUntil(), null, 'too old');
 });
 
 test('a code works once, for five minutes, and a new one replaces the old one', t => {
@@ -56,6 +69,31 @@ test('a device that is removed cannot come back with a code it made before', t =
   const d = paired(p), { code } = p.newCode();
   p.remove(d.id);
   assert.strictEqual(p.pair({ code }).ok, false);
+});
+
+test('a code made while nothing is paired is dead once something is, whoever made it and whatever happens to the file', t => {
+  const { p } = unit(t);
+  const early = p.newCode().code, other = p.newCode().code;
+  assert.deepStrictEqual([p.pair({ code: early }).ok, p.pair({ code: other }).ok, p.pair({ code: other }).ok, p.codeUntil()], [false, true, false, null], 'two callers: the newer code wins, once');
+  p.setRequire(true);
+  for (const code of [early, other]) assert.strictEqual(p.pair({ code }).ok, false);
+
+  const q = unit(t).p, stranger = q.newCode().code, machine = q.newCode().code;
+  assert.deepStrictEqual([q.pair({ code: stranger }).ok, q.pair({ code: machine }).ok, q.pair({ code: stranger }).ok], [false, true, false]);
+  q.remove(q.devices()[0].id);
+  assert.deepStrictEqual([q.mode(), q.pair({ code: stranger }).ok, q.pair({ code: machine }).ok], ['off', false, false], 'nor when nothing is paired again');
+
+  const u = unit(t), { code } = u.p.newCode();
+  fs.writeFileSync(u.file, '{"devices": [');
+  const again = u.make();
+  assert.deepStrictEqual([again.mode(), again.codeUntil(), again.pair({ code }).ok], ['on', null, false], 'a restart on a broken file');
+
+  const v = unit(t), kept = v.p.newCode().code;
+  fs.mkdirSync(v.file);
+  assert.throws(() => v.p.pair({ code: kept }));
+  assert.deepStrictEqual([v.p.mode(), v.p.devices()], ['off', []], 'a device that could not be saved is not paired');
+  fs.rmdirSync(v.file);
+  assert.deepStrictEqual([v.p.pair({ code: kept }).ok, v.p.pair({ code: kept }).ok, v.p.mode()], [true, false, 'warn']);
 });
 
 test('the local key works only from the machine itself, and goes only to a port its own user holds', t => {
@@ -98,7 +136,7 @@ test('a broken device file lets nobody in but the machine itself', t => {
     const { file, tokenFile, make } = unit(t);
     fs.writeFileSync(file, broken);
     const p = make();
-    assert.deepStrictEqual([p.mode(), asked(p, {}).ok], ['on', false], broken);
+    assert.deepStrictEqual([p.mode(), asked(p, {}).ok, asked(p, {}, '/api/pair/code', 'POST').ok], ['on', false, false], broken);
     assert.strictEqual(asked(p, bearer(fs.readFileSync(tokenFile, 'utf8').trim())).ok, true);
     const d = paired(p);
     assert.deepStrictEqual([d.ok, p.mode(), make().mode()], [true, 'on', 'on'], broken);
@@ -130,9 +168,12 @@ test('a running dashboard: every route, removing a device, being locked out and 
   for (const d of [path.join(home, 'dev'), bin, run, path.join(app, 'state')]) fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(bin, 'tmux'), '#!/bin/sh\ncase "$1" in display-message) echo claude-x;; esac\nexit 0\n', { mode: 0o755 });
   const port = await freePort(), base = `http://127.0.0.1:${port}`;
+  fs.writeFileSync(path.join(bin, 'tailscale'), `#!/bin/sh\n[ "$1" = serve ] && echo '${JSON.stringify({ TCP: { 443: { HTTPS: true } }, Web: { 'box.tail1.ts.net:443': { Handlers: { '/': { Proxy: base } } } } })}'\nexit 0\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(app, 'state', 'settings.json'), JSON.stringify({ port, autoExpose: false, devRoot: path.join(home, 'dev') }));
   const env = { ...process.env, BD_TEST: '1', HOME: home, XDG_RUNTIME_DIR: run, PATH: bin + ':' + process.env.PATH, BEAST_DASH_PORT: String(port) };
-  const proc = spawn('node', ['server.js'], { cwd: app, env, stdio: 'ignore' });
+  const proc = spawn('node', ['server.js'], { cwd: app, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let said = '';
+  for (const out of [proc.stdout, proc.stderr]) out.on('data', d => { said += d; });
   t.after(() => { proc.kill('SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true }); });
   await until('boot', () => fetch(`${base}/api/version`).then(r => r.ok, () => false));
 
@@ -146,13 +187,46 @@ test('a running dashboard: every route, removing a device, being locked out and 
   };
   const post = (route, body, headers) => call('POST', route, headers, JSON.stringify(body));
   const tool = (name, ...args) => new Promise(resolve => execFile(path.join(app, 'bin', name), args, { env, cwd: home }, (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stdout, stderr })));
-  const codeOf = async () => { const r = await tool('bd-pair'); assert.strictEqual(r.code, 0, r.stderr); return r.stdout.split('\n')[0]; };
+  const codes = [];
+  const codeOf = async () => { const r = await tool('bd-pair'); assert.strictEqual(r.code, 0, r.stderr); codes.push(r.stdout.split('\n')[0]); return codes.at(-1); };
   const pairNow = async label => { const r = await post('pair', { code: await codeOf(), label }); assert.strictEqual(r.status, 200); return { id: r.body.id, cookie: r.cookie.split(';')[0], token: r.cookie.split(';')[0].split('=')[1], body: r.body }; };
 
   assert.deepStrictEqual((await call('GET', 'pair')).body, { mode: 'off', paired: false });
   assert.strictEqual((await call('GET', 'state')).status, 200);
-  assert.strictEqual((await post('pair/code', {})).status, 403, 'a code comes only from a paired device or the machine');
+  for (const route of ['pair/remove', 'pair/require']) assert.strictEqual((await post(route, { on: true, id: 'x' })).status, 403, route);
+  const firstCode = async () => { const r = await post('pair/code', {}); assert.strictEqual(r.status, 200); codes.push(r.body.code); return r.body.code; };
+  const lost = await firstCode(), used = await firstCode();
+  const slow = http.request(`${base}/api/pair/code`, { method: 'POST', headers: { 'content-type': 'application/json' } });
+  const late = new Promise((resolve, reject) => slow.on('response', r => { r.resume(); resolve(r.statusCode); }).on('error', reject));
+  await new Promise(resolve => slow.write('{', resolve));
+  await call('GET', 'pair');
+  const both = await Promise.all([lost, used].map(code => post('pair', { code, label: 'First' })));
+  assert.deepStrictEqual(both.map(r => r.status), [400, 200], 'of two callers one gets in');
+  slow.end('}');
+  assert.strictEqual(await late, 403, 'the mode counts when the code is made, not when the request came');
+  const first = { cookie: both[1].cookie.split(';')[0] };
+  const refused = await post('pair/code', {});
+  assert.deepStrictEqual([refused.status, refused.body.code, (await call('GET', 'pair')).body.mode], [403, undefined, 'warn'], 'with one device paired a stranger gets no code');
+  assert.deepStrictEqual(await Promise.all([lost, used].map(async code => (await post('pair', { code })).status)), [400, 400]);
+  assert.strictEqual((await post('pair/require', { on: true }, first)).body.mode, 'on');
+  assert.deepStrictEqual([(await post('pair/code', {})).status, (await call('GET', 'state')).status, (await call('GET', 'pair/devices', first)).body.devices.length], [401, 401, 1], 'so nothing of a stranger is left when refusing goes on');
+  await post('pair/require', { on: false }, first);
+  const stale = (await post('pair/code', {}, first)).body.code; codes.push(stale);
+  assert.strictEqual((await post('pair/remove', { id: both[1].body.id }, first)).status, 200);
+  assert.deepStrictEqual([(await call('GET', 'pair')).body.mode, (await post('pair', { code: stale })).status], ['off', 400]);
+  await firstCode();
+  const raw = headers => new Promise((resolve, reject) => http.request(`${base}/api/pair/code`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers } }, r => { let text = ''; r.on('data', d => { text += d; }); r.on('end', () => resolve([r.statusCode, /[2-9A-Z]{4}-[2-9A-Z]{4}/.test(text)])); }).on('error', reject).end('{}'));
+  const strangers = async (mode, own) => {
+    assert.strictEqual((await call('GET', 'pair')).body.mode, mode);
+    assert.deepStrictEqual(await raw(own), [200, true], mode);
+    for (const other of [{ origin: 'https://evil.example' }, { origin: 'null' }, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, { host: 'evil.example' }, { host: 'evil.example', origin: 'http://evil.example' }, { 'tailscale-funnel-request': '?1' }]) assert.deepStrictEqual(await raw({ ...own, ...other }), [403, false], `${mode} ${JSON.stringify(other)}`);
+  };
+  await strangers('off', {});
+  await strangers('off', bearer(fs.readFileSync(path.join(app, 'state', 'local-token'), 'utf8').trim()));
   const phone = await pairNow('Phone'), laptop = await pairNow('Laptop');
+  await strangers('warn', { cookie: phone.cookie });
+  const shown = (await post('pair/code', {}, { cookie: phone.cookie })).body;
+  assert.deepStrictEqual([shown.address, (await call('GET', 'pair/devices', { cookie: phone.cookie })).body.codeUntil], ['https://box.tail1.ts.net', shown.expiresAt]);
   assert.ok(!phone.body.token, 'a browser never sees its token');
   assert.strictEqual((await call('GET', 'state')).status, 200, 'still only a warning');
   for (const route of ['pair/code', 'pair/remove', 'pair/require']) assert.strictEqual((await post(route, { on: true, id: phone.id })).status, 403, route);
@@ -204,6 +278,7 @@ test('a running dashboard: every route, removing a device, being locked out and 
 
   assert.strictEqual((await tool('bd-pair', 'remove', laptop.id)).code, 0);
   assert.strictEqual((await call('GET', 'state', good)).status, 401, 'locked out');
+  assert.deepStrictEqual([(await call('GET', 'pair')).body.mode, ...await Promise.all([{}, good].map(async h => (await post('pair/code', {}, h)).status))], ['on', 401, 401], 'no code for a stranger, also without any device left');
   const back = await pairNow('Laptop again');
   assert.strictEqual((await call('GET', 'state', { cookie: back.cookie })).status, 200);
   const menubar = await post('pair', { code: await codeOf(), label: 'Menu bar', kind: 'tool' });
@@ -213,6 +288,8 @@ test('a running dashboard: every route, removing a device, being locked out and 
   assert.strictEqual((await call('GET', 'state')).status, 200);
   const logged = fs.readFileSync(path.join(app, 'state', 'event-log.jsonl'), 'utf8');
   assert.ok(logged.includes('device-paired') && !logged.includes(menubar.body.token) && !logged.includes(back.token));
+  const kept = fs.readdirSync(path.join(app, 'state'), { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => fs.readFileSync(path.join(f.parentPath, f.name), 'utf8')).join('\n') + said;
+  assert.ok(!codes.some(c => kept.includes(c)) && !kept.includes(shown.code) && !kept.includes('beastdash://'), 'a code is written nowhere');
 });
 
 test('one caller guessing codes does not lock out the others, is listed, and all together have a ceiling', t => {

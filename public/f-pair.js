@@ -1,6 +1,7 @@
 'use strict';
 FEAT.pair = (() => {
-  const ASK_EVERY = 3000;
+  const ASK_EVERY = 3000, LOOK_EVERY = 1000, PAIRED_MS = 2500;
+  const HERE = /^(localhost|127\.[\d.]+|\[::1\])$/;
   const st = { refused: false, asked: 0 };
   const day = t => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
   const time = t => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -38,7 +39,7 @@ FEAT.pair = (() => {
     return { el, input };
   }
 
-  const HOW = 'Get a code on a paired device under Settings, Connection, Pair another device, or run bin/bd-pair in the dashboard’s folder on its machine.';
+  const HOW = 'Get a code on a paired device under Settings, Connection, Connect a phone, or run bin/bd-pair in the dashboard’s folder on its machine.';
 
   function refused() {
     if (st.refused) return;
@@ -60,16 +61,92 @@ FEAT.pair = (() => {
     try { const { mode, paired } = await ask(); if (mode === 'on' && !paired) refused(); } catch {}
   }
 
+  const mayMakeCode = s => !!s.me || s.mode === 'off';
+  const phoneAddress = known => location.protocol === 'https:' && !HERE.test(location.hostname) ? location.origin : known;
+  const clock = ms => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+  function connect(repaint, opener, head) {
+    let cur = null, timer = 0;
+    const body = h('div', { class: 'pr-body' });
+    const x = h('button', { class: 'btn sm ghost icon', title: 'close (Esc)', 'aria-label': 'close', onclick: () => close() }, ico('x', 15));
+    const layer = h('div', { class: 'modal', onclick: e => { if (e.target === layer) close(); } },
+      h('div', { class: 'box pr-panel', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Connect a phone' }, h('div', { class: 'sh' }, h('h3', null, 'Connect a phone'), h('span', { class: 'sp' }), x), body));
+    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+    const close = () => {
+      if (!layer.isConnected) return;
+      cur = null; clearInterval(timer);
+      layer.remove(); document.removeEventListener('keydown', onKey, true);
+      (opener.isConnected ? opener : head).focus();
+    };
+    const say = (text, button) => body.replaceChildren(h('p', { class: 'pr-say', role: 'status' }, text), button ? h('button', { class: 'btn primary', onclick: make }, button) : '');
+    const line = (label, text, cls = '') => h('div', { class: 'pr-copy' }, h('span', { class: 'pr-k' }, label), h('span', { class: 'pr-shown' + cls }, text),
+      h('button', { class: 'btn sm', 'aria-label': `Copy the ${label.toLowerCase()}`, onclick: async () => { const ok = await FEAT.preview.copyText(text); toast(ok ? 'copied' : 'copy failed', ok ? 'ok' : 'err'); } }, 'Copy'));
+
+    async function look(mine) {
+      const s = await api('pair/devices').catch(() => null);
+      if (!s || cur !== mine) return;
+      const added = s.devices.find(d => !mine.known.includes(d.id));
+      if (added) {
+        cur = null; clearInterval(timer);
+        say(`${added.label || added.kind} is paired.`);
+        repaint().catch(e => toast(e.message, 'err'));
+        setTimeout(close, PAIRED_MS);
+      } else if (!mine.over && s.codeUntil !== mine.expiresAt) {
+        cur = null; clearInterval(timer);
+        say(s.codeUntil ? 'A newer code was made somewhere else, so this one no longer works.' : 'This code no longer works.', 'New code');
+      }
+    }
+
+    async function make() {
+      clearInterval(timer); cur = null;
+      say('Making a code…');
+      try {
+        const { devices } = await api('pair/devices');
+        if (!layer.isConnected) return;
+        const r = await api('pair/code', {});
+        if (!layer.isConnected) return;
+        const mine = cur = { known: devices.map(d => d.id), expiresAt: r.expiresAt, over: false }, ends = Date.now() + r.lastsMs;
+        const address = phoneAddress(r.address), left = h('span', { class: 'pr-left' }, clock(r.lastsMs));
+        body.replaceChildren(
+          address ? h('div', { class: 'pr-qr', role: 'img', 'aria-label': 'QR code with the address and the code', html: FEAT.qr.svg(`beastdash://pair?address=${encodeURIComponent(address)}&code=${r.code}`) }) : '',
+          h('p', { class: 'pr-say' }, address ? 'Scan it with the camera of a phone that has the app. Or open the address and type the code.' : 'There is no QR code, because this dashboard has no HTTPS address that a phone can open. Run bin/enable-https.sh in the dashboard’s folder on its machine, then make a new code.'),
+          address ? line('Address', address, ' pr-url') : '', line('Code', r.code),
+          h('p', { class: 'pr-say' }, 'Works once · ', left, ' left'),
+          address ? '' : h('button', { class: 'btn', onclick: make }, 'New code'));
+        timer = setInterval(() => {
+          const ms = ends - Date.now();
+          if (ms > 0) left.textContent = clock(ms);
+          else { mine.over = true; clearInterval(timer); say('This code has expired.', 'New code'); }
+          look(mine);
+        }, LOOK_EVERY);
+      } catch (e) { say(e.message, 'Try again'); }
+    }
+
+    document.body.append(layer);
+    document.addEventListener('keydown', onKey, true);
+    x.focus();
+    return make();
+  }
+
   function rows(row) {
     const head = row('Paired devices', 'loading…', null, 'pr-head');
     head.tabIndex = -1;
     let shown = [];
     const act = fn => () => Promise.resolve().then(fn).then(paint).then(() => head.focus()).catch(e => toast(e.message, 'err'));
 
-    function pairRow(me) {
-      if (!me) { const f = form(); return row('Pair this device', HOW, f.el, 'pr-row'); }
-      const out = h('span', { class: 'pr-shown', role: 'status' });
-      return row('Pair another device', 'the code works once, for 5 minutes', h('span', { class: 'qh' }, out, h('button', { class: 'btn sm primary', onclick: () => api('pair/code', {}).then(r => { out.textContent = r.code; setTimeout(() => { if (out.textContent === r.code) out.textContent = ''; }, r.expiresAt - Date.now()); }).catch(e => toast(e.message, 'err')) }, 'Show a code')));
+    function firstRow() {
+      const go = h('button', { class: 'btn sm primary', onclick: act(async () => {
+        go.disabled = true;
+        await api('pair/code', {}).then(r => pair(r.code)).catch(e => toast(e.message, 'err'));
+      }) }, 'Pair this device');
+      return row('Pair this device', 'pair the computer first · a paired device makes the codes for the others', go);
+    }
+
+    function pairRows(s) {
+      const phone = () => row('Connect a phone', 'or another computer · the code works once, for 5 minutes', h('button', { class: 'btn sm' + (s.me ? ' primary' : ''), onclick: e => connect(paint, e.currentTarget, head) }, 'Show QR code'));
+      if (s.me) return [phone()];
+      if (mayMakeCode(s)) return [firstRow(), phone(), row('Pair this device with a code', 'from the screen that shows the QR code, or from bin/bd-pair', form().el, 'pr-row')];
+      return [row('Pair this device', HOW, form().el, 'pr-row')];
     }
 
     function deviceRow(d, { me, mode }) {
@@ -99,7 +176,7 @@ FEAT.pair = (() => {
       for (const el of shown) el.remove();
       shown = [
         ...s.devices.map(d => deviceRow(d, s)),
-        pairRow(s.me),
+        ...pairRows(s),
         requireRow(s),
         ...s.callers.map(c => row(`Not paired: ${c.who}`, `${c.ip} · ${c.count} call${c.count > 1 ? 's' : ''}, last ${time(c.last)}` + (s.mode === 'on' ? ' · refused' : ''), null)),
       ].filter(Boolean);

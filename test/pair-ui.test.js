@@ -16,25 +16,28 @@ const phone = { id: 'p1', label: 'iPhone · app', kind: 'app', addedAt: NOW, see
 const laptop = { id: 'l1', label: 'Mac · Chrome', kind: 'web', addedAt: NOW, seenAt: NOW, push: false };
 const caller = { who: 'curl', ip: '100.64.0.9', count: 3, last: NOW };
 
-const boot = ({ answers = {}, sub = null, yes = true } = {}) => {
-  const calls = [], shown = [], asked = [], toasts = [], timers = [], done = { reloads: 0, cleared: 0 };
+const boot = ({ answers = {}, sub = null, yes = true, at = 'http://127.0.0.1:8787' } = {}) => {
+  const calls = [], shown = [], asked = [], toasts = [], timers = [], drawn = [], copied = [], ticks = new Map(), done = { reloads: 0, cleared: 0 }, clock = { t: NOW };
   const store = Object.defineProperty({ 'bd.draft.a': 'half a message', 'bd.theme': 'x' }, 'removeItem', { value: k => { delete store[k]; } });
   const el = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat().filter(k => k != null), value: '', disabled: false, textContent: '', focus() { done.focused = this; }, select() {}, remove() { shown.splice(shown.indexOf(this), 1); },
+    get isConnected() { return shown.some(n => findAll(n, k => k === this).length > 0); }, replaceChildren(...els) { this.kids = els; },
     after(...els) { shown.splice(shown.indexOf(this) + 1, 0, ...els); }, querySelector(sel) { return findAll(this, n => (n.attrs.class || '').split(' ').includes(sel.slice(1)))[0]; } });
   const answer = ep => { const a = answers[ep]; if (a instanceof Error) throw a; return typeof a === 'function' ? a() : a; };
   const ctx = {
-    FEAT: {}, h: el, console, Date, localStorage: store, navigator: { userAgent: 'Mozilla/5.0 (iPhone; CPU) Safari/604' },
-    document: { hidden: false, body: { append: n => shown.push(n) }, addEventListener: (type, f) => { if (type === 'visibilitychange') done.look = f; } },
+    FEAT: { qr: { svg: text => { drawn.push(text); return '<svg/>'; } }, preview: { copyText: async text => { copied.push(text); return true; } } }, h: el, ico: () => null, console, Date: class extends Date { static now() { return clock.t; } }, localStorage: store, navigator: { userAgent: 'Mozilla/5.0 (iPhone; CPU) Safari/604' },
+    document: { hidden: false, body: { append: n => shown.push(n) }, addEventListener: (type, f) => { if (type === 'visibilitychange') done.look = f; if (type === 'keydown') done.key = f; }, removeEventListener: () => { done.key = null; } },
     fetch: async (url, opt) => { const ep = url.replace('/api/', ''); calls.push([ep, opt?.body && JSON.parse(opt.body)]); const a = answers[ep]; return { ok: !(a instanceof Error), statusText: 'Bad', json: async () => a instanceof Error ? { error: a.message } : a || {} }; },
     api: async (ep, body) => { calls.push([ep, body]); return answer(ep); },
     pushStatus: async () => sub, clearDevice: async () => { done.cleared++; },
     toast: (m, kind) => toasts.push([m, kind]), confirm: m => { asked.push(m); return yes; },
-    setTimeout: (f, ms) => timers.push({ f, ms }), location: { reload: () => { done.reloads++; } },
+    setTimeout: (f, ms) => timers.push({ f, ms }), location: Object.assign(new URL(at), { reload: () => { done.reloads++; } }),
+    setInterval: f => { ticks.set(ticks.size + 1, f); return ticks.size; }, clearInterval: id => { if (ticks.has(id)) ticks.set(id, null); },
   };
   vm.runInNewContext(src, ctx);
   const row = (label, hint, control, cls) => el('div', { class: 'sr ' + (cls || '') }, el('b', null, label), el('small', { class: 'sr-h' }, hint), control);
   const open = async () => { shown.push(...ctx.FEAT.pair.rows(row)); await settle(); return shown; };
-  return { store, pair: ctx.FEAT.pair, calls, shown, asked, toasts, timers, done, open, answers, look: async () => { done.look(); await settle(); } };
+  const pass = async ms => { clock.t += ms; for (const f of ticks.values()) f?.(); await settle(); };
+  return { store, pair: ctx.FEAT.pair, calls, shown, asked, toasts, timers, drawn, copied, ticks, pass, done, open, answers, look:async () => { done.look(); await settle(); } };
 };
 const plain = x => JSON.parse(JSON.stringify(x));
 const button = (nodes, label) => nodes.flatMap(n => findAll(n, k => k.tag === 'button' && textOf(k) === label))[0];
@@ -78,15 +81,30 @@ test('Settings lists the devices and the callers, and marks this device', async 
   const text = (await p.open()).map(textOf);
   assert.strictEqual(text.length, 6);
   assert.ok(text[1].includes('Mac · Chrome · this device') && text[2].includes('gets notifications'));
-  assert.ok(text[3].includes('Pair another device') && text[4].includes('Turn on'));
+  assert.ok(text[3].includes('Connect a phone') && text[4].includes('Turn on'));
   assert.ok(text[5].includes('Not paired: curl') && text[5].includes('100.64.0.9 · 3 calls'));
 });
 
-test('without a paired device only the code field is offered', async () => {
-  const p = boot({ answers: { 'pair/devices': devices({ mode: 'off', me: null, devices: [], callers: [] }) } });
+const nothing = devices({ mode: 'off', me: null, devices: [], callers: [] });
+test('while nothing is paired one press pairs this device, and the QR code and the code field come after it', async () => {
+  const p = boot({ answers: { 'pair/devices': nothing, 'pair/code': { code: 'ABCD-2345' }, pair: { ok: true } } });
   const text = (await p.open()).map(textOf);
-  assert.deepStrictEqual([text.length, button(p.shown, 'Turn on')], [2, undefined]);
-  assert.ok(text[0].includes('every device that reaches this dashboard gets in') && text[1].includes('Pair this device'));
+  assert.deepStrictEqual([text.length, button(p.shown, 'Turn on')], [4, undefined]);
+  assert.ok(text[0].includes('every device that reaches this dashboard gets in') && text[1].includes('pair the computer first'));
+  assert.ok(button([p.shown[2]], 'Show QR code') && button([p.shown[3]], 'Pair'));
+  await button([p.shown[1]], 'Pair this device').attrs.onclick(); await settle();
+  assert.deepStrictEqual(plain(p.calls.filter(c => c[0] !== 'pair/devices')), [['pair/code', {}], ['pair', { code: 'ABCD-2345', label: 'iPhone · Safari', kind: 'web' }]]);
+  assert.strictEqual(p.done.reloads, 1);
+});
+
+test('when another device was paired first, the press says why it failed and leaves the code field', async () => {
+  const p = boot({ answers: { 'pair/devices': nothing, 'pair/code': new Error('Only a paired device can do this') } });
+  await p.open();
+  const go = button([p.shown[1]], 'Pair this device');
+  p.answers['pair/devices'] = devices({ me: null });
+  await go.attrs.onclick(); await settle();
+  assert.deepStrictEqual([plain(p.toasts), p.done.reloads, go.disabled], [[['Only a paired device can do this', 'err']], 0, true]);
+  assert.deepStrictEqual([button(p.shown, 'Pair this device'), button(p.shown, 'Show QR code'), !!button(p.shown, 'Pair')], [undefined, undefined, true]);
 });
 
 test('refusing says first what stops working, and no leaves it', async () => {
@@ -127,13 +145,96 @@ test('a second tab opens by itself once the first one is paired', async () => {
   await p.look(); assert.strictEqual(p.done.reloads, 1);
 });
 
-test('a shown code leaves the screen when it no longer works', async () => {
-  const p = boot({ answers: { 'pair/devices': devices(), 'pair/code': () => ({ code: 'ABCD-2345', expiresAt: Date.now() + 300e3 }) } });
+const made = over => ({ code: 'ABCD-2345', expiresAt: NOW + 300e3, lastsMs: 300e3, address: null, ...over });
+const showing = async ({ code = made(), ...opts } = {}) => {
+  const p = boot({ answers: { 'pair/devices': devices({ codeUntil: NOW + 300e3 }), 'pair/code': code }, ...opts });
   await p.open();
-  await button(p.shown, 'Show a code').attrs.onclick(); await settle();
-  const [out] = p.shown.flatMap(n => findAll(n, k => (k.attrs.class || '') === 'pr-shown'));
-  assert.strictEqual(out.textContent, 'ABCD-2345');
-  assert.ok(p.timers[0].ms > 299e3 && p.timers[0].ms <= 300e3);
-  p.timers[0].f();
-  assert.strictEqual(out.textContent, '');
+  const opener = button(p.shown, 'Show QR code');
+  opener.attrs.onclick({ currentTarget: opener }); await settle();
+  const panel = p.shown.at(-1);
+  return { ...p, panel, text: () => textOf(panel), isOpen: () => p.shown.includes(panel) };
+};
+const HTTPS = 'https://box.tail1.ts.net', LINK = 'beastdash://pair?address=https%3A%2F%2Fbox.tail1.ts.net&code=ABCD-2345';
+
+test('the panel shows a QR code with the address and the code, and both can be copied', async () => {
+  const p = await showing({ at: HTTPS });
+  assert.deepStrictEqual(p.drawn, [LINK]);
+  assert.ok(p.text().includes(HTTPS) && p.text().includes('ABCD-2345') && p.text().includes('5:00'));
+  for (const b of findAll(p.panel, n => n.tag === 'button' && textOf(n) === 'Copy')) await b.attrs.onclick();
+  assert.deepStrictEqual(p.copied, [HTTPS, 'ABCD-2345']);
+  await p.pass(61e3);
+  assert.ok(p.text().includes('3:59'));
+  assert.ok(!JSON.stringify(p.store).includes('ABCD'), 'nothing is kept');
+});
+
+test('a page on localhost or plain http shows the https address the server knows, or says that there is none', async () => {
+  for (const at of ['http://127.0.0.1:8787', 'http://localhost:8787', 'https://localhost:8443', 'https://[::1]:8443', 'http://100.64.0.1:8787']) {
+    const p = await showing({ at, code: made({ address: HTTPS }) });
+    assert.deepStrictEqual(p.drawn, [LINK], at);
+    const q = await showing({ at });
+    assert.deepStrictEqual(q.drawn, [], at);
+    assert.ok(q.text().includes('bin/enable-https.sh') && q.text().includes('ABCD-2345') && !q.text().includes('Address'), at);
+  }
+});
+
+test('a code leaves the screen when its time is over, and New code makes another', async () => {
+  const p = await showing({ at: HTTPS });
+  p.answers['pair/devices'].codeUntil = null;
+  await p.pass(300e3);
+  assert.ok(p.text().includes('expired') && !p.text().includes('ABCD-2345'));
+  p.answers['pair/code'] = made({ code: 'WXYZ-6789', expiresAt: NOW + 600e3 });
+  p.answers['pair/devices'].codeUntil = NOW + 600e3;
+  await button([p.panel], 'New code').attrs.onclick(); await p.pass(1000);
+  assert.ok(p.text().includes('WXYZ-6789') && p.text().includes('4:59'));
+});
+
+test('a code that another panel replaced is taken off the screen, and the panel says so', async () => {
+  for (const [codeUntil, says] of [[NOW + 310e3, 'A newer code was made somewhere else'], [null, 'This code no longer works']]) {
+    const p = await showing({ at: HTTPS });
+    p.answers['pair/devices'].codeUntil = codeUntil;
+    await p.pass(1000);
+    assert.ok(p.text().includes(says) && !p.text().includes('ABCD-2345') && button([p.panel], 'New code'));
+  }
+});
+
+test('the panel says which device was paired, closes, and the list has it', async () => {
+  for (const wait of [1000, 300e3]) {
+    const p = await showing({ at: HTTPS });
+    p.answers['pair/devices'] = devices({ devices: [laptop, phone, { ...phone, id: 'n1', label: 'New phone' }], codeUntil: null });
+    await p.pass(wait);
+    assert.ok(p.text().includes('New phone is paired.') && !p.text().includes('ABCD-2345'));
+    assert.ok(p.shown.some(n => n !== p.panel && textOf(n).includes('New phone')));
+    p.timers.at(-1).f();
+    assert.deepStrictEqual([p.isOpen(), p.done.key], [false, null]);
+  }
+});
+
+test('closing the panel stops asking, and a code that cannot be made can be tried again', async () => {
+  const p = await showing({ at: HTTPS });
+  p.done.key({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  const before = p.calls.length;
+  await p.pass(5000);
+  assert.deepStrictEqual([p.isOpen(), p.calls.length], [false, before]);
+  const q = await showing({ code: new Error('down') });
+  assert.ok(q.text().includes('down') && button([q.panel], 'Try again'));
+});
+
+test('a panel closed before its code was asked for makes none, so it replaces nobody else’s', async () => {
+  const p = boot({ answers: { 'pair/devices': devices(), 'pair/code': made() } });
+  await p.open();
+  let loaded;
+  p.answers['pair/devices'] = () => new Promise(resolve => { loaded = resolve; });
+  const opener = button(p.shown, 'Show QR code');
+  opener.attrs.onclick({ currentTarget: opener }); await settle();
+  p.done.key({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  loaded(devices()); await settle();
+  assert.deepStrictEqual([p.calls.filter(c => c[0] === 'pair/code').length, p.ticks.size], [0, 0]);
+});
+
+test('once something is paired, a device that is not is offered only the code field', async () => {
+  for (const mode of ['warn', 'on']) {
+    const p = boot({ answers: { 'pair/devices': devices({ mode, me: null }) } });
+    await p.open();
+    assert.deepStrictEqual([button(p.shown, 'Show QR code'), !!button(p.shown, 'Pair')], [undefined, true], mode);
+  }
 });
