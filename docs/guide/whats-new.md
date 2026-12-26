@@ -1,5 +1,12 @@
 # What's new
 
+## 4.12.1
+
+- **Codex questions show as a card in chats opened before the update too.** Such a chat kept running the old code, so a
+  question came as plain text with nothing to tap. After an update an idle Codex chat now moves to the new version by
+  itself and keeps its conversation. One that still runs a command or an MCP server stays as it is: end it and open it
+  again from the past chats.
+
 ## 4.12.0
 
 - **See what is using the machine.** Click CPU, Memory or GPU in Mission Control: under the numbers is a list of the
