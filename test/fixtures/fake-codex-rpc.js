@@ -34,6 +34,11 @@ function onTurn(m) {
   if (text === 'slow') return setTimeout(() => { send({ id: m.id, result: { turn: { id: 't' + turn } } }); started(); }, 300);
   send({ id: m.id, result: { turn: { id: 't' + turn } } });
   started();
+  if (text === 'ask now' || text === 'ask later' || text === 'ask and fail') {
+    notify('item/completed', { item: { type: 'agentMessage', id: 'a' + turn, delivery: 'async', text: 'Which?\n- A\n- B\nWhy?',
+      questions: [{ title: 'Which?', options: ['A', 'B'] }, { title: 'Why?', options: null }] } });
+    return text === 'ask now' ? undefined : finish(text === 'ask later' ? 'completed' : 'failed');
+  }
   if (text === 'hang') return;
   if (text === 'spawn') { runSubagent('sub-done', 't' + turn); notify('turn/completed', { threadId: 'sub-done', turn: { id: 'sub-done-t', status: 'completed' } }); runSubagent('sub-a', 't' + turn); return notify('item/agentMessage/delta', { turnId: 't' + turn, itemId: 'a' + turn, delta: 'spawned' }); }
   if (text === 'run' || text === 'run in background') {
@@ -54,7 +59,10 @@ function onMessage(m) {
     return finish('completed', 'done');
   }
   switch (m.method) {
-    case 'turn/steer': return send({ id: m.id, result: { turnId: m.params.expectedTurnId } });
+    case 'turn/steer':
+      if (m.params.input[0].text.includes('Silent')) return;
+      if (m.params.input[0].text.includes('Refused')) return send({ id: m.id, error: { code: -32600, message: 'no active turn to steer' } });
+      return send({ id: m.id, result: { turnId: m.params.expectedTurnId } });
     case 'initialize': return setTimeout(() => send({ id: m.id, result: { userAgent: 'beast-dash/0.164.0 (fake)' } }), +process.env.FAKE_CODEX_INIT_DELAY_MS || 0);
     case 'thread/start':
       if (starts++ >= failStartAfter || process.env.FAKE_CODEX_FAIL_START) return send({ id: m.id, error: { code: -32000, message: 'thread/start refused' } });

@@ -25,6 +25,7 @@ const boot = (o = {}) => {
     toast: m => toasts.push(m),
     api: async (ep, body) => { calls.push({ ep, body }); if (o.fail) throw new Error(o.fail); return { ok: true }; },
     claudeOf: () => o.cl || { mode: 'chat' },
+    isCodexChat: cl => cl?.account === 'codex',
     liveOf: () => o.lv || null,
     feat: (hook, ...a) => hook === 'requests' && o.extra ? o.extra(...a) : [],
     liveRender() {},
@@ -51,6 +52,23 @@ test('a plan approval shows the plan and two working buttons, and no empty quest
   assert.ok(!textOf(card).includes('Send answers'));
   await press(card, 'Approve and start');
   assert.deepStrictEqual(JSON.parse(JSON.stringify(calls)), [{ ep: 'hl-answer', body: { session: 'claude-x', rid: 'r1', decision: 'allow', answers: {} } }]);
+});
+
+test('cards in a Codex chat name Codex, the others name Claude', () => {
+  const asks = [
+    [{ kind: 'question', tool: 'ExitPlanMode', input: { plan: 'p' } }, /has a plan ready/],
+    [{ kind: 'question', tool: 'Mystery' }, /wants to use Mystery/],
+    [{ tool: 'Bash', input: { description: 'list files' } }, /wants to use Bash.*says: list files/],
+    [{ kind: 'question', questions: [{ question: 'Which?', options: [{ label: 'a' }] }] }, /is asking/],
+  ];
+  for (const [account, agent, other] of [['codex', 'Codex', 'Claude'], ['personal', 'Claude', 'Codex']]) {
+    const { askCard } = boot({ cl: { mode: 'chat', account } });
+    for (const [req, said] of asks) {
+      const text = textOf(askCard('claude-x', { rid: 'r', ...req }, () => {}));
+      assert.match(text, said);
+      assert.ok(text.includes(agent) && !text.includes(other), text);
+    }
+  }
 });
 
 test('Keep planning declines with a message Claude can read', async () => {

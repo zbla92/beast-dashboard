@@ -426,6 +426,7 @@ const keepAsk = (rid, v) => { try { if (v) sessionStorage.setItem('bd.ask.' + ri
 function askCard(name, req, done) {
   const planText = planOf(req);
   let sending = false, card, keys = 0;
+  const agent = isCodexChat(claudeOf(name)) ? 'Codex' : 'Claude';
   const key = () => ++keys < 10 ? keys : null;
   const reply = async (decision, answers, message, scope) => {
     if (sending || Date.now() - Math.max(answeredAt, card._at) < ASK_GAP) return; sending = true; answeredAt = Date.now(); card.classList.add('busy');
@@ -439,12 +440,12 @@ function askCard(name, req, done) {
     const isPlan = req.tool === 'ExitPlanMode';
     const planBody = planText ? h('div', { class: 'ttext askplan' }) : null;
     if (planBody) planBody.innerHTML = mdLite(planText);
-    card = h('div', { class: 'turn assistant cmenu ask rq ' + (isPlan ? 'rq-q' : 'rq-perm') }, requestHead(isPlan ? 'fileText' : 'alert', isPlan ? 'Claude has a plan ready' : 'Claude wants to use ' + (req.tool || 'a tool'), req.at),
+    card = h('div', { class: 'turn assistant cmenu ask rq ' + (isPlan ? 'rq-q' : 'rq-perm') }, requestHead(isPlan ? 'fileText' : 'alert', agent + (isPlan ? ' has a plan ready' : ' wants to use ' + (req.tool || 'a tool')), req.at),
       planBody || (isPlan ? null : h('div', { class: 'cmenu-q mono' }, req.what || req.tool || '')),
       h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', 'data-k': key(), onclick: () => reply('allow', {}) }, isPlan ? 'Approve and start' : 'Allow'),
         h('button', { class: 'btn sm', 'data-k': key(), onclick: () => reply('deny', null, isPlan ? 'The user wants to keep planning.' : 'The user denied this.') }, isPlan ? 'Keep planning' : 'Deny')));
   } else if (req.kind !== 'question') {
-    card = h('div', { class: 'turn assistant cmenu ask rq rq-perm' }, requestHead('alert', 'Claude wants to use ' + (req.tool || 'a tool'), req.at), h('div', { class: 'cmenu-q mono' }, req.what || req.tool || ''), req.tool === 'Bash' && req.input?.description ? h('div', { class: 'dim' }, 'Claude says: ' + req.input.description) : null, req.reason ? h('div', { class: 'dim' }, req.reason) : null,
+    card = h('div', { class: 'turn assistant cmenu ask rq rq-perm' }, requestHead('alert', agent + ' wants to use ' + (req.tool || 'a tool'), req.at), h('div', { class: 'cmenu-q mono' }, req.what || req.tool || ''), req.tool === 'Bash' && req.input?.description ? h('div', { class: 'dim' }, agent + ' says: ' + req.input.description) : null, req.reason ? h('div', { class: 'dim' }, req.reason) : null,
       req.grant ? h('div', { class: 'askgrant dim' }, 'Allow for this chat covers, until the chat restarts:', grantLines(req.grant).map(t => h('div', { class: 'mono' }, t))) : null,
       h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', 'data-k': key(), onclick: () => reply('allow') }, 'Allow'),
         req.grant ? h('button', { class: 'btn sm', 'data-k': key(), 'data-scope': 'session', onclick: () => reply('allow', null, undefined, 'session') }, 'Allow for this chat') : null,
@@ -468,7 +469,7 @@ function askCard(name, req, done) {
       const inp = h('input', { class: 'txt askother', placeholder: 'Other…', value: other[i], oninput: e => { other[i] = e.target.value; sync(); }, onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter' && ready()) reply('allow', answersOf()); } });
       return h('div', { class: 'askq' }, h('div', { class: 'cmenu-q' }, q.header ? h('span', { class: 'ag-tag' }, q.header) : null, ' ', q.question, q.multiSelect ? h('span', { class: 'dim' }, '  (pick any)') : null), h('div', { class: 'cmenu-opts' }, btns), inp);
     });
-    card = h('div', { class: 'turn assistant cmenu ask rq rq-q' }, requestHead('chat', 'Claude is asking', req.at), ...blocks,
+    card = h('div', { class: 'turn assistant cmenu ask rq rq-q' }, requestHead('chat', agent + ' is asking', req.at), ...blocks,
       h('div', { class: 'askrow' }, submit, h('button', { class: 'btn sm ghost', onclick: () => reply('deny', null, 'The user dismissed the question without answering.') }, 'Skip')));
   }
   card._at = Date.now();
@@ -1767,7 +1768,7 @@ function showCursor(ta) {
 }
 function composer(box, name, conv, scroller, prevDraft) {
   let cl, o, busy, justSent, jobs, pick, first, second, shBar, live;
-  const stop = async () => { if (cl.mode !== 'chat') { toast('stop it in its terminal'); return; } const waiting = waitingIn(liveOf(name)).length; try { await api('key', { session: name, key: 'esc' }); } catch {} ta.focus(); toast(waiting ? `stopped — ${waiting} waiting message${waiting > 1 ? 's go' : ' goes'} to Claude next` : 'stopped'); setTimeout(o.refresh, 600); };
+  const stop = async () => { if (cl.mode !== 'chat') { toast('stop it in its terminal'); return; } const waiting = waitingIn(liveOf(name)).length; try { await api('key', { session: name, key: 'esc' }); } catch {} ta.focus(); toast(waiting ? `stopped — ${waiting} waiting message${waiting > 1 ? 's go' : ' goes'} to ${isCodexChat(cl) ? 'Codex' : 'Claude'} next` : 'stopped'); setTimeout(o.refresh, 600); };
   // reply box: textarea that grows to 6 lines; Enter sends, Shift+Enter = newline; Esc button interrupts Claude
   const ta = h('textarea', { class: 'creply', rows: 1, title: 'Enter sends · Shift+Enter = new line', name: 'chatsearch', autocomplete: 'off', autocapitalize: 'sentences', spellcheck: true });
   ta.value = prevDraft;
@@ -1792,11 +1793,11 @@ function composer(box, name, conv, scroller, prevDraft) {
     for (const ms of [400, 1200, 2500, 5000]) setTimeout(o.refresh, ms); };
   ta.addEventListener('input', grow);
   const queue = async () => { if (keys.stops(ta.value, 'queue')) return; if (shellMode()) return runShell(); const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) { toast('type the message first'); ta.focus(); return; } const chips = FEAT.quotes?.take(name, typed); ta.value = ''; grow();
-    await later([v], typed, chips, 'queued — goes out when Claude is free'); };
+    await later([v], typed, chips, `queued — goes out when ${isCodexChat(cl) ? 'Codex' : 'Claude'} is free`); };
   ta.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); (pick && ev.altKey ? second : first)(); } else if (ev.key === 'Escape' && (busy || justSent)) { ev.preventDefault(); stop(); } });
   const keepFocus = ev => ev.preventDefault();
   const sendBtn = h('button', { class: 'btn primary csend', onmousedown: keepFocus, onclick: () => first() }, ico('send', 16));
-  const stopBtn = h('button', { class: 'btn csend cstop', title: 'stop Claude (Escape)', onmousedown: keepFocus, onclick: stop }, h('i', { class: 'cstop-sq' }));
+  const stopBtn = h('button', { class: 'btn csend cstop', onmousedown: keepFocus, onclick: stop }, h('i', { class: 'cstop-sq' }));
   syncAct = () => { el.classList.toggle('shellmode', !!shBar && shBar.sync(ta.value)); const empty = live && !ta.value.trim() && !FEAT.quotes?.has(name); stopBtn.classList.toggle('hidden', !empty); sendBtn.classList.toggle('hidden', empty); feat('boxChanged', el); };
   // 📎 attach: any file (photo / screenshot downscaled, everything else as-is) -> ~/dev/.pasted -> its path goes into the message (Claude reads it)
   const fileIn = h('input', { type: 'file', multiple: true, style: 'display:none' });
@@ -1833,7 +1834,8 @@ function composer(box, name, conv, scroller, prevDraft) {
     live = busy || busyNow || justSent;
     delete ta.dataset.spLock; ta.disabled = sendBtn.disabled = stopBtn.disabled = false;
     ta.placeholder = cl.mode === 'chat' && cl.state === 'permission' ? 'answer above, or type a message…' : cl.state === 'permission' ? 'y / n, or type…' : isCodexChat(cl) ? 'Message Codex…' : 'Message Claude…';
-    sendBtn.title = pick === 'queue' ? 'queue it for after this turn (Enter)' : pick ? 'send now — Claude reads it right away (Enter)' : 'send (Enter)';
+    sendBtn.title = pick === 'queue' ? 'queue it for after this turn (Enter)' : pick ? (isCodexChat(cl) ? 'send now — Codex reads it when the turn ends (Enter)' : 'send now — Claude reads it right away (Enter)') : 'send (Enter)';
+    stopBtn.title = `stop ${isCodexChat(cl) ? 'Codex' : 'Claude'} (Escape)`;
     syncChildren(acts, [mic, live ? stopBtn : null, sendBtn].filter(Boolean));
     shBar?.el.remove(); shBar = FEAT.shell?.bar(name, cl);
     if (shBar) field.prepend(shBar.el);
@@ -2700,7 +2702,7 @@ function settingsModal(section) {
         row('Bring chats back after a reboot', 'each chat resumes in its folder as soon as the dashboard starts', sw(!!s.autoRestore, { 'data-f': 'autoRestore' })),
         row('Continue after a usage limit', 'chat sessions only · sends "continue" a minute after the limit resets, if nothing was sent since', sw(!!s.autoResume, { 'data-f': 'autoResume' })),
         row('Suggested reply on the phone', 'Claude chats only · tap it to put it in the box, nothing is sent · one extra request after every turn, so it uses some of your limit · running chats pick this up when their Claude process next starts', sw(!!s.promptSuggestions, { 'data-f': 'promptSuggestions' })),
-        row('Messages while Claude works', 'chat sessions, this device · ' + (IS_PHONE ? 'the send button does this, the second button the other' : 'Enter does this, Alt+Enter the other'), h('span', { class: 'seg' }, [['steer', 'Send now'], ['queue', 'After the turn']].map(([v, l]) => h('button', { class: 'segb' + (followUp() === v ? ' on' : ''), title: v === 'steer' ? 'goes into the running turn — Claude reads it at its next step' : 'waits in the queue and goes out when the turn is over', onclick: ev => { FEAT.queue?.setFollowUp(v); for (const b of ev.currentTarget.parentElement.children) b.classList.toggle('on', b === ev.currentTarget); renderChatPane(true); } }, l)))),
+        row('Messages during a turn', 'chat sessions, this device · ' + (IS_PHONE ? 'the send button does this, the second button the other' : 'Enter does this, Alt+Enter the other'), h('span', { class: 'seg' }, [['steer', 'Send now'], ['queue', 'After the turn']].map(([v, l]) => h('button', { class: 'segb' + (followUp() === v ? ' on' : ''), title: v === 'steer' ? 'goes into the running turn — Claude reads it as soon as it can, a running command moves to the background · Codex reads it when the turn ends' : 'waits in the queue and goes out when the turn is over', onclick: ev => { FEAT.queue?.setFollowUp(v); for (const b of ev.currentTarget.parentElement.children) b.classList.toggle('on', b === ev.currentTarget); renderChatPane(true); } }, l)))),
         row('Full-width chat', 'this device · the chat uses the whole pane instead of a centred column', sw(chatWide(), { onchange: e => setChatWide(e.target.checked) })),
         row('Sidebar', 'tick what to show · hidden items stay in the Cmd/Ctrl+K palette', h('span', { class: 'navpick' }, NAV_ITEMS.map(([id, l]) => h('label', { class: 'navpick-i' }, h('input', { type: 'checkbox', 'data-nav': id, checked: !(s.hiddenNav || []).includes(id) }), l)))),
         row('Tell me about new Beast Code versions', 'asks GitHub once an hour and shows a window with Update now; nothing is installed until you press it', sw(s.dashUpdate !== false, { 'data-f': 'dashUpdate' })),
@@ -2927,10 +2929,24 @@ function sleepModal() {
 }
 if ($('#btn-downloads')) $('#btn-downloads').onclick = downloadsModal;   // guarded: a phone may still hold an older index.html
 $('#scrim').onclick = closeDrawer;
+// Cmd/Ctrl+K on the way down (capture): text fields keep their keys to themselves, and the browser would take this one
+let palFrom = null;
+const leavePalette = () => { closePalette(); if (palFrom && palFrom.isConnected) palFrom.focus(); };
+const IS_MAC = /Macintosh|iPhone|iPad/.test(navigator.userAgent);
+function paletteKey(e) {
+  if (e.key === 'Escape' && PAL.open) { e.preventDefault(); e.stopPropagation(); leavePalette(); return; }
+  if (!(e.metaKey || (e.ctrlKey && !IS_MAC)) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return;
+  e.preventDefault(); e.stopPropagation();
+  if (e.repeat) return;
+  if (PAL.open) { leavePalette(); return; }
+  const ae = document.activeElement;
+  palFrom = ae && ae.matches('input, textarea') ? ae : null;
+  openPalette();
+}
+window.addEventListener('keydown', paletteKey, true);
 document.addEventListener('keydown', e => {
   const ae = document.activeElement;
   const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || ae.isContentEditable);
-  if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); PAL.open ? closePalette() : openPalette(); return; }
   if (PAL.open) return;   // the palette handles its own keys
   if (e.key === 'Escape') { if (!$('#modal').classList.contains('hidden')) $('#modal').classList.add('hidden'); else if (UI.menuOpen) closeMenu(); else if (UI.drawer) closeDrawer(); else if (TERM.open) closeTermPanel(); else if (UI.view === 'code' && FEAT.code?.back(true)) {} else if (UI.view !== 'home') goView('home'); } // drawer before term: the Changes drawer can sit on top of the terminal
   if (typing || !TERM.open || UI.drawer || UI.menuOpen || (IS_PHONE && TERM.showList) || document.body.classList.contains('recording') || !$('#modal').classList.contains('hidden')) return;
@@ -2944,7 +2960,7 @@ document.addEventListener('keydown', e => {
 window.addEventListener('resize', drawSparks);
 
 // ---------- command palette (Cmd/Ctrl+K): jump to any session or project, run the common actions ----------
-const PAL = { open: false, q: '', idx: 0 };
+const PAL = { open: false, q: '', idx: 0, shownQ: null, keys: [] };
 function paletteItems() {
   const q = PAL.q.toLowerCase().trim(); const items = [];
   const S3 = termSessions();
@@ -2993,7 +3009,7 @@ function pastItems(q, listed) {
   return items;
 }
 function fuzzy(hay, q) { let i = 0; for (const c of hay) if (c === q[i]) i++; return i === q.length; }
-function openPalette(mode) { const was = PAL.open; PAL.open = true; if (!was) pushLayer('palette'); PAL.q = mode === 'search' ? '? ' : ''; PAL.idx = 0; $('#palette').classList.remove('hidden'); renderPalette(); setTimeout(() => { const i = $('#pal-in'); if (i) { i.value = PAL.q; i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0); }
+function openPalette(mode) { const was = PAL.open; PAL.open = true; if (!was) pushLayer('palette'); PAL.q = mode === 'search' ? '? ' : ''; PAL.idx = 0; PAL.shownQ = null; $('#palette').classList.remove('hidden'); renderPalette(); setTimeout(() => { const i = $('#pal-in'); if (i) { i.value = PAL.q; i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0); }
 // "? words" in the palette = search every conversation (both accounts) for those words
 let searchTimer = null, searchRes = null, searchQ = '', searchCtl = null;
 function paletteSearch(q) {
@@ -3011,29 +3027,39 @@ function searchItems() {
   if (searchRes.error) return [{ kind: 'hint', label: searchRes.error, sub: '', icon: '⚠', run: () => {} }];
   if (!searchRes.hits.length) return [{ kind: 'hint', label: 'no matches for "' + q + '"', sub: '', icon: '🔍', run: () => {} }];
   const liveBySid = {}; for (const x of S.runtime.sessions) if (x.claude?.sessionId) liveBySid[x.claude.sessionId] = x.name;
-  return searchRes.hits.map(hh => ({ kind: 'hit', label: (hh.title || (hh.cwd || '').split('/').pop() || hh.sessionId.slice(0, 8)), sub: (hh.role === 'user' ? 'you: ' : 'claude: ') + hh.snippet, tag: hh.account, icon: liveBySid[hh.sessionId] ? '●' : '○', extra: (hh.cwd || '').replace(/^\/home\/[^/]+\//, '~/') + ' · ' + ago(hh.ts || hh.mtime) + ' ago', run: () => { const live = liveBySid[hh.sessionId]; if (live) openSession(live, 'transcript'); else openTranscriptFile(hh); } }));
+  return searchRes.hits.map(hh => ({ kind: 'hit', sid: hh.sessionId, label: (hh.title || (hh.cwd || '').split('/').pop() || hh.sessionId.slice(0, 8)), sub: (hh.role === 'user' ? 'you: ' : 'claude: ') + hh.snippet, tag: hh.account, icon: liveBySid[hh.sessionId] ? '●' : '○', extra: (hh.cwd || '').replace(/^\/home\/[^/]+\//, '~/') + ' · ' + ago(hh.ts || hh.mtime) + ' ago', run: () => { const live = liveBySid[hh.sessionId]; if (live) openSession(live, 'transcript'); else openTranscriptFile(hh); } }));
 }
 function closePalette(pop = true) { if (!PAL.open) return; PAL.open = false; stopSearch(); stopPast(); $('#palette').classList.add('hidden'); if (pop) popLayer(); }
-function renderPalette() {
+const palKey = it => JSON.stringify([it.kind, it.sid, it.label, it.sub, it.extra, it.icon, it.tag, it.cls, it.head, it.hay], (k, v) => (v instanceof Node ? v.textContent : v));
+const palPick = i => { PAL.idx = i; document.querySelectorAll('#pal-list .pi').forEach((el, n) => el.classList.toggle('on', n === i)); };
+// every new state draws this again while it is open: the list stays where it was scrolled, and is left alone if nothing in it
+// changed. follow: the arrow keys moved the choice, bring it into view
+function renderPalette(follow) {
   const m = $('#palette'); if (!m.querySelector('#pal-in')) {
     const inp = h('input', { id: 'pal-in', placeholder: 'Find a chat, a project or any words…' + (IS_PHONE ? '' : ' (↑↓ Enter · Esc)'), autocomplete: 'off' });
     inp.addEventListener('input', () => { PAL.q = inp.value; PAL.idx = 0; renderPalette(); });
     inp.addEventListener('keydown', e => {
       const items = PAL.q.startsWith('?') ? searchItems() : paletteItems();
-      if (e.key === 'ArrowDown') { e.preventDefault(); PAL.idx = Math.min(items.length - 1, PAL.idx + 1); renderPalette(); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); PAL.idx = Math.max(0, PAL.idx - 1); renderPalette(); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); PAL.idx = Math.min(items.length - 1, PAL.idx + 1); renderPalette(true); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); PAL.idx = Math.max(0, PAL.idx - 1); renderPalette(true); }
       else if (e.key === 'Enter') { e.preventDefault(); const it = items[PAL.idx]; if (it) { closePalette(); it.run(); } }
-      else if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
     });
     m.append(h('div', { class: 'pal', onclick: ev => ev.stopPropagation() }, inp, h('div', { id: 'pal-list' })));
-    m.onclick = () => closePalette();
+    m.onclick = leavePalette;
   }
-  const list = $('#pal-list'); list.innerHTML = ''; const items = PAL.q.startsWith('?') ? searchItems() : paletteItems();
+  const list = $('#pal-list'), items = PAL.q.startsWith('?') ? searchItems() : paletteItems();
+  const same = PAL.shownQ === PAL.q, keys = items.map(palKey), top = same ? list.scrollTop : 0;
+  if (same && !follow && PAL.idx > 0) { const at = keys.indexOf(PAL.keys[PAL.idx]); PAL.idx = at < 0 ? Math.min(PAL.idx, Math.max(0, items.length - 1)) : at; }
+  const drawn = same && items.length && keys.join() === PAL.keys.join();
+  PAL.shownQ = PAL.q; PAL.keys = keys;
+  if (drawn) { palPick(PAL.idx); if (follow) list.querySelector('.pi.on')?.scrollIntoView({ block: 'nearest' }); return; }
+  list.innerHTML = '';
   if (!items.length) { list.append(h('div', { class: 'pi dim' }, PAST.q && !PAST.res ? 'searching…' : 'nothing matches')); return; }
-  items.forEach((it, i) => list.append(it.head ? h('div', { class: 'tsec' }, it.head) : '', h('div', { class: 'pi ' + it.kind + (i === PAL.idx ? ' on' : '') + (it.cls ? ' ' + it.cls : ''), onmousemove: () => { if (PAL.idx !== i) { PAL.idx = i; renderPalette(); } }, onclick: () => { closePalette(); it.run(); } },
+  items.forEach((it, i) => list.append(it.head ? h('div', { class: 'tsec' }, it.head) : '', h('div', { class: 'pi ' + it.kind + (i === PAL.idx ? ' on' : '') + (it.cls ? ' ' + it.cls : ''), onmousemove: () => { if (PAL.idx !== i) palPick(i); }, onclick: () => { closePalette(); it.run(); } },
     h('span', { class: 'ico' }, gico(it.icon)), h('span', { class: 'k' }, it.label, it.tag ? h('span', { class: 'badge tag acc ' + it.tag }, acct(it.tag)) : null), h('span', { class: 'c' + (it.kind === 'hit' ? ' wrap' : '') }, it.sub || '', it.extra ? h('span', { class: 'dim', style: 'display:block;font-size:11px' }, it.extra) : null),
     it.more ? h('span', { class: 'more' }, it.more.map(mm => h('button', { class: 'btn sm ghost', title: mm.t, onclick: ev => { ev.stopPropagation(); closePalette(); mm.f(); } }, gl(mm.l)))) : null)));
-  const on = list.querySelector('.pi.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  list.scrollTop = top;
+  if (follow) list.querySelector('.pi.on')?.scrollIntoView({ block: 'nearest' });
 }
 
 // ---------- push notifications (needs HTTPS: service workers only register on a secure origin) ----------
@@ -3156,7 +3182,7 @@ setInterval(() => saveState(), STATE_SAVE_MS);
 addEventListener('pagehide', () => saveState(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveState(true); });
 connect();
-$('#btn-palette').onclick = () => openPalette();
+$('#btn-palette').onclick = () => { palFrom = null; openPalette(); };
 
 // ---------- auto-update: reload into the new build once it's safe ----------
 // The page carries its build (meta bd-ver, stamped by the server). Every minute and on every wake-up it asks for the
