@@ -6,9 +6,11 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+const pub = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
 const part = (from, to) => app.slice(app.indexOf(from), app.indexOf(to));
 const src = [
   part('const h = (tag', 'const esc = '),
+  'const FEAT = globalThis.FEAT;', pub('key-shapes.js'), pub('f-keys.js'),
   part('function syncChildren', 'const elapsedTxt'),
   part('function renderConversation', 'const trim1'),
 ].join('\n');
@@ -16,7 +18,7 @@ const src = [
 const matches = (el, sel) => sel.startsWith('.') && el.classList.contains(sel.slice(1));
 class El {
   constructor(tag) {
-    Object.assign(this, { nodeType: 1, tagName: tag.toUpperCase(), className: '', kids: [], parentElement: null, dataset: {}, style: {}, on: {}, value: '', scrollTop: 0, scrollHeight: 0, clientHeight: 0, clientWidth: 0, disabled: false, title: '', placeholder: '' });
+    Object.assign(this, { nodeType: 1, tagName: tag.toUpperCase(), className: '', kids: [], parentElement: null, dataset: {}, style: {}, on: {}, value: '', selectionStart: 0, selectionEnd: 0, scrollTop: 0, scrollHeight: 0, clientHeight: 0, clientWidth: 0, disabled: false, title: '', placeholder: '' });
     const names = () => this.className.split(' ').filter(Boolean);
     this.classList = {
       contains: c => names().includes(c),
@@ -41,6 +43,7 @@ class El {
   set innerHTML(v) { this.replaceChildren(); }
   get isConnected() { let el = this; while (el.parentElement) el = el.parentElement; return el.id === 'term-chat'; }
   closest(sel) { let el = sel === '[data-chat]' ? this : null; while (el && !el.dataset.chat) el = el.parentElement; return el; }
+  setRangeText(text, from, to) { this.value = this.value.slice(0, from) + text + this.value.slice(to); }
   focus() {}
   walk() { return this.children.flatMap(c => [c, ...c.walk()]); }
   querySelector(sel) {
@@ -53,22 +56,22 @@ class El {
 
 const boot = () => {
   const cl = { mode: 'chat', state: 'idle' };
-  const calls = [], uploads = [], sends = [], drafts = {};
+  const calls = [], uploads = [], files = [], sends = [], drafts = {}, toasts = [];
   const document = { createElement: tag => new El(tag), createTextNode: t => t, activeElement: null, body: new El('body'), querySelectorAll: () => box.walk().filter(el => el.classList.contains('cbox2')) };
   const ctx = vm.createContext({
     document, window: {}, setTimeout: () => 0, ResizeObserver: class { observe() {} }, IS_PHONE: false, CHAT: { focus: false }, PENDING: {}, HL: { seen: new Set() }, S: { claude: { schedule: [] } },
     FEAT: { past: { merge: (box, name, t) => ({ turns: t.turns, el: null, count: 0, more: false }), watch() {}, check() {}, measure() {} } },
-    feat: () => [], claudeOf: () => cl, liveOf: () => null, loadDraft: n => drafts[n] || '', saveDraft(n, v) { drafts[n] = v; }, takeRefocus: () => false, following: () => true, pinBottom() {}, followChat() {}, fillCtx() {},
+    feat: () => [], claudeOf: () => cl, liveOf: () => null, loadDraft: n => ctx.FEAT.keys.back(n, drafts[n] || ''), saveDraft(n, v) { drafts[n] = ctx.FEAT.keys.keep(n, v); }, takeRefocus: () => false, following: () => true, pinBottom() {}, followChat() {}, fillCtx() {},
     turnAt: () => 0, waitingIn: () => [], inBackground: () => false, statusTitle: () => '', followUp: () => 'queue', isBusy: c => c.state === 'working', isCodexChat: () => false, isCodexLogin: () => false, canSwitchModel: () => true, multiAcct: () => false, modelName: m => m,
-    modelPicker: () => new El('span'), voiceButton: () => new El('button'), requestTail: () => new El('div'), gl: s => [s], ico: () => null, mdLite: s => s, userBody: () => new El('div'), hhmm: () => null, elapsedTxt: () => '1s', toast() {}, PASTE_AS_FILE: 32768,
-    api: (ep, body) => { calls.push({ ep, body }); return new Promise((ok, fail) => sends.push({ ok: () => ok({}), fail: () => fail(new Error('no connection')) })); },
-    uploadFile: () => new Promise(res => uploads.push(res)),
+    modelPicker: () => new El('span'), voiceButton: () => new El('button'), requestTail: () => new El('div'), gl: s => [s], ico: () => null, mdLite: s => s, userBody: () => new El('div'), hhmm: () => null, elapsedTxt: () => '1s', toast: m => toasts.push(m), PASTE_AS_FILE: 32768, File: class { constructor([text], name) { Object.assign(this, { text, name, size: text.length, type: 'text/plain' }); } },
+    api: (ep, body) => { calls.push({ ep, body }); return new Promise((ok, fail) => sends.push({ ok: (v = {}) => ok(v), fail: () => fail(new Error('no connection')) })); },
+    uploadFile: f => { files.push(f); return new Promise(res => uploads.push(res)); },
   });
   vm.runInContext(src + ';this.renderConversation = renderConversation;', ctx);
   const box = new El('div'); box.id = 'term-chat';
   const paint = (more, name = 'claude-a') => { Object.assign(cl, more); ctx.renderConversation(box, name, { turns: [], pending: null }, { refresh() {} }); };
   paint();
-  return { box, paint, calls, uploads, sends, drafts, ta: () => box.querySelector('.creply'), stop: () => box.querySelector('.cstop') };
+  return { box, paint, calls, uploads, files, sends, drafts, toasts, keys: ctx.FEAT.keys, ta: () => box.querySelector('.creply'), stop: () => box.querySelector('.cstop') };
 };
 const settle = () => new Promise(res => setImmediate(res));
 
@@ -187,4 +190,151 @@ test('a message says sent only once the server has it', async () => {
   paint({ state: 'idle' });
   assert.doesNotMatch(words(box), /sending…/);
   assert.match(words(box), / sent/);
+});
+
+const KEY = 'ghp_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6', OTHER = 'npm_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6';
+const pasteInto = (ta, text) => { const got = { stopped: false }; ta.fire('paste', { clipboardData: { getData: () => text, files: [] }, preventDefault() { got.stopped = true; } }); if (!got.stopped) type(ta, ta.value + text); return got.stopped; };
+const card = box => box.querySelector('.kcard');
+const press = (box, label) => box.walk().find(el => el.tagName === 'BUTTON' && (words(el) || el.textContent) === label || el.textContent === label).fire('click');
+const nameInputs = box => box.walk().filter(el => el.classList.contains('kc-name'));
+
+test('a pasted key opens a card, and the text gets the name instead of the key', async () => {
+  const { box, ta, calls, sends, drafts } = boot();
+  type(ta(), 'here: ');
+  ta().selectionStart = ta().selectionEnd = 6;
+  assert.strictEqual(pasteInto(ta(), `use ${KEY} now`), true);
+  assert.strictEqual(ta().value, 'here: ');
+  assert.ok(!words(box).includes(KEY));
+  enter(ta());
+  assert.deepStrictEqual(calls, []);
+  nameInputs(box)[0].value = 'MY_TOKEN';
+  press(box, 'Save to .env');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(calls)), [{ ep: 'secret/save', body: { session: 'claude-a', items: [{ name: 'MY_TOKEN', value: KEY }], replace: [] } }]);
+  sends[0].ok();
+  await settle();
+  assert.strictEqual(card(box), null);
+  assert.strictEqual(ta().value, 'here: use MY_TOKEN is saved in .env now');
+  assert.ok(!JSON.stringify(drafts).includes(KEY));
+});
+
+test('several keys in one paste get their own names, and the same key asks once', () => {
+  const { box, ta } = boot();
+  pasteInto(ta(), `${KEY} ${OTHER} ${KEY} ${KEY.replace('a1', 'z9')}`);
+  assert.deepStrictEqual(nameInputs(box).map(i => i.value), ['GITHUB_TOKEN', 'NPM_TOKEN', 'GITHUB_TOKEN_2']);
+});
+
+test('a name already in the file is replaced only after a second press', async () => {
+  const { box, ta, calls, sends } = boot();
+  pasteInto(ta(), KEY);
+  press(box, 'Save to .env');
+  sends[0].ok({ ok: false, exists: ['GITHUB_TOKEN'] });
+  await settle();
+  assert.match(box.querySelector('.kc-note').textContent, /GITHUB_TOKEN is already in \.env/);
+  press(box, 'Replace in .env');
+  assert.deepStrictEqual([...calls[1].body.replace], ['GITHUB_TOKEN']);
+});
+
+test('a failed save keeps the card, and the key can still go in as text', async () => {
+  const { box, ta, calls, sends } = boot();
+  pasteInto(ta(), KEY);
+  press(box, 'Save to .env');
+  sends[0].fail();
+  await settle();
+  assert.strictEqual(box.querySelector('.kc-note').textContent, 'no connection');
+  press(box, 'Paste as text');
+  assert.strictEqual(ta().value, KEY);
+  enter(ta());
+  assert.strictEqual(calls.at(-1).body.text, KEY);
+});
+
+test('a key that came in without a paste is stopped on send and stays out of the draft', async () => {
+  const { box, ta, calls, sends, drafts } = boot();
+  type(ta(), `run it with ${KEY}`);
+  assert.strictEqual(drafts['claude-a'], 'run it with [hidden]');
+  enter(ta());
+  assert.deepStrictEqual(calls, []);
+  assert.strictEqual(ta().value, `run it with ${KEY}`);
+  press(box, 'Save to .env');
+  sends[0].fail();
+  await settle();
+  assert.strictEqual(ta().value, `run it with ${KEY}`);
+  press(box, 'Send as text');
+  assert.strictEqual(calls.at(-1).body.text, `run it with ${KEY}`);
+});
+
+test('a look at another chat keeps an open card and a typed key', () => {
+  const { box, paint, ta, keys } = boot();
+  type(ta(), `try ${OTHER}`);
+  assert.strictEqual(keys.holds(), true);
+  paint({}, 'claude-b');
+  assert.strictEqual(card(box), null);
+  assert.strictEqual(keys.holds(), true);
+  paint({}, 'claude-a');
+  assert.strictEqual(ta().value, `try ${OTHER}`);
+  type(ta(), '');
+  assert.strictEqual(keys.holds(), false);
+  pasteInto(ta(), KEY);
+  nameInputs(box)[0].value = 'MINE';
+  paint({}, 'claude-b');
+  assert.strictEqual(card(box), null);
+  assert.strictEqual(keys.holds(), true);
+  paint({}, 'claude-a');
+  assert.strictEqual(nameInputs(box)[0].value, 'MINE');
+  press(box, 'Paste as text');
+  assert.strictEqual(ta().value, KEY);
+  assert.strictEqual(keys.holds(), false);
+});
+
+test('a save that ends while another chat is open reaches the text of its own chat', async () => {
+  const { box, paint, ta, sends, drafts, keys } = boot();
+  pasteInto(ta(), `use ${KEY}`);
+  press(box, 'Save to .env');
+  paint({}, 'claude-b');
+  sends[0].ok();
+  await settle();
+  assert.strictEqual(ta().value, '');
+  paint({}, 'claude-a');
+  assert.strictEqual(ta().value, 'use GITHUB_TOKEN is saved in .env');
+  type(ta(), `run ${KEY}`);
+  enter(ta());
+  press(box, 'Save to .env');
+  paint({}, 'claude-b');
+  sends[1].ok();
+  await settle();
+  assert.strictEqual(drafts['claude-a'], 'run GITHUB_TOKEN is saved in .env');
+  paint({}, 'claude-a');
+  assert.strictEqual(ta().value, 'run GITHUB_TOKEN is saved in .env');
+  assert.strictEqual(keys.holds(), false);
+});
+
+test('a save that fails while another chat is open says so and keeps the paste', async () => {
+  const { box, paint, ta, sends, toasts } = boot();
+  pasteInto(ta(), KEY);
+  press(box, 'Save to .env');
+  paint({}, 'claude-b');
+  sends[0].fail();
+  await settle();
+  assert.deepStrictEqual(toasts, ['The key was not saved: no connection']);
+  paint({}, 'claude-a');
+  assert.strictEqual(box.querySelector('.kc-note').textContent, 'no connection');
+  press(box, 'Paste as text');
+  assert.strictEqual(ta().value, KEY);
+});
+
+test('a paste large enough for a file is checked first and uploaded without the key', async () => {
+  const { box, ta, sends, files } = boot();
+  const long = 'log line\n'.repeat(5000);
+  assert.strictEqual(pasteInto(ta(), long + KEY), true);
+  assert.deepStrictEqual(files, []);
+  press(box, 'Save to .env');
+  sends[0].ok();
+  await settle();
+  assert.strictEqual(files.length, 1);
+  assert.strictEqual(files[0].text, long + 'GITHUB_TOKEN is saved in .env');
+});
+
+test('a paste without a key goes in as before', () => {
+  const { box, ta } = boot();
+  assert.strictEqual(pasteInto(ta(), 'plain words'), false);
+  assert.strictEqual(card(box), null);
 });

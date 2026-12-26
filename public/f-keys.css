@@ -1,0 +1,21 @@
+.kcard { flex: none; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow: auto; padding: 10px 12px 12px; border: 1px solid var(--line2); border-radius: var(--r); font-size: var(--fs-sm); }
+.cbox2 > .kcard { margin-bottom: 8px; }
+.side-panel > .kcard { margin: 0 12px 8px; }
+.kc-head { display: flex; align-items: center; gap: 8px; color: var(--signal); }
+.kc-head b { font-size: var(--fs-md); color: var(--text); }
+.kc-head .sp { flex: 1; }
+.kc-why { line-height: 1.45; }
+.kc-rows { display: flex; flex-direction: column; gap: 8px; }
+.kc-row { display: flex; align-items: center; gap: 8px; }
+.kc-val { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.kc-name { flex: 1.4; min-width: 0; min-height: 40px; font-family: var(--mono); font-size: 14px; }
+.kc-note { color: var(--amber); overflow-wrap: anywhere; }
+.kc-note:empty { display: none; }
+.kc-acts { display: flex; gap: 8px; }
+.kc-acts .btn { min-height: 36px; justify-content: center; }
+@media (max-width: 900px) {
+  .kc-row { flex-direction: column; align-items: stretch; gap: 4px; }
+  .kc-val { flex: none; }
+  .kc-name { flex: none; min-height: 44px; font-size: 16px; }
+  .kc-acts .btn { flex: 1; min-height: 44px; }
+}

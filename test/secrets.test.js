@@ -85,6 +85,13 @@ test('withLine replaces every NAME line with one at the first position and keeps
   assert.equal(withLine('A=1\n', 'KEY', 'a$b "c" \'d\''), 'A=1\nKEY=a$b "c" \'d\'\n');
 });
 
+test('withLine replaces a quoted value over several lines as a whole', () => {
+  assert.equal(withLine('A=1\nPEM="one\ntwo\nthree"\nB=2\n', 'PEM', 'new'), 'A=1\nPEM=new\nB=2\n');
+  assert.equal(withLine('PEM="on\\"e\ntwo"\nB=2\n', 'PEM', 'new'), 'PEM=new\nB=2\n');
+  assert.equal(withLine('K="one"\nB=2\n', 'K', 'new'), 'K=new\nB=2\n');
+  assert.equal(withLine('K="never closed\nB=2\n', 'K', 'new'), 'K=new\nB=2\n');
+});
+
 test('writeEnv writes mode 0600, replaces the line and refuses a symlink', t => {
   const dir = tmpDir(t);
   const file = path.join(dir, '.env');
@@ -639,4 +646,80 @@ test('a tunnel, whose sshd hides its process, still answers', { skip: process.pl
     fs.writeFileSync(path.join(dir, 'ss'), lines(row(cg)), { mode: 0o755 });
     assert.deepEqual(await peerPids(sock), pids, cg);
   }
+});
+
+const KEYS = [{ name: 'KEY', value: VALUE }];
+
+test('a key caught in the message box is written like bd-secret does, only from the dashboard', async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir);
+  const file = path.join(dir, '.env');
+  assert.equal((await post(d.port, '/api/secret/save', { session: 'chat-a', items: KEYS })).status, 403);
+  d.peer.pids = null;
+  assert.equal((await post(d.port, '/api/secret/save', { session: 'chat-a', items: KEYS })).status, 403);
+  assert.equal(fs.existsSync(file), false);
+  d.peer.pids = [];
+  const r = await post(d.port, '/api/secret/save', { session: 'chat-a', items: KEYS });
+  assert.deepEqual(r.body, { ok: true, state: 'saved', file });
+  assert.equal(fs.readFileSync(file, 'utf8'), `KEY=${VALUE}\n`);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+});
+
+test('another value under the same name is replaced only when asked, and nothing is written before', async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir);
+  const file = path.join(dir, '.env');
+  d.peer.pids = [];
+  fs.writeFileSync(file, 'export KEY=old\nSAME=x1\n');
+  const items = [...KEYS, { name: 'SAME', value: 'x1' }, { name: 'NEW', value: 'n1' }];
+  const r = await post(d.port, '/api/secret/save', { session: 'chat-a', items });
+  assert.deepEqual(r.body, { ok: false, exists: ['KEY'] });
+  assert.ok(!r.text.includes('old'));
+  assert.equal(fs.readFileSync(file, 'utf8'), 'export KEY=old\nSAME=x1\n');
+  assert.equal((await post(d.port, '/api/secret/save', { session: 'chat-a', items, replace: ['KEY'] })).body.ok, true);
+  assert.equal(fs.readFileSync(file, 'utf8'), `KEY=${VALUE}\nSAME=x1\nNEW=n1\n`);
+});
+
+test('an empty value is filled without asking, and of two lines with the name the last one counts', async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir);
+  const file = path.join(dir, '.env');
+  d.peer.pids = [];
+  const save = async () => (await post(d.port, '/api/secret/save', { session: 'chat-a', items: KEYS })).body;
+  for (const text of ['KEY=\nB=2\n', 'KEY=""\nB=2\n', `KEY=old\nB=2\nKEY=${VALUE}\n`]) {
+    fs.writeFileSync(file, text);
+    assert.equal((await save()).ok, true, text);
+    assert.equal(fs.readFileSync(file, 'utf8'), `KEY=${VALUE}\nB=2\n`);
+  }
+  fs.writeFileSync(file, `KEY=${VALUE}\nKEY=old\n`);
+  assert.deepEqual(await save(), { ok: false, exists: ['KEY'] });
+});
+
+test('a private key block is saved as one quoted line', async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir);
+  d.peer.pids = [];
+  const block = '-----BEGIN PRIVATE KEY-----\r\nabc\ndef\n-----END PRIVATE KEY-----';
+  assert.equal((await post(d.port, '/api/secret/save', { session: 'chat-a', items: [{ name: 'PEM', value: block }] })).status, 200);
+  assert.equal(fs.readFileSync(path.join(dir, '.env'), 'utf8'), 'PEM="-----BEGIN PRIVATE KEY-----\\nabc\\ndef\\n-----END PRIVATE KEY-----"\n');
+});
+
+test('a save with a bad name, value, chat or target is refused without the value in the answer', async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir, { isBot: n => n === 'bot-c', sessionOf: n => ['chat-a', 'bot-c'].includes(n) ? { cwd: dir } : null });
+  d.peer.pids = [];
+  const save = async body => { const r = await post(d.port, '/api/secret/save', { session: 'chat-a', items: KEYS, ...body }); assert.ok(!r.text.includes(VALUE)); return r.status; };
+  assert.equal(await save({ session: 'gone' }), 404);
+  assert.equal(await save({ session: 'bot-c' }), 409);
+  assert.equal(await save({ items: [] }), 400);
+  assert.equal(await save({ items: [null] }), 400);
+  assert.equal(await save({ items: [{ name: 'A B', value: VALUE }] }), 400);
+  assert.equal(await save({ items: [{ name: 'A', value: VALUE + '\nB=1' }] }), 400);
+  assert.equal(await save({ items: [{ name: 'A', value: 1 }] }), 400);
+  assert.equal(await save({ items: [...KEYS, ...KEYS] }), 400);
+  assert.equal(await save({ items: Array.from({ length: 13 }, (_, i) => ({ name: 'K' + i, value: VALUE })) }), 400);
+  fs.writeFileSync(path.join(dir, 'real'), '');
+  fs.symlinkSync(path.join(dir, 'real'), path.join(dir, '.env'));
+  assert.equal(await save({}), 400);
+  assert.equal(fs.readFileSync(path.join(dir, 'real'), 'utf8'), '');
 });

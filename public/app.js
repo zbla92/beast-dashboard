@@ -1617,8 +1617,8 @@ const PENDING = {};   // name -> [{ text, ts }] messages sent from here that the
 const pendingKey = name => (PENDING[name] || []).map(pm => pm.sent ? 's' : 'w').join('');
 // Unsent text is kept per chat (localStorage, so it survives switching chats, closing the panel and reloads).
 const draftKey = n => 'bd.draft.' + n;
-const loadDraft = n => { try { return localStorage.getItem(draftKey(n)) || ''; } catch { return ''; } };
-const saveDraft = (n, v) => { try { if (v && v.trim()) localStorage.setItem(draftKey(n), v); else localStorage.removeItem(draftKey(n)); } catch {} };
+const loadDraft = n => { try { return FEAT.keys.back(n, localStorage.getItem(draftKey(n)) || ''); } catch { return ''; } };
+const saveDraft = (n, v) => { try { const safe = FEAT.keys.keep(n, v || ''); if (safe.trim()) localStorage.setItem(draftKey(n), safe); else localStorage.removeItem(draftKey(n)); } catch {} };
 const NO_TRANSCRIPT = { total: 0, turns: [], size: 0, pending: null, empty: true };
 const CHAT_FIRST_N = 40, CHAT_READ_CAP_MS = 300;
 const TVER = new Map(), TVER_MAX = 10;
@@ -1780,14 +1780,17 @@ function composer(box, name, conv, scroller, prevDraft) {
   let shelling = false;
   const runShell = async () => { if (shelling) return; const v = ta.value; shelling = true; ta.value = ''; grow(); try { if (!(await FEAT.shell.run(name, v))) { change(now => now || v); here()?.ta.focus(); } } finally { shelling = false; } };
   const later = async (prompts, typed, chips, note) => { try { await api('schedule', { session: name, at: Date.now(), prompts, whenFree: true }); toast(note, 'ok'); return true; } catch (e) { putBack(typed); FEAT.quotes?.restore(name, chips); toast(e.message, 'err'); return false; } };
-  const send = async () => { if (shellMode()) return runShell(); const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) return; const ahead = FEAT.cache?.ahead(name, typed, busy || justSent), chips = FEAT.quotes?.take(name, typed); FEAT.plan2?.answersSent(chips); ta.value = ''; grow();
+  const asFile = txt => attachFiles([new File([txt], `paste-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}.txt`, { type: 'text/plain' })]);
+  const insert = txt => { if (txt.length >= PASTE_AS_FILE) return asFile(txt); ta.setRangeText(txt, ta.selectionStart, ta.selectionEnd, 'end'); grow(); ta.focus(); };
+  const keys = FEAT.keys.guard(name, name, { place: card => el.prepend(card), change, insert, focus: () => here()?.ta.focus(), again: how => (how === 'queue' ? queue : send)() });
+  const send = async () => { if (keys.stops(ta.value, 'send')) return; if (shellMode()) return runShell(); const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) return; const ahead = FEAT.cache?.ahead(name, typed, busy || justSent), chips = FEAT.quotes?.take(name, typed); FEAT.plan2?.answersSent(chips); ta.value = ''; grow();
     if (ahead) { if (!(await later([...ahead, v], typed, chips, 'queued — goes out after compacting'))) FEAT.plan2?.answersBack(chips); setTimeout(o.refresh, 800); return; }
     const pm = { text: v, ts: Date.now() }; (PENDING[name] = PENDING[name] || []).push(pm);
     const echo = h('div', { class: 'turn user pending' }, h('div', { class: 'who' }, gl('❯ you'), h('span', { class: 'dim' }, ' sending…')), userBody(v)); conv.append(echo); scroller._follow = true; scroller.scrollTop = scroller.scrollHeight;
     try { const r = await (FEAT.specialists?.sendCall(name, v) || api('send', { session: name, text: v })); if (r && r.id) pm.id = r.id; pm.sent = true; } catch (e) { toast(e.message, 'err'); echo.remove(); PENDING[name] = PENDING[name].filter(x => x !== pm); putBack(typed); FEAT.quotes?.restore(name, chips); FEAT.plan2?.answersBack(chips); }
     for (const ms of [400, 1200, 2500, 5000]) setTimeout(o.refresh, ms); };
   ta.addEventListener('input', grow);
-  const queue = async () => { if (shellMode()) return runShell(); const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) { toast('type the message first'); ta.focus(); return; } const chips = FEAT.quotes?.take(name, typed); ta.value = ''; grow();
+  const queue = async () => { if (keys.stops(ta.value, 'queue')) return; if (shellMode()) return runShell(); const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) { toast('type the message first'); ta.focus(); return; } const chips = FEAT.quotes?.take(name, typed); ta.value = ''; grow();
     await later([v], typed, chips, 'queued — goes out when Claude is free'); };
   ta.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); (pick && ev.altKey ? second : first)(); } else if (ev.key === 'Escape' && (busy || justSent)) { ev.preventDefault(); stop(); } });
   const keepFocus = ev => ev.preventDefault();
@@ -1809,15 +1812,15 @@ function composer(box, name, conv, scroller, prevDraft) {
     for (const f of files) { if (files.length > 1 || f.size > 2e6) toast('uploading ' + (f.name || 'image') + '…'); try { const p = await uploadFile(f, { session: name }); change(now => (now ? now.replace(/\s*$/, ' ') : '') + p + ' '); if (/^image\/(png|jpeg|gif|webp)$/.test(f.type)) here()?.canDraw(p, f); } catch (e) { toast('upload failed: ' + e.message, 'err'); } }
     here()?.ta.focus(); };
   fileIn.addEventListener('change', () => { const fs = [...fileIn.files]; fileIn.value = ''; attachFiles(fs); });
-  ta.addEventListener('paste', ev => { const dt = ev.clipboardData; if (!dt) return; const txt = dt.getData('text/plain'); if (txt.length >= PASTE_AS_FILE) { ev.preventDefault(); attachFiles([new File([txt], `paste-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}.txt`, { type: 'text/plain' })]); return; } if (txt) return; const fs = [...(dt.files || [])]; if (fs.length) { ev.preventDefault(); attachFiles(fs); } });
+  ta.addEventListener('paste', ev => { const dt = ev.clipboardData; if (!dt) return; const txt = dt.getData('text/plain'); if (keys.paste(txt)) { ev.preventDefault(); return; } if (txt.length >= PASTE_AS_FILE) { ev.preventDefault(); asFile(txt); return; } if (txt) return; const fs = [...(dt.files || [])]; if (fs.length) { ev.preventDefault(); attachFiles(fs); } });
   const attach = h('button', { class: 'btn sm ghost qk', title: 'attach files — photo, screenshot, CSV, PDF, anything up to 100 MB (or drop / paste them here)', onclick: () => fileIn.click() }, ico('clip', 15));
   // 🎤 hold to talk (Web Speech API; Safari + Chrome): release sends
   const mic = voiceButton(ta, name);
   conv.classList.toggle('focus', CHAT.focus && !box.closest('#drawer'));
-  const keys = h('div', { class: 'ckeys' }, attach, drawBtn, fileIn);
+  const tools = h('div', { class: 'ckeys' }, attach, drawBtn, fileIn);
   const acts = h('div', { class: 'cacts' }, mic), foot = h('div', { class: 'cfoot' }), ctx = h('span', { class: 'cctx' });
   const field = h('div', { class: 'cfield', onclick: ev => { if (ev.target === ev.currentTarget || ev.target.classList.contains('cline') || ev.target.classList.contains('cfoot')) ta.focus(); } },
-    h('div', { class: 'cline' }, keys, ta, acts), foot);
+    h('div', { class: 'cline' }, tools, ta, acts), foot);
   const el = h('div', { class: 'cbox2' }, field);
   const update = (nextCl, nextO, nextBusy, nextJustSent, nextJobs, compKey) => {
     cl = nextCl; o = nextO; busy = nextBusy; justSent = nextJustSent; jobs = nextJobs;
@@ -1844,6 +1847,7 @@ function composer(box, name, conv, scroller, prevDraft) {
   const canDraw = (p, file) => { drawable.set(p, file); syncDraw(); };
   el._c = { el, ta, grow, stop, attachFiles, canDraw, update, sync: () => syncAct(), enter: alt => { if (shellMode()) { ta.focus(); return; } (pick && alt ? second : first)(); } };
   dropZone(box, el);
+  keys.shown();
   return el._c;
 }
 const trim1 = (s, n) => s.length > n ? s.slice(0, n) + '…' : s;
@@ -3162,7 +3166,7 @@ function safeToReload() {
   const a = document.activeElement; if (a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT') && a.value && a.value.trim()) return false;
   for (const t of document.querySelectorAll('textarea:not(.creply)')) if (t.value && t.value.trim()) return false;   // unsent text outside a chat (chat drafts are saved per chat and come back)
   if (!$('#modal')?.classList.contains('hidden')) return false;
-  if (FEAT.newchat?.holds()) return false;
+  if (FEAT.newchat?.holds() || FEAT.keys.holds()) return false;
   if (typeof PAL !== 'undefined' && PAL.open) return false;
   if (typeof FILES !== 'undefined' && FILES.editing) return false;
   for (const t of document.querySelectorAll('input.cmsg')) if (t.value && t.value.trim()) return false;

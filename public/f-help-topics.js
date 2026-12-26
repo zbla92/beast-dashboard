@@ -523,6 +523,16 @@ const HELP = [
           '- A card from a bot stays until you answer it. The value goes to that bot\'s Access, and the chat goes on by itself.',
         ].join('\n'),
       },
+      {
+        h: 'A key you paste yourself',
+        md: [
+          'Paste a private key or a token with a known prefix (`ghp_`, `sk-`, `AKIA`…) into the message box or the side chat, and a card opens before anything goes in. The same check runs when you send.',
+          '',
+          '- **Save to .env** writes it into the `.env` in the chat\'s folder, and the message says "NAME is saved in .env". A name that is already there with another value is replaced only after you press **Replace in .env**.',
+          '- **Paste as text** puts it into the message as it is.',
+          '- Passwords and keys without a known prefix are not recognised, and neither are attached files.',
+        ].join('\n'),
+      },
     ],
   },
   {

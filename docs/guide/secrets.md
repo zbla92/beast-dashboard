@@ -176,6 +176,29 @@ The value is never echoed in a response, never in an error message (a body that 
 `bad request body`, not the parser's message, which quotes the input), never logged, never in a push, never in
 `state`. After the write, or after it went to `sudo`'s stdin, the server drops its reference.
 
+## A key pasted into the message box
+
+The message box and the side chat box look for keys on paste and once more on send (`public/f-keys.js`). The shapes
+live in `public/key-shapes.js`, which `lib/mask.js` uses too: private key blocks and tokens with a known prefix.
+Passwords, keys without a known prefix, quoted text and attached files are not checked. A hit opens a card above the
+box with the key masked and a name for it. **Save to .env** calls the route below and puts "NAME is saved in .env" in
+the text; **Paste as text** (**Send as text** on send) leaves the key in. Until then the key is only in the memory of
+the page: a draft that holds one is stored with `[hidden]` in its place. After a failed save the card and the text stay,
+also when another chat was opened in between, and the page does not reload for an update while it holds a key.
+
+`POST /api/secret/save` with `{ "session": "<chat>", "items": [{ "name": "...", "value": "..." }], "replace": ["NAME"] }`,
+at most 12 items, writes to `.env` in the chat's folder with the rules below. A private key block becomes one line in
+double quotes with `\n` for its line breaks.
+
+| status | body | |
+|---|---|---|
+| 200 | `{"ok":true,"state":"saved","file":"<abs path>"}` | all written |
+| 200 | `{"ok":false,"exists":["NAME"]}` | these names hold another value and are not in `replace`; nothing is written |
+| 400 | `{"ok":false,"error":"..."}` | bad name or value, the same name twice, `.env` is a symlink |
+| 403 | `{"ok":false,"error":"..."}` | the request comes from a process inside a dashboard session, checked as for an answer |
+| 404, 409 | `{"ok":false,"error":"..."}` | the chat is gone; the chat is a bot, which keeps its keys on its Access tab |
+| 500 | `{"ok":false,"error":"..."}` | the file could not be written |
+
 ## Writing the secret
 
 At ask time the server resolves the folder of `file` with `realpath` and requires it to be the chat's folder (also
@@ -186,7 +209,8 @@ path no longer resolves to the same file (a folder on the way was swapped for a 
 answer gets 500 and the command `error`.
 
 On save, the existing file is read without following links (`O_NOFOLLOW`, at most 1 MiB). Every line that sets the
-name (`NAME=` or `export NAME=`) is dropped and one `NAME=value` line takes the place of the first of them, or is
+name (`NAME=` or `export NAME=`) is dropped, a quoted value over several lines as a
+whole, and one `NAME=value` line takes the place of the first of them, or is
 added at the end. The value is written as typed, without quotes. The new text goes to a temporary file in the same
 folder created with mode 0600, then replaces the target by rename, so the result is always mode 0600.
 
