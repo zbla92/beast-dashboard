@@ -87,7 +87,8 @@ test('at fire time it goes out only while the chat is still in the same limit an
   assert.strictEqual(fire({ enabled: false }), false);
   assert.strictEqual(fire({ rec: limitRec({ state: 'needs-you' }) }), false);
   assert.strictEqual(fire({ rec: limitRec({ state: 'working' }) }), false);
-  assert.strictEqual(fire({ rec: limitRec({ promptAt: NOW }) }), false);
+  assert.strictEqual(fire({ rec: limitRec({ askedAt: NOW }) }), false);
+  assert.strictEqual(fire({ rec: limitRec({ promptAt: NOW }) }), true);
   assert.strictEqual(fire({ rec: null }), false);
   assert.strictEqual(fire({ jobs: [job, { id: 'j2', session: 'claude-chat-a', lastSentAt: NOW }] }), false);
   assert.strictEqual(fire({ jobs: [job, { id: 'j2', session: 'claude-chat-b', lastSentAt: NOW }] }), true);
@@ -171,6 +172,32 @@ test('a chat whose turn fails on a rate limit goes to limit with the limit text;
   assert.deepStrictEqual(seen, [['claude-chat-h', 'working', 'limit'], ['claude-term-h', 'working', 'error']]);
   claude.onHook({ 'x-tmux-session': 'claude-chat-h', 'x-ts': String(NOW + 1) }, { hook_event_name: 'StopFailure', error: 'server_error' });
   assert.strictEqual(claude.get('claude-chat-h').state, 'error');
+});
+
+test('a notification turn that Claude drops under a limit leaves the chat in that limit, and the resume still goes out', () => {
+  const name = 'claude-chat-w', text = "You've hit your 5-hour limit · resets 10pm (Europe/Sarajevo)";
+  claude.all()[name] = { tmux: name, mode: 'chat', account: 'personal', state: 'working', since: 1, lastEventAt: 0, askedAt: NOW - H };
+  const hook = (at, body) => claude.onHook({ 'x-tmux-session': name, 'x-ts': String(at) }, body);
+  const ask = (at, prompt) => hook(at, { hook_event_name: 'UserPromptSubmit', prompt });
+  const limit = at => hook(at, { hook_event_name: 'StopFailure', error: 'rate_limit', last_assistant_message: text });
+  const job = { id: 'w1', session: name, limitAt: NOW, resume: true };
+  const fires = () => ar.shouldFire({ enabled: true, job, rec: { ...claude.get(name), state: claude.info(name).state }, jobs: [job] });
+  claude.setLive(n => n === name ? { state: 'idle', since: NOW, pending: [] } : null);
+  try {
+    limit(NOW);
+    ask(NOW + 1, '<task-notification> <task-id>a1</task-id>');
+    ask(NOW + 2, '[Cross-session idle notice] "uds:/run/x.sock" is idle now');
+    const i = claude.info(name);
+    assert.deepStrictEqual([i.state, i.since, i.limitText, fires()], ['limit', NOW, text, true]);
+    limit(NOW + 3);
+    assert.strictEqual(fires(), true);
+    ask(NOW + 4, '<task-notification> <task-id>a2</task-id>');
+    hook(NOW + 5, { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' } });
+    assert.deepStrictEqual([claude.info(name).state, fires()], ['needs-you', false]);
+    limit(NOW + 6);
+    ask(NOW + 7, 'go');
+    assert.deepStrictEqual([claude.info(name).state, fires()], ['needs-you', false]);
+  } finally { claude.setLive(() => null); }
 });
 
 test('send now refuses a resume job and still takes a plain one out of the queue', () => {

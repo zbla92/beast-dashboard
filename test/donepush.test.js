@@ -99,6 +99,7 @@ test('sessions are handled separately', async () => {
 test('task notification prompts are told apart from what the user typed', () => {
   assert.strictEqual(fromNotification('<task-notification> <task-id>b1</task-id>'), true);
   assert.strictEqual(fromNotification('  <task-notification>x'), true);
+  assert.strictEqual(fromNotification('[Cross-session idle notice] "uds:/run/x.sock" is idle now'), true);
   assert.strictEqual(fromNotification('fix the push'), false);
   assert.strictEqual(fromNotification(null), false);
 });
