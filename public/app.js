@@ -1241,12 +1241,21 @@ function confirmBox({ title, text, ok = 'OK', danger = false, icon = null, who =
   });
 }
 const sessWho = name => { const s = S.runtime.sessions.find(x => x.name === name); const cl = s && s.claude; return h('div', { class: 'sto' }, s ? avatar(s.project, 'sm') : null, h('b', null, s ? sessTitle(s) : name), cl && cl.account ? h('span', { class: 'tacc ' + cl.account }, cl.account) : null); };
-async function killSession(name, label) {
+async function killSession(name) {
   const cl = claudeOf(name); const busy = cl && isBusy(cl);
   const ok = await confirmBox({ title: 'Kill this session?', who: sessWho(name), icon: 'power', ok: 'Kill session', danger: true,
     text: [busy ? 'Claude is in the middle of a turn — that work stops here.' : 'The process stops and the tmux session is closed.', cl ? 'The conversation stays in history; New chat → Continue an old chat opens it again.' : 'To just hide it, use Close view instead.'] });
   if (!ok) return;
-  act('Kill ' + (label || name), api('stop', { session: name })).then(() => closeView(name));
+  const failed = msg => {
+    if (!KILLING.has(name)) return;
+    clearTimeout(KILLING.get(name)); KILLING.delete(name);
+    toast('Kill failed: ' + msg, 'err');
+    if (LIVE.base) applyState(structuredClone(LIVE.base));
+  };
+  KILLING.set(name, setTimeout(() => failed('the session is still running'), KILL_WAIT_MS));
+  S.runtime.sessions = S.runtime.sessions.filter(s => s.name !== name);
+  closeView(name); render();
+  api('stop', { session: name }).catch(e => failed(e.message));
 }
 const fmtTok = n => n >= 1e6 ? (Math.round(n / 1e5) / 10).toString().replace(/\.0$/, '') + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n);
 const ctxPct = c => c && c.window ? Math.min(100, Math.round(c.used / c.window * 100)) : null;
@@ -2815,7 +2824,12 @@ function renderLiveDot() {
 function liveUp() { LIVE.lastMsg = Date.now(); if (LIVE.connected) return; LIVE.connected = true; feat('live'); LIVE.retry = 0; LIVE.offlineSince = 0; if (LIVE.base) renderHeader(); else renderLiveDot(); }
 function liveDown() { feat('liveDown'); LIVE.connected = false; if (!LIVE.offlineSince) LIVE.offlineSince = Date.now(); renderLiveDot(); }
 function retryLive() { if (LIVE.timer) return; const ms = LIVE_BACKOFF[Math.min(LIVE.retry++, LIVE_BACKOFF.length - 1)]; LIVE.timer = setTimeout(() => { LIVE.timer = null; reconnect(); }, ms); }
-function applyState(d, cached) { if (!cached && d.host && d.host.build) { if (!S.build) S.build = d.host.build; else if (S.build !== d.host.build) { S.build = d.host.build; newBuild(); } } Object.assign(S, { projects: d.projects, wip: d.wip || S.wip, runtime: d.runtime, settings: d.settings, host: d.host, claude: d.claude || S.claude, health: d.health || S.health || {}, secrets: d.secrets || [], problems: d.problems || [], ci: d.ci || [], setupScan: d.setupScan || null }); if (document.hidden) { UI.stale = true; showNeed(needCount()); } else render(); }
+function applyState(d, cached) { if (KILLING.size) hideKilled(d.runtime); if (!cached && d.host && d.host.build) { if (!S.build) S.build = d.host.build; else if (S.build !== d.host.build) { S.build = d.host.build; newBuild(); } } Object.assign(S, { projects: d.projects, wip: d.wip || S.wip, runtime: d.runtime, settings: d.settings, host: d.host, claude: d.claude || S.claude, health: d.health || S.health || {}, secrets: d.secrets || [], problems: d.problems || [], ci: d.ci || [], setupScan: d.setupScan || null }); if (document.hidden) { UI.stale = true; showNeed(needCount()); } else render(); }
+const KILLING = new Map(), KILL_WAIT_MS = 15000;
+function hideKilled(runtime) {
+  for (const [name, timer] of KILLING) if (!runtime.sessions.some(s => s.name === name)) { clearTimeout(timer); KILLING.delete(name); }
+  runtime.sessions = runtime.sessions.filter(s => !KILLING.has(s.name));
+}
 function reconnect() { feat('reconnect'); try { UI.es && UI.es.close(); } catch {} clearTimeout(LIVE.timer); LIVE.timer = null; LIVE.connected = false; LIVE.base = null; LIVE.seq = null; LIVE.lastMsg = Date.now(); connect(); }
 function refusePatch() { if (!LIVE.refused++) return reconnect(); UI.es.close(); liveDown(); LIVE.retry = LIVE.refused - 2; retryLive(); }
 function connect() {

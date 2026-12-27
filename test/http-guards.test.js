@@ -40,6 +40,7 @@ test.before(async () => {
   fs.writeFileSync(path.join(versions, '1.0.0'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   fs.symlinkSync(path.join(versions, '1.0.0'), link);
   fs.writeFileSync(path.join(app, 'state', 'claude-version.json'), JSON.stringify({ good: { '1.0.0': 1 }, bad: {}, lkg: null, pin: null }), { mode: 0o644 });
+  fs.writeFileSync(path.join(app, 'state', 'claude-sessions.json'), JSON.stringify({ 'claude-stuck': { tmux: 'claude-stuck', cwd: home, mode: 'chat', state: 'idle', gone: Date.now() } }));
   proc = spawn('node', ['server.js'], { cwd: app, env: { ...process.env, BD_TEST: '1', BD_CLAUDE_VERSIONS: versions, BD_CLAUDE_LINK: link, HOME: home, XDG_RUNTIME_DIR: run, PATH: bin + ':' + process.env.PATH }, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const out of [proc.stdout, proc.stderr]) out.on('data', d => { log += d; });
   await until('boot', () => fetch(`${base}/api/version`).then(r => r.ok, () => false));
@@ -134,7 +135,15 @@ test('an uploaded script is text, uploads are private, and no other site can emb
   assert.strictEqual((fs.statSync(path.dirname(up.path)).mode & 0o777).toString(8), '700');
 });
 
-test('a push address with oversized keys is refused', async () => {
+test('a chat that survives the kill is an error and stays on record', async () => {
+  const r = await post('stop', { session: 'claude-stuck', force: true });
+  assert.strictEqual(r.status, 500);
+  assert.match((await r.json()).error, /still running/);
+  const { claude } = await (await fetch(base + '/api/state')).json();
+  assert.ok(claude.restorable.some(x => x.tmux === 'claude-stuck'));
+});
+
+test('a push address with oversized keys is refused',async () => {
   const sub = keys => post('push-subscribe', { subscription: { endpoint: 'https://web.push.apple.com/a', keys }, label: 'x' }).then(r => r.status);
   assert.deepStrictEqual([await sub({ p256dh: 'x'.repeat(201), auth: 'y' }), await sub({ p256dh: 'x', auth: ['y'] })], [400, 400]);
 });

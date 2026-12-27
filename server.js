@@ -1489,7 +1489,7 @@ async function api(req, res, url, device) {
       if (b.id !== '_downloads' || !Array.isArray(b.paths)) return json(res, 400, { error: 'only ~/Downloads' });
       const r = files.remove(DOWNLOADS.path, b.paths.map(String)); return json(res, r.ok ? 200 : 207, r);
     }
-    case 'stop': { const r = await actions.stop(b.session, !!b.force); if (String(b.session).startsWith('claude-')) { claude.forget(b.session); releaseGoneClaims(); } else if (r.ok) rt.setLabel(String(b.session), null); setTimeout(tick, 300); return json(res, 200, r); }
+    case 'stop': { const r = await actions.stop(b.session, !!b.force); if (!r.ok) { setTimeout(tick, 300); return json(res, 500, r); } if (String(b.session).startsWith('claude-')) { claude.forget(b.session); releaseGoneClaims(); } else rt.setLabel(String(b.session), null); setTimeout(tick, 300); return json(res, 200, r); }
     case 'claude': {
       const p = proj(b.id); if (!p) return json(res, 404, { error: 'no project' });
       if (botFolder(p.path)) return json(res, 409, { ok: false, error: BOT_STAYS });
