@@ -32,11 +32,10 @@
 :is(.rrow.need, .rrow.st-working, .rrow.on) .rnm b { font-weight: 600; }
 .rst { flex: none; color: var(--st); font-size: var(--fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
 .rage { flex: none; color: var(--dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
-.rrow .fp2-rail { position: relative; flex: none; width: 18px; height: 18px; }
-.rrow .fp2-pie svg { display: block; }
-.rrow .fp2-pie .t { fill: color-mix(in srgb, var(--green) 26%, transparent); }
-.rrow .fp2-pie .a { fill: none; stroke: var(--green); stroke-width: 14; }
-.rrow .fp2-dot { top: -3px; right: -3px; width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--glass-solid); }
+.rrow .fp2-rail { position: relative; flex: none; display: grid; place-items: center; width: 14px; height: 14px; }
+.rrow .fp2-rail svg { width: 14px; height: 14px; }
+.rrow .fp2-ring .a { stroke: var(--green); }
+.rrow .fp2-dot { top: -1px; right: -1px; width: 6px; height: 6px; box-shadow: none; }
 .rsec { padding: 14px 8px 4px; color: var(--dim); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 
 .tcard { margin-bottom: 10px; padding: 4px; border: 1px solid var(--card-edge); border-radius: var(--r-lg); }

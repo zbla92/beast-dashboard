@@ -59,7 +59,7 @@ icon, the name, and either a word or how long it has been in that state.
 | **Queued** | a message of yours is waiting to go out |
 | **Waiting** | its turn ended and it goes on by itself later, for example in a loop |
 | no dot, only the time | quiet |
-| a green circle that fills up like a pie (laptop) | how far the chat's plan is; an amber dot on it means the plan waits for you |
+| a green ring that fills up around a circle (laptop) | how far the chat's plan is; an amber dot on it means the plan waits for you |
 | **Plan question** (phone) | the chat is quiet, and its plan waits for your answer |
 
 On the phone a session has two lines: the name and the time, then the word and what matters now, such as what needs

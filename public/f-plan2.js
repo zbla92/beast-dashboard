@@ -54,7 +54,6 @@
     return `<svg viewBox="0 0 28 28" width="${size}" height="${size}"><circle class="t" cx="14" cy="14" r="${RING_R}"/><circle class="a" cx="14" cy="14" r="${RING_R}" stroke-dasharray="${dash} ${RING_C.toFixed(1)}" transform="rotate(-90 14 14)"/></svg>`;
   };
   const ring = (p, size) => h('span', { class: 'fp2-ring' + (p.complete ? ' full' : ''), html: ringMarkup(p.pct, size) }, p.waiting.length ? h('i', { class: 'fp2-dot' }) : null);
-  const pieMarkup = pct => `<svg viewBox="0 0 28 28" width="18" height="18"><circle class="t" cx="14" cy="14" r="14"/><circle class="a" cx="14" cy="14" r="7" pathLength="100" stroke-dasharray="${Math.max(0, Math.min(100, pct))} 100" transform="rotate(-90 14 14)"/></svg>`;
   const projectOf = (projects, id) => projects.find(x => x.id === id) || null;
   const groupKey = pr => pr ? (pr.org ? 'org:' + pr.org : 'proj:' + pr.id) : null;
   const planGroup = (p, projects) => groupKey(projectOf(projects, p.projectId)) || 'dir:' + p.id.split('/')[0];
@@ -1250,7 +1249,7 @@
   function termItem(name) {
     if (!enabled()) return null;
     const p = planFor(ST.sums, name);
-    return p ? h('span', { class: 'fp2-rail', title: `${planLabel(p)} — ${p.done}/${p.total}${p.waiting.length ? ' · waiting on you' : ''}` }, h('span', { class: 'fp2-pie', html: pieMarkup(p.pct) }), p.waiting.length ? h('i', { class: 'fp2-dot' }) : null) : null;
+    return p ? h('span', { class: 'fp2-rail', title: `${planLabel(p)} — ${p.done}/${p.total}${p.waiting.length ? ' · waiting on you' : ''}` }, ring(p, 26)) : null;
   }
 
   function live() { load(); }
@@ -1295,5 +1294,5 @@
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.open) openFromLink(ev.data.open); });
   try { new BroadcastChannel('bd-nav').onmessage = ev => { if (ev.data && ev.data.open) openFromLink(ev.data.open); }; } catch {}
 
-  FEAT.plan2 = { requests, convTail, rightOpen, onState, termShown, termBar, termBarKey, termItem, plan: onPlan, live, sessMenu, planFor, planOf, readOpen, ringMarkup, pieMarkup, bucketEvents, orgPlans, planNames, answerMsg, answerChip, finishedCard, openLoose, closing, answersSent, answersBack, updateMsg, makeMsg, continueMsg, leaveMsg, finishedWhen, openMake, actionsMenu, questionsRow, sheet, sendToSession, saveAnswer, phaseSheet, taskSheet, archivedOf };
+  FEAT.plan2 = { requests, convTail, rightOpen, onState, termShown, termBar, termBarKey, termItem, plan: onPlan, live, sessMenu, planFor, planOf, readOpen, ringMarkup, bucketEvents, orgPlans, planNames, answerMsg, answerChip, finishedCard, openLoose, closing, answersSent, answersBack, updateMsg, makeMsg, continueMsg, leaveMsg, finishedWhen, openMake, actionsMenu, questionsRow, sheet, sendToSession, saveAnswer, phaseSheet, taskSheet, archivedOf };
 })();
