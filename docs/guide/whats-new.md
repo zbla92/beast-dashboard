@@ -1,5 +1,16 @@
 # What's new
 
+## 4.15.0
+
+- **Voice input hears the language by itself.** Speak English or Serbian, there is nothing to switch: the EN / SR pill is
+  gone from the recording bar (it stays for the browser's own speech recognition, which can't tell). It also works from
+  app versions that always asked for English. When it was a close call, a note offers to write the recording down again
+  in the other language. `WHISPER_LANGS` in `whisper/whisper.env` sets other languages.
+- **Fast Serbian, Bosnian and Croatian without a GPU.** On a machine without an NVIDIA GPU they are now transcribed by
+  TinyASR on the CPU instead of Whisper: about three times faster in our test and with fewer mistakes, and the audio
+  still never leaves the machine. Run `bin/setup-whisper.sh` once more after the update to get it (35 MB). For ijekavian
+  set `WHISPER_LANGS='en,bs'`.
+
 ## 4.14.1
 
 - **You see at a glance how far a chat's plan is.** In the session list on a laptop, a chat that runs a plan has a green

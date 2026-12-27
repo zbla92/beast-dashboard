@@ -122,27 +122,32 @@ half a minute later, the row says why and a push tells you.
 ## Voice input (Whisper)
 
 Optional. `bin/setup-whisper.sh` makes `whisper/.venv` with [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
-(plus the CUDA 12 libraries when there is an NVIDIA GPU, or Parakeet when there isn't, see below) and installs
+(plus the CUDA 12 libraries when there is an NVIDIA GPU, or Parakeet and TinyASR when there isn't, see below) and installs
 the `beast-whisper` user unit. It is **not** started at boot: pressing the mic starts it (the model loads in 1–3 s while
 you already talk — the recording is buffered), and it exits a minute after the last use, so the GPU isn't held.
 
 - Settings in `whisper/whisper.env` (from `whisper.env.example`): model, device (`auto` = GPU if there is one,
-  else CPU int8), engine, the languages you speak (detection never picks a third one), a prompt
+  else CPU int8), engine, the languages you speak (`WHISPER_LANGS`, English and Serbian by default), a prompt
   per language (`WHISPER_PROMPT_EN`, none by default; `WHISPER_PROMPT_SR`, falling back to
   `WHISPER_PROMPT`, which also serves every other language), regex fixes for words it keeps mishearing.
-- The mic speaks English by default. The **EN** pill in the recording bar switches that chat to Serbian (**SR**,
-  remembered per chat; a new chat starts in English again) and the browser speech fallback follows it. When English
-  audio sounds Serbian (`WHISPER_HINT_PROB`), a *Sounded Serbian* note offers **Redo** with the kept recording.
+- You don't pick a language: the service hears it from the recording and never picks one outside `WHISPER_LANGS`. When
+  it was a close call (`WHISPER_HINT_PROB`), a *Was that Serbian?* note offers **Redo** with the kept recording. One
+  recording is written in one language. Serbian is written in ekavian; `WHISPER_LANGS='en,bs'` or `'en,hr'` writes
+  ijekavian. Only the browser speech fallback can't hear the language: there the **EN** / **SR** pill in the recording
+  bar sets it, per chat.
 - On a GPU (`large-v3-turbo`) a 30 s recording transcribes in well under a second; idle, the loaded model
   costs a few hundred MB of RAM and ~2 GB of VRAM, nothing else.
 - **Without an NVIDIA GPU** (every Mac, most laptops) English goes to NVIDIA's
   [Parakeet v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) on the CPU, through
   [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), instead of Whisper. It runs on the machine like Whisper does; no
   audio leaves it. On 4 desktop CPU cores a 15 s recording takes under half a second instead of about 7 s, with the same
-  accuracy. It takes 660 MB on disk. Serbian and other languages stay on Whisper, which loads on the first such
-  recording; `WHISPER_MODEL='small'` makes those faster and less accurate. Parakeet doesn't use the prompts and gives no
-  *Sounded Serbian* note; the regex fixes still apply. `WHISPER_ENGINE='whisper'` in `whisper/whisper.env` turns it off.
-  An install from before 4.14 gets it by running `bin/setup-whisper.sh` again.
+  accuracy. It takes 660 MB on disk. What Parakeet can't make sense of isn't English: Serbian, Bosnian and Croatian then
+  go to [TinyASR](https://github.com/dkaraush/tinyasr) (35 MB; GPL-3.0, downloaded by the setup and not part of this
+  repo), also on the CPU. On 2 desktop CPU cores a 38 s Serbian recording took about 5 s instead of 14 s, and on
+  read-aloud test sentences it got 6% of the words wrong, Whisper 14%. Other languages stay on Whisper, which loads on
+  the first such recording; `WHISPER_MODEL='small'` makes those faster and less accurate. Parakeet and TinyASR don't use
+  the prompts; the regex fixes still apply. `WHISPER_ENGINE='whisper'` in `whisper/whisper.env` turns both off. An
+  install from before 4.15 gets them by running `bin/setup-whisper.sh` again.
 - The recording sheet covers the page: *Starting mic…* until the microphone is really live, then a beep —
   iOS takes a moment (and home-screen apps ask for the mic again after being killed). While you talk, a
   level wave moves with your voice.
