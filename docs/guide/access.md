@@ -39,19 +39,18 @@ If the page says *forbidden (unknown Host)*, you open it by a name that isn't an
 Each device proves once that it is yours. Without this, any device on your tailnet and any program on the machine can use
 the dashboard.
 
-1. On your computer, open ⚙ **Settings → Connection** and press **Pair this device**. It needs no code.
-2. For a phone press **Connect a phone → Show QR code** and scan it. It also shows the address and the code as text. The
-   code works once, for 5 minutes. It does not matter how many devices are paired, or whether this computer is one of
-   them; once refusing is on (step 4), only a paired device shows the QR code.
-3. On the new device, open the address, go to ⚙ **Settings → Connection → Pair this device**, type the code and press
-   **Pair**.
-4. Look at the *Not paired* rows below: they are the callers that would stop working. When none of yours is left,
-   press **Refuse everything that is not paired → Turn on**.
+1. On your computer, open ⚙ **Settings → Connection**, press **Connect a phone → Show QR code** and scan it with the phone's
+   camera. The code works once, for 5 minutes. **No camera? Type it** shows the address and the code as text.
+2. The paired devices are listed below it, each with **Remove**.
+
+To let in only paired devices, run `bin/bd-pair list` in the dashboard's folder on the machine to see who is not paired
+and would stop working, then `bin/bd-pair on`. A computer that is not paired then gets a page that asks for a code: take
+it from **Show QR code** on a paired device or from `bin/bd-pair`.
 
 | State | What happens |
 |---|---|
 | no device paired | nothing is checked, as before |
-| at least one paired | nothing is refused; callers that are not paired are listed in Settings |
+| at least one paired | nothing is refused; `bin/bd-pair list` shows the callers that are not paired |
 | refusing turned on | `/api/` answers 401 to everything that is not paired, and the page asks for a code |
 
 Turning it on also closes open pages that are not paired and removes push registrations that belong to no paired device,
@@ -69,7 +68,7 @@ Good to know:
 - The browser keeps a cookie that scripts on the page cannot read. It lasts 400 days and is renewed each time you open the page.
   A device that was not used for 400 days has to pair again.
 - After 30 wrong codes in a minute an address has to wait for the next minute. Others can still pair, and the one that guesses
-  shows under *Not paired*.
+  shows in `bin/bd-pair list`.
 - The HTTPS address and `http://<ip>:8787` count as two: pair the one you use. Over plain HTTP the browser also sends the
   cookie to other ports on the same address, so your own dev servers there could read it. HTTPS avoids that, except for
   other HTTPS ports of the same name (`tailscale serve --https=<port>`): serve only programs you trust there.

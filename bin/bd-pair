@@ -41,7 +41,7 @@ async function main(argv, env, io) {
   if (r instanceof Error) { io.err(`bd-pair: ${r.late ? r.message : `cannot reach the dashboard on 127.0.0.1:${port}: ${r.message}`}`); return 3; }
   const b = r.body || {};
   if (r.status !== 200) { io.err(`bd-pair: ${b.error || `HTTP ${r.status}`}`); return 1; }
-  if (cmd === 'code') io.out(`${b.code}\n\nValid for 5 minutes, works once. On the new device open the dashboard and go to Settings, Connection, Pair this\ndevice, or type it on the page that asks for a code.`);
+  if (cmd === 'code') io.out(`${b.code}\n\nValid for 5 minutes, works once. Type it in the phone app, or on the page that asks for a\ncode.`);
   else if (cmd === 'remove') io.out('removed. While bd-pair list says that nothing is refused, it still gets in without being paired.');
   else if (cmd === 'list') {
     for (const d of b.devices) io.out(`${d.id}  ${d.label || d.kind}  added ${when(d.addedAt)}  last seen ${when(d.seenAt)}`);

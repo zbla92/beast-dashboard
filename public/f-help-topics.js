@@ -776,13 +776,11 @@ const HELP = [
       {
         h: 'Paired devices',
         md: [
-          'Each device can prove once that it is yours. Until you turn refusing on, every device that reaches the dashboard gets in.',
+          'On your computer press **Settings → Connection → Connect a phone → Show QR code** and scan it with the phone’s camera. A code works once, for 5 minutes, and a new one replaces the old one. Any number of devices can pair.',
           '',
-          '- **The first device**: on your computer press **Settings → Connection → Pair this device**. There is no code to type. This button is there only while nothing is paired.',
-          '- **Every other one**: on a paired device press **Settings → Connection → Connect a phone → Show QR code**. Scan it with the phone’s camera, or open the address and type the code. A code works once, for 5 minutes, and a new one replaces the old one.',
-          '- **Not paired** rows show who still calls without being paired.',
-          '- **Refuse everything that is not paired** closes the dashboard for them. Pair all your devices first.',
-          '- **Remove** stops a device at once, notifications included, but only while refusing is on. When you lose a phone, remove it and check that refusing is on.',
+          '- The paired devices are listed below it, each with **Remove**.',
+          '- Until you turn refusing on, every device that reaches the dashboard gets in, paired or not. `bin/bd-pair on` on the machine closes it for everything that is not paired; `bin/bd-pair list` shows first who that would be.',
+          '- Lost a phone? Remove it and check that refusing is on.',
           '- Locked out? `bin/bd-pair` on the machine always gives a new code, and `bin/bd-pair off` stops refusing.',
         ].join('\n'),
       },

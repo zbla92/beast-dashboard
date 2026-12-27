@@ -76,47 +76,14 @@ test('a lost live connection asks only when this device is the one refused', asy
   }
 });
 
-test('Settings lists the devices and the callers, and marks this device', async () => {
-  const p = boot({ answers: { 'pair/devices': devices() } });
-  const text = (await p.open()).map(textOf);
-  assert.strictEqual(text.length, 6);
-  assert.ok(text[1].includes('Mac · Chrome · this device') && text[2].includes('gets notifications'));
-  assert.ok(text[3].includes('Connect a phone') && text[4].includes('Turn on'));
-  assert.ok(text[5].includes('Not paired: curl') && text[5].includes('100.64.0.9 · 3 calls'));
-});
-
-const nothing = devices({ mode: 'off', me: null, devices: [], callers: [] });
-test('while nothing is paired one press pairs this device, and the QR code and the code field come after it', async () => {
-  const p = boot({ answers: { 'pair/devices': nothing, 'pair/code': { code: 'ABCD-2345' }, pair: { ok: true } } });
-  const text = (await p.open()).map(textOf);
-  assert.deepStrictEqual([text.length, button(p.shown, 'Turn on')], [4, undefined]);
-  assert.ok(text[0].includes('every device that reaches this dashboard gets in') && text[1].includes('one press, no code to type'));
-  assert.ok(button([p.shown[2]], 'Show QR code') && button([p.shown[3]], 'Pair'));
-  await button([p.shown[1]], 'Pair this device').attrs.onclick(); await settle();
-  assert.deepStrictEqual(plain(p.calls.filter(c => c[0] !== 'pair/devices')), [['pair/code', {}], ['pair', { code: 'ABCD-2345', label: 'iPhone · Safari', kind: 'web' }]]);
-  assert.strictEqual(p.done.reloads, 1);
-});
-
-test('when the press fails it says why, and the rows stay', async () => {
-  const p = boot({ answers: { 'pair/devices': nothing, 'pair/code': new Error('This device is not paired') } });
-  await p.open();
-  const go = button([p.shown[1]], 'Pair this device');
-  p.answers['pair/devices'] = devices({ me: null });
-  await go.attrs.onclick(); await settle();
-  assert.deepStrictEqual([plain(p.toasts), p.done.reloads, go.disabled], [[['This device is not paired', 'err']], 0, true]);
-  assert.deepStrictEqual(['Pair this device', 'Show QR code', 'Pair'].map(name => !!button(p.shown, name)), [true, true, true]);
-});
-
-test('refusing says first what stops working, and no leaves it', async () => {
-  const p = boot({ answers: { 'pair/devices': devices({ loosePush: 2 }) }, yes: false });
-  await p.open();
-  await button(p.shown, 'Turn on').attrs.onclick(); await settle();
-  assert.ok(p.asked[0].includes('curl (100.64.0.9)') && p.asked[0].includes('notifications on 2 devices that are not paired'));
-  assert.ok(!p.calls.some(c => c[0] === 'pair/require'));
-  const q = boot({ answers: { 'pair/devices': devices(), 'pair/require': {} } });
-  await q.open();
-  await button(q.shown, 'Turn on').attrs.onclick(); await settle();
-  assert.deepStrictEqual(plain(q.calls.filter(c => c[0] === 'pair/require')), [['pair/require', { on: true }]]);
+test('Settings has the QR code and the paired devices, and nothing else', async () => {
+  for (const me of ['l1', null]) {
+    const p = boot({ answers: { 'pair/devices': devices({ me }) } });
+    const text = (await p.open()).map(textOf);
+    assert.deepStrictEqual([text.length, findAll({ kids: p.shown }, n => n.tag === 'button').map(textOf)], [3, ['Show QR code', 'Remove', 'Remove']]);
+    assert.ok(text[0].includes('Connect a phone') && text[1].includes('Mac · Chrome') && text[2].includes('iPhone · app'));
+    assert.strictEqual(text[1].includes('this device'), me === 'l1');
+  }
 });
 
 test('removing asks first; removing this device reloads the page', async () => {
@@ -129,7 +96,7 @@ test('removing asks first; removing this device reloads the page', async () => {
 });
 
 test('removing says that the device still gets in while nothing is refused', async () => {
-  for (const [mode, says] of [['warn', 'It still gets in'], ['on', 'It has to pair again']]) {
+  for (const [mode, says] of [['warn', 'bin/bd-pair on'], ['on', 'It has to pair again']]) {
     const p = boot({ answers: { 'pair/devices': devices({ mode }) }, yes: false });
     await p.open();
     await findAll(p.shown[2], n => n.tag === 'button')[0].attrs.onclick(); await settle();
@@ -231,12 +198,10 @@ test('a panel closed before its code was asked for makes none, so it replaces no
   assert.deepStrictEqual([p.calls.filter(c => c[0] === 'pair/code').length, p.ticks.size], [0, 0]);
 });
 
-test('with other devices paired, a computer that is not still shows the QR code and pairs with one press', async () => {
-  const p = boot({ at: HTTPS, answers: { 'pair/devices': devices({ me: null, codeUntil: NOW + 300e3 }), 'pair/code': made(), pair: { ok: true } } });
+test('with other devices paired, a computer that is not still shows the QR code', async () => {
+  const p = boot({ at: HTTPS, answers: { 'pair/devices': devices({ me: null, codeUntil: NOW + 300e3 }), 'pair/code': made() } });
   await p.open();
   const opener = button(p.shown, 'Show QR code');
   opener.attrs.onclick({ currentTarget: opener }); await settle();
   assert.deepStrictEqual(p.drawn, [LINK]);
-  await button(p.shown, 'Pair this device').attrs.onclick(); await settle();
-  assert.strictEqual(p.done.reloads, 1);
 });

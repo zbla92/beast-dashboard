@@ -2,10 +2,11 @@
 
 ## Next
 
-- **The QR code for the phone is always there.** **Settings → Connection → Connect a phone → Show QR code** no longer
-  disappears once some other device is paired, for example a phone whose app you deleted: any computer that can open the
-  dashboard shows it, and **Pair this device** stays one press. Only after you turn on **Refuse everything that is not
-  paired** does it take a paired device or `bin/bd-pair`. The limit of 30 devices is gone.
+- **Connecting a phone is one QR code.** **Settings → Connection → Connect a phone → Show QR code**, scan it, done. It no
+  longer disappears once some other device is paired, for example a phone whose app you deleted, and the limit of 30
+  devices is gone. Below it are only the paired devices, each with **Remove**, which now works from any computer that can
+  open the dashboard. The rows for pairing this computer, typing a code, refusing and *Not paired* are gone from
+  Settings; `bin/bd-pair on`, `off` and `list` on the machine do the same.
 
 ## 4.15.0
 

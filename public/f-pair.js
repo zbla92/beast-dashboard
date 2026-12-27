@@ -64,7 +64,7 @@ FEAT.pair = (() => {
   const phoneAddress = known => location.protocol === 'https:' && !HERE.test(location.hostname) ? location.origin : known;
   const clock = ms => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
-  function connect(repaint, opener, head) {
+  function connect(repaint, opener) {
     let cur = null, timer = 0;
     const body = h('div', { class: 'pr-body' });
     const x = h('button', { class: 'btn sm ghost icon', title: 'close (Esc)', 'aria-label': 'close', onclick: () => close() }, ico('x', 15));
@@ -75,7 +75,7 @@ FEAT.pair = (() => {
       if (!layer.isConnected) return;
       cur = null; clearInterval(timer);
       layer.remove(); document.removeEventListener('keydown', onKey, true);
-      (opener.isConnected ? opener : head).focus();
+      opener.focus();
     };
     const say = (text, button) => body.replaceChildren(h('p', { class: 'pr-say', role: 'status' }, text), button ? h('button', { class: 'btn primary', onclick: make }, button) : '');
     const line = (label, text, cls = '') => h('div', { class: 'pr-copy' }, h('span', { class: 'pr-k' }, label), h('span', { class: 'pr-shown' + cls }, text),
@@ -108,9 +108,9 @@ FEAT.pair = (() => {
         const address = phoneAddress(r.address), left = h('span', { class: 'pr-left' }, clock(r.lastsMs));
         body.replaceChildren(
           address ? h('div', { class: 'pr-qr', role: 'img', 'aria-label': 'QR code with the address and the code', html: FEAT.qr.svg(`beastdash://pair?address=${encodeURIComponent(address)}&code=${r.code}`) }) : '',
-          h('p', { class: 'pr-say' }, address ? 'Scan it with the camera of a phone that has the app. Or open the address and type the code.' : 'There is no QR code, because this dashboard has no HTTPS address that a phone can open. Run bin/enable-https.sh in the dashboard’s folder on its machine, then make a new code.'),
-          address ? line('Address', address, ' pr-url') : '', line('Code', r.code),
+          h('p', { class: 'pr-say' }, address ? 'Scan it with the camera of a phone that has the app.' : 'There is no QR code, because this dashboard has no HTTPS address that a phone can open. Run bin/enable-https.sh in the dashboard’s folder on its machine, then make a new code.'),
           h('p', { class: 'pr-say' }, 'Works once · ', left, ' left'),
+          address ? h('details', { class: 'pr-type' }, h('summary', null, 'No camera? Type it'), line('Address', address, ' pr-url'), line('Code', r.code)) : line('Code', r.code),
           address ? '' : h('button', { class: 'btn', onclick: make }, 'New code'));
         timer = setInterval(() => {
           const ms = ends - Date.now();
@@ -128,59 +128,28 @@ FEAT.pair = (() => {
   }
 
   function rows(row) {
-    const head = row('Paired devices', 'loading…', null, 'pr-head');
+    const head = row('Connect a phone', 'scan the QR code with its camera', h('button', { class: 'btn sm primary', onclick: e => connect(paint, e.currentTarget) }, 'Show QR code'), 'pr-head');
     head.tabIndex = -1;
     let shown = [];
-    const act = fn => () => Promise.resolve().then(fn).then(paint).then(() => head.focus()).catch(e => toast(e.message, 'err'));
-
-    function firstRow() {
-      const go = h('button', { class: 'btn sm primary', onclick: act(async () => {
-        go.disabled = true;
-        await api('pair/code', {}).then(r => pair(r.code)).catch(e => toast(e.message, 'err'));
-      }) }, 'Pair this device');
-      return row('Pair this device', 'one press, no code to type', go);
-    }
-
-    function pairRows(s) {
-      const phone = () => row('Connect a phone', 'or another computer · the code works once, for 5 minutes', h('button', { class: 'btn sm' + (s.me ? ' primary' : ''), onclick: e => connect(paint, e.currentTarget, head) }, 'Show QR code'));
-      if (s.me) return [phone()];
-      return [firstRow(), phone(), row('Pair this device with a code', 'from the screen that shows the QR code, or from bin/bd-pair', form().el, 'pr-row')];
-    }
 
     function deviceRow(d, { me, mode }) {
       const here = d.id === me;
       const remove = async () => {
-        if (!confirm(`Remove ${d.label || d.kind}${here ? ' (this device)' : ''}? ` + (mode === 'on' ? 'It has to pair again' + (d.push ? ' and gets no more notifications.' : '.') : 'It still gets in, because what is not paired is not refused yet. Turn that on below to lock it out.'))) return;
+        if (!confirm(`Remove ${d.label || d.kind}${here ? ' (this device)' : ''}? ` + (mode === 'on' ? 'It has to pair again' + (d.push ? ' and gets no more notifications.' : '.') : 'It can still open the dashboard while it is on your network. To lock a lost device out, also run bin/bd-pair on in the dashboard’s folder on its machine.'))) return;
         await api('pair/remove', { id: d.id });
         if (here) location.reload();
       };
-      return row((d.label || d.kind) + (here ? ' · this device' : ''), `paired ${day(d.addedAt)} · last seen ${time(d.seenAt)}` + (d.push ? ' · gets notifications' : ''), h('button', { class: 'btn sm', 'aria-label': `Remove ${d.label || d.kind}, paired ${day(d.addedAt)}`, onclick: act(remove) }, 'Remove'));
-    }
-
-    function requireRow({ mode, me, callers, loosePush }) {
-      if (mode === 'off') return null;
-      const turn = async () => {
-        const lost = [...callers.map(c => `${c.who} (${c.ip})`), ...(loosePush ? [`notifications on ${loosePush} device${loosePush > 1 ? 's' : ''} that ${loosePush > 1 ? 'are' : 'is'} not paired`] : [])];
-        if (mode === 'warn' && !confirm('Refuse everything that is not paired?' + (lost.length ? '\n\nThis stops working:\n' + lost.join('\n') : ''))) return;
-        await api('pair/require', { on: mode === 'warn' });
-      };
-      return row('Refuse everything that is not paired', mode === 'on' ? 'on' : me ? 'off · what is not paired still gets in and is listed below' : 'off · pair this device first, then you can turn it on here',
-        me ? h('button', { class: 'btn sm' + (mode === 'on' ? '' : ' primary'), onclick: act(turn) }, mode === 'on' ? 'Turn off' : 'Turn on') : null);
+      return row((d.label || d.kind) + (here ? ' · this device' : ''), `paired ${day(d.addedAt)} · last seen ${time(d.seenAt)}`,
+        h('button', { class: 'btn sm', 'aria-label': `Remove ${d.label || d.kind}, paired ${day(d.addedAt)}`, onclick: () => remove().then(paint).then(() => head.focus()).catch(e => toast(e.message, 'err')) }, 'Remove'));
     }
 
     async function paint() {
       const s = await api('pair/devices');
-      head.querySelector('.sr-h').textContent = s.devices.length ? 'devices that proved once that they are yours' : 'none yet · every device that reaches this dashboard gets in';
       for (const el of shown) el.remove();
-      shown = [
-        ...s.devices.map(d => deviceRow(d, s)),
-        ...pairRows(s),
-        requireRow(s),
-        ...s.callers.map(c => row(`Not paired: ${c.who}`, `${c.ip} · ${c.count} call${c.count > 1 ? 's' : ''}, last ${time(c.last)}` + (s.mode === 'on' ? ' · refused' : ''), null)),
-      ].filter(Boolean);
+      shown = s.devices.map(d => deviceRow(d, s));
       head.after(...shown);
     }
-    paint().catch(e => { head.querySelector('.sr-h').textContent = e.message; });
+    paint().catch(e => toast(e.message, 'err'));
     return [head];
   }
 

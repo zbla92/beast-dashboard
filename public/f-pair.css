@@ -7,8 +7,6 @@
 .pr-err { margin: 8px 0 0; color: var(--red); font-size: var(--fs-sm); }
 .pr-err:empty { display: none; }
 .pr-shown { font-family: var(--mono); font-size: var(--fs-lg); letter-spacing: .08em; user-select: all; }
-.pr-row .sr-c { width: 280px; }
-.pr-row .pr-form { width: 100%; }
 .modal .box.pr-panel { width: min(400px, 94vw); background: linear-gradient(var(--panel), var(--panel)), var(--bg); max-height: 92vh; max-height: 92dvh; overflow-y: auto; }
 .pr-body { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); margin-top: var(--sp-4); }
 .pr-qr { width: min(260px, 100%); overflow: hidden; border-radius: var(--r); }
@@ -20,10 +18,11 @@
 .pr-copy .pr-shown { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pr-copy .pr-url { font-size: var(--fs-sm); letter-spacing: 0; }
 .pr-copy .btn { flex: none; }
+.pr-type { width: 100%; }
+.pr-type summary { color: var(--muted); font-size: var(--fs-sm); text-align: center; cursor: pointer; }
+.pr-type .pr-copy { margin-top: var(--sp-3); }
 @media (max-width: 900px) {
   .modal .box.pr-panel { width: 100vw; }
   .pr-body .btn { min-height: 44px; }
-  .sr.pr-row { flex-direction: column; align-items: stretch; }
-  .pr-row .sr-l { flex: none; }
-  .pr-row .sr-c { width: 100%; }
+  .pr-type summary { padding: 12px 0; }
 }
