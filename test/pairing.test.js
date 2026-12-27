@@ -143,10 +143,10 @@ test('a broken device file lets nobody in but the machine itself', t => {
   }
 });
 
-test('the device list has an end, and the list of callers too', t => {
+test('any number of devices can pair, and the list of callers has an end', t => {
   const { p } = unit(t);
-  for (let i = 0; i < 30; i++) assert.ok(paired(p).ok);
-  assert.strictEqual(paired(p).status, 409);
+  for (let i = 0; i < 40; i++) assert.ok(paired(p).ok);
+  assert.strictEqual(p.devices().length, 40);
   for (let i = 0; i < 80; i++) asked(p, { 'x-forwarded-for': `10.0.0.${i}` });
   assert.strictEqual(p.unpaired().length, 50);
   assert.strictEqual(p.unpaired()[0].ip, '10.0.0.79');
@@ -197,18 +197,18 @@ test('a running dashboard: every route, removing a device, being locked out and 
   const firstCode = async () => { const r = await post('pair/code', {}); assert.strictEqual(r.status, 200); codes.push(r.body.code); return r.body.code; };
   const lost = await firstCode(), used = await firstCode();
   const slow = http.request(`${base}/api/pair/code`, { method: 'POST', headers: { 'content-type': 'application/json' } });
-  const late = new Promise((resolve, reject) => slow.on('response', r => { r.resume(); resolve(r.statusCode); }).on('error', reject));
+  const late = new Promise((resolve, reject) => slow.on('response', r => { r.resume(); resolve(r.statusCode); }).on('error', reject)).catch(e => e.code);
   await new Promise(resolve => slow.write('{', resolve));
   await call('GET', 'pair');
   const both = await Promise.all([lost, used].map(code => post('pair', { code, label: 'First' })));
   assert.deepStrictEqual(both.map(r => r.status), [400, 200], 'of two callers one gets in');
-  slow.end('}');
-  assert.strictEqual(await late, 403, 'the mode counts when the code is made, not when the request came');
   const first = { cookie: both[1].cookie.split(';')[0] };
-  const refused = await post('pair/code', {});
-  assert.deepStrictEqual([refused.status, refused.body.code, (await call('GET', 'pair')).body.mode], [403, undefined, 'warn'], 'with one device paired a stranger gets no code');
+  assert.strictEqual((await call('GET', 'pair')).body.mode, 'warn');
+  const early = await firstCode();
   assert.deepStrictEqual(await Promise.all([lost, used].map(async code => (await post('pair', { code })).status)), [400, 400]);
   assert.strictEqual((await post('pair/require', { on: true }, first)).body.mode, 'on');
+  assert.strictEqual((await post('pair', { code: early })).status, 400, 'a code from before refusing went on is dead');
+  assert.strictEqual(await late, 'ECONNRESET', 'a request for a code that was still on its way is cut off');
   assert.deepStrictEqual([(await post('pair/code', {})).status, (await call('GET', 'state')).status, (await call('GET', 'pair/devices', first)).body.devices.length], [401, 401, 1], 'so nothing of a stranger is left when refusing goes on');
   await post('pair/require', { on: false }, first);
   const stale = (await post('pair/code', {}, first)).body.code; codes.push(stale);
@@ -225,11 +225,12 @@ test('a running dashboard: every route, removing a device, being locked out and 
   await strangers('off', bearer(fs.readFileSync(path.join(app, 'state', 'local-token'), 'utf8').trim()));
   const phone = await pairNow('Phone'), laptop = await pairNow('Laptop');
   await strangers('warn', { cookie: phone.cookie });
+  await strangers('warn', {});
   const shown = (await post('pair/code', {}, { cookie: phone.cookie })).body;
   assert.deepStrictEqual([shown.address, (await call('GET', 'pair/devices', { cookie: phone.cookie })).body.codeUntil], ['https://box.tail1.ts.net', shown.expiresAt]);
   assert.ok(!phone.body.token, 'a browser never sees its token');
   assert.strictEqual((await call('GET', 'state')).status, 200, 'still only a warning');
-  for (const route of ['pair/code', 'pair/remove', 'pair/require']) assert.strictEqual((await post(route, { on: true, id: phone.id })).status, 403, route);
+  for (const route of ['pair/remove', 'pair/require']) assert.strictEqual((await post(route, { on: true, id: phone.id })).status, 403, route);
   assert.deepStrictEqual((await call('GET', 'pair/devices', { cookie: phone.cookie })).body.callers.map(c => c.ip), ['127.0.0.1']);
 
   const sub = { endpoint: 'https://web.push.apple.com/a', keys: { p256dh: 'x', auth: 'y' } };

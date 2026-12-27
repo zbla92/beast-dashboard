@@ -1160,7 +1160,7 @@ async function pairApi(req, res, parts, device) {
     res.setHeader('set-cookie', cookieOf(req, r.token));
     return json(res, 200, { ok: true, id: r.id });
   }
-  if (!device && !(route === 'POST code' && pairing.mode() === 'off')) return json(res, 403, { error: 'Only a paired device, or bin/bd-pair on the machine, can do this' });
+  if (!device && !(route === 'POST code' && pairing.mode() !== 'on')) return json(res, 403, { error: 'Only a paired device, or bin/bd-pair on the machine, can do this' });
   if (route === 'POST code') return json(res, 200, { ...pairing.newCode(), address: await expose.httpsAddress(settings.get().port) });
   if (route === 'POST remove') {
     if (!pairing.remove(b?.id)) return json(res, 404, { error: 'unknown device' });

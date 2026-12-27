@@ -1,5 +1,12 @@
 # What's new
 
+## Next
+
+- **The QR code for the phone is always there.** **Settings → Connection → Connect a phone → Show QR code** no longer
+  disappears once some other device is paired, for example a phone whose app you deleted: any computer that can open the
+  dashboard shows it, and **Pair this device** stays one press. Only after you turn on **Refuse everything that is not
+  paired** does it take a paired device or `bin/bd-pair`. The limit of 30 devices is gone.
+
 ## 4.15.0
 
 - **Voice input hears the language by itself.** Speak English or Serbian, there is nothing to switch: the EN / SR pill is

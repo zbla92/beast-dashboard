@@ -90,21 +90,21 @@ test('while nothing is paired one press pairs this device, and the QR code and t
   const p = boot({ answers: { 'pair/devices': nothing, 'pair/code': { code: 'ABCD-2345' }, pair: { ok: true } } });
   const text = (await p.open()).map(textOf);
   assert.deepStrictEqual([text.length, button(p.shown, 'Turn on')], [4, undefined]);
-  assert.ok(text[0].includes('every device that reaches this dashboard gets in') && text[1].includes('pair the computer first'));
+  assert.ok(text[0].includes('every device that reaches this dashboard gets in') && text[1].includes('one press, no code to type'));
   assert.ok(button([p.shown[2]], 'Show QR code') && button([p.shown[3]], 'Pair'));
   await button([p.shown[1]], 'Pair this device').attrs.onclick(); await settle();
   assert.deepStrictEqual(plain(p.calls.filter(c => c[0] !== 'pair/devices')), [['pair/code', {}], ['pair', { code: 'ABCD-2345', label: 'iPhone · Safari', kind: 'web' }]]);
   assert.strictEqual(p.done.reloads, 1);
 });
 
-test('when another device was paired first, the press says why it failed and leaves the code field', async () => {
-  const p = boot({ answers: { 'pair/devices': nothing, 'pair/code': new Error('Only a paired device can do this') } });
+test('when the press fails it says why, and the rows stay', async () => {
+  const p = boot({ answers: { 'pair/devices': nothing, 'pair/code': new Error('This device is not paired') } });
   await p.open();
   const go = button([p.shown[1]], 'Pair this device');
   p.answers['pair/devices'] = devices({ me: null });
   await go.attrs.onclick(); await settle();
-  assert.deepStrictEqual([plain(p.toasts), p.done.reloads, go.disabled], [[['Only a paired device can do this', 'err']], 0, true]);
-  assert.deepStrictEqual([button(p.shown, 'Pair this device'), button(p.shown, 'Show QR code'), !!button(p.shown, 'Pair')], [undefined, undefined, true]);
+  assert.deepStrictEqual([plain(p.toasts), p.done.reloads, go.disabled], [[['This device is not paired', 'err']], 0, true]);
+  assert.deepStrictEqual(['Pair this device', 'Show QR code', 'Pair'].map(name => !!button(p.shown, name)), [true, true, true]);
 });
 
 test('refusing says first what stops working, and no leaves it', async () => {
@@ -231,10 +231,12 @@ test('a panel closed before its code was asked for makes none, so it replaces no
   assert.deepStrictEqual([p.calls.filter(c => c[0] === 'pair/code').length, p.ticks.size], [0, 0]);
 });
 
-test('once something is paired, a device that is not is offered only the code field', async () => {
-  for (const mode of ['warn', 'on']) {
-    const p = boot({ answers: { 'pair/devices': devices({ mode, me: null }) } });
-    await p.open();
-    assert.deepStrictEqual([button(p.shown, 'Show QR code'), !!button(p.shown, 'Pair')], [undefined, true], mode);
-  }
+test('with other devices paired, a computer that is not still shows the QR code and pairs with one press', async () => {
+  const p = boot({ at: HTTPS, answers: { 'pair/devices': devices({ me: null, codeUntil: NOW + 300e3 }), 'pair/code': made(), pair: { ok: true } } });
+  await p.open();
+  const opener = button(p.shown, 'Show QR code');
+  opener.attrs.onclick({ currentTarget: opener }); await settle();
+  assert.deepStrictEqual(p.drawn, [LINK]);
+  await button(p.shown, 'Pair this device').attrs.onclick(); await settle();
+  assert.strictEqual(p.done.reloads, 1);
 });

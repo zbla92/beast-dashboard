@@ -61,7 +61,6 @@ FEAT.pair = (() => {
     try { const { mode, paired } = await ask(); if (mode === 'on' && !paired) refused(); } catch {}
   }
 
-  const mayMakeCode = s => !!s.me || s.mode === 'off';
   const phoneAddress = known => location.protocol === 'https:' && !HERE.test(location.hostname) ? location.origin : known;
   const clock = ms => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
@@ -139,14 +138,13 @@ FEAT.pair = (() => {
         go.disabled = true;
         await api('pair/code', {}).then(r => pair(r.code)).catch(e => toast(e.message, 'err'));
       }) }, 'Pair this device');
-      return row('Pair this device', 'pair the computer first · a paired device makes the codes for the others', go);
+      return row('Pair this device', 'one press, no code to type', go);
     }
 
     function pairRows(s) {
       const phone = () => row('Connect a phone', 'or another computer · the code works once, for 5 minutes', h('button', { class: 'btn sm' + (s.me ? ' primary' : ''), onclick: e => connect(paint, e.currentTarget, head) }, 'Show QR code'));
       if (s.me) return [phone()];
-      if (mayMakeCode(s)) return [firstRow(), phone(), row('Pair this device with a code', 'from the screen that shows the QR code, or from bin/bd-pair', form().el, 'pr-row')];
-      return [row('Pair this device', HOW, form().el, 'pr-row')];
+      return [firstRow(), phone(), row('Pair this device with a code', 'from the screen that shows the QR code, or from bin/bd-pair', form().el, 'pr-row')];
     }
 
     function deviceRow(d, { me, mode }) {

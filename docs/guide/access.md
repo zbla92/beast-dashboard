@@ -39,9 +39,10 @@ If the page says *forbidden (unknown Host)*, you open it by a name that isn't an
 Each device proves once that it is yours. Without this, any device on your tailnet and any program on the machine can use
 the dashboard.
 
-1. On your computer, open ⚙ **Settings → Connection** and press **Pair this device**. The first device needs no code.
-2. From then on a paired device makes the code for the next one: **Connect a phone → Show QR code**. It also shows the
-   address and the code as text. The code works once, for 5 minutes.
+1. On your computer, open ⚙ **Settings → Connection** and press **Pair this device**. It needs no code.
+2. For a phone press **Connect a phone → Show QR code** and scan it. It also shows the address and the code as text. The
+   code works once, for 5 minutes. It does not matter how many devices are paired, or whether this computer is one of
+   them; once refusing is on (step 4), only a paired device shows the QR code.
 3. On the new device, open the address, go to ⚙ **Settings → Connection → Pair this device**, type the code and press
    **Pair**.
 4. Look at the *Not paired* rows below: they are the callers that would stop working. When none of yours is left,
@@ -77,8 +78,8 @@ Good to know:
   port, and works only from the machine itself.
 - Any program that runs as your user, including a chat, can read that key. Pairing keeps out other devices and other
   users of the machine, not your own agents.
-- Up to 30 devices. The list is in `state/pairing.json`, without the keys themselves. If that file is damaged, everything
-  is refused until you pair again with `bin/bd-pair`.
+- Any number of devices can pair. The list is in `state/pairing.json`, without the keys themselves. If that file is
+  damaged, everything is refused until you pair again with `bin/bd-pair`.
 - Both files are left out of the backups. After restoring one, pair the devices again.
 
 ## On a VPS
