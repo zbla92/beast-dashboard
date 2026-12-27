@@ -10,6 +10,7 @@
   TinyASR on the CPU instead of Whisper: about three times faster in our test and with fewer mistakes, and the audio
   still never leaves the machine. Run `bin/setup-whisper.sh` once more after the update to get it (35 MB). For ijekavian
   set `WHISPER_LANGS='en,bs'`.
+- **The plan circle in the session list is a green ring** that closes as the steps get done, instead of a pie.
 
 ## 4.14.1
 
