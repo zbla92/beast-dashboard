@@ -50,8 +50,8 @@ not sleep if it can't. Scheduling a wake needs root, so add one sudoers line (`s
 
 ## Voice
 
-`bin/setup-whisper.sh` works the same. Whisper runs on the CPU on a Mac. For faster answers, set
-`WHISPER_MODEL=small` in `whisper/whisper.env`.
+`bin/setup-whisper.sh` works the same. A Mac has no NVIDIA GPU, so English is transcribed by Parakeet
+on the CPU (Intel and Apple silicon) and other languages by Whisper, see [Voice input](configuration.md#voice-input-whisper).
 
 ## What differs from Linux
 

@@ -1,5 +1,13 @@
 # What's new
 
+## 4.14.0
+
+- **Fast voice input without a GPU.** On a machine without an NVIDIA GPU (every Mac, most laptops) English is now
+  transcribed by Parakeet on the CPU instead of Whisper: a 15 s recording took under half a second instead of about 7 s
+  in our test, with the same accuracy, and the audio still never leaves the machine. Other languages stay on Whisper,
+  and so does everything on a machine with an NVIDIA GPU. If voice input is already set up, run `bin/setup-whisper.sh`
+  once more after the update to get it (it now runs over an existing setup); it downloads about 660 MB.
+
 ## 4.13.1
 
 - **A chat with subagents goes on by itself after a usage limit again.** When a background agent or another session
