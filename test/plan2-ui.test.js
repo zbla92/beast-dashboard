@@ -81,6 +81,12 @@ test('ringMarkup clamps the arc between empty and full', () => {
   assert.ok(plan2.ringMarkup(50, 26).includes(`stroke-dasharray="${(circ / 2).toFixed(1)} `));
 });
 
+test('pieMarkup fills the circle to the percent of the plan that is done', () => {
+  assert.match(plan2.pieMarkup(94), /pathLength="100" stroke-dasharray="94 100"/);
+  assert.match(plan2.pieMarkup(-5), /stroke-dasharray="0 100"/);
+  assert.match(plan2.pieMarkup(250), /stroke-dasharray="100 100"/);
+});
+
 test('readOpen accepts only a plain object from localStorage', () => {
   const read = raw => boot({ localStorage: { getItem: () => raw, setItem() {} } }).readOpen();
   assert.deepStrictEqual({ ...read('{"claude-x":false}') }, { 'claude-x': false });

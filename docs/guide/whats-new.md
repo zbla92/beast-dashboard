@@ -1,5 +1,11 @@
 # What's new
 
+## 4.14.1
+
+- **You see at a glance how far a chat's plan is.** In the session list on a laptop, a chat that runs a plan has a green
+  circle that fills up like a pie with the steps done: 34 of 36 is almost full. The amber dot still means the plan
+  waits for you.
+
 ## 4.14.0
 
 - **Fast voice input without a GPU.** On a machine without an NVIDIA GPU (every Mac, most laptops) English is now
