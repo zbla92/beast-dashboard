@@ -7,6 +7,8 @@
   in our test, with the same accuracy, and the audio still never leaves the machine. Other languages stay on Whisper,
   and so does everything on a machine with an NVIDIA GPU. If voice input is already set up, run `bin/setup-whisper.sh`
   once more after the update to get it (it now runs over an existing setup); it downloads about 660 MB.
+- **Scheduled messages under a chat stay current.** The box under a chat lists only what still goes out by itself, and
+  a message that was sent disappears from it.
 
 ## 4.13.1
 

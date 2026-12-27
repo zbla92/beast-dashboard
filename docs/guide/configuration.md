@@ -124,8 +124,7 @@ half a minute later, the row says why and a push tells you.
 Optional. `bin/setup-whisper.sh` makes `whisper/.venv` with [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
 (plus the CUDA 12 libraries when there is an NVIDIA GPU, or Parakeet when there isn't, see below) and installs
 the `beast-whisper` user unit. It is **not** started at boot: pressing the mic starts it (the model loads in 1–3 s while
-you already talk — the
-recording is buffered), and it exits a minute after the last use, so the GPU isn't held.
+you already talk — the recording is buffered), and it exits a minute after the last use, so the GPU isn't held.
 
 - Settings in `whisper/whisper.env` (from `whisper.env.example`): model, device (`auto` = GPU if there is one,
   else CPU int8), engine, the languages you speak (detection never picks a third one), a prompt
