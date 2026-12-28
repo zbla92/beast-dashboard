@@ -608,7 +608,7 @@ test('inbox: a send is acked with its id, waits in the inbox while claude works 
 
 test('inbox: messages still waiting at an interrupt are replayed together as the next turn and leave the inbox', async t => {
   const r = runner(t); const k = await client(t, r.sock);
-  await k.op({ op: 'send', text: 'hang' }); await k.until(e => e.ev === 'delta');
+  await k.op({ op: 'send', text: 'hang' }); await k.until(() => k.text() === 'Thinking');
   await k.op({ op: 'send', text: 'first' }); await k.op({ op: 'send', text: 'second' });
   await k.until(e => e.ev === 'inbox' && e.inbox.map(m => m.id).join(',') === 'm-2,m-3');
   k.clear();
@@ -635,7 +635,7 @@ test('inbox: messages claude never took in are dropped and logged when claude ex
 
 test('inbox: a restart sends the waiting messages to the new claude under the same id', async t => {
   const r = runner(t); const k = await client(t, r.sock);
-  await k.op({ op: 'send', text: 'hang' }); await k.until(e => e.ev === 'delta');
+  await k.op({ op: 'send', text: 'hang' }); await k.until(() => k.text() === 'Thinking');
   await k.op({ op: 'send', text: 'keep me' });
   await k.until(e => e.ev === 'inbox' && e.inbox.length === 1);
   k.clear();
