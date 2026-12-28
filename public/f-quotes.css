@@ -25,7 +25,6 @@
 .qstack + .qchips { padding-top: 0; }
 .qstack + .qchips .qchip-list { border-radius: 0; }
 .qchips + .cbox2 { padding-top: 0; }
-.qchips + .cbox2 .cfield { border-top-left-radius: 0; border-top-right-radius: 0; }
 .qchips:has(+ .cbox2.shellmode) { opacity: .55; }
 .mquote { margin: var(--sp-1) 0 var(--sp-2); padding: 2px 0 2px var(--sp-3); border-left: 2px solid var(--line2); color: var(--muted); }
 .mquote:first-child { margin-top: 0; }

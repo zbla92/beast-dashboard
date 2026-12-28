@@ -157,10 +157,11 @@ body.chat-wide { --chat-col: 100%; --chat-user-max: 100%; }
 .turn.ask .askrow .btn { border-radius: var(--r-pill); }
 .turn.ask .ttext.askplan { padding: 0; border: 0; background: none; box-shadow: none; }
 
-.cbox2 { gap: 0; padding: 10px max(20px, 3vw) calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--chat-band); }
+.cbox2 { position: relative; gap: 0; padding: 4px max(20px, 3vw) calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, rgba(6,7,8,.55), rgba(6,7,8,.3)); }
+.cscroll + .cbox2::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 32px; max-width: none; pointer-events: none; background: linear-gradient(to top, rgba(6,7,8,.55), transparent); }
 .cbox2 > * { max-width: var(--chat-col); }
-.cbox2:focus-within { border-top-color: var(--line3, var(--line2)); }
-.cfield { border: 0; border-radius: 0; background: none; }
+.cbox2 > .cfield { position: relative; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 22px; background: rgba(26,27,32,.84); box-shadow: var(--hl), 0 14px 40px -14px rgba(0,0,0,.75), 0 2px 10px rgba(0,0,0,.3); }
+.cbox2:not(.shellmode) > .cfield:focus-within { border-color: rgba(255,255,255,.2); }
 .cline { display: flex; align-items: flex-start; gap: 10px; cursor: text; }
 .ckeys { flex: none; display: flex; gap: 4px; padding-top: 6px; }
 .cfield .ckeys .qk { width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 9px; background: var(--fill); box-shadow: var(--hl-soft); }
@@ -226,7 +227,7 @@ body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .
 @media (prefers-reduced-motion: reduce) { .recbar-dot::after, .recbar-writing { animation: none; } .recbar-writing { color: var(--muted); } .recwave i { transition: none; } }
 @media (max-width: 900px) { .recbar { gap: 10px; padding-left: 14px; } .recbar-stop { width: 38px; height: 38px; } .recbar-lang { height: 32px; min-width: 40px; } }
 
-.cfoot { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 8px; padding: 8px 0 0; border-top: 1px solid var(--line); }
+.cfoot { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 6px; padding: 0; }
 .cfoot .mpick { min-width: 0; gap: 6px; }
 .cfield .cfoot .mpill { height: 26px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--r-pill); background: var(--fill); color: var(--muted); font-size: var(--fs-xs); }
 .cfield .cfoot .mpill:hover { background: var(--fill2); border-color: var(--line); color: var(--text); }
@@ -244,16 +245,15 @@ body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .
 .cctx .ctxm b { font-weight: 500; color: var(--muted); }
 .cctx .ctxm.warn b { color: var(--amber); }
 .cctx .ctxm.hot b { color: var(--red); }
-.cdrop .cfield { outline: 1px dashed var(--accent); outline-offset: 6px; border-radius: 12px; }
+.cdrop .cfield { outline: 1px dashed var(--accent); outline-offset: 4px; }
 
-.cbox2.shellmode, .cbox2.shellmode:focus-within { border-top-color: color-mix(in srgb, var(--cyan) 70%, transparent); }
 .cshell { padding: 0 0 6px; }
 
-.qstack, .qchips { padding: 8px max(20px, 3vw) 0; border-top: 1px solid var(--line); background: var(--chat-band); }
-.qstack + .qchips { padding-top: 6px; border-top: 0; }
-.qstack + .cbox2, .qchips + .cbox2 { padding-top: 8px; border-top: 0; }
-.qlist, .qchip-list { max-width: var(--chat-col); border: 1px solid var(--line); border-radius: 12px; background: var(--fill); }
-.qstack + .qchips .qchip-list { border-radius: 12px; }
+.qstack, .qchips { padding: 4px max(20px, 3vw) 0; background: none; }
+.qstack + .qchips { padding-top: 6px; }
+.qstack + .cbox2, .qchips + .cbox2 { padding-top: 8px; }
+.qlist, .qchip-list { max-width: var(--chat-col); border: 1px solid var(--line); border-radius: 16px; }
+.qstack + .qchips .qchip-list { border-radius: 16px; }
 .qrow { border-radius: 10px; }
 .qchips-toggle { color: var(--muted); }
 .qchip:first-child { border-top: 0; }
@@ -298,7 +298,8 @@ body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .
   .tr-sum, .tg-sum { padding: 8px 4px; font-size: 14.5px; }
   .trow.open > .tr-body { padding-left: 4px; }
   .trow.t-cmd .tl2 { flex-direction: column; align-items: flex-start; gap: 4px; }
-  .cbox2 { padding: 6px 10px calc(8px + env(safe-area-inset-bottom)); }
+  .cbox2 { padding: 4px 8px calc(8px + env(safe-area-inset-bottom)); }
+  .cbox2 > .cfield { padding: 6px 8px; }
   body.kb-open .cbox2 { padding-bottom: var(--sp-1); }
   body.kb-open .cfield .creply { max-height: max(72px, calc(var(--layer-h, 480px) / 3)); }
   .cline { gap: 6px; }
@@ -310,7 +311,7 @@ body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .
   .cacts .qk, .cacts .csend { width: 40px; height: 40px; min-width: 40px; }
   .cacts .qk .ico { width: 18px; height: 18px; }
   .cacts .csend .ico { width: 16px; height: 16px; }
-  .cfoot { gap: 4px; margin-top: 4px; padding-top: 6px; }
+  .cfoot { gap: 4px; margin-top: 4px; }
   .cfield .cfoot .mpill { height: 32px; padding: 0 10px; font-size: var(--fs-sm); }
   .cctx .ctxm { height: 32px; font-size: var(--fs-sm); }
   .qstack, .qchips { padding: 6px 10px 0; }
