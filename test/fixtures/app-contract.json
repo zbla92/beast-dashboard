@@ -49,7 +49,7 @@
     "POST schedule-now": { "body": ["id"], "reply": "Done" },
     "POST schedule-remove": { "body": ["id"], "reply": "Done" },
     "POST key": { "body": ["session", "key"], "reply": "Done" },
-    "POST hl-answer": { "body": ["session", "rid", "decision", "answers", "message"], "reply": "Done" },
+    "POST hl-answer": { "body": ["session", "rid", "decision", "answers", "message", "scope"], "reply": "Done" },
     "POST answer": { "body": ["session", "since", "choice"], "reply": "Done" },
     "POST secret/:id/answer": { "body": ["value"], "reply": "Done" },
     "POST secret/:id/decline": { "body": [], "reply": "Done" },
@@ -64,7 +64,7 @@
     "POST paste-image": { "query": ["ext", "name", "session"], "body": "bytes", "reply": "Upload" },
     "GET transcribe": { "reply": "Voice" },
     "POST transcribe/warm": { "body": [], "reply": "Voice" },
-    "POST transcribe": { "query": ["lang", "retry", "lag"], "body": "bytes", "reply": "Transcribed" },
+    "POST transcribe": { "query": ["lang", "retry", "redo", "lag"], "body": "bytes", "reply": "Transcribed" },
     "GET push/key": { "reply": "PushKey" },
     "POST push-subscribe": { "body": ["subscription", "label"], "reply": "Done" },
     "POST push-unsubscribe": { "body": ["endpoint"], "reply": "Done" },
@@ -303,8 +303,14 @@
       "input": "any{}",
       "questions?": "Question[]",
       "async?": "boolean",
+      "grant?": "Grant[]",
       "at": "number"
     },
+    "Grant": "RuleGrant|FolderGrant|ModeGrant",
+    "RuleGrant": { "type": "'addRules'", "rules": "GrantRule[]" },
+    "GrantRule": { "toolName": "string", "ruleContent?": "string" },
+    "FolderGrant": { "type": "'addDirectories'", "directories": "string[]" },
+    "ModeGrant": { "type": "'setMode'" },
 
     "Scheduled": { "ok": "true", "job": "Job" },
     "NewChat": { "ok": "true", "name": "string", "sent?": "boolean" },
@@ -355,7 +361,7 @@
 
     "Upload": { "ok": "true", "path": "string" },
     "Voice": { "ok": "boolean", "installed?": "boolean", "loaded?": "boolean" },
-    "Transcribed": { "text": "string" },
+    "Transcribed": { "text": "string", "hint?": "string|null" },
     "PushKey": { "key": "string" },
     "FileLocation": { "id": "string", "rel": "string", "name": "string", "size": "number" },
     "FileContent": { "binary": "boolean", "truncated": "boolean", "text": "string|null" }
@@ -365,6 +371,7 @@
     "Stats.battery": "depends on the machine that runs the test having a battery",
     "GET events ping": "comes every 20 seconds, longer than the test runs",
     "TurnTool.error": "the server never sends it in a snapshot, only in tool-done",
+    "Request.grant": "the runner of the test skips permissions, where the server leaves this offer out",
     "Voice.loaded": "needs Whisper installed",
     "POST transcribe": "needs Whisper installed; the test checks the refusal without it"
   },
