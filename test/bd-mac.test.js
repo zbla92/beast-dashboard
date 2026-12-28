@@ -3,13 +3,14 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const http = require('node:http');
 const { execFileSync, spawn } = require('node:child_process');
 
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-mac-cli-')));
 const at = (...p) => path.join(root, ...p);
 for (const d of ['lib', 'bin', 'fake', 'home', 'state', 'here', 'tmp']) fs.mkdirSync(at(d));
-for (const f of ['util.js', 'settings.js', 'accounts.js', 'gitread.js', 'macsync.js', 'macrun.pl']) fs.copyFileSync(path.join(__dirname, '..', 'lib', f), at('lib', f));
-fs.copyFileSync(path.join(__dirname, '..', 'bin', 'bd-mac'), at('bin', 'bd-mac'));
+for (const f of ['util.js', 'settings.js', 'accounts.js', 'gitread.js', 'macsync.js', 'macrun.pl', 'macdelete.js', 'localtoken.js']) fs.copyFileSync(path.join(__dirname, '..', 'lib', f), at('lib', f));
+for (const f of ['bd-mac', 'bd-ask', 'bd-secret']) fs.copyFileSync(path.join(__dirname, '..', 'bin', f), at('bin', f));
 const fake = (name, text) => fs.writeFileSync(at('fake', name), `#!/bin/bash\n${text}\n`, { mode: 0o755 });
 fake('ssh', `while [ "$1" = -o ]; do shift 2; done
 [ -f "${root}/ssh-fail" ] && { cat "${root}/ssh-fail" >&2; exit 255; }
@@ -162,4 +163,36 @@ test('a launch agent ended from outside ends the run with an error', async () =>
   const end = await r.end;
   assert.strictEqual(end.code, 1); assert.match(end.err, /ended from outside/);
   assert.ok(await until(() => !fs.readdirSync(at('tmp')).length));
+});
+
+test('a delete outside the copy runs only after the user allowed it', async t => {
+  const top = repo(), keep = at('home', 'keep'), seen = [], answer = {};
+  const srv = http.createServer((req, res) => {
+    let text = '';
+    req.on('data', c => { text += c; });
+    req.on('end', () => { seen.push(JSON.parse(text)); res.writeHead(answer.status || 200); res.end(answer.lines.map(l => JSON.stringify(l) + '\n').join('')); });
+  });
+  await new Promise(done => srv.listen(0, '127.0.0.1', done));
+  t.after(() => srv.close());
+  const o = { env: { BEAST_DASH_PORT: String(srv.address().port) } };
+  const del = ['run', '--note', 'old', '--', 'bash', '-c', 'rm ~/keep'];
+  fs.writeFileSync(keep, '');
+  for (const [lines, status, said] of [
+    [[{ state: 'pending', id: 'x' }, { state: 'declined' }], 200, /the user declined, nothing was run\n {2}~\/keep\n$/],
+    [[{ state: 'timeout' }], 200, /no answer in 10 minutes/],
+    [[{ ok: false, error: 'a bot may not' }], 403, /could not be asked, nothing was run: a bot may not/],
+  ]) {
+    Object.assign(answer, { lines, status });
+    const r = await go(top, del, o);
+    assert.strictEqual(r.code, 93); assert.match(r.err, said); assert.ok(fs.existsSync(keep));
+  }
+  const { cwd, ...body } = seen[0];
+  assert.deepStrictEqual(body, { kind: 'mac', argv: del.slice(4), paths: ['~/keep'], note: 'old' });
+  assert.match(cwd, /^~\/beast-mac\/repo/);
+  Object.assign(answer, { lines: [{ state: 'allowed' }], status: 200 });
+  assert.strictEqual((await go(top, del, o)).code, 0);
+  assert.ok(!fs.existsSync(keep));
+  assert.strictEqual((await go(top, ['run', '--', 'rm', '-rf', 'build'], o)).code, 0);
+  assert.strictEqual(seen.length, 4);
+  assert.strictEqual((await go(top, del, { env: { BEAST_DASH_PORT: '1' } })).code, 93);
 });

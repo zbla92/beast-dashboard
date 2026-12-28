@@ -771,8 +771,8 @@ function chatAskPush(name, req) {
 }
 function secretAsked(card) {
   const who = whoOf({ ...(claude.get(card.session) || {}), tmux: card.session });
-  const title = card.kind === 'sudo' ? `${who} · needs your sudo password` : `${who} · needs a secret`;
-  const body = oneLine(card.kind === 'sudo' ? card.command : `${card.name} for ${path.basename(card.file)}`, 80);
+  const title = `${who} · ${{ sudo: 'needs your sudo password', mac: 'wants to delete files on your Mac' }[card.kind] || 'needs a secret'}`;
+  const body = oneLine(card.kind === 'mac' ? card.paths.join(', ') : card.kind === 'sudo' ? card.command : `${card.name} for ${path.basename(card.file)}`, 80);
   if (pushClear('permission', card.session, null)) deliverPush({ title, body, url: `/?term=${encodeURIComponent(card.session)}`, tag: 'secret-' + card.id, session: card.session, kind: 'secret' }, []);
   broadcast('ding', { tmux: card.session, state: 'permission', title });
 }

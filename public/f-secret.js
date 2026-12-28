@@ -5,8 +5,8 @@ FEAT.secret = (() => {
   const ELSEWHERE = 'Answered on another device';
 
   const pending = () => S.secrets || [];
-  const titleOf = c => c.kind === 'sudo' ? 'Claude needs your sudo password' : 'Claude needs ' + c.name;
-  const frame = (c, ...body) => h('div', { class: 'turn assistant cmenu scard rq rq-perm' + (done.has(c.id) ? ' rq-settled' : ''), 'data-id': c.id }, requestHead('lock', titleOf(c), c.at), ...body);
+  const titleOf = c => c.kind === 'mac' ? 'Claude wants to delete files on your Mac' : c.kind === 'sudo' ? 'Claude needs your sudo password' : 'Claude needs ' + c.name;
+  const frame = (c, ...body) => h('div', { class: 'turn assistant cmenu scard rq rq-perm' + (done.has(c.id) ? ' rq-settled' : ''), 'data-id': c.id }, requestHead(c.kind === 'mac' ? 'trash' : 'lock', titleOf(c), c.at), ...body);
   const answeredElsewhere = e => e.status === 404 || e.status === 409;
 
   function settle(c, text, ms) {
@@ -56,13 +56,32 @@ FEAT.secret = (() => {
       h('div', { class: 'scform' }, el, h('div', { class: 'scacts' }, saveBtn, declineBtn)));
   }
 
+  function buildMac(c) {
+    const answer = async (op, text) => {
+      if (allow.disabled) return;
+      allow.disabled = decline.disabled = true;
+      try { await api(`secret/${c.id}/${op}`, {}); settle(c, text, KEEP_MS); } catch (e) {
+        if (answeredElsewhere(e)) return settle(c, ELSEWHERE, ELSEWHERE_MS);
+        toast(e.message, 'err'); allow.disabled = decline.disabled = false;
+      }
+    };
+    const allow = h('button', { class: 'btn sm danger scbtn', type: 'button', onclick: () => answer('answer', 'allowed') }, 'Allow');
+    const decline = h('button', { class: 'btn sm scbtn', type: 'button', onclick: () => answer('decline', 'declined') }, 'Decline');
+    return frame(c,
+      h('div', { class: 'scpaths mono' }, c.paths.map(p => h('div', null, p))),
+      c.note ? h('div', { class: 'scnote' }, c.note) : null,
+      h('div', { class: 'cmenu-q mono sccmd' }, c.command),
+      c.cwd ? h('div', { class: 'scwhere dim' }, 'Runs in ' + c.cwd) : null,
+      h('div', { class: 'scacts' }, allow, decline));
+  }
+
   const row = c => frame(c, h('div', { class: 'scrow' }, h('span', { class: 'dim' }, 'Waiting for you in the chat'),
     h('button', { class: 'btn sm', type: 'button', onclick: () => { closeDrawer(); openTerm(c.session); } }, 'Open chat')));
 
   function cardFor(c, box) {
     const d = done.get(c.id);
     if (d) return frame(c, h('div', { class: 'scstatus' + (d.text === ELSEWHERE ? ' elsewhere' : '') }, d.text));
-    return box.closest('#drawer') ? row(c) : build(c);
+    return box.closest('#drawer') ? row(c) : c.kind === 'mac' ? buildMac(c) : build(c);
   }
 
   function requests(name) {

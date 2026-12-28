@@ -52,6 +52,19 @@ test('a sudo card shows the command and the folder', () => {
   assert.ok(text.includes('apt-get install jq') && text.includes('/p'));
 });
 
+test('a delete on the Mac shows the paths and the command with Allow and Decline and no input', async () => {
+  const del = { id: 'ghi', kind: 'mac', session: 'claude-c', note: 'old builds', command: 'rm -rf ~/old', cwd: '~/copy', paths: ['~/old', '~/older'], at: 7 };
+  for (const [label, op, text] of [['Allow', 'answer', 'allowed'], ['Decline', 'decline', 'declined']]) {
+    const { secret, calls } = boot([del]);
+    const el0 = shown(secret, 'claude-c')[0];
+    for (const part of ['~/older', 'rm -rf ~/old', 'old builds', '~/copy']) assert.ok(textOf(el0).includes(part), part);
+    assert.strictEqual(findAll(el0, n => n.tag === 'input').length, 0);
+    await button(el0, label).attrs.onclick();
+    assert.deepStrictEqual(plain(calls.map(c => c.ep)), [`secret/ghi/${op}`]);
+    assert.ok(textOf(shown(secret, 'claude-c')[0]).includes(text));
+  }
+});
+
 test('bug E2: the chat request list is the only place an ask shows, one entry per ask with its own id and time', () => {
   const { secret } = boot([card, sudo]);
   assert.deepStrictEqual(plain(secret.requests('claude-a').map(r => [r.id, r.at])), [['s:abc', 5]]);

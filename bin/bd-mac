@@ -6,6 +6,9 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const settings = require('../lib/settings');
 const { copyDir, push, pull, sshArgs, status, unreachable } = require('../lib/macsync');
+const { deletesOutside } = require('../lib/macdelete');
+const { dashPort } = require('./bd-ask');
+const { ask } = require('./bd-secret');
 
 const USAGE = `usage: bd-mac run [--gui] [--no-sync] [--note "<why>"] -- <command> [<arg>...]
        bd-mac pull
@@ -20,6 +23,7 @@ same folder of the copy, streams its output and ends with its exit code. Stoppin
 What the build leaves in ignored folders stays on the Mac, so the next build is incremental. Files that git ignores
 (Pods, node_modules, .env) must be made on the Mac once, for example: bd-mac run -- pod install
 The command is not read by a shell. For pipes, && or variables: bd-mac run -- bash -c '<script>'
+A command that deletes files outside the copy first asks the user on a card: give the Bash call a timeout of 600000 ms.
 
   --gui       run it in the session of the person logged in on the Mac: needed for codesign, archive and upload
   --no-sync   do not send the files first; outside a git repository it runs in the home folder of the Mac
@@ -100,15 +104,29 @@ function onMac(mac, mode, dir, cmd, out) {
   });
 }
 
+async function allowed(o, copy, dir) {
+  const all = deletesOutside(o.cmd, copy, dir);
+  if (!all.length) return true;
+  const paths = all.length > SHOW ? [...all.slice(0, SHOW), `and ${all.length - SHOW} more`] : all;
+  const end = await ask(dashPort(process.env), { kind: 'mac', argv: o.cmd, cwd: `~/${dir}`, paths, note: o.note }, ev => {
+    if (ev.state === 'pending') say('this deletes files on the Mac outside the copy; waiting for the user to allow it in the dashboard (up to 10 minutes)');
+  });
+  if (end.state === 'allowed') return true;
+  report({ error: { declined: 'the user declined, nothing was run', timeout: 'no answer in 10 minutes, nothing was run' }[end.state] || `this deletes files on the Mac outside the copy and the user could not be asked, nothing was run: ${end.error}`, files: all });
+  return false;
+}
+
 async function run(mac, argv) {
   const o = parse(argv), top = topOf(process.cwd());
   if (!top && o.sync) { say('this folder is not in a git repository; add --no-sync to run in the home folder of the Mac'); return 1; }
+  const dir = folder(top, mac);
+  if (!await allowed(o, top ? copyDir(top, mac) : '', dir)) return 93;
   if (o.sync) {
     const sent = await push(top, mac);
     if (!sent.ok) return report(sent);
     if (sent.files.length && lstat(path.join(top, '.gitmodules'))) say('submodules are not sent, their folders are empty in the copy');
   }
-  return onMac(mac, o.gui ? 'gui' : 'run', folder(top, mac), o.cmd, 'inherit');
+  return onMac(mac, o.gui ? 'gui' : 'run', dir, o.cmd, 'inherit');
 }
 
 async function bringBack(mac) {

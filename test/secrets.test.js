@@ -14,7 +14,7 @@ const { main, parse } = require('../bin/bd-secret');
 const PASSWORD = 'pw-example-91c2';
 const VALUE = 'value-example-5d7e';
 const OWN = Object.values(os.networkInterfaces()).flat().find(i => i.family === 'IPv4' && !i.internal);
-const CARD = ['id', 'kind', 'session', 'name', 'file', 'note', 'command', 'cwd', 'keep', 'at', 'expiresAt'];
+const CARD = ['id', 'kind', 'session', 'name', 'file', 'note', 'command', 'cwd', 'paths', 'keep', 'at', 'expiresAt'];
 
 function tmpDir(t) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-secrets-')));
@@ -223,6 +223,9 @@ test('bad asks get 400 and other methods 405', async t => {
     { kind: 'secret', name: 'KEY', file: path.join(dir, '.env'), note: 5 },
     { kind: 'sudo', argv: [] },
     { kind: 'sudo', argv: ['ls', 'a\0b'] },
+    { kind: 'mac', argv: ['rm', 'x'] },
+    { kind: 'mac', argv: ['rm', 'x'], paths: [] },
+    { kind: 'mac', argv: [], paths: ['x'] },
     { kind: 'other' },
   ]) assert.equal((await post(d.port, '/api/secret/ask', body)).status, 400, JSON.stringify(body));
   const bad = await post(d.port, '/api/secret/ask', `{"value":"${VALUE}"`);
@@ -243,7 +246,7 @@ test('a secret ask shows a card, the answer writes the file and the value is nev
   assert.match(id, /^[A-Za-z0-9_-]{16}$/);
   const [card] = d.s.pending();
   assert.deepEqual(Object.keys(card), CARD);
-  assert.deepEqual({ ...card, at: 0, expiresAt: 0 }, { id, kind: 'secret', session: 'chat-a', name: 'API_KEY', file: path.join(dir, '.env'), note: 'for the deploy', command: null, cwd: null, keep: true, at: 0, expiresAt: 0 });
+  assert.deepEqual({ ...card, at: 0, expiresAt: 0 }, { id, kind: 'secret', session: 'chat-a', name: 'API_KEY', file: path.join(dir, '.env'), note: 'for the deploy', command: null, cwd: null, paths: null, keep: true, at: 0, expiresAt: 0 });
   assert.equal(card.expiresAt - card.at, 10 * 60e3);
   assert.deepEqual(d.asked, [card]);
 
@@ -480,6 +483,35 @@ test('without a sudo prompt the password never reaches the command', async t => 
     assert.deepEqual(a.events.at(-1), { state: 'exit', code: 0, signal: null });
     assert.ok(!a.text.includes(PASSWORD), a.text);
   }
+});
+
+test('a delete on the Mac shows its paths and the command, and only the user can allow or decline it', async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir);
+  const body = { kind: 'mac', argv: ['rm', '-rf', '/x y'], cwd: '~/copy', paths: ['/x y', 'a\u202eb'], note: 'old\nbuild' };
+  const a = ask(d.port, body);
+  await until(() => a.events.length === 1);
+  const [card] = d.s.pending();
+  assert.deepEqual(Object.keys(card), CARD);
+  assert.deepEqual([card.kind, card.command, card.cwd, card.paths, card.note], ['mac', "rm -rf '/x y'", '~/copy', ['/x y', 'a\\u202eb'], 'old build']);
+  assert.equal((await post(d.port, `/api/secret/${card.id}/answer`, {})).status, 403);
+  d.peer.pids = [];
+  assert.deepEqual((await post(d.port, `/api/secret/${card.id}/answer`, {})).body, { ok: true, state: 'allowed' });
+  await until(() => a.ended);
+  assert.deepEqual(a.events[1], { state: 'allowed' });
+  d.peer.pids = [4242];
+  const b = ask(d.port, body);
+  await until(() => b.events.length === 1);
+  d.peer.pids = [];
+  await post(d.port, `/api/secret/${b.events[0].id}/decline`, {});
+  await until(() => b.ended);
+  assert.deepEqual([b.events[1], d.s.pending()], [{ state: 'declined' }, []]);
+});
+
+test('a bot gets no card for a delete on the Mac', async t => {
+  const d = await dash(t, tmpDir(t), { isBot: () => true });
+  const r = await post(d.port, '/api/secret/ask', { kind: 'mac', argv: ['rm', '/x'], paths: ['/x'] });
+  assert.deepEqual([r.status, d.s.pending()], [403, []]);
 });
 
 test('closing bd-sudo stops the running command', async t => {
