@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const pub = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
 const localSrc = pub('f-local.js');
 const appSrc = pub('app.js');
-const glue = appSrc.slice(appSrc.indexOf('const STATE_KEEP_MS'), appSrc.indexOf("connect();\n$('#btn-palette')"));
+const glue = appSrc.slice(appSrc.indexOf('const STATE_KEEP_MS'), appSrc.indexOf("$('#btn-palette').onclick"));
 const applyStateSrc = appSrc.slice(appSrc.indexOf('function applyState('), appSrc.indexOf('function applyOps('));
 
 const fakeIndexedDB = () => {
@@ -156,7 +156,7 @@ test('stop() makes get and del return without touching the store', async () => {
 });
 
 const bootGlue = (opts = {}) => {
-  const gets = [], stops = [], pruned = [], puts = [], dels = [], feats = [], applied = [], listeners = {};
+  const connects = [], gets = [], stops = [], pruned = [], puts = [], dels = [], feats = [], applied = [], listeners = {};
   const clock = { now: 10000000 };
   class FakeDate { static now() { return clock.now; } }
   const ctx = {
@@ -164,7 +164,7 @@ const bootGlue = (opts = {}) => {
     LIVE: { base: opts.base || null, seq: opts.seq ?? null, connected: true },
     MY_VER: 'v9', Date: FakeDate, URLSearchParams, location: { search: opts.search || '' },
     CHATS: { prune: n => pruned.push(n) }, TVER: new Map([['a|40', {}], ['b|40', {}], ['b|80', {}]]), S: { runtime: { sessions: opts.sessions || [] } },
-    feat: (...a) => feats.push(a),
+    feat: (...a) => feats.push(a), connect: () => connects.push(1),
     applyState: (d, cached) => { if (opts.throwOnApply) throw new Error('boom'); applied.push({ d, cached }); },
     structuredClone, setInterval: () => 0,
     addEventListener: (n, f) => { listeners[n] = f; },
@@ -173,8 +173,15 @@ const bootGlue = (opts = {}) => {
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(glue.replace(/^const /gm, 'var ') + '\nthis.api = { saveState, restoreState, clearStale, pruneChats, SAVED };', ctx);
-  return { ctx, api: ctx.api, gets, stops, pruned, puts, dels, feats, applied, listeners, advance: ms => { clock.now += ms; } };
+  return { ctx, api: ctx.api, connects, gets, stops, pruned, puts, dels, feats, applied, listeners, advance: ms => { clock.now += ms; } };
 };
+
+test('nothing is read or connected before the scripts after app.js are loaded', () => {
+  const t = bootGlue();
+  assert.deepStrictEqual([t.gets, t.connects], [[], []]);
+  t.listeners.DOMContentLoaded();
+  assert.deepStrictEqual([t.gets, t.connects], [['state'], [1]]);
+});
 
 test('saveState strips stats and statsHistory and tags the build', () => {
   const t = bootGlue({ base: { projects: [1], stats: { cpu: 1 }, statsHistory: [1], host: { build: 'b' }, runtime: { sessions: [{ name: 'a' }] } }, seq: 3 });
@@ -275,12 +282,14 @@ test('applyState skips the host.build check for cached data and keeps S.build un
 
 test('reset-cache stops LOCAL first and never reads the saved state', () => {
   const t = bootGlue({ search: '?reset-cache' });
+  t.listeners.DOMContentLoaded();
   assert.strictEqual(t.stops.length, 1);
   assert.deepStrictEqual(t.gets, []);
 });
 
 test('a normal load reads the saved state and does not stop LOCAL', () => {
   const t = bootGlue();
+  t.listeners.DOMContentLoaded();
   assert.deepStrictEqual(t.gets, ['state']);
   assert.strictEqual(t.stops.length, 0);
 });

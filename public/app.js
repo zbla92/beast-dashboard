@@ -3209,11 +3209,13 @@ function restoreState(rec) {
 }
 const RESET_CACHE = new URLSearchParams(location.search).has('reset-cache');
 if (window.LOCAL && RESET_CACHE) LOCAL.stop();
-if (window.LOCAL && !RESET_CACHE) LOCAL.get('state', STATE_READ_CAP_MS).then(restoreState).catch(() => {});
 setInterval(() => saveState(), STATE_SAVE_MS);
 addEventListener('pagehide', () => saveState(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveState(true); });
-connect();
+addEventListener('DOMContentLoaded', () => {
+  if (window.LOCAL && !RESET_CACHE) LOCAL.get('state', STATE_READ_CAP_MS).then(restoreState).catch(() => {});
+  connect();
+});
 $('#btn-palette').onclick = () => { palFrom = null; openPalette(); };
 
 // ---------- auto-update: reload into the new build once it's safe ----------
