@@ -1,5 +1,15 @@
 # What's new
 
+## 4.18.0
+
+- **A plan no longer falls behind the work.** Agents wrote notes such as "the build is uploaded" and left the task open, so
+  a finished step still showed as not started. Now a note answers that no status changed and lists the open tasks, a
+  commit or push in a chat on a plan does the same, and a new or cleared chat is told first when the statuses may be
+  behind. *Loose ends* shows a plan whose step has been in progress for over a day with nothing said about it.
+- **A task ends where the agent's work ends.** What only you can check, such as trying it on your phone, is now asked as
+  a question under *Waiting on you*. The `dashboard` agent rules say so too; `node bin/agent-rules.js --install dashboard`
+  updates them.
+
 ## 4.17.0
 
 - **Ctrl+K is sorted into groups.** Before you type, the list has a title over each group: Now, Chats, Servers and
