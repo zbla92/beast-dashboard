@@ -16,7 +16,7 @@ const phone = { id: 'p1', label: 'iPhone · app', kind: 'app', addedAt: NOW, see
 const laptop = { id: 'l1', label: 'Mac · Chrome', kind: 'web', addedAt: NOW, seenAt: NOW, push: false };
 const caller = { who: 'curl', ip: '100.64.0.9', count: 3, last: NOW };
 
-const boot = ({ answers = {}, sub = null, yes = true, at = 'http://127.0.0.1:8787', hand = false } = {}) => {
+const boot = ({ answers = {}, sub = null, yes = true, at = 'http://127.0.0.1:8787', hand = false, agent = 'Mozilla/5.0 (iPhone; CPU) Safari/604' } = {}) => {
   const calls = [], shown = [], asked = [], toasts = [], timers = [], drawn = [], copied = [], ticks = new Map(), done = { reloads: 0, cleared: 0 }, clock = { t: NOW };
   const store = Object.defineProperty({ 'bd.draft.a': 'half a message', 'bd.theme': 'x' }, 'removeItem', { value: k => { delete store[k]; } });
   const el = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat().filter(k => k != null), value: '', disabled: false, textContent: '', focus() { done.focused = this; }, select() {}, remove() { shown.splice(shown.indexOf(this), 1); },
@@ -24,7 +24,7 @@ const boot = ({ answers = {}, sub = null, yes = true, at = 'http://127.0.0.1:878
     after(...els) { shown.splice(shown.indexOf(this) + 1, 0, ...els); }, querySelector(sel) { return findAll(this, n => (n.attrs.class || '').split(' ').includes(sel.slice(1)))[0]; } });
   const answer = ep => { const a = answers[ep]; if (a instanceof Error) throw a; return typeof a === 'function' ? a() : a; };
   const ctx = {
-    FEAT: { qr: { svg: text => { drawn.push(text); return '<svg/>'; } }, preview: { copyText: async text => { copied.push(text); return true; } } }, h: el, ico: () => null, console, Date: class extends Date { static now() { return clock.t; } }, localStorage: store, navigator: { userAgent: 'Mozilla/5.0 (iPhone; CPU) Safari/604' },
+    FEAT: { qr: { svg: text => { drawn.push(text); return '<svg/>'; } }, preview: { copyText: async text => { copied.push(text); return true; } } }, h: el, ico: () => null, console, Date: class extends Date { static now() { return clock.t; } }, localStorage: store, navigator: { userAgent: agent },
     document: { hidden: false, body: { append: n => shown.push(n) }, addEventListener: (type, f) => { if (type === 'visibilitychange') done.look = f; if (type === 'keydown') done.key = f; }, removeEventListener: () => { done.key = null; } },
     fetch: async (url, opt) => { const ep = url.replace('/api/', ''); calls.push([ep, opt?.body && JSON.parse(opt.body)]); const a = answers[ep]; return { ok: !(a instanceof Error), statusText: 'Bad', json: async () => a instanceof Error ? { error: a.message } : a || {} }; },
     api: async (ep, body) => { calls.push([ep, body]); return answer(ep); },
@@ -207,7 +207,7 @@ test('with other devices paired, a computer that is not still shows the QR code'
   assert.deepStrictEqual(p.drawn, [LINK]);
 });
 
-const STORE = 'https://testflight.apple.com/join/wHmVn8dr';
+const STORE = 'https://testflight.apple.com/join/wHmVn8dr', PLAY = 'https://beastcode.farmablaz.com/android';
 
 test('without the app the panel shows the TestFlight link and lets go of the code, then makes a new one', async () => {
   const p = await showing({ at: HTTPS });
@@ -221,12 +221,25 @@ test('without the app the panel shows the TestFlight link and lets go of the cod
   assert.deepStrictEqual(p.drawn, [LINK, STORE, LINK]);
 });
 
+test('the window without the app switches between iPhone and Android', async () => {
+  const p = await showing({ at: HTTPS });
+  button([p.panel], 'No app yet? Get it').attrs.onclick();
+  button([p.panel], 'Android').attrs.onclick();
+  assert.deepStrictEqual(p.drawn, [LINK, STORE, PLAY]);
+  assert.ok(p.text().includes(PLAY) && !p.text().includes(STORE));
+  button([p.panel], 'iPhone').attrs.onclick();
+  assert.deepStrictEqual(p.drawn, [LINK, STORE, PLAY, STORE]);
+});
+
 test('on the phone itself links take the place of the QR codes', async () => {
   const p = await showing({ at: HTTPS, hand: true });
   const links = () => findAll(p.panel, n => n.tag === 'a').map(n => [textOf(n), n.attrs.href]);
   assert.deepStrictEqual(plain(links()), [['Open in the app', LINK]]);
   button([p.panel], 'No app yet? Get it').attrs.onclick();
   assert.deepStrictEqual(plain(links()), [['Open TestFlight', STORE]]);
+  const android = await showing({ at: HTTPS, hand: true, agent: 'Mozilla/5.0 (Linux; Android 16) Chrome/143' });
+  button([android.panel], 'No app yet? Get it').attrs.onclick();
+  assert.deepStrictEqual(plain(findAll(android.panel, n => n.tag === 'a').map(n => [textOf(n), n.attrs.href])), [['Open Google Play', PLAY]]);
   assert.strictEqual((await showing({ hand: true })).text().includes('Open in the app'), false, 'no address, no link');
 });
 

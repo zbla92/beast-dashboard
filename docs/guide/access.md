@@ -117,7 +117,8 @@ The app is built from its own project and is not part of this repository. It is 
 - **iPhone:** open <https://testflight.apple.com/join/wHmVn8dr> on the phone. It installs through TestFlight, Apple's app
   for test versions, and anyone with the link can join. **Settings → Connection → Connect a phone → Show QR code → No app
   yet? Get it** shows the link as a QR code.
-- **Android:** only invited testers can install it from Google Play for now.
+- **Android:** open <https://beastcode.farmablaz.com/android> on the phone, signed in with its Google account, join the
+  test and install the app from Google Play. Anyone can join. The same window has this link too, under **Android**.
 
 It needs two things first, both described above: **Tailscale** on the server and on the phone, and the **HTTPS
 address** ([how to turn it on](#https-push-notifications-and-the-phone)). The app does not connect to a plain

@@ -62,7 +62,10 @@ FEAT.pair = (() => {
   }
 
   const phoneAddress = known => location.protocol === 'https:' && !HERE.test(location.hostname) ? location.origin : known;
-  const IOS_APP = 'https://testflight.apple.com/join/wHmVn8dr';
+  const APPS = {
+    ios: { name: 'iPhone', url: 'https://testflight.apple.com/join/wHmVn8dr', store: 'TestFlight', how: 'The app installs through TestFlight, Apple’s app for test versions.' },
+    android: { name: 'Android', url: 'https://beastcode.farmablaz.com/android', store: 'Google Play', how: 'Sign in with the Google account of the phone, join the test, then install the app from Google Play.' },
+  };
   const onPhone = () => IS_PHONE && matchMedia('(pointer: coarse)').matches;
   const clock = ms => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
@@ -83,14 +86,15 @@ FEAT.pair = (() => {
     const line = (label, text, cls = '') => h('div', { class: 'pr-copy' }, h('span', { class: 'pr-k' }, label), h('span', { class: 'pr-shown' + cls }, text),
       h('button', { class: 'btn sm', 'aria-label': `Copy the ${label.toLowerCase()}`, onclick: async () => { const ok = await FEAT.preview.copyText(text); toast(ok ? 'copied' : 'copy failed', ok ? 'ok' : 'err'); } }, 'Copy'));
 
-    function install() {
+    function install(os = /Android/.test(navigator.userAgent) ? 'android' : 'ios') {
       clearInterval(timer); cur = null;
-      const here = onPhone();
+      const here = onPhone(), app = APPS[os];
       body.replaceChildren(
-        here ? '' : h('div', { class: 'pr-qr', role: 'img', 'aria-label': 'QR code with the TestFlight link', html: FEAT.qr.svg(IOS_APP) }),
-        h('p', { class: 'pr-say' }, (here ? 'On an iPhone, open the link.' : 'Scan it with the camera of the iPhone.') + ' The app installs through TestFlight, Apple’s app for test versions.'),
-        h('p', { class: 'pr-say' }, 'The phone also needs Tailscale, signed in with the account this server uses. There is no open link for Android yet.'),
-        here ? h('a', { class: 'btn primary', href: IOS_APP, target: '_blank', rel: 'noopener' }, 'Open TestFlight') : line('Link', IOS_APP, ' pr-url'),
+        here ? '' : h('span', { class: 'seg' }, Object.entries(APPS).map(([id, a]) => h('button', { class: 'segb' + (id === os ? ' on' : ''), 'aria-pressed': String(id === os), onclick: () => install(id) }, a.name))),
+        here ? '' : h('div', { class: 'pr-qr', role: 'img', 'aria-label': `QR code with the ${app.store} link`, html: FEAT.qr.svg(app.url) }),
+        h('p', { class: 'pr-say' }, (here ? 'Open the link.' : `Scan it with the camera of the ${os === 'ios' ? 'iPhone' : 'Android phone'}.`) + ' ' + app.how),
+        h('p', { class: 'pr-say' }, 'The phone also needs Tailscale, signed in with the account this server uses.'),
+        here ? h('a', { class: 'btn primary', href: app.url, target: '_blank', rel: 'noopener' }, 'Open ' + app.store) : line('Link', app.url, ' pr-url'),
         h('button', { class: here ? 'btn' : 'btn primary', onclick: make }, 'I have the app, connect it'));
     }
 
@@ -126,7 +130,7 @@ FEAT.pair = (() => {
           h('p', { class: 'pr-say' }, 'Works once · ', left, ' left'),
           address ? h('details', { class: 'pr-type' }, h('summary', null, 'No camera? Type it'), line('Address', address, ' pr-url'), line('Code', r.code)) : line('Code', r.code),
           link && onPhone() ? h('a', { class: 'btn primary', href: link }, 'Open in the app') : '',
-          h('button', { class: 'btn', onclick: install }, 'No app yet? Get it'),
+          h('button', { class: 'btn', onclick: () => install() }, 'No app yet? Get it'),
           address ? '' : h('button', { class: 'btn', onclick: make }, 'New code'));
         timer = setInterval(() => {
           const ms = ends - Date.now();
@@ -147,7 +151,7 @@ FEAT.pair = (() => {
   async function offer(el) {
     const s = FEAT.native?.inApp ? null : await api('pair/devices').catch(() => null);
     el.replaceChildren(...(s && !s.devices.some(d => d.kind === 'app') ? [h('div', { class: 'pr-offer' }, ico('phone', 20),
-      h('div', { class: 'pr-offer-t' }, h('b', null, 'Beast Dash on your iPhone'), h('span', null, 'Install the app, then connect it with a QR code.')),
+      h('div', { class: 'pr-offer-t' }, h('b', null, 'Beast Dash on your phone'), h('span', null, 'Install the app, then connect it with a QR code.')),
       h('button', { class: 'btn sm primary', onclick: e => connect(() => offer(el), e.currentTarget, 'app') }, 'Get the app'))] : []));
   }
   const getApp = opener => connect(async () => {}, opener, 'app');
