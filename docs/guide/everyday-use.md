@@ -83,10 +83,11 @@ and the box on top finds one by any word that was said in it ([how](memory.md)).
 
 ## Read it and answer
 
-![A chat: your message, what Claude did, and its answer](../screenshots/chat.png)
+![A chat: your message, Claude's answer and the number of steps it took](../screenshots/chat.png)
 
-Your messages are on the right, Claude's on the left, in the order it happened. What Claude ran and edited is folded
-into one line; click it to see every step, and a step to see its diff or output.
+Your messages are on the right in a dark grey box, Claude's replies are plain text on the left. What Claude ran and
+edited is behind a step count under the reply, such as *6 steps*; click it to see every step, and a step to see its diff
+or output.
 
 **The bar next to the title** says where the chat is: working or done and for how long, the plan step it is on (or the
 next one), and one thing about git: files not committed, commits not pushed, or *All pushed*. *All pushed* is shown only
@@ -116,7 +117,8 @@ Useful in the message box:
 For a quick question that should not disturb the work, open a **side chat** (the fork button, or Ctrl/⌘+Shift+L). It
 knows the conversation but changes nothing. **Put into chat** brings its answer back.
 
-Under the message box you choose the model and how hard it thinks. The ring at the bottom right shows how full Claude's memory of this chat is. When a piece of work is done, start a new
+In the bottom row of the message box you choose the model and how hard it thinks. The ring next to the microphone shows
+how full Claude's memory of this chat is. When a piece of work is done, start a new
 chat for the next one: it is faster and cheaper than one endless chat.
 
 ## See what changed, and undo it
