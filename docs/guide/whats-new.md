@@ -1,5 +1,11 @@
 # What's new
 
+## 4.21.1
+
+- **Connect a Mac says how to keep the Mac awake.** A sleeping Mac does not answer, so a chat cannot build on it. To use
+  it while you are away, plug it in, leave the lid open and turn on **System Settings → Battery → Options → Prevent
+  automatic sleeping on power adapter when the display is off** ([Use your Mac](use-your-mac.md#when-the-mac-sleeps)).
+
 ## 4.21.0
 
 - **Chats on a Linux machine can use your Mac.** They build, test and sign iOS and macOS apps on it, while the chat, your

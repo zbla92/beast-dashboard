@@ -49,6 +49,10 @@ A file somebody edited in the copy is never overwritten. The next run stops and 
 A command keeps the Mac awake while it runs, but closing the lid still puts it to sleep. When the Mac does not answer,
 the chat is told so within about a minute and can go on with other work or wait for it. Nothing wakes the Mac by itself.
 
+To let chats use a MacBook while you are away, plug it in, leave the lid open and turn on **System Settings → Battery →
+Options → Prevent automatic sleeping on power adapter when the display is off**. The screen still turns off and locks.
+Builds run on a locked Mac. If signing waits or fails there, unlock it.
+
 ## What asks and what does not
 
 **Every chat gets a shell on your Mac, as your user, and does not ask before it runs something.** That includes builds,

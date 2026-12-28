@@ -14,7 +14,8 @@ FEAT.mac = (() => {
         h('div', { class: 'sh' }, h('h3', null, TITLE), h('span', { class: 'sp' }), x),
         h('p', { class: 'mc-lead' }, 'Every chat can then build, test and sign on it. Your files, git and the chats stay here.'),
         h('ol', { class: 'mc-steps' },
-          step(1, 'On the Mac, turn on Remote Login', h('span', { class: 'mc-hint' }, 'System Settings → General → Sharing → Remote Login')),
+          step(1, 'On the Mac, turn on Remote Login', h('span', { class: 'mc-hint' }, 'System Settings → General → Sharing → Remote Login'),
+            h('span', { class: 'mc-hint' }, 'A sleeping Mac does not answer. To use it while you are away, plug it in, leave the lid open and turn on Battery → Options → Prevent automatic sleeping on power adapter when the display is off. The screen still locks.')),
           step(2, 'Type its user and address', h('span', { class: 'mc-hint' }, 'The user name on the Mac, then @, then its Tailscale or network name'),
             h('form', { class: 'mc-form', onsubmit: e => { e.preventDefault(); connect(); } }, input, go))),
         out));
