@@ -9,6 +9,7 @@ process.env.BD_TEST = '1';
 process.env.BD_MIRROR = tmp;
 process.env.XDG_RUNTIME_DIR = tmp;
 process.env.BD_COMPANY_DIR = tmp;
+process.env.BD_HL_START_MS = '600';
 fs.writeFileSync(path.join(tmp, 'claude-sessions.json'), '{}');
 const PORT = 8795, socks = path.join(tmp, `beast-dash-test-${PORT}`), log = path.join(tmp, 'tmux.log'), bin = path.join(tmp, 'bin');
 fs.mkdirSync(bin);
@@ -92,6 +93,18 @@ esac
     const r = await headless.startEmptyChat(dir, 'personal');
     assert.strictEqual(r.ok, true, r.error);
     assert.strictEqual(claude.get(r.name).cwd, dir);
+  } finally { fs.writeFileSync(tmuxFile, working, { mode: 0o755 }); }
+});
+
+test('respawn: a new socket that got the inode of the old one counts as new', async () => {
+  const tmuxFile = path.join(bin, 'tmux'); const working = fs.readFileSync(tmuxFile, 'utf8');
+  const sock = headless.sockPath('claude-same-inode');
+  fs.writeFileSync(sock, ''); fs.utimesSync(sock, 1, 1);
+  fs.writeFileSync(tmuxFile, `#!/bin/sh\n[ "$1" = respawn-pane ] && touch ${JSON.stringify(sock)}\nexit 0\n`, { mode: 0o755 });
+  try {
+    const t0 = Date.now();
+    assert.strictEqual((await headless.respawn('claude-same-inode', tmp, 'personal', '33333333-3333-4333-8333-333333333333')).ok, true);
+    assert.ok(Date.now() - t0 < 5000);
   } finally { fs.writeFileSync(tmuxFile, working, { mode: 0o755 }); }
 });
 
