@@ -1,0 +1,262 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const pub = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
+const app = pub('app.js');
+const src = [app.slice(app.indexOf('async function api('), app.indexOf('function toast(')), pub('key-shapes.js'), pub('f-keys.js'), pub('f-outbox.js')].join('\n');
+const A = 'claude-a', T0 = 1_700_000_000_000;
+
+function browser({ ahead = 0, store = {}, now = T0 } = {}) {
+  const clock = { now }, asked = [], live = { state: 'idle', inbox: [] };
+  class Clock extends Date { static now() { return clock.now; } }
+  const localStorage = Object.defineProperties(store, {
+    getItem: { value: k => store[k] ?? null, configurable: true },
+    setItem: { value: (k, v) => { store[k] = v; }, configurable: true },
+    removeItem: { value: k => { delete store[k]; }, configurable: true },
+  });
+  const ctx = vm.createContext({
+    localStorage, Date: Clock, SAVED: { stale: false }, FEAT: {}, PENDING: {}, READ_AT: new Map(), S: { claude: { schedule: [] } }, navigator: { onLine: true }, HL: { name: A, seen: new Set(), at: 0 }, up: { live },
+    liveOf: () => ctx.up.live, feat() {}, AbortSignal: { timeout: ms => ({ ms }) },
+    fetch: (url, opts) => new Promise((ok, fail) => asked.push({
+      url, body: JSON.parse(opts.body), ms: opts.signal?.ms, drop: (name = 'TypeError') => fail(Object.assign(new Error('failed to fetch'), { name })),
+      answer: (status, body) => ok({ ok: status < 400, status, statusText: 'status ' + status, headers: new Map([['date', new Date(clock.now + ahead).toUTCString()]]), json: async () => { if (body === undefined) throw new Error('not json'); return body; } }),
+    })),
+  });
+  vm.runInContext(src, ctx);
+  const box = ctx.FEAT.outbox;
+  const start = (text, more = {}) => { const pm = box.add(A, { text, typed: text, ...more }), done = box.deliver(A, pm); return { pm, done, call: asked.at(-1) }; };
+  const lose = async (text, more) => { const x = start(text, more); x.call.drop(); assert.strictEqual((await x.done).state, 'lost'); return x.pm; };
+  return { ctx, box, clock, asked, live, store, start, lose, list: () => [...(ctx.PENDING[A] || [])], read: () => ctx.READ_AT.set(A, clock.now), turn: (id, text, at = clock.now) => ({ id, role: 'user', text, ts: at + ahead }), note: (id, text, at = clock.now) => ({ id, text, at: at + ahead }) };
+}
+const offer = b => { b.clock.now += 9000; b.ctx.HL.at = b.clock.now; b.read(); };
+
+test('a 502 after the runner took the message is not confirmed, and the transcript confirms it', async () => {
+  const b = browser();
+  const { pm, done, call } = b.start('hello');
+  call.answer(502, {});
+  assert.strictEqual((await done).state, 'lost');
+  assert.deepStrictEqual([...b.box.shown(A)], [pm]);
+  assert.strictEqual(b.box.offered(A, pm), false);
+  b.box.settle(A, [b.turn('t1', 'hello')]);
+  assert.strictEqual(b.list().length, 0);
+  assert.strictEqual(b.asked.length, 1);
+  assert.deepStrictEqual(Object.keys(b.store), []);
+});
+
+test('a send waits 20 seconds, and a timeout is not confirmed', async () => {
+  const b = browser();
+  const { pm, done, call } = b.start('hello');
+  assert.strictEqual(call.ms, 20000);
+  call.drop('TimeoutError');
+  assert.strictEqual((await done).state, 'lost');
+  assert.ok(pm.lost);
+});
+
+test('which answers leave a message unconfirmed and which refuse it', async () => {
+  const outcome = async (status, body) => { const b = browser(), x = b.start('hello'); x.call.answer(status, body); const r = await x.done; return [r.state, r.error, b.list().length]; };
+  for (const [status, body] of [[502, {}], [504, undefined], [408, {}], [500, { error: 'boom' }], [503, undefined], [400, { ok: false, error: 'runner did not answer' }], [400, { ok: false, error: 'runner went away' }], [200, undefined]]) assert.strictEqual((await outcome(status, body))[0], 'lost', status + JSON.stringify(body));
+  for (const [status, body, error] of [[409, { error: 'busy' }, 'busy'], [400, { ok: false, error: 'chat runner is not reachable' }, 'chat runner is not reachable'], [403, undefined, 'status 403'], [401, { pair: true, error: 'pair' }, 'pair'], [500, { ok: false, error: 'no' }, 'no']]) assert.deepStrictEqual(await outcome(status, body), ['refused', error, 0]);
+});
+
+test('offline before anything left gives the text back, a connection that breaks later does not', async () => {
+  const b = browser();
+  b.ctx.navigator.onLine = false;
+  const first = b.start('hello');
+  first.call.drop();
+  assert.strictEqual((await first.done).state, 'refused');
+  assert.strictEqual(b.list().length, 0);
+  b.ctx.navigator.onLine = true;
+  const second = b.start('hello');
+  b.ctx.navigator.onLine = false;
+  second.call.drop();
+  assert.strictEqual((await second.done).state, 'lost');
+});
+
+test('Send again offline keeps the message unconfirmed, because the first one may have arrived', async () => {
+  const b = browser(), pm = await b.lose('hello');
+  offer(b);
+  b.ctx.navigator.onLine = false;
+  assert.ok(b.box.claim(A, pm));
+  const done = b.box.deliver(A, pm);
+  b.asked[1].drop();
+  assert.strictEqual((await done).state, 'lost');
+  assert.strictEqual(b.list().length, 1);
+});
+
+test('Send again is offered only after a transcript read that started late enough', async () => {
+  const b = browser(), pm = await b.lose('hello');
+  b.clock.now += 3000; b.ctx.HL.at = b.clock.now; b.read();
+  assert.strictEqual(b.box.offered(A, pm), false);
+  b.clock.now += 6000;
+  assert.strictEqual(b.box.offered(A, pm), false);
+  b.read();
+  assert.strictEqual(b.box.offered(A, pm), true);
+  b.ctx.up.live = null;
+  assert.strictEqual(b.box.offered(A, pm), false);
+  b.clock.now += 30000; b.read();
+  assert.strictEqual(b.box.offered(A, pm), true);
+  assert.strictEqual(b.asked.length, 1);
+});
+
+test('a double press on Send again makes one request', async () => {
+  const b = browser(), pm = await b.lose('hello');
+  offer(b);
+  const press = () => b.box.claim(A, pm) ? b.box.deliver(A, pm) : null;
+  const [one, two] = [press(), press()];
+  assert.strictEqual(two, null);
+  b.asked[1].answer(200, { ok: true, id: 'm-1' });
+  assert.strictEqual((await one).state, 'sent');
+  assert.strictEqual(b.asked.length, 2);
+  assert.strictEqual(press(), null);
+});
+
+test('a message that shows up after Send again was offered is not sent again', async () => {
+  for (const where of ['transcript', 'inbox']) {
+    const b = browser(), pm = await b.lose('hello');
+    offer(b);
+    assert.strictEqual(b.box.offered(A, pm), true);
+    if (where === 'inbox') { b.live.inbox = [b.note('m-1', 'hello')]; assert.strictEqual(b.box.claim(A, pm), false); }
+    else b.box.settle(A, [b.turn('t1', 'hello')]);
+    assert.strictEqual(b.list().length, 0, where);
+    assert.strictEqual(b.asked.length, 1);
+  }
+});
+
+test('a reload keeps an unconfirmed message, still looks for it and never sends it', async () => {
+  const store = {};
+  const before = browser({ store });
+  before.box.settle(A, [before.turn('t0', 'hello', T0 - 1000)]);
+  before.start('hello');
+  const b = browser({ store, now: T0 + 60000 });
+  b.box.settle(A, [b.turn('t0', 'hello', T0 - 1000)]);
+  assert.deepStrictEqual(b.list().map(x => [x.text, !!x.lost]), [['hello', true]]);
+  offer(b);
+  assert.strictEqual(b.box.offered(A, b.list()[0]), true);
+  b.box.settle(A, [b.turn('t0', 'hello', T0 - 1000), b.turn('t1', 'hello', T0 + 500)]);
+  assert.strictEqual(b.list().length, 0);
+  assert.strictEqual(b.asked.length, 0);
+  assert.deepStrictEqual(Object.keys(store), []);
+});
+
+test('the same text sent twice stays two messages, and each needs its own proof', async () => {
+  const b = browser();
+  await b.lose('yes');
+  b.clock.now += 1000;
+  await b.lose('yes');
+  b.box.settle(A, [b.turn('t1', 'yes')]);
+  assert.strictEqual(b.list().length, 1);
+  b.box.settle(A, [b.turn('t1', 'yes')]);
+  assert.strictEqual(b.list().length, 1);
+  b.box.settle(A, [b.turn('t1', 'yes'), b.turn('t2', 'yes')]);
+  assert.strictEqual(b.list().length, 0);
+});
+
+test('a message waiting in the inbox and its later turn count once', async () => {
+  const b = browser();
+  b.live.inbox = [b.note('m-1', 'yes')];
+  b.box.settle(A, []);
+  await b.lose('yes');
+  b.live.inbox = [];
+  b.clock.now += 2000;
+  b.box.settle(A, [b.turn('t1', 'yes')]);
+  assert.strictEqual(b.list().length, 1);
+});
+
+test('a confirmed message with the same text does not confirm the lost one', async () => {
+  const b = browser(), lost = await b.lose('yes');
+  b.clock.now += 1000;
+  const { done, call } = b.start('yes');
+  call.answer(200, { ok: true, id: 'm-2' });
+  await done;
+  b.live.inbox = [b.note('m-2', 'yes')];
+  b.box.settle(A, []);
+  assert.deepStrictEqual(b.list(), [lost]);
+  b.live.inbox = [];
+  b.clock.now += 1000;
+  b.box.settle(A, [b.turn('t2', 'yes')]);
+  assert.deepStrictEqual(b.list(), [lost]);
+});
+
+test('an answered message stays until the chat shows it', async () => {
+  const b = browser(), { pm, done, call } = b.start('hello');
+  call.answer(200, { ok: true, id: 'm-1' });
+  await done;
+  b.box.settle(A, []);
+  assert.deepStrictEqual([...b.box.shown(A)], [pm]);
+  assert.deepStrictEqual(Object.keys(b.store), []);
+  b.box.settle(A, [b.turn('t1', 'hello')]);
+  assert.strictEqual(b.list().length, 0);
+});
+
+test('a clock that is minutes off still finds the message', async () => {
+  for (const ahead of [-600000, 600000]) {
+    const b = browser({ ahead }), first = b.start('one');
+    first.call.answer(200, { ok: true, id: 'm-1' });
+    await first.done;
+    await b.lose('two');
+    b.box.settle(A, [b.turn('t1', 'one'), b.turn('t2', 'two')]);
+    assert.strictEqual(b.list().length, 0, String(ahead));
+  }
+});
+
+test('attachments, long text and other spacing are still recognised', async () => {
+  for (const [sent, shown] of [['look /files/shot.png', 'look /files/shot.png'], ['📎 /files/shot.png  what is it?', '📎 /files/shot.png what is it?'], ['x'.repeat(5000), 'x'.repeat(4000) + '…'], ['/compact', '/compact']]) {
+    const b = browser();
+    await b.lose(sent);
+    b.box.settle(A, [b.turn('t1', shown)]);
+    assert.strictEqual(b.list().length, 0, sent.slice(0, 30));
+  }
+});
+
+test('a queued message whose answer was lost is found in the queue, and Send again queues it again', async () => {
+  const b = browser(), pm = await b.lose('later', { prompts: ['/compact', 'later'] });
+  assert.strictEqual(b.asked[0].url, '/api/schedule');
+  offer(b);
+  assert.ok(b.box.claim(A, pm));
+  const done = b.box.deliver(A, pm);
+  assert.deepStrictEqual(b.asked[1].body.prompts, ['/compact', 'later']);
+  b.asked[1].drop();
+  await done;
+  b.ctx.S.claude.schedule = [{ id: 'j1', session: A, prompts: ['/compact', 'later'], idx: 0, state: 'waiting', createdAt: b.clock.now }];
+  b.box.settle(A, []);
+  assert.strictEqual(b.list().length, 0);
+});
+
+test('two tabs: a message sent again or settled in one is not sent from the other', async () => {
+  const store = {}, one = browser({ store });
+  await one.lose('hello');
+  const two = browser({ store });
+  two.box.settle(A, []);
+  offer(one); offer(two);
+  const mine = one.list()[0], theirs = two.list()[0];
+  assert.ok(one.box.claim(A, mine));
+  const done = one.box.deliver(A, mine);
+  assert.strictEqual(two.box.claim(A, theirs), false);
+  one.asked[1].answer(200, { ok: true, id: 'm-1' });
+  await done;
+  two.box.settle(A, []);
+  assert.strictEqual(two.list().length, 0);
+  assert.strictEqual(two.asked.length, 0);
+});
+
+test('a key in a message does not reach the storage', async () => {
+  const b = browser(), key = 'ghp_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6';
+  await b.lose('use ' + key);
+  assert.strictEqual(Object.keys(b.store).length, 1);
+  assert.doesNotMatch(Object.values(b.store)[0], /ghp_/);
+  const after = browser({ store: b.store });
+  after.box.settle(A, [after.turn('t1', 'use ' + key)]);
+  assert.strictEqual(after.list().length, 0);
+});
+
+test('a full or closed storage does not stop Send again', async () => {
+  const b = browser();
+  for (const k of ['getItem', 'setItem', 'removeItem']) Object.defineProperty(b.store, k, { value: () => { throw new Error('denied'); } });
+  const pm = await b.lose('hello');
+  offer(b);
+  assert.strictEqual(b.box.claim(A, pm), true);
+});

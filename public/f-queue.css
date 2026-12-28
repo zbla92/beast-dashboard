@@ -11,6 +11,9 @@
 .qmore { align-self: flex-start; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-xs); padding: 2px var(--sp-3); cursor: pointer; }
 .qmore:hover { color: var(--text); }
 .qstack + .cbox2 { padding-top: 0; }
+.turn.user.unsure { opacity: 1; }
+.turn.user.unsure:not(.shell):not(.queued) > .who .dim { color: var(--amber); }
+.unacts { order: 3; display: flex; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-2); }
 @media (hover: hover) and (pointer: fine) {
   .qacts { position: absolute; right: var(--sp-2); top: 50%; transform: translateY(-50%); padding-left: var(--sp-2); background: var(--panel); opacity: 0; pointer-events: none; transition: opacity .12s; }
   .qrow:hover .qacts, .qrow:focus-within .qacts { opacity: 1; pointer-events: auto; }

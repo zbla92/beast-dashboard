@@ -64,12 +64,13 @@ const VIEWS = ['home', 'code', 'bots'];
 const UI = { view: VIEWS.includes(localStorage.getItem('bd.view')) ? localStorage.getItem('bd.view') : 'home', railShow: localStorage.getItem('bd.railShow') || 'all', drawer: null, showTunnels: false, menuOpen: false, follow: true, collapsed: JSON.parse(localStorage.getItem('bd.collapsed') || '{}') };
 
 // ---------- api ----------
-async function api(path, body) {
+async function api(path, body, ms) {
   if (body && SAVED.stale && path !== 'send') throw Object.assign(new Error('Still connecting — try again in a moment'), { status: 0 });
-  const r = await fetch('/api/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : (AbortSignal.timeout ? { signal: AbortSignal.timeout(30000) } : {}));
+  const r = await fetch('/api/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), ...(ms && AbortSignal.timeout ? { signal: AbortSignal.timeout(ms) } : {}) } : (AbortSignal.timeout ? { signal: AbortSignal.timeout(30000) } : {}));
   const j = await r.json().catch(() => ({}));
+  const date = Date.parse(r.headers?.get('date')); if (date) api.ahead = date - Date.now();
   if (r.status === 401 && j.pair) feat('refused');
-  if (!r.ok) throw Object.assign(new Error(j.error || j.out || r.statusText), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(j.error || j.out || r.statusText), { status: r.status, refused: j.ok === false });
   return j;
 }
 function toast(msg, kind = '') { const t = h('div', { class: 'toast ' + kind }, msg); $('#toasts').append(t); setTimeout(() => { t.style.opacity = '0'; t.style.transition = '.3s'; setTimeout(() => t.remove(), 300); }, kind === 'err' ? 7000 : 3500); }
@@ -1612,19 +1613,20 @@ async function renderSessionDrawer(full = true) {
 // `t` is the /api/transcript payload. Draft text in the reply box survives re-renders.
 const queuedKey = name => (S.claude?.schedule || []).filter(j => j.session === name && (j.state === 'waiting' || j.state === 'running')).map(j => j.id + j.state + (j.idx || 0)).join(',');   // re-render the chat when its queue changes
 const followUp = () => FEAT.queue ? FEAT.queue.followUp() : 'steer';
-const PENDING = {};   // name -> [{ text, ts }] messages sent from here that the transcript hasn't shown yet
-const pendingKey = name => (PENDING[name] || []).map(pm => pm.sent ? 's' : 'w').join('');
+const PENDING = {};   // name -> [{ text, ts, sent, lost }] messages sent from here that the transcript hasn't shown yet
+const pendingKey = name => (PENDING[name] || []).map(pm => pm.sent ? 's' : !pm.lost ? 'w' : FEAT.outbox.offered(name, pm) ? 'a' : 'l').join('');
 // Unsent text is kept per chat (localStorage, so it survives switching chats, closing the panel and reloads).
 const draftKey = n => 'bd.draft.' + n;
 const loadDraft = n => { try { return FEAT.keys.back(n, localStorage.getItem(draftKey(n)) || ''); } catch { return ''; } };
 const saveDraft = (n, v) => { try { const safe = FEAT.keys.keep(n, v || ''); if (safe.trim()) localStorage.setItem(draftKey(n), safe); else localStorage.removeItem(draftKey(n)); } catch {} };
 const NO_TRANSCRIPT = { total: 0, turns: [], size: 0, pending: null, empty: true };
 const CHAT_FIRST_N = 40, CHAT_READ_CAP_MS = 300;
-const TVER = new Map(), TVER_MAX = 10;
+const TVER = new Map(), TVER_MAX = 10, READ_AT = new Map();
 async function fetchTranscript(name, n) {
-  const k = name + '|' + n; const had = TVER.get(k);
+  const k = name + '|' + n; const had = TVER.get(k), asked = Date.now();
   const t = await api(`transcript/${encodeURIComponent(name)}?n=${n}${had ? '&v=' + encodeURIComponent(had.ver) : ''}`);
   const got = t.same ? had : t;
+  READ_AT.set(name, asked);
   TVER.delete(k);
   if (got.ver) TVER.set(k, got);
   if (TVER.size > TVER_MAX) TVER.delete(TVER.keys().next().value);
@@ -1701,7 +1703,9 @@ function renderConversation(box, name, t, o) {
   // drop local echoes once the transcript has them (or after a minute)
   const lastUser = [...t.turns].reverse().find(x => x.role === 'user');
   const lv0 = (claudeOf(name) || {}).mode === 'chat' ? liveOf(name) : null;
-  PENDING[name] = (PENDING[name] || []).filter(pm => !(pm.id && HL.name === name && HL.seen.has(pm.id)) && (!pm.sent || Date.now() - pm.ts < (pm.id && lv0 ? 300000 : 60000)) && !(lastUser && lastUser.text.trim() === pm.text.trim() && (lastUser.ts || 0) >= pm.ts - 5000) && !(lv0 && (lv0.inbox || []).some(m => m.text.trim() === pm.text.trim() && m.at >= pm.ts - 5000)));
+  FEAT.outbox.settle(name, t.turns);
+  const mine = FEAT.outbox.shown(name), going = mine.find(pm => !pm.lost);
+  box._again = () => renderConversation(box, name, t, o);
   if (!same) box.innerHTML = '';
   const scroller = same ? box.querySelector('.cscroll') : h('div', { class: 'cscroll' });
   const conv = same ? scroller.querySelector('.conv') : h('div', { class: 'conv' });
@@ -1718,20 +1722,20 @@ function renderConversation(box, name, t, o) {
   const withModel = shownTurns.filter(x => x.model);
   const switched = new Map(withModel.slice(1).map((x, i) => [x, withModel[i].model]).filter(([x, from]) => modelName(x.model) !== modelName(from)));
   for (const turn of shownTurns) { if (switched.has(turn)) items.push(modelMark(switched.get(turn), turn.model)); let el = turn.h && old.get(turn.h); if (!el) { el = convTurn(turn, name); if (turn.h) el.dataset.h = turn.h; } el._turn = turn; items.push(el); }
-  if (!t.turns.length && !(PENDING[name] || []).length) items.push(h('div', { class: 'dim', style: 'padding:24px 4px' }, 'New conversation — nothing said yet. Type your first message below.'));
+  if (!t.turns.length && !mine.length) items.push(h('div', { class: 'dim', style: 'padding:24px 4px' }, 'New conversation — nothing said yet. Type your first message below.'));
   const cl = claudeOf(name) || {};
   // busy: hooks / pane say so, or the transcript ends in a tool call that hasn't returned yet (Claude is running it)
-  const busy = lv ? lv.state === 'working' || !!lv.turn : cl.state === 'working' || cl.state === 'background' || !!t.pending; const justSent = (PENDING[name] || []).length > 0;
+  const busy = lv ? lv.state === 'working' || !!lv.turn : cl.state === 'working' || cl.state === 'background' || !!t.pending; const justSent = !!going;
   const jobs = (S.claude?.schedule || []).filter(j => j.session === name && j.state !== 'done' && j.state !== 'failed');
   const compKey = [name, cl.account, cl.state, cl.model, cl.effort, canSwitchModel(cl), busy, justSent, jobs.map(j => j.id + j.state + (j.idx || 0)).join(','), followUp()].join('|');
   const keptComp = same && box.querySelector('.cbox2'); const C = keptComp ? keptComp._c : composer(box, name, conv, scroller, prevDraft);
   C.update(cl, o, busy, justSent, jobs, compKey);
   const queued = (S.claude?.schedule || []).filter(j => j.session === name && j.whenFree && j.state === 'waiting');
   for (const m of inbox.filter(starts)) if (!(lastUser && lastUser.text.trim() === m.text.trim() && (lastUser.ts || 0) >= m.at - 5000)) items.push(h('div', { class: 'turn user pending' }, h('div', { class: 'who' }, gl('❯ you'), hhmm(m.at), h('span', { class: 'dim' }, ' · sent')), userBody(m.text)));
-  for (const pm of PENDING[name] || []) items.push(h('div', { class: 'turn user pending' }, h('div', { class: 'who' }, gl('❯ you'), h('span', { class: 'dim' }, pm.sent ? ' sent' : ' sending…')), userBody(pm.text)));
+  for (const pm of mine) items.push(pendingTurn(conv, name, pm, C));
   // Feedback right away: a "working" turn appears the moment you send (before the hooks confirm it), with a Stop that
   // interrupts Claude and puts your text back in the box. Esc in the box does the same.
-  const since = (lv && ((lv.turn && lv.turn.startedAt) || (lv.state === 'working' && lv.since))) || t.since || (justSent ? PENDING[name][0].ts : null);
+  const since = (lv && ((lv.turn && lv.turn.startedAt) || (lv.state === 'working' && lv.since))) || t.since || (justSent ? going.at : null);
   let liveEl = null;
   if (busy || justSent) items.push(liveEl = h('div', { class: 'turn assistant live' }, h('div', { class: 'who' }, gl('✦ claude'), h('span', { class: 'dim' }, inBackground(cl) ? ' ' + statusTitle(cl) : busy ? ' working' : ' starting'), since ? h('span', { class: 'dim mono' }, h('span', { class: 'wtimer', 'data-since': since }, elapsedTxt(since))) : h('span', { class: 'dim mono' }, '…'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost stopb', title: cl.mode === 'chat' ? 'interrupt (Esc) — messages already sent stay with Claude and run next' : 'interrupt (Esc) — your message goes back into the box', onclick: C.stop }, gl('■ Stop'))), h('div', { class: 'ag-now' }, h('span', { class: 'spin' }), h('span', { class: 'mono' }, inBackground(cl) ? 'waiting on a background task' : busy ? (cl.state === 'working' ? cl.lastTool || t.pending || 'thinking…' : t.pending || cl.lastTool || 'working…') : 'sending to Claude…'))));
   if (liveEl && lv) { liveEl.insertBefore(h('div', { class: 'ltools' }), liveEl.children[1]); liveEl.insertBefore(h('div', { class: 'ttext ltext hidden' }), liveEl.children[2]); fillLive(liveEl, lv.turn); }
@@ -1751,6 +1755,17 @@ function renderConversation(box, name, t, o) {
   if (!keptComp) { C.grow(); if (hadFocus) C.ta.focus({ preventScroll: true }); }
   if (atBottom) scroller.scrollTop = scroller.scrollHeight;
   setTimeout(() => { pinBottom(scroller); FEAT.past.check(box); FEAT.past.measure(scroller); }, 0);
+}
+function pendingTurn(conv, name, pm, C) {
+  const again = pm.lost && FEAT.outbox.offered(name, pm), state = pm.sent ? ' sent' : !pm.lost ? ' sending…' : again ? 'Not confirmed' : 'Not confirmed · checking…';
+  const had = [...conv.children].find(x => x._pm === pm && x._state === state); if (had) return had;
+  const el = h('div', { class: 'turn user pending' + (pm.lost ? ' unsure' : '') }, h('div', { class: 'who' }, gl('❯ you'), h('span', { class: 'dim', title: pm.lost ? 'The connection dropped before an answer came back, so this may or may not have arrived' : '' }, state)), userBody(pm.text),
+    again ? h('div', { class: 'unacts' }, h('button', { class: 'btn sm ghost', title: 'forget this message', onclick: () => C.discard(pm) }, 'Discard'), h('button', { class: 'btn sm primary', title: 'it is not in the chat, so send it once more', onclick: () => C.again(pm) }, 'Send again')) : null);
+  return Object.assign(el, { _pm: pm, _state: state });
+}
+function repaintChat(name) {
+  if (document.body.classList.contains('recording')) return;
+  for (const box of document.querySelectorAll('[data-chat]')) if (box.dataset.chat === name && box._again && !chatSelected(box)) box._again();
 }
 const hasFiles = ev => [...(ev.dataTransfer?.types || [])].includes('Files');
 function dropZone(box, el) {
@@ -1778,19 +1793,26 @@ function composer(box, name, conv, scroller, prevDraft) {
   const putBack = text => change(now => now.trim() ? text + '\n' + now : text);
   let shelling = false;
   const runShell = async () => { if (shelling) return; const v = ta.value; shelling = true; ta.value = ''; grow(); try { if (!(await FEAT.shell.run(name, v))) { change(now => now || v); here()?.ta.focus(); } } finally { shelling = false; } };
-  const later = async (prompts, typed, chips, note) => { try { await api('schedule', { session: name, at: Date.now(), prompts, whenFree: true }); toast(note, 'ok'); return true; } catch (e) { putBack(typed); FEAT.quotes?.restore(name, chips); toast(e.message, 'err'); return false; } };
+  const deliver = async (pm, note = 'queued') => {
+    const { state, error } = await FEAT.outbox.deliver(name, pm);
+    if (state === 'refused') { toast(error, 'err'); putBack(pm.typed); FEAT.quotes?.restore(name, pm.chips || []); FEAT.plan2?.answersBack(pm.chips); }
+    if (state === 'sent' && pm.prompts) toast(note, 'ok');
+    if (state === 'lost' && !here() && PENDING[name].includes(pm)) toast('Not confirmed: open the chat to check your message', 'err');
+    repaintChat(name);
+    for (const ms of [400, 1200, 2500, 5000, ...(state === 'lost' ? [FEAT.outbox.CHECK + 200, FEAT.outbox.CHECK_BLIND + 200] : [])]) setTimeout(o.refresh, ms);
+  };
+  const again = pm => { const go = FEAT.outbox.claim(name, pm) ? deliver(pm) : null; repaintChat(name); return go; };
+  const discard = pm => { FEAT.outbox.discard(name, pm); repaintChat(name); };
   const asFile = txt => attachFiles([new File([txt], `paste-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}.txt`, { type: 'text/plain' })]);
   const insert = txt => { if (txt.length >= PASTE_AS_FILE) return asFile(txt); ta.setRangeText(txt, ta.selectionStart, ta.selectionEnd, 'end'); grow(); ta.focus(); };
   const keys = FEAT.keys.guard(name, name, { place: card => el.prepend(card), change, insert, focus: () => here()?.ta.focus(), again: how => (how === 'queue' ? queue : send)() });
   const send = async () => { if (keys.stops(ta.value, 'send')) return; if (shellMode()) return runShell(); const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) return; const ahead = FEAT.cache?.ahead(name, typed, busy || justSent), chips = FEAT.quotes?.take(name, typed); FEAT.plan2?.answersSent(chips); ta.value = ''; grow();
-    if (ahead) { if (!(await later([...ahead, v], typed, chips, 'queued — goes out after compacting'))) FEAT.plan2?.answersBack(chips); setTimeout(o.refresh, 800); return; }
-    const pm = { text: v, ts: Date.now() }; (PENDING[name] = PENDING[name] || []).push(pm);
-    const echo = h('div', { class: 'turn user pending' }, h('div', { class: 'who' }, gl('❯ you'), h('span', { class: 'dim' }, ' sending…')), userBody(v)); conv.append(echo); scroller._follow = true; scroller.scrollTop = scroller.scrollHeight;
-    try { const r = await (FEAT.specialists?.sendCall(name, v) || api('send', { session: name, text: v })); if (r && r.id) pm.id = r.id; pm.sent = true; } catch (e) { toast(e.message, 'err'); echo.remove(); PENDING[name] = PENDING[name].filter(x => x !== pm); putBack(typed); FEAT.quotes?.restore(name, chips); FEAT.plan2?.answersBack(chips); }
-    for (const ms of [400, 1200, 2500, 5000]) setTimeout(o.refresh, ms); };
+    if (ahead) return deliver(FEAT.outbox.add(name, { text: v, typed, chips, prompts: [...ahead, v] }), 'queued — goes out after compacting');
+    const pm = FEAT.outbox.add(name, { text: v, typed, chips }), echo = pendingTurn(conv, name, pm); conv.append(echo); scroller._follow = true; scroller.scrollTop = scroller.scrollHeight;
+    await deliver(pm); if (!PENDING[name].includes(pm)) echo.remove(); };
   ta.addEventListener('input', grow);
   const queue = async () => { if (keys.stops(ta.value, 'queue')) return; if (shellMode()) return runShell(); const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) { toast('type the message first'); ta.focus(); return; } const chips = FEAT.quotes?.take(name, typed); ta.value = ''; grow();
-    await later([v], typed, chips, `queued — goes out when ${isCodexChat(cl) ? 'Codex' : 'Claude'} is free`); };
+    await deliver(FEAT.outbox.add(name, { text: v, typed, chips, prompts: [v] }), `queued — goes out when ${isCodexChat(cl) ? 'Codex' : 'Claude'} is free`); };
   ta.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); (pick && ev.altKey ? second : first)(); } else if (ev.key === 'Escape' && (busy || justSent)) { ev.preventDefault(); stop(); } });
   const keepFocus = ev => ev.preventDefault();
   const sendBtn = h('button', { class: 'btn primary csend', onmousedown: keepFocus, onclick: () => first() }, ico('send', 16));
@@ -1846,7 +1868,7 @@ function composer(box, name, conv, scroller, prevDraft) {
     const top = ta.scrollTop; grow(); ta.scrollTop = top;
   };
   const canDraw = (p, file) => { drawable.set(p, file); syncDraw(); };
-  el._c = { el, ta, grow, stop, attachFiles, canDraw, update, sync: () => syncAct(), enter: alt => { if (shellMode()) { ta.focus(); return; } (pick && alt ? second : first)(); } };
+  el._c = { el, ta, grow, stop, attachFiles, canDraw, update, again, discard, sync: () => syncAct(), enter: alt => { if (shellMode()) { ta.focus(); return; } (pick && alt ? second : first)(); } };
   dropZone(box, el);
   keys.shown();
   return el._c;

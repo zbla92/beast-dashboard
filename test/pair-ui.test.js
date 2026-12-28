@@ -18,7 +18,7 @@ const caller = { who: 'curl', ip: '100.64.0.9', count: 3, last: NOW };
 
 const boot = ({ answers = {}, sub = null, yes = true, at = 'http://127.0.0.1:8787', hand = false, agent = 'Mozilla/5.0 (iPhone; CPU) Safari/604' } = {}) => {
   const calls = [], shown = [], asked = [], toasts = [], timers = [], drawn = [], copied = [], ticks = new Map(), done = { reloads: 0, cleared: 0 }, clock = { t: NOW };
-  const store = Object.defineProperty({ 'bd.draft.a': 'half a message', 'bd.theme': 'x' }, 'removeItem', { value: k => { delete store[k]; } });
+  const store = Object.defineProperty({ 'bd.draft.a': 'half a message', 'bd.unsent.a|1': '{}', 'bd.theme': 'x' }, 'removeItem', { value: k => { delete store[k]; } });
   const el = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat().filter(k => k != null), value: '', disabled: false, textContent: '', focus() { done.focused = this; }, select() {}, remove() { shown.splice(shown.indexOf(this), 1); },
     get isConnected() { return shown.some(n => findAll(n, k => k === this).length > 0); }, replaceChildren(...els) { this.kids = els; },
     after(...els) { shown.splice(shown.indexOf(this) + 1, 0, ...els); }, querySelector(sel) { return findAll(this, n => (n.attrs.class || '').split(' ').includes(sel.slice(1)))[0]; } });

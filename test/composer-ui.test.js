@@ -10,7 +10,7 @@ const pub = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8'
 const part = (from, to) => app.slice(app.indexOf(from), app.indexOf(to));
 const src = [
   part('const h = (tag', 'const esc = '),
-  'const FEAT = globalThis.FEAT;', pub('key-shapes.js'), pub('f-keys.js'), pub('f-suggest.js'),
+  'const FEAT = globalThis.FEAT;', pub('key-shapes.js'), pub('f-keys.js'), pub('f-suggest.js'), pub('f-outbox.js'),
   part('function syncChildren', 'const elapsedTxt'),
   part('function renderConversation', 'const trim1'),
 ].join('\n');
@@ -58,14 +58,14 @@ const boot = ({ phone = false } = {}) => {
   const cl = { mode: 'chat', state: 'idle' };
   const lv = { state: 'idle', pending: [], inbox: [] }, asks = [], focused = [];
   const calls = [], uploads = [], files = [], sends = [], drafts = {}, toasts = [];
-  const document = { createElement: tag => new El(tag), createTextNode: t => t, activeElement: null, body: new El('body'), querySelectorAll: () => box.walk().filter(el => el.classList.contains('cbox2')) };
+  const document = { createElement: tag => new El(tag), createTextNode: t => t, activeElement: null, body: new El('body'), querySelectorAll: sel => sel === '[data-chat]' ? [box] : box.walk().filter(el => el.classList.contains('cbox2')) };
   const ctx = vm.createContext({
-    document, window: {}, setTimeout: () => 0, ResizeObserver: class { observe() {} }, IS_PHONE: phone, CHAT: { focus: false }, PENDING: {}, HL: { seen: new Set() }, S: { claude: { schedule: [] }, settings: { promptSuggestions: true } }, requests: () => asks,
+    document, window: {}, setTimeout: () => 0, ResizeObserver: class { observe() {} }, IS_PHONE: phone, CHAT: { focus: false }, PENDING: {}, READ_AT: new Map(), HL: { seen: new Set() }, navigator: { onLine: true }, S: { claude: { schedule: [] }, settings: { promptSuggestions: true } }, requests: () => asks,
     FEAT: { past: { merge: (box, name, t) => ({ turns: t.turns, el: null, count: 0, more: false }), watch() {}, check() {}, measure() {} } },
-    feat: (hook, ...a) => { ctx.FEAT.suggest?.[hook]?.(...a); return []; }, claudeOf: () => cl, liveOf: () => phone ? lv : null, loadDraft: n => ctx.FEAT.keys.back(n, drafts[n] || ''), saveDraft(n, v) { drafts[n] = ctx.FEAT.keys.keep(n, v); }, takeRefocus: () => false, following: () => true, pinBottom() {}, followChat() {}, fillCtx() {},
+    feat: (hook, ...a) => { ctx.FEAT.suggest?.[hook]?.(...a); return []; }, claudeOf: () => cl, liveOf: () => phone ? lv : null, loadDraft: n => ctx.FEAT.keys.back(n, drafts[n] || ''), saveDraft(n, v) { drafts[n] = ctx.FEAT.keys.keep(n, v); }, takeRefocus: () => false, chatSelected: () => false, following: () => true, pinBottom() {}, followChat() {}, fillCtx() {},
     turnAt: () => 0, waitingIn: () => [], inBackground: () => false, statusTitle: () => '', followUp: () => 'queue', isBusy: c => c.state === 'working', isCodexChat: () => false, isCodexLogin: () => false, canSwitchModel: () => true, multiAcct: () => false, modelName: m => m,
     modelPicker: () => new El('span'), voiceButton: () => new El('button'), requestTail: () => new El('div'), gl: s => [s], ico: () => null, mdLite: s => s, userBody: () => new El('div'), hhmm: () => null, elapsedTxt: () => '1s', toast: m => toasts.push(m), PASTE_AS_FILE: 32768, File: class { constructor([text], name) { Object.assign(this, { text, name, size: text.length, type: 'text/plain' }); } },
-    api: (ep, body) => { calls.push({ ep, body }); return new Promise((ok, fail) => sends.push({ ok: (v = {}) => ok(v), fail: () => fail(new Error('no connection')) })); },
+    api: (ep, body) => { calls.push({ ep, body }); return new Promise((ok, fail) => sends.push({ ok: (v = { ok: true }) => ok(v), fail: () => fail(Object.assign(new Error('no connection'), { status: 409 })), lose: () => fail(new Error('failed to fetch')) })); },
     uploadFile: f => { files.push(f); return new Promise(res => uploads.push(res)); },
   });
   vm.runInContext(src + ';this.renderConversation = renderConversation;', ctx);
@@ -191,6 +191,59 @@ test('a message says sent only once the server has it', async () => {
   paint({ state: 'idle' });
   assert.doesNotMatch(words(box), /sending…/);
   assert.match(words(box), / sent/);
+});
+
+const button = (box, label) => box.walk().find(el => el.tagName === 'BUTTON' && words(el) === label);
+
+test('a message whose answer was lost says so, then offers Send again, and a double press sends once', async () => {
+  const { box, paint, ta, ctx, sends, calls, toasts } = boot();
+  type(ta(), 'look /p/a.png');
+  enter(ta());
+  type(ta(), 'next thought');
+  sends[0].lose();
+  await settle();
+  assert.match(words(box), /Not confirmed · checking…/);
+  assert.strictEqual(button(box, 'Send again'), undefined);
+  assert.strictEqual(ta().value, 'next thought');
+  assert.deepStrictEqual(toasts, []);
+  ctx.READ_AT.set('claude-a', Date.now() + 40000);
+  paint({});
+  const again = button(box, 'Send again');
+  again.fire('click'); again.fire('click');
+  assert.deepStrictEqual(calls.map(c => c.body.text), ['look /p/a.png', 'look /p/a.png']);
+  assert.match(words(box), /sending…/);
+  sends[1].ok();
+  await settle();
+  assert.match(words(box), / sent/);
+  assert.strictEqual(button(box, 'Send again'), undefined);
+});
+
+test('a look at another chat keeps a message that is not confirmed in its own', async () => {
+  const { box, paint, ta, sends, toasts } = boot();
+  type(ta(), 'one');
+  enter(ta());
+  paint({}, 'claude-b');
+  sends[0].lose();
+  await settle();
+  assert.doesNotMatch(words(box), /Not confirmed/);
+  assert.match(toasts[0], /^Not confirmed/);
+  paint({}, 'claude-a');
+  assert.match(words(box), /Not confirmed/);
+});
+
+test('a refused Send again puts the text back in the box, and Discard forgets the message', async () => {
+  const { box, paint, ta, ctx, sends, calls } = boot();
+  const lose = async text => { type(ta(), text); enter(ta()); sends.at(-1).lose(); await settle(); ctx.READ_AT.set('claude-a', Date.now() + 40000); paint({}); };
+  await lose('one');
+  button(box, 'Send again').fire('click');
+  sends[1].fail();
+  await settle();
+  assert.strictEqual(ta().value, 'one');
+  assert.doesNotMatch(words(box), /Not confirmed/);
+  await lose('two');
+  button(box, 'Discard').fire('click');
+  assert.doesNotMatch(words(box), /Not confirmed/);
+  assert.strictEqual(calls.length, 3);
 });
 
 const KEY = 'ghp_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6', OTHER = 'npm_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6';

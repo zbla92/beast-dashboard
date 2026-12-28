@@ -154,5 +154,5 @@ test('create asks one question and then opens the bot on Knowledge', async () =>
 test('a refused send removes its local echo from the transcript', () => {
   const appSrc = read('app.js');
   assert.match(appSrc, /conv\.append\(echo\)/);
-  assert.match(appSrc, /catch \(e\) \{ toast\(e\.message, 'err'\); echo\.remove\(\);/);
+  assert.match(appSrc, /await deliver\(pm\); if \(!PENDING\[name\]\.includes\(pm\)\) echo\.remove\(\);/);
 });

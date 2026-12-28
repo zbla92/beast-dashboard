@@ -1,0 +1,184 @@
+'use strict';
+FEAT.outbox = (() => {
+  const KEY = 'bd.unsent.', TIMEOUT = 20000;
+  const CHECK = 8000, CHECK_BLIND = 30000;
+  const SLACK = 5000, CLOCK_SLACK = 60000;
+  const TURN_MAX = 4000, DAY = 86400000;
+  const MAYBE_TAKEN = ['runner did not answer', 'runner went away'];
+  const rooms = new Map();
+
+  const list = name => PENDING[name] || [];
+  const keyOf = text => { const whole = text.trim(); return FEAT.keys.hide(whole.length > TURN_MAX ? whole.slice(0, TURN_MAX) + '…' : whole).replace(/\s+/g, ' '); };
+  const inboxKey = m => m.id + '@' + m.at;
+  const isInbox = (r, id) => !!r.inbox && (r.inbox === id || r.inbox.startsWith(id + '@'));
+  const isOpen = j => j.state === 'waiting' || j.state === 'running';
+  const jobText = j => keyOf(j.prompts.slice(j.prompts[0] === '/compact' && j.prompts.length > 1 ? 1 : 0).join('\n\n'));
+  const slack = () => api.ahead == null ? CLOCK_SLACK : SLACK;
+  const sentAt = pm => pm.ts + (api.ahead || 0);
+
+  const storeKey = (name, pm) => KEY + name + '|' + pm.uid;
+  const stored = (name, pm) => { try { return localStorage.getItem(storeKey(name, pm)); } catch { return pm.saved; } };
+  const unsave = (name, pm) => { try { localStorage.removeItem(storeKey(name, pm)); } catch {} };
+  function save(name, pm) {
+    const { hide } = FEAT.keys;
+    const text = JSON.stringify({ uid: pm.uid, text: hide(pm.text), typed: hide(pm.typed), chips: pm.chips, prompts: pm.prompts && pm.prompts.map(hide), ts: pm.ts, tries: pm.tries, before: pm.before.map(({ text: _, ...r }) => r) });
+    if (text === pm.saved) return;
+    try { localStorage.setItem(storeKey(name, pm), text); pm.saved = text; } catch {}
+  }
+
+  const sameReceipt = (a, b) => ['turn', 'inbox', 'job'].some(k => a[k] && a[k] === b[k]);
+  function restore(name, room) {
+    let keys = [];
+    try { keys = Object.keys(localStorage).filter(k => k.startsWith(KEY + name + '|')); } catch {}
+    const found = keys.flatMap(k => {
+      try {
+        const saved = localStorage.getItem(k), pm = JSON.parse(saved), text = keyOf(pm.text);
+        pm.before = pm.before.map(r => {
+          const known = room.receipts.find(x => sameReceipt(x, r));
+          if (known) return known;
+          const receipt = { ...r, text };
+          room.receipts.push(receipt);
+          return receipt;
+        });
+        return [{ ...pm, saved, lost: Date.now() }];
+      } catch { return []; }
+    });
+    if (found.length) PENDING[name] = [...found.sort((a, b) => a.ts - b.ts), ...list(name)];
+  }
+  function roomOf(name) {
+    if (!rooms.has(name)) { const room = { receipts: [], turns: [] }; rooms.set(name, room); restore(name, room); }
+    return rooms.get(name);
+  }
+
+  function track(name, extra) {
+    const room = roomOf(name), { receipts } = room;
+    const sent = new Set(list(name).map(pm => keyOf(pm.text)));
+    if (extra) sent.add(keyOf(extra));
+    const known = new Set([...sent, ...receipts.map(r => r.text)]);
+    if (!known.size) return;
+    const jobs = (S.claude?.schedule || []).filter(j => j.session === name && j.state !== 'failed');
+    const inbox = liveOf(name)?.inbox || [];
+    const waits = r => jobs.some(j => j.id === r.job && isOpen(j));
+    const receive = (text, at, stage) => { if (sent.has(text)) receipts.push({ text, at, slack: SLACK, madeAt: Date.now(), ...stage }); };
+
+    for (const j of jobs) {
+      const text = jobText(j);
+      if (!known.has(text) || receipts.some(r => r.job === j.id)) continue;
+      const same = !isOpen(j) && receipts.find(r => r.text === text && !r.job && j.createdAt <= r.at + r.slack);
+      if (same) same.job = j.id; else receive(text, j.createdAt, { job: j.id });
+    }
+    const arrive = m => {
+      const text = keyOf(m.text), key = inboxKey(m);
+      if (!known.has(text) || receipts.some(r => r.inbox === key)) return;
+      const open = receipts.filter(r => r.text === text && !r.inbox && (r.turn ? m.at <= r.at + r.slack : m.at >= r.at - r.slack));
+      const same = receipts.find(r => r.text === text && r.inbox === m.id) || open.find(r => !waits(r)) || open[0];
+      if (same) Object.assign(same, { inbox: key, at: m.at, slack: SLACK }); else receive(text, m.at, { inbox: key });
+    };
+    const land = turn => {
+      const text = keyOf(turn.text || '');
+      if (!known.has(text) || receipts.some(r => r.turn === turn.id)) return;
+      const open = receipts.filter(r => r.text === text && !r.turn && turn.ts >= r.at - r.slack);
+      const same = open.find(r => r.inbox && !inbox.some(m => r.inbox === inboxKey(m))) || open.find(r => r.inbox) || open.find(r => !waits(r)) || open[0];
+      if (same) same.turn = turn.id; else receive(text, turn.ts, { turn: turn.id });
+    };
+    [...inbox.map(m => ({ at: m.at, read: () => arrive(m) })), ...room.turns.filter(x => x.role === 'user' && x.id && x.ts).map(x => ({ at: x.ts, read: () => land(x) }))]
+      .sort((a, b) => a.at - b.at).forEach(x => x.read());
+    room.receipts = receipts.filter(r => sent.has(r.text) || (!r.turn && Date.now() - r.madeAt < DAY));
+  }
+
+  const free = (name, pm) => { const text = keyOf(pm.text); return roomOf(name).receipts.filter(r => r.text === text && !pm.before.includes(r) && r.at >= sentAt(pm) - slack()).sort((a, b) => a.at - b.at)[0]; };
+  function take(name, pm, receipt) {
+    pm.receipt = receipt;
+    const text = keyOf(pm.text);
+    for (const other of list(name)) if (other !== pm && keyOf(other.text) === text) other.before.push(receipt);
+  }
+  function drop(name, pm) {
+    PENDING[name] = list(name).filter(x => x !== pm);
+    unsave(name, pm);
+  }
+
+  function add(name, { text, typed, chips, prompts }) {
+    track(name, text);
+    const pm = { uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), text, typed, chips, prompts, ts: Date.now(), tries: 0, lost: 0, before: roomOf(name).receipts.filter(r => r.text === keyOf(text)) };
+    PENDING[name] = [...list(name), pm];
+    return pm;
+  }
+
+  function settle(name, turns) {
+    const room = roomOf(name);
+    if (turns) room.turns = turns;
+    if (!list(name).length && !room.receipts.length) return;
+    track(name);
+    const live = liveOf(name), seen = HL.name === name ? HL.seen : null;
+    for (const pm of list(name).filter(x => x.sent)) {
+      const shows = pm.receipt.turn || (pm.receipt.inbox || '').includes('@') || (pm.id && seen?.has(pm.id));
+      if (shows || Date.now() - pm.sentAt > (pm.id && live ? 300000 : 60000)) drop(name, pm);
+    }
+    for (const pm of list(name).filter(x => x.lost)) {
+      if (pm.saved && !stored(name, pm)) { drop(name, pm); continue; }
+      if (list(name).some(x => !x.lost && !x.sent && keyOf(x.text) === keyOf(pm.text))) continue;
+      const receipt = free(name, pm);
+      if (receipt) { take(name, pm, receipt); drop(name, pm); }
+    }
+    for (const pm of list(name)) if (!pm.sent) save(name, pm);
+  }
+
+  const shown = name => list(name).filter(pm => pm.sent || pm.lost || (!pm.prompts && !free(name, pm)));
+  function offered(name, pm) {
+    const live = liveOf(name), heard = live && !live.stale && HL.at >= pm.lost;
+    return !!pm.lost && (READ_AT.get(name) || 0) >= pm.lost + (heard ? CHECK : CHECK_BLIND);
+  }
+
+  function acknowledge(name, pm, reply) {
+    const slot = pm.prompts ? 'job' : 'inbox', id = (pm.prompts ? reply.job?.id : reply.id) || null;
+    track(name);
+    const text = keyOf(pm.text), open = roomOf(name).receipts.filter(r => r.text === text && !pm.before.includes(r));
+    let receipt = id && open.find(r => slot === 'job' ? r.job === id : isInbox(r, id));
+    receipt ||= open.find(r => !r[slot] && r.at >= sentAt(pm) - slack());
+    if (!receipt) { receipt = { text, at: sentAt(pm), slack: slack(), madeAt: Date.now() }; roomOf(name).receipts.push(receipt); }
+    receipt[slot] ||= id;
+    take(name, pm, receipt);
+    if (pm.prompts) { drop(name, pm); return; }
+    Object.assign(pm, { id, sent: true, sentAt: Date.now() });
+    unsave(name, pm);
+  }
+
+  function maybeTaken(e, offline, retry) {
+    if (e.status === 0) return retry;
+    if (e.status === undefined) return retry || !offline || e.name === 'TimeoutError';
+    if ([408, 502, 504].includes(e.status) || MAYBE_TAKEN.includes(e.message)) return true;
+    return e.status >= 500 && !e.refused;
+  }
+  const request = (name, pm) => pm.prompts
+    ? api('schedule', { session: name, at: Date.now(), prompts: pm.prompts, whenFree: true }, TIMEOUT)
+    : FEAT.specialists?.sendCall(name, pm.text, TIMEOUT) || api('send', { session: name, text: pm.text }, TIMEOUT);
+
+  async function deliver(name, pm) {
+    Object.assign(pm, { at: Date.now(), lost: 0, tries: pm.tries + 1 });
+    save(name, pm);
+    const offline = navigator.onLine === false;
+    try {
+      const reply = await request(name, pm);
+      if (reply?.ok !== true) throw Object.assign(new Error('no answer'), { status: 502 });
+      acknowledge(name, pm, reply);
+      return { state: 'sent' };
+    } catch (e) {
+      if (!maybeTaken(e, offline, pm.tries > 1)) { drop(name, pm); return { state: 'refused', error: e.message }; }
+      pm.lost = Date.now();
+      settle(name);
+      return { state: 'lost' };
+    }
+  }
+
+  function claim(name, pm) {
+    if (!pm.lost) return false;
+    settle(name);
+    if (!list(name).includes(pm)) return false;
+    const other = pm.saved && JSON.parse(stored(name, pm)).tries;
+    if (!other || other === pm.tries) return true;
+    Object.assign(pm, { tries: other, lost: Date.now() });
+    return false;
+  }
+
+  return { CHECK, CHECK_BLIND, add, settle, shown, offered, deliver, claim, discard: drop };
+})();
