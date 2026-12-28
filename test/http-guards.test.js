@@ -92,6 +92,14 @@ test('a push address is taken only for a known push service', async () => {
   assert.strictEqual(await sub('https://web.push.apple.com/a'), 200);
 });
 
+test('a Mac is connected only through its own route, which tests it first', async () => {
+  assert.strictEqual((await post('settings', { mac: { host: 'me@mac' } })).status, 400);
+  const r = await (await post('mac/connect', { host: '-oProxyCommand=x' })).json();
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual((await (await fetch(base + '/api/mac')).json()).host, '');
+  assert.strictEqual((await post('mac/connect', { host: 'me@mac' }, { origin: 'https://evil.example' })).status, 403);
+});
+
 test('waking Whisper is a POST, a GET only looks', async () => {
   const warm = await post('transcribe/warm', {});
   assert.deepStrictEqual([warm.status, await warm.json()], [200, { ok: false, installed: false }]);

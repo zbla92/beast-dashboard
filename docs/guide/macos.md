@@ -3,6 +3,9 @@
 Beast Code runs on a Mac as well as on Linux. The dashboard, chats, Claude sessions, git and plans are the same
 code; only the parts that read the machine or manage services differ.
 
+This page is about a dashboard that runs on the Mac itself. If yours runs on a Linux machine and should only build on the
+Mac, see [Use your Mac](use-your-mac.md).
+
 ## Install
 
 ```bash

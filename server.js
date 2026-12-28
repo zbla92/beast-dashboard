@@ -324,6 +324,7 @@ const setupScan = require('./lib/setupscan').createScan({
   status: () => ({ ...setup.status(), mac: !!(settings.get().mac || {}).host }),
   onChange: () => pushState(false),
 });
+const macSetup = require('./lib/macsetup').createMacSetup({ settings, save: mac => { settings.update({ mac }); pushState(true); } });
 const setup = require('./lib/setup').createSetup({
   home: SETUP_HOME,
   settings: () => (TEST ? { ...settings.get(), accounts: [] } : settings.get()),
@@ -1126,6 +1127,7 @@ const dashUpdate = dashupdate.create({
 if (!TEST) dashUpdate.watch();
 else if (process.env.BD_FAKE_RELEASE) dashUpdate.check().catch(e => console.error('beast code update check:', e.message));
 async function saveSettings(b) {
+  if (b.mac !== undefined) return { error: 'mac: use Settings → Connection → Connect a Mac' };
   if (b.idleStopHours !== undefined && !idlestop.validHours(b.idleStopHours)) return { error: 'idleStopHours: 0 (off) or 1 to 72 hours' };
   const plansBefore = !!settings.get().plans;
   const checked = settings.checkLogins(b, b.accounts ? specialists.list().filter(x => x.name.includes('-')).map(x => x.name.split('-').pop()) : []); if (checked.error) return { error: checked.error };
@@ -1481,6 +1483,12 @@ async function api(req, res, url, device) {
   }
   if (m === 'GET' && parts[0] === 'version') return json(res, 200, { v: uiVersion(), deviceCache: deviceCache(), api: API, apiMin: API_MIN });
   if (parts[0] === 'pair') return pairApi(req, res, parts, device);
+  if (m === 'GET' && parts[0] === 'mac' && !parts[1]) return json(res, 200, macSetup.info());
+  if (m === 'POST' && parts[0] === 'mac' && ['connect', 'disconnect'].includes(parts[1])) {
+    const b = await readBody(req);
+    if (await secrets.fromChat(req)) return json(res, 403, { error: IN_DASHBOARD });
+    return json(res, 200, parts[1] === 'connect' ? await macSetup.connect(b?.host) : macSetup.disconnect());
+  }
   // speech-to-text: the recorded audio goes straight through to the local Whisper service (beast-whisper, GPU).
   // It runs on demand: POST /warm (sent when the mic is pressed) starts it, it loads in ~2 s while you talk, and
   // it exits by itself 1 min after the last use so the GPU isn't held at ~9 W all day.

@@ -51,6 +51,8 @@ replaced. By hand: `node bin/agent-rules.js --link` and `--unlink`.
 - **Clearing its own context:** `./install.sh` links `bd-clear`. See [A chat clears its own context](claude-code.md#a-chat-clears-its-own-context).
 - **Old chats:** `./install.sh` links `bd-recall`; it needs the search program. See [Search inside old chats](memory.md).
 - **Secrets and sudo:** `./install.sh` also links `bd-secret` and `bd-sudo`. See [Secrets and sudo](secrets.md).
+- **A connected Mac:** `./install.sh` links `bd-mac`, and a chat hears about it only when a Mac is connected. See
+  [Use your Mac](use-your-mac.md).
 - **Models, context and code:** nothing enforces them. They are guidance the agent follows; the context meter in the
   chat header shows how close a session is to an auto-compact.
 

@@ -792,6 +792,16 @@ const HELP = [
         ].join('\n'),
       },
       {
+        h: 'A Mac for builds',
+        md: [
+          'When the dashboard runs on Linux, its chats can build, test and sign on your Mac. Turn on **Remote Login** on the Mac, then press **Settings → Connection → Connect a Mac**.',
+          '',
+          '- The chat, its files and git stay here; the Mac gets a copy of the working tree.',
+          '- Every chat may run commands on it without asking. A command that deletes files outside its own copy waits for you on a card; temporary files are free.',
+          '- Setup, commands and what happens when the Mac sleeps: `docs/guide/use-your-mac.md`.',
+        ].join('\n'),
+      },
+      {
         h: 'Tunnels and port links',
         md: [
           'Ports that projects bind on `127.0.0.1` are forwarded onto the Tailscale IP with `socat`, so `http://<tailscale-ip>:5173` opens from any of your devices.',

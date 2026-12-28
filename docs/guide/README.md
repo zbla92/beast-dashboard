@@ -25,6 +25,7 @@ Not for reading through. Open a page when you need that one thing.
 - [One-command install](one-command-install.md) — the stages, exit codes and overrides of `bootstrap.sh`
 - [Access](access.md) — who can reach it, SSH tunnel, VPS, HTTPS, push
 - [macOS](macos.md) — what differs on a Mac
+- [Use your Mac](use-your-mac.md) — chats on a Linux machine build, test and sign on your Mac
 - [Configuration](configuration.md) — every setting, tunnels, icons, Sleep, voice input, full screen, menubar
 
 **When something is off**

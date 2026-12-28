@@ -159,6 +159,7 @@ const ICONS = {
   ban: '<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>',
   cloud: '<path d="M7 18.5h10.5a4 4 0 0 0 .4-8A6 6 0 0 0 6.3 9.6 4.5 4.5 0 0 0 7 18.5z"/>',
   rocket: '<path d="M12 3c3 2.2 4.5 5.3 4.5 9v4.5h-9V12c0-3.7 1.5-6.8 4.5-9z"/><circle cx="12" cy="10" r="1.6"/><path d="M7.5 12.5 5 15.5V19l2.5-1.5M16.5 12.5l2.5 3V19l-2.5-1.5M10.5 19.5v1.8M13.5 19.5v1.8"/>',
+  laptop: '<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 18.5h18"/>',
   phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M11 18.5h2"/>',
   image: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 4 3.5 3-2.5 4 3.5"/>',
   file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
@@ -2746,7 +2747,7 @@ function settingsModal(section) {
         row('Public host for port links', `empty = ${S.host.tsIp || 'tailscale IP'}${S.host.tsName ? ' · "' + S.host.tsName + '" if MagicDNS works' : ''}`, txt('publicHost', { placeholder: S.host.tsIp || '' })),
         row('Projects folder', 'where your projects are looked for', txt('devRoot')),
         row('Scan depth', '', txt('scanDepth', { type: 'number', class: 'txt sm' })),
-        ...FEAT.pair.rows(row))
+        ...FEAT.pair.rows(row), ...FEAT.mac.rows(row))
   ].filter(Boolean);
   const KEY = 'bd.settingsSection';
   const title = h('h3', null, 'Settings');

@@ -1,5 +1,14 @@
 # What's new
 
+## 4.21.0
+
+- **Chats on a Linux machine can use your Mac.** They build, test and sign iOS and macOS apps on it, while the chat, your
+  files and git stay where they are. Turn on **System Settings → General → Sharing → Remote Login** on the Mac, press
+  **Settings → Connection → Connect a Mac** here, and type `user@host`. If the screen then shows a line to paste, paste
+  it into Terminal on the Mac and press **Connect** again ([Use your Mac](use-your-mac.md)).
+- **What a chat may do on that Mac.** Every chat runs commands there without asking, also signing and uploads. Only a
+  command that deletes files outside its own copy waits for you on a card; temporary files and `DerivedData` are free.
+
 ## 4.20.1
 
 - **Stop also stops a command Codex was just about to run.** When you pressed stop at the moment Codex asked for a
