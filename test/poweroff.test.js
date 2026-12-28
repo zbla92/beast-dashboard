@@ -18,7 +18,7 @@ test('logind says yes: a user timer runs systemctl poweroff a few seconds later'
   const r = await powerOff(f.exec, NOW);
   assert.deepStrictEqual(r, { ok: true, at: NOW + DELAY * 1000, delay: DELAY, unit: 'beast-poweroff-' + NOW / 1000, user: true });
   assert.strictEqual(f.calls.length, 2);
-  assert.deepStrictEqual(f.calls[1], ['systemd-run', '--user', '--on-active=' + DELAY, '--unit=beast-poweroff-' + NOW / 1000, '--description=Beast Code: shut down', 'systemctl', 'poweroff']);
+  assert.deepStrictEqual(f.calls[1], ['systemd-run', '--user', '--on-active=' + DELAY, '--timer-property=AccuracySec=100ms', '--unit=beast-poweroff-' + NOW / 1000, '--description=Beast Code: shut down', 'systemctl', 'poweroff']);
 });
 
 test('logind wants a password: the same timer through sudo -n', linux, async () => {
