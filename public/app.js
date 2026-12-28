@@ -1936,6 +1936,7 @@ function inlineTool(t) {
 function assistantTurn(turn, ctx) {
   const el = h('div', { class: 'turn assistant' }, h('div', { class: 'who' }, gl('✦ claude'), turn.ts ? h('span', { class: 'dim mono' }, ' ' + new Date(turn.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : null));
   const steps = turn.steps || []; let run = []; const failed = steps.some(st => st.failed);
+  const ran = steps.filter(st => st.k !== 'text' && !st.failed && st.name !== 'AskUserQuestion');
   const flush = () => {
     if (!run.length) return; const tools = run; run = [];
     if (tools.length === 1 && !failed) { el.append(toolRow(tools[0], ctx)); return; }
@@ -1945,7 +1946,7 @@ function assistantTurn(turn, ctx) {
     const cur = live ? tools.filter(t => !t.done && !t.stale).pop() : null;
     g.append(h('button', { class: 'tg-sum', onclick: () => { const o = !g.classList.contains('open'); g.classList.toggle('open', o); o ? CHAT.open.add(key) : CHAT.open.delete(key); } },
       h('span', { class: 'ti' }, ico('layers', 14)), h('span', { class: 'tl2' }, h('span', { class: 'tlab' }, groupSummary(tools)), cur ? h('span', { class: 'tsub' }, toolLook(cur).label) : null),
-      h('span', { class: 'tmeta' }, plural(tools.length, 'step')), tools.some(t => t.error) ? h('span', { class: 'terrx' }, ico('x', 13)) : null, live ? h('span', { class: 'spin' }) : null, h('span', { class: 'tcar' }, '›')), body);
+      h('span', { class: 'tmeta' + (tools.length === ran.length ? ' tall' : '') }, plural(tools.length, 'step')), tools.some(t => t.error) ? h('span', { class: 'terrx' }, ico('x', 13)) : null, live ? h('span', { class: 'spin' }) : null, h('span', { class: 'tcar' }, '›')), body);
     el.append(g);
   };
   for (const st of steps) {
@@ -1958,7 +1959,6 @@ function assistantTurn(turn, ctx) {
   const time = turn.dur ? 'worked ' + durTxt(turn.dur) : turn.stopped != null ? 'you stopped it after ' + durTxt(turn.stopped) : '';
   const cls = 'tdur' + (!turn.dur && turn.stopped != null ? ' stopped' : '');
   if (time) el.firstChild.append(h('span', { class: cls }, time));
-  const ran = steps.filter(st => st.k !== 'text' && !st.failed && st.name !== 'AskUserQuestion');
   if (ran.length) {
     const key = 's:' + ran[0].id; el.classList.toggle('steps', CHAT.open.has(key));
     el.firstChild.append(h('button', { class: 'tsteps', 'aria-expanded': String(CHAT.open.has(key)), onclick: ev => { const o = el.classList.toggle('steps'); ev.currentTarget.setAttribute('aria-expanded', String(o)); o ? CHAT.open.add(key) : CHAT.open.delete(key); } }, plural(ran.length, 'step'), h('span', { class: 'tcar' }, '›')));

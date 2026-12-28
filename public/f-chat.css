@@ -72,11 +72,15 @@ body.chat-wide { --chat-col: 100%; --chat-user-max: 100%; }
 .turn.steps .tsteps .tcar { transform: rotate(90deg); }
 .turn.assistant .who .tdur.stopped { color: color-mix(in srgb, var(--st-work) 70%, var(--dim)); }
 
-.ttext code { padding: 1px 5px; border-radius: 6px; background: var(--chat-pill); color: #cdbdf8; font-size: 12.5px; }
-.ttext .mh { margin-top: 2px; font-size: 14.5px; }
+.ttext code { padding: 1px 5px; border-radius: 6px; background: var(--fill2); color: #ddd3fc; font-size: 12.5px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.ttext .mh { margin-top: 0; font-size: 14.5px; }
 .ttext .mli { padding-left: 12px; }
 .ttext.tmid :is(code, .mh, .mtbl) { font-size: inherit; }
 .ttext .mh + br, .ttext .mli + br, .ttext .mcode-wrap + br { display: none; }
+.turn.assistant > .ttext .mcode-wrap { margin: 4px 0; }
+.turn.assistant > .ttext .mtbl-wrap { margin: 0 0 1lh; }
+.turn.assistant > .ttext br + .mtbl-wrap { margin-top: 1lh; }
+.turn.assistant > .ttext .mquote { margin-block: 1lh; }
 .mcode { margin: 4px 0 8px; border: 1px solid var(--line); border-radius: 12px; background: #0e0f12; font-size: 12.5px; line-height: 1.55; }
 .mcode.hljs { background: #0e0f12; }
 .mcode.tout { background: #0e0f12; border: 1px solid var(--line); border-radius: 10px; }
@@ -115,6 +119,12 @@ body.chat-wide { --chat-col: 100%; --chat-user-max: 100%; }
 .trow.t-cmd .tl2 { flex-direction: row; align-items: center; gap: 10px; }
 .trow.t-cmd .tlab { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .trow.t-cmd .tsub, .trow.t-cmd.bare .tlab { flex: 0 1 auto; min-width: 0; max-width: 100%; padding: 2px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--chat-pill); font-family: var(--mono); font-size: 12px; font-weight: 400; color: var(--text); }
+.chatpane .conv { container-type: inline-size; }
+@container (max-width: 519px) {
+  .tr-sum .tlab, .tg-sum .tlab { white-space: normal; overflow-wrap: anywhere; }
+  .trow.t-cmd .tl2 { flex-direction: column; align-items: flex-start; gap: 4px; }
+}
+.conv.focus .tg-sum .tmeta.tall { display: none; }
 
 .turn.live { gap: 8px; padding: 0; border-radius: 0; background: none; }
 .turn.live > .who { order: 9; gap: 8px; min-height: 26px; margin: 0 0 0 2px; font-size: var(--fs-sm); color: var(--muted); }
