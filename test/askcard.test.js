@@ -16,6 +16,9 @@ const boot = (o = {}) => {
   const calls = [], boxes = [], toasts = [], clock = { now: 1e6 }, store = o.store || {};
   const ctx = {
     WeakMap, Map,
+    ...require('../public/shared-chat'),
+    plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`,
+    ResizeObserver: class { observe() {} },
     sessionStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } },
     h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids, isConnected: true, classList: { add() {}, remove() {}, toggle() {} }, innerHTML: '' }),
     gl: x => x,
@@ -58,7 +61,7 @@ test('cards in a Codex chat name Codex, the others name Claude', () => {
   const asks = [
     [{ kind: 'question', tool: 'ExitPlanMode', input: { plan: 'p' } }, /has a plan ready/],
     [{ kind: 'question', tool: 'Mystery' }, /wants to use Mystery/],
-    [{ tool: 'Bash', input: { description: 'list files' } }, /wants to use Bash.*says: list files/],
+    [{ tool: 'Bash', input: { command: 'ls', description: 'list files' } }, /wants to use Bash.*says: list files/],
     [{ kind: 'question', questions: [{ question: 'Which?', options: [{ label: 'a' }] }] }, /is asking/],
   ];
   for (const [account, agent, other] of [['codex', 'Codex', 'Claude'], ['personal', 'Claude', 'Codex']]) {
@@ -299,4 +302,84 @@ test('a half-filled question comes back after a look at another chat or a reload
   await new Promise(res => setImmediate(res));
   assert.deepStrictEqual(JSON.parse(JSON.stringify(calls[0].body.answers)), { 'Which?': 'B', 'Why?': 'because' });
   assert.deepStrictEqual(store, {});
+});
+
+const note = card => findAll(card, n => n.tag === "textarea")[0];
+const type = (card, text) => { note(card).value = text; note(card).attrs.oninput({ target: { value: text } }); };
+const enter = (card, more) => { let used = false; note(card).attrs.onkeydown({ key: "Enter", stopPropagation() {}, preventDefault() { used = true; }, ...more }); return used; };
+const plan = { rid: "p1", kind: "question", tool: "ExitPlanMode", input: { plan: "p" } };
+
+test("a permission card shows the whole command from its input, with hidden characters escaped", () => {
+  const { askCard } = boot();
+  const command = "echo " + "a".repeat(9000) + " \u202e\u200b\u{e0041} end";
+  const text = textOf(askCard("claude-x", { ...perm("a", 10), input: { command }, what: "cut" }, () => {}));
+  assert.ok(text.includes("a".repeat(9000) + " \\u202e\\u200b\\ue0041 end"));
+  assert.ok(!text.includes("cut"));
+  const grant = [{ type: "addRules", rules: [{ toolName: "Bash", ruleContent: "rm \u202ex" }] }];
+  assert.ok(textOf(askCard("claude-x", { ...perm("b", 10), grant }, () => {})).includes("Bash(rm \\u202ex)"));
+});
+
+test("a note goes with Deny and Keep planning, and an empty one keeps the fixed text", () => {
+  for (const [req, label, fixed] of [[perm("a", 10), "Deny", "The user denied this."], [plan, "Keep planning", "The user wants to keep planning."]]) {
+    for (const [typed, sent] of [["  use pnpm  ", "use pnpm"], ["   ", fixed]]) {
+      const { askCard, calls } = boot();
+      const card = askCard("claude-x", req, () => {});
+      type(card, typed);
+      press(card, label);
+      assert.deepStrictEqual([calls[0].body.decision, calls[0].body.message], ["deny", sent]);
+    }
+  }
+});
+
+test("Enter in the note sends the refusal once, Shift+Enter is a new line", () => {
+  const { askCard, calls, clock } = boot();
+  const card = askCard("claude-x", plan, () => {});
+  type(card, "smaller steps");
+  assert.strictEqual(enter(card, { shiftKey: true }), false);
+  assert.strictEqual(enter(card, { isComposing: true }), false);
+  assert.strictEqual(calls.length, 0);
+  assert.strictEqual(enter(card), true);
+  clock.now += 1000; enter(card); press(card, "Keep planning");
+  assert.deepStrictEqual(calls.map(c => c.body.message), ["smaller steps"]);
+});
+
+test("a note survives a new card, stays after a failed answer and goes once it is sent", async () => {
+  const store = {};
+  type(boot({ store }).askCard("claude-x", perm("a", 10), () => {}), "not there");
+  const failed = boot({ store, fail: "offline" }).askCard("claude-x", perm("a", 10), () => {});
+  assert.strictEqual(note(failed).value, "not there");
+  press(failed, "Deny");
+  await new Promise(r => setImmediate(r));
+  const again = boot({ store }).askCard("claude-x", perm("a", 10), () => {});
+  assert.strictEqual(note(again).value, "not there");
+  press(again, "Deny");
+  await new Promise(r => setImmediate(r));
+  assert.deepStrictEqual(store, {});
+});
+
+test("a note that is too long is not sent", () => {
+  const { askCard, calls, toasts } = boot();
+  const card = askCard("claude-x", perm("a", 10), () => {});
+  type(card, "x".repeat(2001));
+  press(card, "Deny");
+  assert.deepStrictEqual([calls.length, toasts], [0, ["The message is too long (2000 characters max)"]]);
+});
+
+test("the card is rebuilt once the live stream brings the input of a request", () => {
+  const o = { lv: { pending: [perm("a", 10)] } };
+  const { requestTail } = boot(o), view = box();
+  const [bare] = requestTail(view, "claude-x").kids;
+  o.lv = { pending: [{ ...perm("a", 10), input: { command: "ls" } }] };
+  const [full] = requestTail(view, "claude-x").kids;
+  assert.notStrictEqual(full, bare);
+  assert.strictEqual(requestTail(view, "claude-x").kids[0], full);
+});
+
+test("digits typed into the note never answer the card, not even with Alt", () => {
+  const field = { tagName: "TEXTAREA", classList: { contains: c => c === "asknote" } };
+  const o = { pane: { classList: { contains: () => false }, dataset: { chat: "claude-x" }, contains: () => true, querySelector: () => { throw new Error("looked for a button"); } } };
+  const { ctx, askKeys } = boot(o);
+  ctx.document.activeElement = field;
+  askKeys({ key: "1", code: "Digit1" });
+  askKeys({ key: "1", code: "Digit1", altKey: true });
 });

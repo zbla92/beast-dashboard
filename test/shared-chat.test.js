@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { toolLook, modelName, applyOps } = require('../public/shared-chat');
+const { toolLook, modelName, applyOps, visibleText, commandOf } = require('../public/shared-chat');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const between = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to));
@@ -152,4 +152,13 @@ test('a patch the page cannot apply reconnects once at once, then waits longer e
   fresh();
   send('patch', { from: 1, to: 2, ops: [[['a'], 2]] });
   assert.strictEqual(vm.runInContext('LIVE.base.a + LIVE.refused', ctx), 2);
+});
+
+test("commandOf shows what a tool call would do, with nothing hidden in it", () => {
+  assert.strictEqual(commandOf("Bash", { command: "a\r\nb\u200b", dangerouslyDisableSandbox: true }), "a\nb\\u200b\n[outside the sandbox]");
+  assert.strictEqual(commandOf("Edit", { file_path: "/a", old_string: "x", new_string: "y", replace_all: true }), "Edit /a (every match)\nreplace:\nx\nwith:\ny");
+  assert.strictEqual(commandOf("Write", { file_path: "/a" }), "Write /a\n[the change is not shown]");
+  assert.strictEqual(commandOf("mcp__x__y", { n: 1 }), "mcp__x__y {\n \"n\": 1\n}");
+  assert.strictEqual(commandOf("Bash", { command: "a\n\n\n\n\nb" }), "a\n[4 empty lines]\nb");
+  assert.strictEqual(visibleText("\ttab\nline \u{e0001}"), "\ttab\nline \\ue0001");
 });

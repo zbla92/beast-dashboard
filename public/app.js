@@ -1,6 +1,6 @@
 /* Beast Dash — frontend (vanilla JS, no deps) */
 'use strict';
-const { toolLook, modelName, applyOps } = SHARED_CHAT;
+const { toolLook, modelName, applyOps, visibleText, commandOf } = SHARED_CHAT;
 const $ = (s, el = document) => el.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
   const el = document.createElement(tag);
@@ -426,6 +426,13 @@ const grantLines = grant => grant.flatMap(u => u.type === 'addRules' ? u.rules.m
 const ASK_GAP = 400; let answeredAt = 0;
 const askKept = rid => { try { return JSON.parse(sessionStorage.getItem('bd.ask.' + rid)) || []; } catch { return []; } };
 const keepAsk = (rid, v) => { try { if (v) sessionStorage.setItem('bd.ask.' + rid, JSON.stringify(v)); else sessionStorage.removeItem('bd.ask.' + rid); } catch {} };
+const NOTE_MAX = 2000;
+const askCommand = text => {
+  const body = h('div', { class: 'cmenu-q mono askcmd' }, text);
+  const size = h('div', { class: 'dim asksize hidden' }, `${plural(text.split('\n').length, 'line')}, ${text.length} characters. Scroll to read all of it.`);
+  new ResizeObserver(() => size.classList.toggle('hidden', body.scrollHeight <= body.clientHeight)).observe(body);
+  return [body, size];
+};
 function askCard(name, req, done) {
   const planText = planOf(req);
   let sending = false, card, keys = 0;
@@ -439,20 +446,33 @@ function askCard(name, req, done) {
     }
     keepAsk(req.rid, null); done();
   };
-  if (req.kind === 'question' && !(req.questions || []).length) {
-    const isPlan = req.tool === 'ExitPlanMode';
+  const refusal = (placeholder, fallback) => {
+    const kept = askKept(req.rid);
+    const refuse = () => {
+      const text = note.value.trim();
+      if (text.length > NOTE_MAX) return toast(`The message is too long (${NOTE_MAX} characters max)`, 'err');
+      reply('deny', null, text || fallback);
+    };
+    const note = h('textarea', { class: 'txt asknote', rows: 2, placeholder, 'aria-label': placeholder, oninput: e => keepAsk(req.rid, e.target.value), onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); refuse(); } } });
+    note.value = typeof kept === 'string' ? kept : '';
+    return { note, refuse };
+  };
+  if (req.kind === 'question' && req.tool === 'ExitPlanMode' && !(req.questions || []).length) {
     const planBody = planText ? h('div', { class: 'ttext askplan' }) : null;
     if (planBody) planBody.innerHTML = mdLite(planText);
-    card = h('div', { class: 'turn assistant cmenu ask rq ' + (isPlan ? 'rq-q' : 'rq-perm') }, requestHead(isPlan ? 'fileText' : 'alert', agent + (isPlan ? ' has a plan ready' : ' wants to use ' + (req.tool || 'a tool')), req.at),
-      planBody || (isPlan ? null : h('div', { class: 'cmenu-q mono' }, req.what || req.tool || '')),
-      h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', 'data-k': key(), onclick: () => reply('allow', {}) }, isPlan ? 'Approve and start' : 'Allow'),
-        h('button', { class: 'btn sm', 'data-k': key(), onclick: () => reply('deny', null, isPlan ? 'The user wants to keep planning.' : 'The user denied this.') }, isPlan ? 'Keep planning' : 'Deny')));
-  } else if (req.kind !== 'question') {
-    card = h('div', { class: 'turn assistant cmenu ask rq rq-perm' }, requestHead('alert', agent + ' wants to use ' + (req.tool || 'a tool'), req.at), h('div', { class: 'cmenu-q mono' }, req.what || req.tool || ''), req.tool === 'Bash' && req.input?.description ? h('div', { class: 'dim' }, agent + ' says: ' + req.input.description) : null, req.reason ? h('div', { class: 'dim' }, req.reason) : null,
-      req.grant ? h('div', { class: 'askgrant dim' }, 'Allow for this chat covers, until the chat restarts:', grantLines(req.grant).map(t => h('div', { class: 'mono' }, t))) : null,
-      h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', 'data-k': key(), onclick: () => reply('allow') }, 'Allow'),
+    const { note, refuse } = refusal('What to change (optional)', 'The user wants to keep planning.');
+    card = h('div', { class: 'turn assistant cmenu ask rq rq-q' }, requestHead('fileText', agent + ' has a plan ready', req.at), planBody, note,
+      h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', 'data-k': key(), onclick: () => reply('allow', {}) }, 'Approve and start'),
+        h('button', { class: 'btn sm', 'data-k': key(), onclick: refuse }, 'Keep planning')));
+  } else if (req.kind !== 'question' || !(req.questions || []).length) {
+    const answers = req.kind === 'question' ? {} : undefined;
+    const { note, refuse } = refusal('Message with Deny (optional)', 'The user denied this.');
+    card = h('div', { class: 'turn assistant cmenu ask rq rq-perm' }, requestHead('alert', agent + ' wants to use ' + (req.tool || 'a tool'), req.at), askCommand(req.input ? commandOf(req.tool || 'a tool', req.input) : req.what || req.tool || ''), req.tool === 'Bash' && req.input?.description ? h('div', { class: 'dim' }, agent + ' says: ' + req.input.description) : null, req.reason ? h('div', { class: 'dim' }, req.reason) : null,
+      req.grant ? h('div', { class: 'askgrant dim' }, 'Allow for this chat covers, until the chat restarts:', grantLines(req.grant).map(t => h('div', { class: 'mono' }, visibleText(t)))) : null,
+      note,
+      h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', 'data-k': key(), onclick: () => reply('allow', answers) }, 'Allow'),
         req.grant ? h('button', { class: 'btn sm', 'data-k': key(), 'data-scope': 'session', onclick: () => reply('allow', null, undefined, 'session') }, 'Allow for this chat') : null,
-        h('button', { class: 'btn sm', 'data-k': key(), onclick: () => reply('deny', null, 'The user denied this.') }, 'Deny')));
+        h('button', { class: 'btn sm', 'data-k': key(), onclick: refuse }, 'Deny')));
   } else {
     const qs = req.questions || [], instant = qs.length === 1 && !qs[0].multiSelect, kept = askKept(req.rid);
     const picked = qs.map((q, i) => new Set((q.options || []).map(x => x.label).filter(l => !instant && kept[i]?.picked.includes(l)))); const other = qs.map((q, i) => kept[i]?.other || '');
@@ -484,7 +504,7 @@ function askKeys(e) {
   const pane = $('#term-chat'), ae = document.activeElement;
   if (!pane || pane.classList.contains('hidden') || pane.dataset.chat !== TERM.active) return;
   const typing = !!ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable);
-  if (typing && !(e.altKey && pane.contains(ae))) return;
+  if (typing && !(e.altKey && pane.contains(ae) && !ae.classList?.contains('asknote'))) return;
   const card = pane.querySelector('.reqs')?.firstElementChild, b = card?.querySelector(`[data-k="${n}"]${typing ? ':not([data-scope])' : ''}`);
   if (!b || !(Date.now() - card._at >= ASK_GAP)) return;
   const r = b.getBoundingClientRect(), s = pane.querySelector('.cscroll').getBoundingClientRect();
@@ -496,7 +516,7 @@ const planOf =req => req.input && typeof req.input.plan === 'string' ? req.input
 function requests(name, done) {
   const cl = claudeOf(name) || {}, lv = liveOf(name);
   const asks = cl.mode === 'chat' ? (lv ? lv.pending : cl.ask ? [cl.ask] : []) : [];
-  return [...asks.map(req => ({ id: 'q:' + req.rid, at: req.at || 0, sig: planOf(req) + (req.grant ? JSON.stringify(req.grant) : ''), card: () => askCard(name, req, done) })), ...feat('requests', name, lv)].sort((a, b) => (a.at || 0) - (b.at || 0));
+  return [...asks.map(req => ({ id: 'q:' + req.rid, at: req.at || 0, sig: (req.input ? 'i' : '') + planOf(req) + (req.grant ? JSON.stringify(req.grant) : ''), card: () => askCard(name, req, done) })), ...feat('requests', name, lv)].sort((a, b) => (a.at || 0) - (b.at || 0));
 }
 // one card per conversation box: the chat pane and the session drawer can show the same request, and a shared node
 // would move into whichever rendered last (a closed drawer keeps it, and the chat loses its Allow / Deny)
@@ -673,7 +693,7 @@ const VV = window.visualViewport, TOUCH = window.matchMedia && window.matchMedia
 const KB_MIN_HEIGHT = 150, KB_WIDTH_SLACK = 2, KB = { base: 0, width: 0, expected: 0, until: 0, leaving: 0 };
 const keyboardUp = (base, seen, typing) => typing && base - seen > KB_MIN_HEIGHT;
 const nextKb = (kb, seen, width, textFocused) => ({ width, base: textFocused && Math.abs(width - kb.width) <= KB_WIDTH_SLACK ? Math.max(kb.base, seen) : seen });
-const KB_KEY = 'bd.kbHeight', KB_WAIT_MS = 700, TEXT_FIELD = 'input, textarea, [contenteditable]', COMPOSING = '#term-chat:not(.hidden) :is(.cbox2, .qchips, .askother)';
+const KB_KEY = 'bd.kbHeight', KB_WAIT_MS = 700, TEXT_FIELD = 'input, textarea, [contenteditable]', COMPOSING = '#term-chat:not(.hidden) :is(.cbox2, .qchips, .askother, .asknote)';
 const kbHeights = () => { try { return JSON.parse(localStorage.getItem(KB_KEY)) || {}; } catch { return {}; } };
 function rememberKeyboard(height) {
   const all = kbHeights(), width = Math.round(VV.width); if (all[width] === height) return;

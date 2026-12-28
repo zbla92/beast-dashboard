@@ -89,6 +89,36 @@ const SHARED_CHAT = (() => {
     return next;
   }
 
-  return { toolLook, modelName, applyOps };
+  const HIDDEN = /[\0-\x08\x0b-\x1f\x7f-\x9f\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0\u{e0000}-\u{e0fff}]/gu;
+  const visibleText = text => text.replace(HIDDEN, char => '\\u' + char.codePointAt(0).toString(16).padStart(4, '0'));
+
+  const textIn = (input, key) => typeof input[key] === 'string' ? input[key] : '';
+  const NOT_SHOWN = '[the change is not shown]';
+  function wholeInput(tool, input) {
+    const file = textIn(input, 'file_path') || textIn(input, 'notebook_path');
+    switch (tool) {
+      case 'Bash': case 'PowerShell': {
+        const command = textIn(input, 'command');
+        return command && input.dangerouslyDisableSandbox ? `${command}\n[outside the sandbox]` : command;
+      }
+      case 'Read': return file && `Read ${file}`;
+      case 'Write': return file && `Write ${file}\n${typeof input.content === 'string' ? input.content : NOT_SHOWN}`;
+      case 'Edit': {
+        if (Array.isArray(input.changes)) return input.changes.map(c => `Edit ${c?.path ?? '?'}\n${c?.diff ?? NOT_SHOWN}`).join('\n\n');
+        const what = typeof input.new_string === 'string' ? `replace:\n${textIn(input, 'old_string')}\nwith:\n${input.new_string}` : NOT_SHOWN;
+        return file && `Edit ${file}${input.replace_all ? ' (every match)' : ''}\n${what}`;
+      }
+      case 'WebFetch': return textIn(input, 'url');
+      case 'WebSearch': return textIn(input, 'query');
+      default: return '';
+    }
+  }
+
+  function commandOf(tool, input) {
+    const whole = wholeInput(tool, input) || (Object.keys(input).length ? `${tool} ${JSON.stringify(input, null, 1)}` : tool);
+    return visibleText(whole.replace(/\r\n/g, '\n')).replace(/\n(?:[^\S\n]*\n){3,}/g, gap => `\n[${gap.split('\n').length - 2} empty lines]\n`);
+  }
+
+  return { toolLook, modelName, applyOps, visibleText, commandOf };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;
