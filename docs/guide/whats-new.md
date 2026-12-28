@@ -1,5 +1,13 @@
 # What's new
 
+## 4.17.0
+
+- **Ctrl+K is sorted into groups.** Before you type, the list has a title over each group: Now, Chats, Servers and
+  terminals, Bots, Actions. The single help topics come up only once you type. When diff comments wait in the review
+  tray, the tray is at the top.
+- **Restarting a chat no longer takes 10 seconds on some Linux machines.** The dashboard could miss that the restarted
+  chat was already up and waited the full time.
+
 ## 4.16.0
 
 - **There is an iPhone app.** It shows your chats, plans and machine, and you can answer, send photos and start chats from
