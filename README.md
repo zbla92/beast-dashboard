@@ -124,6 +124,7 @@ bin/gate.sh 4999
 ```
 
 The first runs the tests. The second boots an isolated copy on a free port and checks every route.
+`bin/stress.sh` is a separate check under load: requests per second, latency, memory and open files after dropped connections.
 
 ## License
 
