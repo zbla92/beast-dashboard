@@ -1,5 +1,14 @@
 # What's new
 
+## 4.19.0
+
+- **You give a key or password once.** `bd-secret` wrote a value only into the file the agent named, so the next chat, a
+  worktree or a deleted file meant the same card again. Now the value is also kept for the project in
+  `~/.beast/secrets.json` (only your user can read it), and every later chat gets it without asking. You are asked again
+  only when a service refused the value, and the card says what failed. The sudo password is never kept.
+- **You can see and drop what is kept.** `bd-secret --list` shows the names, `--forget NAME` drops one, and `--once` is
+  for a code or a value that should not be kept.
+
 ## 4.18.0
 
 - **A plan no longer falls behind the work.** Agents wrote notes such as "the build is uploaded" and left the task open, so
