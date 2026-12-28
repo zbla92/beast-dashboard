@@ -53,6 +53,7 @@ for (const k of ['log', 'error', 'warn']) {
 }
 
 const store = require('../lib/specialists');
+const { storeFile } = require('../lib/keptsecrets');
 const claude = require('../lib/claude');
 const headless = require('../lib/headless');
 const accesses = require('../lib/accesses');
@@ -120,6 +121,7 @@ const history = dir => gitIn(dir, 'log', '--all', '-p', '--format=%H %s%n%b');
 const rules = (dir, tools, rels) => tools.flatMap(t => rels.map(r => `${t}(/${dir}/${r})`));
 const chatDeny = dir => [
   ...rules(dir, ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'NotebookEdit'], ['.secrets', '.secrets/**']),
+  ...['Read', 'Edit', 'Write', 'Glob', 'Grep', 'NotebookEdit'].map(t => `${t}(/${storeFile()})`),
   ...rules(dir, ['Edit', 'Write', 'NotebookEdit'], ['specialist.json', 'CLAUDE.local.md', '.claude/**', '.mcp.json', '.gitignore', '.git/**', '.bd/**']),
 ];
 const callDeny = dir => [...chatDeny(dir), ...rules(dir, ['Edit', 'Write', 'NotebookEdit'], ['CLAUDE.md', 'style.md', 'knowledge/**', 'examples/**'])];

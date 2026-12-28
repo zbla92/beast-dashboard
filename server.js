@@ -290,6 +290,7 @@ const secrets = require('./lib/secrets').createSecrets({
   askBot: (...a) => botAccess.ask(...a),
   onChange: () => pushState(true),
   onAsk: card => secretAsked(card),
+  kept: require('./lib/keptsecrets').createKeptSecrets(),
   ...(TEST ? { leftTmux: () => false } : {}),
 });
 const problems = require('./lib/problems').createProblems({

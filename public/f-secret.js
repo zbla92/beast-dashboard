@@ -52,7 +52,7 @@ FEAT.secret = (() => {
     return frame(c,
       sudo ? h('div', { class: 'cmenu-q mono sccmd' }, c.command) : null,
       c.note ? h('div', { class: 'scnote' }, c.note) : null,
-      h('div', { class: 'scwhere dim' }, sudo ? 'Runs in ' + c.cwd : 'Saved to ' + c.file),
+      h('div', { class: 'scwhere dim' }, sudo ? 'Runs in ' + c.cwd : 'Saved to ' + c.file + (c.keep ? ', and kept so you are not asked again' : '')),
       h('div', { class: 'scform' }, el, h('div', { class: 'scacts' }, saveBtn, declineBtn)));
   }
 

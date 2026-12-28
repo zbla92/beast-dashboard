@@ -8,12 +8,13 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { createSecrets, sessionOfPid, peerPids, ppidOf, targetOf, withLine, writeEnv, commandOf } = require('../lib/secrets');
+const { createKeptSecrets } = require('../lib/keptsecrets');
 const { main, parse } = require('../bin/bd-secret');
 
 const PASSWORD = 'pw-example-91c2';
 const VALUE = 'value-example-5d7e';
 const OWN = Object.values(os.networkInterfaces()).flat().find(i => i.family === 'IPv4' && !i.internal);
-const CARD = ['id', 'kind', 'session', 'name', 'file', 'note', 'command', 'cwd', 'at', 'expiresAt'];
+const CARD = ['id', 'kind', 'session', 'name', 'file', 'note', 'command', 'cwd', 'keep', 'at', 'expiresAt'];
 
 function tmpDir(t) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-secrets-')));
@@ -32,7 +33,9 @@ async function dash(t, folder, opts = {}, host = '127.0.0.1') {
   const peer = { pids: [4242] };
   const asked = [];
   const changes = { n: 0 };
+  const kept = createKeptSecrets(path.join(tmpDir(t), 'secrets.json'));
   const s = createSecrets({
+    kept,
     peerPids: async () => peer.pids,
     panes: async () => new Map([[100, 'chat-a'], [200, 'term-b']]),
     ppid: p => ({ 4242: 4000, 4000: 100, 5000: 200 })[p] || 1,
@@ -48,7 +51,7 @@ async function dash(t, folder, opts = {}, host = '127.0.0.1') {
   });
   t.after(() => { srv.closeAllConnections(); srv.close(); });
   await new Promise(r => srv.listen(0, host, r));
-  return { s, port: srv.address().port, peer, asked, changes };
+  return { s, port: srv.address().port, peer, asked, changes, kept };
 }
 
 function ask(port, body) {
@@ -240,7 +243,7 @@ test('a secret ask shows a card, the answer writes the file and the value is nev
   assert.match(id, /^[A-Za-z0-9_-]{16}$/);
   const [card] = d.s.pending();
   assert.deepEqual(Object.keys(card), CARD);
-  assert.deepEqual({ ...card, at: 0, expiresAt: 0 }, { id, kind: 'secret', session: 'chat-a', name: 'API_KEY', file: path.join(dir, '.env'), note: 'for the deploy', command: null, cwd: null, at: 0, expiresAt: 0 });
+  assert.deepEqual({ ...card, at: 0, expiresAt: 0 }, { id, kind: 'secret', session: 'chat-a', name: 'API_KEY', file: path.join(dir, '.env'), note: 'for the deploy', command: null, cwd: null, keep: true, at: 0, expiresAt: 0 });
   assert.equal(card.expiresAt - card.at, 10 * 60e3);
   assert.deepEqual(d.asked, [card]);
 
@@ -251,9 +254,9 @@ test('a secret ask shows a card, the answer writes the file and the value is nev
   assert.equal(bad.status, 400);
   assert.ok(!bad.text.includes(VALUE));
   const r = await post(d.port, `/api/secret/${id}/answer`, { value: VALUE });
-  assert.deepEqual(r.body, { ok: true, state: 'saved', file: path.join(dir, '.env') });
+  assert.deepEqual(r.body, { ok: true, state: 'saved', file: path.join(dir, '.env'), kept: true });
   await until(() => a.ended);
-  assert.deepEqual(a.events.at(-1), { state: 'saved', file: path.join(dir, '.env') });
+  assert.deepEqual(a.events.at(-1), { state: 'saved', file: path.join(dir, '.env'), kept: true });
   assert.ok(!a.text.includes(VALUE) && !r.text.includes(VALUE));
   assert.equal(fs.readFileSync(path.join(dir, '.env'), 'utf8'), `API_KEY=${VALUE}\n`);
   assert.deepEqual(d.s.pending(), []);
@@ -325,7 +328,7 @@ test('bug E1: a repeat ask for the same chat, name and file joins the open card 
   d.peer.pids = [];
   assert.equal((await post(d.port, `/api/secret/${a.events[0].id}/answer`, { value: VALUE })).status, 200);
   await until(() => a.ended && b.ended);
-  for (const x of [a, b]) assert.deepEqual(x.events.at(-1), { state: 'saved', file });
+  for (const x of [a, b]) assert.deepEqual(x.events.at(-1), { state: 'saved', file, kept: true });
   assert.ok(!a.text.includes(VALUE) && !b.text.includes(VALUE));
   assert.deepEqual(d.s.pending().map(p => p.name), ['OTHER']);
   assert.equal(fs.readFileSync(file, 'utf8'), `KEY=${VALUE}\n`);
@@ -660,7 +663,8 @@ test('a key caught in the message box is written like bd-secret does, only from 
   assert.equal(fs.existsSync(file), false);
   d.peer.pids = [];
   const r = await post(d.port, '/api/secret/save', { session: 'chat-a', items: KEYS });
-  assert.deepEqual(r.body, { ok: true, state: 'saved', file });
+  assert.deepEqual(r.body, { ok: true, state: 'saved', file, kept: true });
+  assert.equal(d.kept.get(dir, 'KEY'), VALUE);
   assert.equal(fs.readFileSync(file, 'utf8'), `KEY=${VALUE}\n`);
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
 });
@@ -722,4 +726,188 @@ test('a save with a bad name, value, chat or target is refused without the value
   fs.symlinkSync(path.join(dir, 'real'), path.join(dir, '.env'));
   assert.equal(await save({}), 400);
   assert.equal(fs.readFileSync(path.join(dir, 'real'), 'utf8'), '');
+});
+
+const inChat = d => { d.peer.pids = [4242]; };
+async function give(d, body, value) {
+  inChat(d);
+  const a = ask(d.port, { kind: 'secret', ...body });
+  await until(() => a.events.length);
+  const card = d.s.pending()[0];
+  assert.ok(card, a.text);
+  d.peer.pids = [];
+  const r = await post(d.port, `/api/secret/${card.id}/answer`, { value });
+  await until(() => a.ended);
+  inChat(d);
+  return { card, reply: r.body };
+}
+async function again(d, body) {
+  const a = ask(d.port, { kind: 'secret', ...body });
+  await until(() => a.ended || a.events.length);
+  return a;
+}
+
+test('a value given once is written again without a card, also into another file and after the first file is gone', async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir);
+  const first = path.join(dir, 'mailbox'), second = path.join(dir, '.env');
+  await give(d, { name: 'MAIL_PASSWORD', file: first, note: 'test mailbox' }, VALUE);
+  fs.rmSync(first);
+  for (const file of [first, second]) {
+    const a = await again(d, { name: 'MAIL_PASSWORD', file });
+    assert.deepEqual(a.events, [{ state: 'saved', file, held: 'kept' }]);
+    assert.ok(!a.text.includes(VALUE));
+    assert.equal(fs.readFileSync(file, 'utf8'), `MAIL_PASSWORD=${VALUE}\n`);
+  }
+  assert.deepEqual([d.s.pending(), d.asked.length], [[], 1]);
+});
+
+test('a refused value is asked for again with the reason, and the new one replaces it', async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir);
+  const file = path.join(dir, '.env');
+  await give(d, { name: 'KEY', file, note: 'the shop' }, 'old-value');
+  const { card } = await give(d, { name: 'KEY', file, note: 'the shop', rejected: '401 from the API' }, VALUE);
+  assert.equal(card.note, 'The saved value was rejected: 401 from the API. the shop');
+  assert.equal(d.kept.get(dir, 'KEY'), VALUE);
+  assert.equal(d.kept.list(dir)[0].names[0].note, 'the shop');
+});
+
+test('a value already in the file is used and kept, and a wrong one there gives way to the kept one', async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir);
+  const file = path.join(dir, '.env');
+  fs.writeFileSync(file, 'KEY=from-file\nCUT="first\nsecond"\n');
+  assert.deepEqual((await again(d, { name: 'KEY', file })).events, [{ state: 'saved', file, held: 'file' }]);
+  assert.equal(d.kept.get(dir, 'KEY'), 'from-file');
+  fs.writeFileSync(file, 'KEY=changeme\nCUT="first\nsecond"\n');
+  assert.equal((await again(d, { name: 'KEY', file, rejected: 'not a key' })).events[0].held, 'kept');
+  assert.match(fs.readFileSync(file, 'utf8'), /^KEY=from-file\n/);
+  const cut = await again(d, { name: 'CUT', file });
+  assert.equal(cut.events[0].state, 'pending');
+  cut.req.destroy();
+});
+
+test('--new asks although a value is kept, --once keeps nothing', async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir);
+  const file = path.join(dir, '.env');
+  await give(d, { name: 'KEY', file }, 'one');
+  await give(d, { name: 'KEY', file, new: true }, 'two');
+  assert.equal(d.kept.get(dir, 'KEY'), 'two');
+  const { card, reply } = await give(d, { name: 'CODE', file, once: true }, '123456');
+  assert.deepEqual([card.keep, reply.kept, d.kept.get(dir, 'CODE')], [false, false, null]);
+});
+
+test('a refused value with a space at its end leads to a card, and so does one taken from another project', async t => {
+  const top = tmpDir(t), dir = path.join(top, 'blog'), shop = path.join(top, 'shop');
+  for (const p of [dir, shop]) fs.mkdirSync(p);
+  const d = await dash(t, dir);
+  const file = path.join(dir, '.env');
+  const refused = async name => {
+    const a = await again(d, { name, file, rejected: '401' });
+    a.req.destroy();
+    return a.events[0].state;
+  };
+  await give(d, { name: 'KEY', file }, 'bad ');
+  assert.equal(await refused('KEY'), 'pending');
+  d.kept.keep(shop, [{ name: 'KEY', value: 'from-shop' }]);
+  assert.equal((await again(d, { name: 'KEY', file, from: 'shop' })).events[0].held, 'kept');
+  assert.equal(d.kept.get(dir, 'KEY'), 'from-shop');
+  assert.equal(await refused('KEY'), 'pending');
+  for (const more of [{ rejected: '401' }, { new: true }, { once: true }]) assert.equal((await again(d, { name: 'KEY', file, from: 'shop', ...more })).status, 400);
+});
+
+test('--once that joins an open card keeps nothing', async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir);
+  const file = path.join(dir, '.env');
+  const first = await again(d, { name: 'CODE', file });
+  const { card, reply } = await give(d, { name: 'CODE', file, once: true }, '123456');
+  assert.deepEqual([card.id, card.keep, reply.kept, d.kept.get(dir, 'CODE')], [first.events[0].id, false, false, null]);
+});
+
+test('a comment or a part of a longer value in the file is not taken for the value', async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir);
+  const file = path.join(dir, '.env');
+  fs.writeFileSync(file, 'EMPTY=   # put it here\nJSON="{\\"a\\":1,\n}"\n');
+  for (const name of ['EMPTY', 'JSON']) {
+    const a = await again(d, { name, file });
+    assert.equal(a.events[0].state, 'pending');
+    a.req.destroy();
+    assert.equal(d.kept.get(dir, name), null);
+  }
+});
+
+test('a bot cannot list or forget what is kept', async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir, { isBot: () => true });
+  d.kept.keep(dir, [{ name: 'KEY', value: VALUE }]);
+  for (const op of ['list', 'forget']) assert.equal((await post(d.port, `/api/secret/${op}`, { name: 'KEY' })).status, 409);
+  assert.equal(d.kept.get(dir, 'KEY'), VALUE);
+});
+
+test('worktrees share the values of their repo, another project gets them only by name', async t => {
+  const top = tmpDir(t);
+  const repo = path.join(top, 'shop'), tree = path.join(top, 'shop-fix'), other = path.join(top, 'blog');
+  for (const p of [repo, other]) { fs.mkdirSync(p); spawnSync('git', ['init', '-q', p]); }
+  spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'x']);
+  spawnSync('git', ['-C', repo, 'worktree', 'add', '-q', tree]);
+  const at = { cwd: repo };
+  const d = await dash(t, repo, { sessionOf: () => ({ cwd: at.cwd }) });
+  await give(d, { name: 'KEY', file: path.join(repo, '.env') }, VALUE);
+  at.cwd = tree;
+  assert.equal((await again(d, { name: 'KEY', file: path.join(tree, '.env') })).events[0].held, 'kept');
+  at.cwd = other;
+  const file = path.join(other, '.env');
+  const own = await again(d, { name: 'KEY', file });
+  assert.equal(own.events[0].state, 'pending');
+  own.req.destroy();
+  assert.equal((await again(d, { name: 'KEY', file, from: 'nope' })).status, 404);
+  assert.equal((await again(d, { name: 'KEY', file, from: 'shop' })).events[0].held, 'kept');
+  assert.equal(d.kept.get(other, 'KEY'), VALUE);
+});
+
+test('the list holds names only, forget drops one, and both need a chat', async t => {
+  const dir = tmpDir(t);
+  const d = await dash(t, dir);
+  await give(d, { name: 'KEY', file: path.join(dir, '.env'), note: 'n' }, VALUE);
+  const r = await post(d.port, '/api/secret/list', {});
+  assert.ok(!r.text.includes(VALUE));
+  assert.deepEqual(r.body.projects.map(p => [p.project, p.here, p.names[0].name, p.names[0].note]), [[dir, true, 'KEY', 'n']]);
+  d.peer.pids = [];
+  for (const op of ['list', 'forget']) assert.equal((await post(d.port, `/api/secret/${op}`, { name: 'KEY' })).status, 403);
+  inChat(d);
+  assert.deepEqual((await post(d.port, '/api/secret/forget', { name: 'KEY' })).body, { ok: true, forgot: true });
+  assert.deepEqual((await post(d.port, '/api/secret/forget', { name: 'KEY' })).body, { ok: true, forgot: false });
+  assert.equal(d.kept.get(dir, 'KEY'), null);
+});
+
+test('the store is private, and a broken one is left as it is while the card still works', async t => {
+  const dir = tmpDir(t), store = path.join(tmpDir(t), 'deep', 'secrets.json');
+  const kept = createKeptSecrets(store);
+  kept.keep(dir, [{ name: 'KEY', value: VALUE }]);
+  assert.equal(fs.statSync(store).mode & 0o777, 0o600);
+  fs.writeFileSync(store, '{broken');
+  const d = await dash(t, dir, { kept });
+  const { reply } = await give(d, { name: 'KEY', file: path.join(dir, '.env') }, VALUE);
+  assert.equal(reply.kept, false);
+  assert.equal(fs.readFileSync(store, 'utf8'), '{broken');
+});
+
+test('bd-secret says where the value came from, lists and forgets', async t => {
+  const o = io();
+  assert.equal(await main(['K', '--rejected', '401'], envOf(await fakeStream(t, 200, [{ state: 'saved', file: '/work/repo/.env', held: 'kept' }])), o, 'bd-secret'), 0);
+  assert.match(o.outs[0], /^saved K to \/work\/repo\/\.env \(the user gave it earlier\).*--rejected/);
+  const l = await fakeStream(t, 201, { ok: true, projects: [{ project: '/p', here: true, names: [{ name: 'K', note: 'why' }] }] });
+  const lo = io();
+  assert.equal(await main(['--list'], envOf(l), lo, 'bd-secret'), 0);
+  assert.deepEqual([l.seen[0].url, lo.outs], ['/api/secret/list', ['/p (this project)\n  K  why']]);
+  const f = await fakeStream(t, 201, { ok: true, forgot: true });
+  const fo = io();
+  assert.equal(await main(['--forget', 'K'], envOf(f), fo, 'bd-secret'), 0);
+  assert.deepEqual([f.seen[0].body, fo.outs], [{ name: 'K' }, ['forgot K']]);
+  for (const args of [['--list', 'K'], ['--forget', 'K', 'L'], ['K', '--new', '--from', 'shop']]) assert.equal(await main(args, envOf(f), io(), 'bd-secret'), 2);
+  assert.equal(await main(['--list'], envOf(await fakeStream(t, 403, { ok: false, error: 'no' })), io(), 'bd-secret'), 1);
 });

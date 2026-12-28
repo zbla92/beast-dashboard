@@ -3,7 +3,8 @@
 An agent sometimes needs an API key or a root command. Asking for it in the chat puts the value in the transcript,
 where every later turn, every summary and every subagent can read it. `bd-secret` and `bd-sudo` ask you on a card in
 the dashboard instead. The value goes from your browser to the server and from there into a file or to `sudo`, and
-never into the conversation.
+never into the conversation. A key you gave once is kept for the project, so no chat asks for it again
+([Kept values](#kept-values)).
 
 ```bash
 bd-secret STRIPE_KEY --note "for the payment tests"           # writes STRIPE_KEY=... into ./.env
@@ -23,6 +24,29 @@ as in any chat.
 
 This page is the contract between the server (`lib/secrets.js`, the routes in `server.js`), the two commands and
 the card in the UI. Change it only on purpose, and all of them together.
+
+## Kept values
+
+A value saved on a card, or from the message box, is also kept in `~/.beast/secrets.json` (mode 0600, plain text, in no
+repo; `BD_SECRETS_FILE` overrides the path). It is kept per project: the main checkout of the chat's repo, so all its
+worktrees and folders share it; without a repo, or with worktrees of a bare repo, the chat's folder. The next `bd-secret NAME` in that project writes it
+into the asked file at once, without a card. A sudo password and a bot's credentials are not kept there.
+
+| the agent runs | what happens |
+|---|---|
+| `bd-secret NAME` | a value in the target file stays and is used (and is kept when none is kept yet); else the kept one is written; else a card |
+| `--rejected "<what failed>"` | a card that shows the reason. When the file holds another value than the kept one, the kept one is written instead |
+| `--new` | a card always: you announced a new value |
+| `--once` | a card always, and nothing is kept: a one-time code, or a value you do not want kept |
+| `--from <project>` | the value kept for another project (folder name or full path) is written, and kept for this one too |
+| `--list` | the kept names, notes and projects, never values |
+| `--forget NAME` | drops the kept value of this project; files that hold it stay |
+
+Only one of these flags fits in a call. `--once` that joins an open card turns keeping off for that card.
+
+Every chat in a project can read what is kept for it, and `--from` reaches the other projects: like any `.env`, the
+file is open to every process of your user. When the file is not valid JSON it is left alone, cards work as before and
+nothing more is kept until you fix or remove it.
 
 ## Who may ask
 
@@ -49,7 +73,8 @@ caller.
 
 ## Where it lives
 
-Pending asks live in the server's memory only: never in `state/`, never on disk. A restart drops them; the
+Pending asks live in the server's memory only: never in `state/`, never on disk. An answered value goes to the target
+file and to the kept values. A restart drops them; the
 waiting commands see the connection close and exit 1.
 
 ## CLI side
@@ -59,11 +84,11 @@ waiting commands see the connection close and exit 1.
 
 | kind | fields |
 |---|---|
-| `secret` | `name` (env var name: `^[A-Za-z_][A-Za-z0-9_]{0,127}$`), `file` (absolute path), `note` (optional, up to 500 characters) |
+| `secret` | `name` (env var name: `^[A-Za-z_][A-Za-z0-9_]{0,127}$`), `file` (absolute path), `note` (optional, up to 500 characters); optional `rejected` (text), `new`, `once` (`true`), `from` (text), see [Kept values](#kept-values) |
 | `sudo` | `argv` (1-64 strings, each up to 4096 characters, no NUL), `cwd` (absolute; the chat's folder when it is not a directory), `note` (optional) |
 
 A refused ask gets plain JSON with a status code and creates no card: 400 bad input, 403 caller not in a chat,
-404 unknown route, 405 not POST. `{ "ok": false, "error": "<text>" }`.
+404 unknown route or nothing kept for `from`, 405 not POST. `{ "ok": false, "error": "<text>" }`.
 
 An accepted ask gets `200`, `content-type: application/x-ndjson`, and the connection stays open. One JSON object per
 line:
@@ -71,7 +96,8 @@ line:
 | line | when |
 |---|---|
 | `{"state":"pending","id":"<id>"}` | first, right away: the card is shown |
-| `{"state":"saved","file":"<abs path>"}` | secret written (last line) |
+| `{"state":"saved","file":"<abs path>","kept":true}` | secret written (last line); `kept` is `false` with `--once` or when it could not be kept |
+| `{"state":"saved","file":"<abs path>","held":"kept"}` | no card: the kept value was written, or with `"file"` the file had one already (first and last line) |
 | `{"state":"running"}` | sudo: the password was typed, the command starts |
 | `{"out":"<text>"}` / `{"err":"<text>"}` | sudo: the command's stdout / stderr as it comes |
 | `{"state":"exit","code":<int or null>,"signal":"<name or null>"}` | sudo: the command ended (last line) |
@@ -92,6 +118,10 @@ the first one. A retried or backgrounded `bd-secret` therefore never leaves a se
 If a command goes away (Ctrl-C, Bash timeout) while the card waits, the card stays for the others that wait on it
 and is removed when the last one is gone. If they all go away while sudo runs, the server sends `SIGTERM` to `sudo`,
 which passes it on to the command (the server cannot signal a root process itself).
+
+`POST /api/secret/list` with `{}` answers `{"ok":true,"projects":[{"project","here","names":[{"name","note","at"}]}]}`,
+`POST /api/secret/forget` with `{ "name": "NAME" }` answers `{"ok":true,"forgot":true}`. Both only from a chat, checked as
+an ask, and not from a bot (409).
 
 ### Exit codes
 
@@ -123,6 +153,7 @@ which passes it on to the command (the server cannot signal a root process itsel
   "note": "for the payment tests",
   "command": null,
   "cwd": null,
+  "keep": true,
   "at": 1765207800000,
   "expiresAt": 1765208400000
 }
@@ -138,6 +169,7 @@ which passes it on to the command (the server cannot signal a root process itsel
 | `note` | the agent's reason or `null` | same |
 | `command` | `null` | the command, shell-quoted for display; an argument with a line break, another control character or a bidi mark is shown as bash `$'…'` with escapes (`\n`, `\t`, `\x1b`, `\u202e`), so the text is one line and reads as what runs |
 | `cwd` | `null` | where it runs |
+| `keep` | the value will be kept for the project | `false` |
 | `at`, `expiresAt` | ms since epoch; `expiresAt` = `at` + 10 minutes | same |
 
 A card leaves the list the moment it is answered, declined, timed out or every command waiting on it went away. A
@@ -163,7 +195,7 @@ Both are same-origin `POST`s with a JSON body; the guards in `server.js` (Host a
 
 | status | body | |
 |---|---|---|
-| 200 | `{"ok":true,"state":"saved","file":"<abs path>"}` | secret written |
+| 200 | `{"ok":true,"state":"saved","file":"<abs path>","kept":true}` | secret written |
 | 200 | `{"ok":true,"state":"running"}` | sudo started |
 | 400 | `{"ok":false,"error":"..."}` | bad body, empty value, a newline or NUL in it, too long (secret 64 KiB, password 1 KiB) |
 | 403 | `{"ok":false,"error":"..."}` | the request comes from a process inside a dashboard session: agents can't answer cards. The check (the same `ss` and parent walk as for an ask) runs for every connection from one of the host's own addresses: loopback, and every address of its network interfaces, so going through the LAN or tailnet address doesn't skip it. When `ss` fails for such a connection the answer is refused too |
@@ -192,7 +224,7 @@ double quotes with `\n` for its line breaks.
 
 | status | body | |
 |---|---|---|
-| 200 | `{"ok":true,"state":"saved","file":"<abs path>"}` | all written |
+| 200 | `{"ok":true,"state":"saved","file":"<abs path>","kept":true}` | all written |
 | 200 | `{"ok":false,"exists":["NAME"]}` | these names hold another value and are not in `replace`; nothing is written |
 | 400 | `{"ok":false,"error":"..."}` | bad name or value, the same name twice, `.env` is a symlink |
 | 403 | `{"ok":false,"error":"..."}` | the request comes from a process inside a dashboard session, checked as for an answer |

@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const sp = require('../lib/specialists');
+const { storeFile } = require('../lib/keptsecrets');
 
 function tmpRoot(t) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-specialists-')));
@@ -366,6 +367,7 @@ test('CLAUDE.local.md is denied to Edit, Write and NotebookEdit in the own chat 
   for (const kind of ['chat', 'call']) {
     const deny = JSON.parse(fs.readFileSync(sp.botSettings(p, kind), 'utf8')).permissions.deny;
     for (const tool of ['Edit', 'Write', 'NotebookEdit']) assert.ok(deny.includes(`${tool}(/${p.dir}/CLAUDE.local.md)`), `${kind} ${tool}`);
+    assert.ok(deny.includes(`Read(/${storeFile()})`));
     assert.ok(!deny.includes(`Read(/${p.dir}/CLAUDE.local.md)`));
   }
 });
