@@ -1,0 +1,36 @@
+name: Release to Slack
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the release to announce, such as v4.18.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          set -euo pipefail
+          release=$(gh release view "$TAG" --json body,url)
+          notes=$(jq -r .body <<<"$release" | tr -d '\r' | sed -E \
+            -e 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g' \
+            -e 's/\[([^]]+)\]\(([^)]+)\)/<\2|\1>/g' \
+            -e 's/^#+ +(.*)$/**\1**/' \
+            -e 's/^( *)[-*] /\1• /' \
+            -e 's/\*\*([^*]+)\*\*/\x01\1\x01/g; s/\*([^*]+)\*/_\1_/g; s/\x01/*/g')
+          jq -n --arg version "${TAG#v}" --arg notes "$notes" --arg url "$(jq -r .url <<<"$release")" \
+            '{text: "*Beast Code \($version) is out*\n\n\($notes)\n\n<\($url)|Release on GitHub>", unfurl_links: false}' |
+            curl -fsS --retry 3 -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK_URL"
