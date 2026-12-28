@@ -33,7 +33,7 @@ FEAT.help = (() => {
   }
 
   window.addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || (!POP.box && !LAYER.el)) return;
+    if (e.key !== 'Escape' || (!POP.box && !LAYER.el) || FEAT.pair?.panelOpen()) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (POP.box) closeTipFocus(); else closeLayer();

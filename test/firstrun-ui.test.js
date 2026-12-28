@@ -21,7 +21,7 @@ const settle = () => new Promise(r => setImmediate(r));
 function build({ run = { chat: false, phone: false, suggest: '/h/dev' }, auth = {}, issue = 'missing', phone = false, https = false, tsIp = '100.1.1.1', projects = [], fail = null, answer } = {}) {
   const box = node('section', {}, []), calls = [], opened = [], toasts = [], body = new Set();
   const sandbox = {
-    FEAT: { auth: { open: a => opened.push('auth:' + a) } }, IS_PHONE: phone, matchMedia: () => ({ matches: phone }),
+    FEAT: { auth: { open: a => opened.push('auth:' + a) }, pair: { getApp: () => opened.push('app') } }, IS_PHONE: phone, matchMedia: () => ({ matches: phone }),
     S: { host: { firstRun: run, home: '/h', devRoot: '/h/dev', devRootIssue: issue, tsIp }, settings: { port: 1234 }, projects, claude: { auth } },
     location: https ? { protocol: 'https:', origin: 'https://box.example' } : { protocol: 'http:', origin: 'http://localhost:1234' },
     document: { body: { classList: { toggle: (c, on) => on ? body.add(c) : body.delete(c) } } },
@@ -118,6 +118,8 @@ test('a folder that exists is ticked, then the chat, then the phone with its add
   u.S.host.firstRun = { ...u.S.host.firstRun, chat: true };
   u.f.onState();
   assert.match(u.open()[0], /http:\/\/100\.1\.1\.1:1234.*enable-https/);
+  u.button('Get the iPhone app').attrs.onclick({});
+  assert.strictEqual(u.opened.at(-1), 'app');
 });
 
 test('the phone step uses the https address, and says so when Tailscale is off', () => {

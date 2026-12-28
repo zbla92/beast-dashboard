@@ -1156,6 +1156,7 @@ async function pairApi(req, res, parts, device) {
   if (route === 'POST ') {
     const r = pairing.pair(b || {}, req); if (!r.ok) return json(res, r.status, { ok: false, error: r.error });
     eventlog.log('device-paired', { id: r.id });
+    if (b.kind === 'app') await firstRun.mark('phone');
     if (b.kind === 'tool') return json(res, 200, { ok: true, id: r.id, token: r.token });
     res.setHeader('set-cookie', cookieOf(req, r.token));
     return json(res, 200, { ok: true, id: r.id });

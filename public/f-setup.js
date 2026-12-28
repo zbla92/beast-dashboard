@@ -206,8 +206,9 @@ FEAT.setup = (() => {
 
   const whatsNew = HELP_LIVE['whats-new'];
   HELP_LIVE['whats-new'] = async body => {
+    const app = $('.pr-offer-slot', body) || body.appendChild(h('div', { class: 'pr-offer-slot' }));
     slot(body, 'su-scan-slot', scanView);
-    await Promise.all([whatsNew(body), load()]);
+    await Promise.all([FEAT.pair.offer(app), whatsNew(body), load()]);
   };
 
   const blocked = () => LINKED || document.body.classList.contains('recording') || Object.values(OVERLAY_OPEN).some(isOpen => isOpen());

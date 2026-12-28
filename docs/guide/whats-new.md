@@ -2,6 +2,10 @@
 
 ## Next
 
+- **There is an iPhone app.** It shows your chats, plans and machine, and you can answer, send photos and start chats from
+  it. The setup, this window and **Settings → Connection → Connect a phone** now have the TestFlight link as a QR code, and
+  one press later the code that connects the phone. This window offers it only while no phone with the app is paired.
+  Android is not open to everyone yet ([The phone app](access.md#the-phone-app)).
 - **Connecting a phone is one QR code.** **Settings → Connection → Connect a phone → Show QR code**, scan it, done. It no
   longer disappears once some other device is paired, for example a phone whose app you deleted, and the limit of 30
   devices is gone. Below it are only the paired devices, each with **Remove**, which now works from any computer that can

@@ -75,7 +75,8 @@ FEAT.firstrun = (() => {
       body: () => url
         ? [say('Install Tailscale on the phone, sign in with the account this server uses, then open this address there:'), code(url),
           location.protocol === 'https:' ? null : say('For notifications on the phone, run ', h('code', null, './bin/enable-https.sh'), ' on the server first and open the https address it prints instead.'),
-          say('This step ticks itself when the phone opens the page.')]
+          say('This step ticks itself when the phone opens the page or connects in the app.'),
+          h('div', { class: 'fr-row' }, button('Get the iPhone app', e => FEAT.pair.getApp(e.currentTarget)))]
         : [say('Your phone reaches this server through Tailscale, and Tailscale is not running here. Install it on the server and on the phone, and the address to open shows up here.')],
     };
   }

@@ -45,7 +45,7 @@ the dashboard.
 
 To let in only paired devices, run `bin/bd-pair list` in the dashboard's folder on the machine to see who is not paired
 and would stop working, then `bin/bd-pair on`. A computer that is not paired then gets a page that asks for a code: take
-it from **Show QR code** on a paired device or from `bin/bd-pair`.
+it from **Show QR code** on a paired device or from `bin/bd-pair`. For the phone app see [The phone app](#the-phone-app).
 
 | State | What happens |
 |---|---|
@@ -97,7 +97,7 @@ you one for free:
    `https://<server>.<tailnet>.ts.net/` is the dashboard. Tailnet-only; nothing is published to the internet.
 3. Open the HTTPS URL on the phone and laptop → ⚙ **Settings → Notifications → Push → Enable**.
 
-Plain `http://<ip>:8787` keeps working; only push and the installable app need HTTPS.
+Plain `http://<ip>:8787` keeps working; only push, the installable page and [the phone app](#the-phone-app) need HTTPS.
 
 On iPhone, add the page to the Home Screen (Share → Add to Home Screen): you get a full-screen
 app and notifications. The dark launch picture is taken when the app is added: if yours still starts white, remove it from
@@ -105,11 +105,53 @@ the Home Screen and add it again.
 
 <p align="center"><img src="../screenshots/phone-home.png" width="320" alt="Mission Control on the phone"></p>
 
-## The iPhone app and Apple notifications
+## The phone app
 
-The iPhone app shows this same dashboard over your tailnet. It is built from its own project, on a Mac, and is not
-part of this repository. Web push does not work inside it, so its notifications go through Apple (APNs), and nothing
-is sent that way until the server has an Apple push key:
+Beast is a native app for iPhone (iOS 17 and up) and Android (8 and up) that talks to your own dashboard. It has an
+overview of the machine and your plans, the list of chats and the chats themselves: reading, sending, queueing and
+stopping, photos and files, dictation, answering permission requests and questions, side chats and starting a new chat.
+Code, analytics, bots and the dashboard's settings stay on the web page, and the app has a button that opens it.
+
+The app is built from its own project and is not part of this repository. It is still in testing:
+
+- **iPhone:** open <https://testflight.apple.com/join/wHmVn8dr> on the phone. It installs through TestFlight, Apple's app
+  for test versions, and anyone with the link can join. **Settings → Connection → Connect a phone → Show QR code → No app
+  yet? Get it** shows the link as a QR code.
+- **Android:** only invited testers can install it from Google Play for now.
+
+It needs two things first, both described above: **Tailscale** on the server and on the phone, and the **HTTPS
+address** ([how to turn it on](#https-push-notifications-and-the-phone)). The app does not connect to a plain
+`http://` address.
+
+1. On a paired device, or on your computer while nothing is paired yet, open ⚙ **Settings → Connection → Connect a
+   phone → Show QR code**.
+2. Scan the QR code with the phone's camera. The app opens with the address and the code filled in; tap **Connect**.
+   Or open the app and type the HTTPS address and the code yourself.
+
+The phone is now one of your [paired devices](#paired-devices). The web page that the app opens in the phone's browser
+counts as another one, so with refusing turned on it asks for its own code. If you used the earlier iPhone app, the one
+that showed the web page, pair the phone once more in this one.
+
+### Removing a phone
+
+**Disconnect** in the app's settings turns its notifications off, deletes the saved chats and the key from the phone
+and removes the phone from the list of paired devices. Without a connection to the server the entry stays: remove it in
+⚙ **Settings → Connection**, with **Remove** next to the phone. For a lost phone do the same, and check that refusing is
+on.
+
+### Android notifications
+
+Allow notifications when the app asks. The server needs no setup and no Google project: the app uses web push, which
+goes through Google, so the phone needs Google Play services. Google sees which phone gets a notification, when and how
+big it is, but not the text, which is encrypted for the app. You can allow or deny a permission request, or reply,
+from the notification once the phone is unlocked. If Chrome on the same phone also has web push on for the dashboard,
+turn that off there, or every notification comes twice.
+
+### The iPhone app and Apple notifications
+
+Notifications on the iPhone go through Apple (APNs), and nothing is sent that way until the server has an Apple push
+key. The key must belong to the Apple team that the app was built under, so for notifications on your own server,
+build the app under your own team:
 
 1. In your Apple Developer account, create a key for Apple Push Notifications and download the `.p8` file.
 2. Put these in `state/apns.env`, readable only by you (mode `0600`):
@@ -126,8 +168,7 @@ the notifications of one chat, and the generic text *Beast Code · Open the app*
 title and text and the commands. The server encrypts them with a key made on the phone. The hash is made from the chat's
 id, so somebody who guesses that id can check the guess.
 
-With [paired devices](#paired-devices) on, the app needs a version that sends its key with the answers you give from a
-notification or the Live Activity. An older one still pairs and shows the dashboard, but those answers are refused.
+You can allow or deny a permission request, or reply, from the notification once the phone is unlocked.
 
 If the same phone also has web push on for the Home Screen page, every notification comes twice. Open that page →
 ⚙ Settings → **Push → Disable**.

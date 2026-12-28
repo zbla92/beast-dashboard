@@ -16,7 +16,7 @@ const phone = { id: 'p1', label: 'iPhone · app', kind: 'app', addedAt: NOW, see
 const laptop = { id: 'l1', label: 'Mac · Chrome', kind: 'web', addedAt: NOW, seenAt: NOW, push: false };
 const caller = { who: 'curl', ip: '100.64.0.9', count: 3, last: NOW };
 
-const boot = ({ answers = {}, sub = null, yes = true, at = 'http://127.0.0.1:8787' } = {}) => {
+const boot = ({ answers = {}, sub = null, yes = true, at = 'http://127.0.0.1:8787', hand = false } = {}) => {
   const calls = [], shown = [], asked = [], toasts = [], timers = [], drawn = [], copied = [], ticks = new Map(), done = { reloads: 0, cleared: 0 }, clock = { t: NOW };
   const store = Object.defineProperty({ 'bd.draft.a': 'half a message', 'bd.theme': 'x' }, 'removeItem', { value: k => { delete store[k]; } });
   const el = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat().filter(k => k != null), value: '', disabled: false, textContent: '', focus() { done.focused = this; }, select() {}, remove() { shown.splice(shown.indexOf(this), 1); },
@@ -31,13 +31,14 @@ const boot = ({ answers = {}, sub = null, yes = true, at = 'http://127.0.0.1:878
     pushStatus: async () => sub, clearDevice: async () => { done.cleared++; },
     toast: (m, kind) => toasts.push([m, kind]), confirm: m => { asked.push(m); return yes; },
     setTimeout: (f, ms) => timers.push({ f, ms }), location: Object.assign(new URL(at), { reload: () => { done.reloads++; } }),
+    IS_PHONE: hand, matchMedia: () => ({ matches: hand }),
     setInterval: f => { ticks.set(ticks.size + 1, f); return ticks.size; }, clearInterval: id => { if (ticks.has(id)) ticks.set(id, null); },
   };
   vm.runInNewContext(src, ctx);
   const row = (label, hint, control, cls) => el('div', { class: 'sr ' + (cls || '') }, el('b', null, label), el('small', { class: 'sr-h' }, hint), control);
   const open = async () => { shown.push(...ctx.FEAT.pair.rows(row)); await settle(); return shown; };
   const pass = async ms => { clock.t += ms; for (const f of ticks.values()) f?.(); await settle(); };
-  return { store, pair: ctx.FEAT.pair, calls, shown, asked, toasts, timers, drawn, copied, ticks, pass, done, open, answers, look:async () => { done.look(); await settle(); } };
+  return { store, pair: ctx.FEAT.pair, slot: () => el('div'), calls, shown, asked, toasts, timers, drawn, copied, ticks, pass, done, open, answers, look:async () => { done.look(); await settle(); } };
 };
 const plain = x => JSON.parse(JSON.stringify(x));
 const button = (nodes, label) => nodes.flatMap(n => findAll(n, k => k.tag === 'button' && textOf(k) === label))[0];
@@ -204,4 +205,53 @@ test('with other devices paired, a computer that is not still shows the QR code'
   const opener = button(p.shown, 'Show QR code');
   opener.attrs.onclick({ currentTarget: opener }); await settle();
   assert.deepStrictEqual(p.drawn, [LINK]);
+});
+
+const STORE = 'https://testflight.apple.com/join/wHmVn8dr';
+
+test('without the app the panel shows the TestFlight link and lets go of the code, then makes a new one', async () => {
+  const p = await showing({ at: HTTPS });
+  button([p.panel], 'No app yet? Get it').attrs.onclick();
+  assert.deepStrictEqual(p.drawn, [LINK, STORE]);
+  assert.ok(p.text().includes(STORE) && !p.text().includes('ABCD-2345'));
+  const asked = p.calls.length;
+  await p.pass(301e3);
+  assert.deepStrictEqual([p.calls.length, p.text().includes('expired')], [asked, false]);
+  await button([p.panel], 'I have the app, connect it').attrs.onclick();
+  assert.deepStrictEqual(p.drawn, [LINK, STORE, LINK]);
+});
+
+test('on the phone itself links take the place of the QR codes', async () => {
+  const p = await showing({ at: HTTPS, hand: true });
+  const links = () => findAll(p.panel, n => n.tag === 'a').map(n => [textOf(n), n.attrs.href]);
+  assert.deepStrictEqual(plain(links()), [['Open in the app', LINK]]);
+  button([p.panel], 'No app yet? Get it').attrs.onclick();
+  assert.deepStrictEqual(plain(links()), [['Open TestFlight', STORE]]);
+  assert.strictEqual((await showing({ hand: true })).text().includes('Open in the app'), false, 'no address, no link');
+});
+
+test('the app is offered only while no phone with the app is paired', async () => {
+  for (const [answer, offered] of [[devices(), false], [devices({ devices: [laptop] }), true], [devices({ devices: [] }), true], [new Error('down'), false]]) {
+    const p = boot({ at: HTTPS, answers: { 'pair/devices': answer, 'pair/code': made() } });
+    const slot = p.slot();
+    await p.pair.offer(slot);
+    assert.strictEqual(!!button([slot], 'Get the app'), offered);
+  }
+});
+
+test('Get the app opens on the link, and the offer goes away once the phone is paired', async () => {
+  const p = boot({ at: HTTPS, answers: { 'pair/devices': devices({ devices: [laptop], codeUntil: NOW + 300e3 }), 'pair/code': made() } });
+  const slot = p.slot();
+  await p.pair.offer(slot);
+  const get = button([slot], 'Get the app');
+  get.attrs.onclick({ currentTarget: get });
+  assert.deepStrictEqual([p.drawn, p.calls.filter(c => c[0] === 'pair/code').length], [[STORE], 0]);
+  assert.strictEqual(p.pair.panelOpen(), true);
+  await button([p.shown.at(-1)], 'I have the app, connect it').attrs.onclick();
+  p.answers['pair/devices'] = devices({ codeUntil: null });
+  await p.pass(1000);
+  assert.ok(textOf(p.shown.at(-1)).includes('iPhone · app is paired'));
+  assert.strictEqual(slot.kids.length, 0);
+  p.done.key({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.strictEqual(p.pair.panelOpen(), false);
 });

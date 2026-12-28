@@ -21,6 +21,11 @@
 .pr-type { width: 100%; }
 .pr-type summary { color: var(--muted); font-size: var(--fs-sm); text-align: center; cursor: pointer; }
 .pr-type .pr-copy { margin-top: var(--sp-3); }
+.pr-body a.btn { text-decoration: none; }
+.pr-offer { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-4); padding: 12px 14px; border: 1px solid var(--card-edge); border-radius: var(--r-lg); }
+.pr-offer > svg, .pr-offer .btn { flex: none; }
+.pr-offer-t { display: flex; flex: 1; flex-direction: column; min-width: 0; font-size: var(--fs-md); }
+.pr-offer-t span { color: var(--muted); font-size: var(--fs-sm); }
 @media (max-width: 900px) {
   .modal .box.pr-panel { width: 100vw; }
   .pr-body .btn { min-height: 44px; }

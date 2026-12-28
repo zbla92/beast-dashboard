@@ -59,7 +59,7 @@ const boot = (data, calls, page = {}) => {
   const body = { classList: { contains: c => c === 'recording' && !!page.recording } };
   const document = { body, createElement: t => new El(t), createTextNode: s => String(s) };
   const ctx = vm.createContext({
-    document, HELP_LIVE, FEAT: { help: { open: (id, onClose) => opened.push({ id, onClose }) } }, S: { setupScan: null, host: page.host },
+    document, HELP_LIVE, FEAT: { help: { open: (id, onClose) => opened.push({ id, onClose }) }, pair: { offer: async el => { el.offered = true; } } }, S: { setupScan: null, host: page.host },
     location: { search: page.search || '' }, OVERLAY_OPEN: { modal: () => !!page.modal, palette: () => false },
     $: (sel, el) => (el ? el.find(sel.slice(1))[0] : page.switches?.[sel]) || null, ico: () => new El('svg'), settingsModal: id => sections.push(id),
     toast: (msg, kind) => toasts.push([msg, kind]),
@@ -293,13 +293,14 @@ test('showing the page again reuses its containers', async () => {
   assert.equal(body.find('su-scanbox').length, 1);
 });
 
-test('What\'s new gets the scan block before its own list, once', async () => {
+test('What\'s new gets the phone app and the scan block before its own list, once', async () => {
   const calls = [];
   const env = boot({ current: setupData() }, calls);
   const body = new El('div');
   await env.HELP_LIVE['whats-new'](body);
   await env.HELP_LIVE['whats-new'](body);
-  assert.deepStrictEqual(body.children.map(c => c.className), ['su-scan-slot', 'hp-wn']);
+  assert.deepStrictEqual(body.children.map(c => c.className), ['pr-offer-slot', 'su-scan-slot', 'hp-wn']);
+  assert.ok(body.children[0].offered);
   assert.equal(body.find('su-scanbox').length, 1);
 });
 
