@@ -1174,14 +1174,12 @@
     const filesWin = !phone && !preview && filesOn();
     if (filesWin && isOpen(name, !!own)) { OPEN[name] = false; persistOpen(); }
     const open = panelOpen(name, own, list, phone);
-    const bar = $('#term-bar');
-    if (bar && !phone) main.style.setProperty('--fp2-top', (bar.offsetTop + bar.offsetHeight) + 'px');
     const current = preview || shown;
     const dm = current && DET[current.id] ? DET[current.id].mtime : 0;
     const sig = JSON.stringify([name, own, list, names, shown && shown.id, preview && preview.id, APV.restored, dm, current && STALE.has(current.id), open, phone, EXP, current && isLive(targetOf(current))]);
     if (sig === ST.sig && !force) return;
     ST.sig = sig;
-    main.classList.toggle('fp2-open', open && !phone);
+    if (main.classList.contains('fp2-open') !== (open && !phone)) FEAT.pane.glide(() => main.classList.toggle('fp2-open'));
     const old = document.getElementById('fp2-panel');
     if (!open) { remove('fp2-scrim'); slideOut(old); return; }
     PV.ctx = { own, list, names, shown, preview };

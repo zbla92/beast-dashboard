@@ -15,7 +15,7 @@ FEAT.side = (() => {
   const sideOf = parent => ((S.runtime && S.runtime.sides) || {})[parent] || null;
   const persist = () => { try { localStorage.setItem(SHOWN_KEY, JSON.stringify(SHOWN)); } catch {} };
   const answerText = turn => (turn.steps || []).filter(st => st.k === 'text').map(st => st.text).join('\n\n');
-  const panelEl = () => document.getElementById('side-panel');
+  const panelEl = () => $('#side-panel:not(.leaving)');
 
   function closeStream() {
     if (ST.es) ST.es.close();
@@ -214,11 +214,11 @@ FEAT.side = (() => {
     return panel;
   }
 
-  function teardown() {
+  function teardown(slide) {
     const el = panelEl();
-    if (el) el.remove();
+    if (el && slide) { el.classList.add('leaving'); setTimeout(() => el.remove(), 240); } else if (el) el.remove();
     const main = $('.termmain');
-    if (main) main.classList.remove('side-open');
+    if (main && main.classList.contains('side-open')) FEAT.pane.glide(() => main.classList.remove('side-open'));
     closeStream();
     Object.assign(ST, { parent: null, view: null, composer: null, pop: null, sig: '' });
   }
@@ -227,7 +227,7 @@ FEAT.side = (() => {
     const main = $('.termmain');
     const parent = TERM.active;
     const wanted = !!(main && TERM.open && parent && chatMode(parent) && SHOWN[parent]);
-    if (!wanted) { if (panelEl()) teardown(); return; }
+    if (!wanted) { if (panelEl()) teardown(TERM.open && ST.parent === parent); return; }
     const side = sideOf(parent);
     if (ST.queued && side) { const text = ST.queued; ST.queued = ''; api('send', { session: side.name, text }).catch(e => { ST.asked = ''; toast(e.message, 'err'); paint(); }); }
     const phone = isPhone();
@@ -241,11 +241,9 @@ FEAT.side = (() => {
     if (!old || old.classList.contains('sheet') !== phone) {
       if (old) old.remove();
       const el = build();
-      if (phone) document.body.append(el); else main.append(el);
+      if (phone) document.body.append(el); else FEAT.pane.glide(() => { main.append(el); main.classList.add('side-open'); });
     }
-    const bar = $('#term-bar');
-    if (bar && !phone) main.style.setProperty('--side-top', (bar.offsetTop + bar.offsetHeight) + 'px');
-    main.classList.toggle('side-open', !phone);
+    if (phone) main.classList.remove('side-open');
     paint();
     window.dispatchEvent(new Event('resize'));
   }
@@ -257,7 +255,7 @@ FEAT.side = (() => {
     persist();
     if (!isPhone()) feat('rightOpen', 'side');
     sync(true);
-    if (!isPhone()) ST.composer?.querySelector('.side-ta')?.focus();
+    if (!isPhone()) ST.composer?.querySelector('.side-ta')?.focus({ preventScroll: true });
   }
 
   function toggle() {

@@ -602,13 +602,16 @@ FEAT.peek = (() => {
     const on = panelOn();
     const fw = fr.clientWidth;
     const full = isFull(fw);
-    fr.classList.toggle('ws-on', on);
-    fr.classList.toggle('ws-full', on && full);
+    const w = clampWidth(PK.w, fw);
+    const show = () => {
+      if (on && !fr.classList.contains('ws-drag')) fr.style.setProperty('--ws-w', w + 'px');
+      if (on) fr.style.setProperty('--ws-inset', insetOf(w, fw) + 'px');
+      fr.classList.toggle('ws-on', on);
+      fr.classList.toggle('ws-full', on && full);
+    };
+    if (fr.classList.contains('ws-on') !== on) FEAT.pane.glide(show); else show();
     if (!on) { clearTimeout(R.now.timer); R.nowSig = ''; return; }
     if (R.sess !== TERM.active) reset();
-    const w = clampWidth(PK.w, fw);
-    if (!fr.classList.contains('ws-drag')) fr.style.setProperty('--ws-w', w + 'px');
-    fr.style.setProperty('--ws-inset', insetOf(w, fw) + 'px');
     R.wide = !phone() && (full ? fw : w) >= RAIL_MIN;
     R.narrow = phone() || (full ? fw : w) < NARROW;
     R.allBtn.hidden = R.narrow;

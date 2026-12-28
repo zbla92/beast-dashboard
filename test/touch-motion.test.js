@@ -90,3 +90,29 @@ test('a narrow screen gets the smaller wallpaper', () => {
   assert.match(read('f-glass.css'), /@media \(max-width: 600px\) \{ body::before \{[^}]*earth-sm\.jpg/);
   assert.ok(fs.statSync(path.join(pub, 'earth-sm.jpg')).size < fs.statSync(path.join(pub, 'earth.jpg')).size * 0.6);
 });
+
+test('a side panel moves only what is on screen, and not when the chat was switched', () => {
+  const moved = [];
+  const part = (name, top) => ({ name, left: 400, box: () => ({ left: el(name).left, right: el(name).left + 600, top, bottom: top + 50, width: 600, height: 50 }) });
+  const parts = [part('seen', 100), part('below', 5000)];
+  const el = name => parts.find(p => p.name === name);
+  for (const p of parts) Object.assign(p, { getBoundingClientRect: p.box, matches: () => false, parentElement: { matches: s => s === '.conv' }, animate: frames => { moved.push([p.name, frames[0].transform]); return { cancel() {} }; } });
+  const classes = new Set();
+  const main = { offsetWidth: 1, classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) } };
+  const scroller = { scrollTop: 0, scrollHeight: 900 };
+  const chat = { classList: { contains: () => false }, getBoundingClientRect: () => ({ top: 0, bottom: 800 }), querySelectorAll: () => parts, querySelector: () => scroller };
+  const ctx = vm.createContext({ FEAT: {}, TERM: { active: 'a' }, $: sel => sel === '.termmain' ? main : chat, following: () => true, matchMedia: () => ({ matches: false }) });
+  vm.runInContext(read('f-pane.js'), ctx);
+  const open = () => { for (const p of parts) p.left -= 80; };
+  ctx.FEAT.pane.glide(open);
+  assert.deepStrictEqual([moved.length, classes.has('pane-still')], [0, true]);
+  ctx.FEAT.pane.termShown();
+  assert.strictEqual(classes.has('pane-still'), false);
+  ctx.FEAT.pane.glide(open);
+  assert.deepStrictEqual(moved, [['seen', 'translate(80px, 0px)']]);
+  assert.strictEqual(scroller.scrollTop, 900);
+});
+
+test('opening the side chat focuses its field without scrolling the chat away', () => {
+  assert.match(read('f-side.js'), /side-ta.{0,10}focus\(\{ preventScroll: true \}\)/);
+});

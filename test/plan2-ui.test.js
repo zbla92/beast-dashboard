@@ -467,11 +467,11 @@ const lifeBoot = async ({ sums, archived = [], files = false, stored = null, pho
     return n;
   };
   dom.document.getElementById = id => reg[id] || null;
-  const main = { style: { setProperty() {} }, classList: { toggle() {}, remove() {} }, append() {}, prepend() {} };
+  const main = { style: { setProperty() {} }, classList: { contains: () => false, toggle() {}, remove() {} }, append() {}, prepend() {} };
   const calls = { api: [], toast: [], feat: [], saved: [], opened: [], undo: [], chat: [] };
   const store = { sums, archived };
   const filesState = { on: files };
-  const FEAT = { peek: { filesOn: () => filesState.on } };
+  const FEAT = { peek: { filesOn: () => filesState.on }, pane: { glide: change => change() } };
   const S = { settings: { plans: true }, projects, runtime: { sessions: [{ name: active, project, claude }] } };
   const TERM = { open: true, active, view: {} };
   const p = boot({
