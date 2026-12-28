@@ -17,7 +17,7 @@ main() {
   REPO="${BD_REPO_URL:-https://github.com/zbla92/beast-dashboard.git}"
   REF="${BD_REF:-main}"
   FOLDER="${BD_DIR:-$HOME/beast-dash}"
-  NODE_LINE=24
+  NODE_LINE=26
   NODE_HOME="$HOME/.local/share/beast-dash/node"
   NEXT="It stopped before it was done. Running this command again is safe and goes on from here."
   SAID="" TMP="" CLONE_TMP="" NODE_TMP="" MANAGER="" NODE_FROM=""

@@ -141,13 +141,13 @@ function sandbox(t, { without = [], node = true, linger = true, signedIn = true 
   };
   const cloned = folder => execFileSync('git', ['clone', '-q', origin, folder], { stdio: 'ignore' });
   const serveNode = ({ damaged = false } = {}) => {
-    const name = 'node-v24.1.2-linux-x64', tree = path.join(dir, name);
+    const name = 'node-v26.1.2-linux-x64', tree = path.join(dir, name);
     fs.mkdirSync(path.join(tree, 'bin'), { recursive: true });
     executable(path.join(tree, 'bin/node'), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`);
     const archive = path.join(served, `${name}.tar.gz`);
     execFileSync('tar', ['-czf', archive, '-C', dir, name]);
     const sum = crypto.createHash('sha256').update(fs.readFileSync(archive)).digest('hex');
-    fs.writeFileSync(path.join(served, 'SHASUMS256.txt'), `${'a'.repeat(64)}  node-v24.1.2-linux-arm64.tar.gz\n${sum}  ${name}.tar.gz\n`);
+    fs.writeFileSync(path.join(served, 'SHASUMS256.txt'), `${'a'.repeat(64)}  node-v26.1.2-linux-arm64.tar.gz\n${sum}  ${name}.tar.gz\n`);
     if (damaged) fs.appendFileSync(archive, 'x');
   };
   const leftovers = () => [...fs.readdirSync(tmp), ...fs.readdirSync(home).filter(n => n.startsWith('.beast-dash.'))];

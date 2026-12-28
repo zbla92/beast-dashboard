@@ -12,7 +12,7 @@ If that is you, Beast Code is the page you leave open.
 ## Requirements
 
 - Linux with **systemd** (Ubuntu/Debian/Fedora/Arch … — the installer uses `systemctl --user`), or a Mac ([macOS](macos.md))
-- **Node 18+** (developed on 24) — no `npm install` needed
+- **Node 18+** (developed on 26) — no `npm install` needed
 - **tmux** — required, used under the hood: every chat runs in a tmux pane so it outlives the dashboard. You never touch it
 - **Claude Code** — the sessions the dashboard runs
 - **Tailscale** on the server and on your devices — the intended way to reach it (see [Access](access.md))
