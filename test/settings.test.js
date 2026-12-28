@@ -106,6 +106,15 @@ test('a login folder is named .claude-<id> and is no other login\'s folder', t =
   assert.strictEqual(error([{ id: 'lab', dir: '~/.claude-lab' }]), undefined);
 });
 
+test('no Mac is connected by default, and its host and folder cannot carry options or leave the home folder', () => {
+  const t = copy();
+  assert.deepStrictEqual(t.settings.get().mac, { host: '', dir: 'beast-mac' });
+  for (const mac of [undefined, { host: '' }, { host: 'laptop' }, { host: 'me@laptop.local', dir: 'work/beast mac' }]) assert.strictEqual(t.settings.checkMac({ mac }), null);
+  for (const host of ['-v', 'a b', 'me@-x', 'a;b', 5]) assert.match(t.settings.checkMac({ mac: { host } }), /the host must be/);
+  for (const dir of ['', '/x', '../x', 'a/..', '~/x', '-x', 'a$b']) assert.match(t.settings.checkMac({ mac: { host: 'laptop', dir } }), /the folder must be/);
+  t.done();
+});
+
 test('hiddenNav takes only known sidebar ids and is empty by default', () => {
   const t = copy();
   assert.deepStrictEqual(t.settings.get().hiddenNav, []);
