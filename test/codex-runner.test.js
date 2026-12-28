@@ -28,9 +28,15 @@ function runner(t, flow, start = 'new', extraArgs = [], dir = workdir(), env = {
   return { p, sock, dir, log: () => log, transcript, sent: () => fs.existsSync(sent) ? fs.readFileSync(sent, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [] };
 }
 
+async function eventually(read, ok) {
+  for (let i = 0; i < 200 && !ok(read()); i++) await new Promise(r => setTimeout(r, 20));
+  return read();
+}
+
 async function client(t, sock) {
   for (let i = 0; i < 100 && !fs.existsSync(sock); i++) await new Promise(r => setTimeout(r, 20));
-  const c = net.connect(sock); await new Promise((r, j) => { c.once('connect', r); c.once('error', j); });
+  const dial = () => new Promise(r => { const c = net.connect(sock); c.once('connect', () => r(c)); c.once('error', () => r(null)); });
+  let c; for (let i = 0; i < 100 && !(c = await dial()); i++) await new Promise(r => setTimeout(r, 20));
   t.after(() => c.destroy());
   const evs = []; const waiters = []; let buf = '', cid = 0;
   c.setEncoding('utf8');
@@ -77,7 +83,7 @@ test('a text turn streams the answer, ends with a result and writes the transcri
   assert.deepStrictEqual(reply.message.content, [{ type: 'text', text: 'ok' }]);
   for (const e of entries) assert.deepStrictEqual([e.sessionId, e.cwd, typeof e.uuid, typeof e.timestamp], [SID, r.dir, 'string', 'string']);
   assert.ok(entries.some(e => e.type === 'system' && e.subtype === 'turn_duration'));
-  assert.match(r.log(), /you: |> Reply with the word ok/);
+  assert.match(await eventually(r.log, log => log.includes('Reply with')), /you: |> Reply with the word ok/);
 });
 
 test('git never sees the conversations in a project, and a .gitignore already in .bd is kept', async t => {
@@ -251,7 +257,7 @@ test('a message of an unexpected shape is logged and the runner carries on', asy
   await k.op({ op: 'send', text: 'bad-usage' });
   assert.strictEqual((await k.until(e => e.ev === 'result')).subtype, 'success');
   assert.strictEqual(r.p.exitCode, null);
-  assert.match(r.log(), /tokenUsage/);
+  assert.match(await eventually(r.log, log => log.includes('tokenUsage')), /tokenUsage/);
   await k.op({ op: 'send', text: 'next' });
   await k.until(e => e.ev === 'result' && e.text === 'ok');
 });
@@ -485,6 +491,15 @@ test('stop while a guard is still checking declines the command at once, and its
   assert.deepStrictEqual(decisions(r), ['decline']);
 });
 
+test('a command Codex asks about after the stop is declined', async t => {
+  const r = runner(t, null, 'new', [], guarded('exit 0')); const k = await client(t, r.sock);
+  await idle(k);
+  await k.op({ op: 'send', text: "late:/bin/bash -lc 'touch x'" });
+  await k.until(e => e.ev === 'tool');
+  await k.op({ op: 'interrupt' });
+  assert.deepStrictEqual(await eventually(() => decisions(r), sent => sent.length), ['decline']);
+});
+
 test('stop ends the command the turn was running and leaves one started in an earlier turn', async t => {
   const r = runner(t, null); const k = await client(t, r.sock);
   await idle(k);
@@ -612,7 +627,7 @@ for (const how of ['stopped', 'failed']) test('a card nobody answered stays when
   assert.deepStrictEqual(await open(), [req.rid]);
   assert.strictEqual((await k.op(reply('A'))).ev, 'ack');
   await k.until(e => e.ev === 'resolved' && e.rid === req.rid);
-  assert.strictEqual(starts()[1], 'Which?\nA\n\nWhy?\nx');
+  assert.strictEqual((await eventually(starts, sent => sent.length > 1))[1], 'Which?\nA\n\nWhy?\nx');
 });
 
 test('Skip removes an async card and sends Codex nothing', async t => {

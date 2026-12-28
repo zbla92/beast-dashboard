@@ -12,7 +12,7 @@ const MODELS = [
 const failStartAfter = process.env.FAKE_CODEX_FAIL_START_AFTER === undefined ? Infinity : +process.env.FAKE_CODEX_FAIL_START_AFTER;
 const restarted = fs.existsSync(MARK);
 const terminals = [];
-let threadId = THREAD, turn = 0, starts = 0, buf = '';
+let threadId = THREAD, turn = 0, starts = 0, buf = '', late = null;
 
 const send = o => process.stdout.write(JSON.stringify(o) + '\n');
 const notify = (method, params) => send({ method, params: { threadId, ...params } });
@@ -47,9 +47,11 @@ function onTurn(m) {
     return text === 'run' ? undefined : finish('completed', 'started');
   }
   if (text === 'bad-usage') notify('thread/tokenUsage/updated', { turnId: 't' + turn, tokenUsage: null });
-  const [, who, command] = /^(approve|subagent):([\s\S]*)$/.exec(text) || [];
-  if (who === 'approve') notify('item/started', { item: { type: 'commandExecution', id: 'i' + turn, command, status: 'inProgress' } });
-  if (who) return send({ id: 100, method: 'item/commandExecution/requestApproval', params: { kind: 'command', threadId: who === 'approve' ? threadId : 'sub-thread', turnId: 't' + turn, itemId: 'i' + turn, command, commandActions: [] } });
+  const [, who, command] = /^(approve|subagent|late):([\s\S]*)$/.exec(text) || [];
+  if (who === 'approve' || who === 'late') notify('item/started', { item: { type: 'commandExecution', id: 'i' + turn, command, status: 'inProgress' } });
+  const approval = { id: 100, method: 'item/commandExecution/requestApproval', params: { kind: 'command', threadId: who === 'subagent' ? 'sub-thread' : threadId, turnId: 't' + turn, itemId: 'i' + turn, command, commandActions: [] } };
+  if (who === 'late') { late = approval; return; }
+  if (who) return send(approval);
   finish('completed', 'ok');
 }
 
@@ -77,6 +79,7 @@ function onMessage(m) {
     case 'thread/backgroundTerminals/list': return send({ id: m.id, result: { data: terminals.filter(c => c.threadId === m.params.threadId), nextCursor: null } });
     case 'thread/backgroundTerminals/terminate': return send({ id: m.id, result: { terminated: true } });
     case 'turn/interrupt':
+      if (late) send(late);
       send({ id: m.id, result: {} });
       if (m.params.threadId !== threadId) return notify('turn/completed', { threadId: m.params.threadId, turn: { id: m.params.turnId, status: 'interrupted' } });
       finish('interrupted');
