@@ -1,0 +1,187 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn, execFileSync } = require('child_process');
+const settings = require('../lib/settings');
+const { copyDir, push, pull, sshArgs, status, unreachable } = require('../lib/macsync');
+
+const USAGE = `usage: bd-mac run [--gui] [--no-sync] [--note "<why>"] -- <command> [<arg>...]
+       bd-mac pull
+       bd-mac shot [<file>]
+       bd-mac get <path on the Mac> [<to>]
+       bd-mac wait | status
+
+Runs a command on the connected Mac, in a copy of this git working tree. Your files, git and this chat stay here.
+
+run sends the working tree first (uncommitted and new files too, ignored files never), then runs the command in the
+same folder of the copy, streams its output and ends with its exit code. Stopping bd-mac stops the command.
+What the build leaves in ignored folders stays on the Mac, so the next build is incremental. Files that git ignores
+(Pods, node_modules, .env) must be made on the Mac once, for example: bd-mac run -- pod install
+The command is not read by a shell. For pipes, && or variables: bd-mac run -- bash -c '<script>'
+
+  --gui       run it in the session of the person logged in on the Mac: needed for codesign, archive and upload
+  --no-sync   do not send the files first; outside a git repository it runs in the home folder of the Mac
+  --note      one line telling the user why, if the command has to be allowed on a card
+
+pull    bring files that were changed in the copy back into this working tree; nothing is written on a conflict
+shot    save a screenshot of the booted simulator here and print its path
+get     copy a file or folder from the Mac here (a relative path starts in the copy) and print its path
+wait    return when the Mac answers again; run it in the background
+status  say whether the Mac answers and where the copy of this working tree is
+
+Exit codes: the command's own, or with a line on stderr that starts with "bd-mac:"
+  1 failed, 2 usage, 90 no Mac connected, 91 the Mac is asleep or offline, 92 the copy on the Mac was edited (bd-mac pull),
+  93 declined or no answer`;
+
+const BOOT = `/usr/bin/perl -MMIME::Base64 -e '@ARGV=split(/\\0/,decode_base64(shift),-1);eval $ARGV[0];die $@ if $@' `;
+const BEAT_MS = 10000, STOP_MS = 5000, RETRY_MS = 10000, SHOW = 20;
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+
+const say = s => process.stderr.write(`bd-mac: ${s}\n`);
+const lstat = f => { try { return fs.lstatSync(f); } catch { return null; } };
+
+function report(r) {
+  say(r.error);
+  for (const f of (r.files || []).slice(0, SHOW)) process.stderr.write(`  ${f}\n`);
+  if (r.files && r.files.length > SHOW) process.stderr.write(`  and ${r.files.length - SHOW} more\n`);
+  return r.code;
+}
+
+function parse(argv) {
+  const o = { gui: false, sync: true, note: '', cmd: [] };
+  const rest = [...argv];
+  while (rest.length) {
+    const a = rest.shift();
+    if (a === '--') { o.cmd = rest.splice(0); break; }
+    if (a === '--gui') o.gui = true;
+    else if (a === '--no-sync') o.sync = false;
+    else if (a === '--note' || a.startsWith('--note=')) {
+      o.note = a === '--note' ? rest.shift() : a.slice(7);
+      if (!o.note) throw new Error('--note needs a value');
+    } else if (a.startsWith('-')) throw new Error(`unknown flag ${a}`);
+    else { o.cmd = [a, ...rest.splice(0)]; break; }
+  }
+  if (!o.cmd.length || !o.cmd[0]) throw new Error('give a command');
+  return o;
+}
+
+function topOf(cwd) {
+  const top = (() => { try { return execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).replace(/\n$/, ''); } catch { return null; } })();
+  return top && fs.realpathSync(top) !== fs.realpathSync(os.homedir()) ? top : null;
+}
+const folder = (top, mac) => (top ? path.join(copyDir(top, mac), path.relative(fs.realpathSync(top), fs.realpathSync(process.cwd()))) : '');
+
+function onMac(mac, mode, dir, cmd, out) {
+  return new Promise(resolve => {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'lib', 'macrun.pl'), 'utf8');
+    const payload = Buffer.from([source, mode, dir, '', ...cmd].join('\0')).toString('base64');
+    const ch = spawn('ssh', [...sshArgs(mac), BOOT + payload], { stdio: ['pipe', out, 'pipe'] });
+    let tail = '', stopped = null;
+    const beat = setInterval(() => ch.stdin.write('.'), BEAT_MS);
+    const stop = sig => {
+      if (stopped) return;
+      stopped = sig;
+      clearInterval(beat);
+      ch.stdin.end();
+      setTimeout(() => ch.kill('SIGKILL'), STOP_MS).unref();
+    };
+    for (const s of SIGNALS) process.on(s, stop);
+    ch.stdin.on('error', () => {});
+    ch.stderr.on('data', d => { tail = (tail + d.toString('latin1')).slice(-4096); process.stderr.write(d); });
+    ch.on('error', e => { clearInterval(beat); say(`cannot start ssh: ${e.message}`); resolve(1); });
+    ch.on('close', (code, sig) => {
+      clearInterval(beat);
+      if (stopped) return resolve(128 + os.constants.signals[stopped]);
+      if (code !== 255 || /^bd-mac: the command itself ended with 255$/m.test(tail)) return resolve(code === null ? 128 + os.constants.signals[sig] : code);
+      resolve(report(unreachable(tail.trim().split('\n').pop(), 255)));
+    });
+  });
+}
+
+async function run(mac, argv) {
+  const o = parse(argv), top = topOf(process.cwd());
+  if (!top && o.sync) { say('this folder is not in a git repository; add --no-sync to run in the home folder of the Mac'); return 1; }
+  if (o.sync) {
+    const sent = await push(top, mac);
+    if (!sent.ok) return report(sent);
+    if (sent.files.length && lstat(path.join(top, '.gitmodules'))) say('submodules are not sent, their folders are empty in the copy');
+  }
+  return onMac(mac, o.gui ? 'gui' : 'run', folder(top, mac), o.cmd, 'inherit');
+}
+
+async function bringBack(mac) {
+  const top = topOf(process.cwd());
+  if (!top) { say('this folder is not in a git repository'); return 1; }
+  const r = await pull(top, mac);
+  if (!r.ok) return report(r);
+  process.stdout.write(r.files.length ? `${r.files.join('\n')}\n` : 'nothing was changed on the Mac\n');
+  return 0;
+}
+
+async function fetchTo(mac, dir, cmd, write) {
+  const at = path.dirname(write);
+  fs.mkdirSync(at, { recursive: true });
+  const tmp = fs.mkdtempSync(path.join(at, '.bd-mac-'));
+  const file = path.join(tmp, 'data');
+  try {
+    const fd = fs.openSync(file, 'w');
+    const code = await onMac(mac, 'run', dir, cmd, fd);
+    fs.closeSync(fd);
+    return { code, tmp, file, done: from => { fs.renameSync(from, write); process.stdout.write(`${write}\n`); return 0; }, end: () => fs.rmSync(tmp, { recursive: true, force: true }) };
+  } catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); throw e; }
+}
+
+async function shot(mac, [to]) {
+  const downloads = path.join(os.homedir(), 'Downloads');
+  const name = `mac-shot-${new Date().toISOString().slice(0, 19).replace('T', '-').replace(/:/g, '')}.png`;
+  const got = await fetchTo(mac, '', ['bash', '-c', 'f=$(mktemp -d)/shot.png; if xcrun simctl io booted screenshot "$f" >"$f.log" 2>&1; then cat "$f"; c=$?; else cat "$f.log" >&2; c=1; fi; rm -rf "$(dirname "$f")"; exit $c'], to ? path.resolve(to) : path.join(lstat(downloads) ? downloads : os.tmpdir(), name));
+  try { return got.code || got.done(got.file); } finally { got.end(); }
+}
+
+async function get(mac, [from, to]) {
+  const name = path.posix.basename(from);
+  if (!name || name === '.' || name === '..') { say('give the path of a file or folder on the Mac'); return 2; }
+  const at = path.resolve(to || '.'), dir = lstat(at) && fs.statSync(at).isDirectory();
+  const write = dir ? path.join(at, name) : at;
+  if (lstat(write)) { say(`${write} already exists`); return 1; }
+  const got = await fetchTo(mac, folder(topOf(process.cwd()), mac), ['bash', '-c', 'p=$1; case $p in "~/"*) p=$HOME/${p#"~/"};; esac; [ -e "$p" ] || { echo "bd-mac: $1 is not on the Mac" >&2; exit 1; }; COPYFILE_DISABLE=1 exec tar --no-xattrs -cf - -C "$(dirname "$p")" -- "$(basename "$p")"', 'bash', from], write);
+  try {
+    if (got.code) return got.code;
+    fs.mkdirSync(path.join(got.tmp, 'x'));
+    execFileSync('tar', ['-xf', got.file, '-C', path.join(got.tmp, 'x')], { stdio: ['ignore', 'ignore', 'pipe'] });
+    return got.done(path.join(got.tmp, 'x', name));
+  } finally { got.end(); }
+}
+
+async function waitFor(mac) {
+  for (;;) {
+    const r = await status(mac);
+    if (r.ok) { process.stdout.write('the Mac answers\n'); return 0; }
+    if (r.code !== 91) return report(r);
+    await new Promise(done => setTimeout(done, RETRY_MS));
+  }
+}
+
+async function tell(mac) {
+  const r = await status(mac);
+  if (!r.ok) return report(r);
+  const top = topOf(process.cwd());
+  process.stdout.write(`the Mac answers\n${top ? `copy of this working tree: ~/${copyDir(top, mac)}\n` : ''}`);
+  return 0;
+}
+
+const COMMANDS = { run: [run, Infinity], pull: [bringBack, 0], shot: [shot, 1], get: [get, 2, 1], wait: [waitFor, 0], status: [tell, 0] };
+
+async function main([name, ...argv]) {
+  if (name === '-h' || name === '--help' || (argv.length === 1 && ['-h', '--help'].includes(argv[0]))) { process.stdout.write(`${USAGE}\n`); return 0; }
+  const [fn, max, min = 0] = Object.hasOwn(COMMANDS, name || '') ? COMMANDS[name] : [];
+  if (!fn || argv.length > max || argv.length < min) { process.stderr.write(`${USAGE}\n`); return 2; }
+  if (name === 'run') try { parse(argv); } catch (e) { say(e.message); process.stderr.write(`${USAGE}\n`); return 2; }
+  const mac = { ...settings.DEFAULTS.mac, ...settings.get().mac };
+  if (!mac.host) { say('no Mac is connected; the user connects one in the dashboard, in Settings'); return 90; }
+  return fn(mac, argv);
+}
+
+main(process.argv.slice(2)).then(code => { process.exitCode = code; }, e => { say(e.message); process.exitCode = 1; });

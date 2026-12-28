@@ -18,7 +18,7 @@ const ACCOUNT = arg('account') || '', CODEX_HOME = arg('codex-home'), CODEX = ar
 const PERMISSION = arg('permission-mode') || 'bypassPermissions';
 const ADD_DIRS = process.argv.flatMap((a, i) => a === '--add-dir' && process.argv[i + 1] ? [process.argv[i + 1]] : []);
 const START_MODEL = arg('model') || null, START_EFFORT = arg('effort') || null;
-const ACCESSES = arg('accesses') || null, PLAN_ASK = arg('plan-ask') === 'on';
+const ACCESSES = arg('accesses') || null, PLAN_ASK = arg('plan-ask') === 'on', MAC = arg('mac') === 'on';
 const EXIT_AFTER_RESULT = process.argv.includes('--exit-after-result');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
@@ -146,7 +146,7 @@ async function distrusted() {
 }
 async function threadParams() {
   refuseRules();
-  return { cwd: CWD, model: S.model || undefined, config: { model_reasoning_effort: S.effort || undefined, projects: await distrusted(), 'features.unified_exec_tty': false, 'features.default_mode_request_user_input': true }, approvalPolicy: 'untrusted', sandbox: 'read-only', developerInstructions: chatPrompt(run.acc.prompt, PLAN_ASK, 'request_user_input') };
+  return { cwd: CWD, model: S.model || undefined, config: { model_reasoning_effort: S.effort || undefined, projects: await distrusted(), 'features.unified_exec_tty': false, 'features.default_mode_request_user_input': true }, approvalPolicy: 'untrusted', sandbox: 'read-only', developerInstructions: chatPrompt(run.acc.prompt, PLAN_ASK, 'request_user_input', MAC) };
 }
 
 function adopt(r) {

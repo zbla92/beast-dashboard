@@ -321,7 +321,7 @@ const setupScan = require('./lib/setupscan').createScan({
   home: SETUP_HOME,
   bin: () => TEST ? path.join(__dirname, 'test', 'fixtures', 'fake-claude-scan') : claudever.bin(),
   whatsNew: () => whatsNewBody(),
-  status: () => setup.status(),
+  status: () => ({ ...setup.status(), mac: !!(settings.get().mac || {}).host }),
   onChange: () => pushState(false),
 });
 const setup = require('./lib/setup').createSetup({

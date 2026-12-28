@@ -20,7 +20,7 @@ const PERMISSION = arg('permission-mode') || 'bypassPermissions';
 const ADD_DIRS = process.argv.flatMap((a, i) => a === '--add-dir' && process.argv[i + 1] ? [process.argv[i + 1]] : []);
 const EXIT_AFTER_RESULT = process.argv.includes('--exit-after-result');
 const START_MODEL = arg('model') || null, START_EFFORT = arg('effort') || null;
-const SETTINGS = arg('settings') || null, ACCESSES = arg('accesses') || null, PLAN_ASK = arg('plan-ask') === 'on', AGENT = arg('agent') || null;
+const SETTINGS = arg('settings') || null, ACCESSES = arg('accesses') || null, PLAN_ASK = arg('plan-ask') === 'on', MAC = arg('mac') === 'on', AGENT = arg('agent') || null;
 const SUGGEST_FROM = arg('suggest-from') || null, SUGGEST_SINCE = '2.1.356', SUGGEST_MAX = 500;
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}(\[1m\])?$/;
 if (!PERMISSION_MODES.includes(PERMISSION) || ADD_DIRS.some(d => !path.isAbsolute(d)) || (START_MODEL && !MODEL_ID.test(START_MODEL)) || (START_EFFORT && !['low', 'medium', 'high', 'xhigh', 'max'].includes(START_EFFORT))) {
@@ -132,7 +132,7 @@ function startChild() {
   const acc = accessesForRun();
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--replay-user-messages',
     ...permissionArgs(), ...ADD_DIRS.flatMap(d => ['--add-dir', d]), ...(fork ? ['--resume', FORK, '--fork-session', '--session-id', SID] : [hasConversation ? '--resume' : '--session-id', current]),
-    ...(AGENT ? ['--agent', AGENT] : []), ...(chosenModel ? ['--model', chosenModel] : []), ...(chosenEffort ? ['--effort', chosenEffort] : []), ...suggestArgs(), '--append-system-prompt', chatPrompt(acc.prompt, PLAN_ASK)];
+    ...(AGENT ? ['--agent', AGENT] : []), ...(chosenModel ? ['--model', chosenModel] : []), ...(chosenEffort ? ['--effort', chosenEffort] : []), ...suggestArgs(), '--append-system-prompt', chatPrompt(acc.prompt, PLAN_ASK, undefined, MAC)];
   line(dim(`[${clock()}] claude ${fork ? 'fork of ' + FORK + ' as' : hasConversation ? 'resume' : 'new session'} ${fork ? SID : current}  (${ACCOUNT}, ${CWD})`));
   if (acc.error) line(dim(`[${clock()}] ${acc.error}`));
   stderrTail = ''; heard = false; unheard = []; S.version = binVersion(CLAUDE); S.error = acc.error; childAt = Date.now(); sentWhileWorking = false; streaming = moving = false;

@@ -119,6 +119,7 @@ function run(opts = {}) {
   const sudoBin = path.join(root, 'bin', 'bd-sudo');
   const reportBin = path.join(root, 'bin', 'bd-report');
   const recallBin = path.join(root, 'bin', 'bd-recall');
+  const macBin = path.join(root, 'bin', 'bd-mac');
   const planCmd = /\s/.test(planBin) ? `"${planBin}" context` : `${planBin} context`;
   const checkBin = path.join(root, 'bin', 'plan-check.sh');
   const checkCmd = /\s/.test(checkBin) ? `"${checkBin}"` : checkBin;
@@ -170,6 +171,7 @@ function run(opts = {}) {
   if (!planOnly) try { linkBin(binDir, 'bd-sudo', sudoBin, !remove, log); } catch (e) { log(`warning: could not update the bd-sudo command link: ${e.message}`); }
   if (!planOnly) try { linkBin(binDir, 'bd-report', reportBin, !remove, log); } catch (e) { log(`warning: could not update the bd-report command link: ${e.message}`); }
   if (!planOnly) try { linkBin(binDir, 'bd-recall', recallBin, !remove, log); } catch (e) { log(`warning: could not update the bd-recall command link: ${e.message}`); }
+  if (!planOnly) try { linkBin(binDir, 'bd-mac', macBin, !remove, log); } catch (e) { log(`warning: could not update the bd-mac command link: ${e.message}`); }
 }
 
 function syncPlans(before, after, opts = {}) {
