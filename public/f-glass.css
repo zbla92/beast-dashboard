@@ -42,7 +42,7 @@ input.txt:focus, textarea.txt:focus, select.txt:focus, .txt:focus { border-color
 .ns-pick, .fp2-drop, .fp2-sh, .rv-pill, .conn, .cupd, .qacts, .qchip-list, .qpin { background: var(--glass-3); backdrop-filter: var(--blur-2); -webkit-backdrop-filter: var(--blur-2); }
 .termframes { background: transparent; }
 .termbar { background: rgba(255,255,255,.025); }
-.chatpane { background: rgba(8,8,10,.55); }
+.chatpane { background: rgba(8,8,10,.78); }
 .termside { background: rgba(8,8,10,.18); }
 
 .brand { gap: 9px; padding: 2px 6px 10px; }
@@ -141,7 +141,7 @@ body.term-open .maincol { visibility: hidden; }
   .tb.on svg { color: var(--text); }
   .tbn { top: 2px; }
   .termpanel { background: rgba(10,10,12,.34); }
-  .chatpane { background: rgba(8,8,10,.8); }
+  .chatpane { background: rgba(8,8,10,.9); }
   .termside { background: transparent; }
   .termbar { background: var(--glass-solid); }
   .drawer { background: var(--glass-solid); }
