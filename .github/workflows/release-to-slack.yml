@@ -24,13 +24,16 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
         run: |
           set -euo pipefail
-          release=$(gh release view "$TAG" --json body,url)
-          notes=$(jq -r .body <<<"$release" | tr -d '\r' | sed -E \
-            -e 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g' \
-            -e 's/\[([^]]+)\]\(([^)]+)\)/<\2|\1>/g' \
-            -e 's/^#+ +(.*)$/**\1**/' \
-            -e 's/^( *)[-*] /\1• /' \
-            -e 's/\*\*([^*]+)\*\*/\x01\1\x01/g; s/\*([^*]+)\*/_\1_/g; s/\x01/*/g')
-          jq -n --arg version "${TAG#v}" --arg notes "$notes" --arg url "$(jq -r .url <<<"$release")" \
-            '{text: "*Beast Code \($version) is out*\n\n\($notes)\n\n<\($url)|Release on GitHub>", unfurl_links: false}' |
+          release=$(gh release view "$TAG" --json body)
+          notes=$(jq -r .body <<<"$release" | tr -d '\r' | perl -0777 -ne '
+            s/\n[ \t]+(?![-*] )(?=\S)/ /g;
+            for (split /\n/) {
+              next unless /^[-*] \*\*(.+?)\*\*/;
+              my $line = $1 =~ s/\.$//r;
+              $line =~ s/\[([^]]+)\]\([^)]+\)/$1/g; $line =~ s/https?:\/\/\S+//g; $line =~ s/\*+//g;
+              $line =~ s/&/&amp;/g; $line =~ s/</&lt;/g; $line =~ s/>/&gt;/g;
+              print "• $line\n";
+            }')
+          jq -n --arg version "${TAG#v}" --arg notes "$notes" \
+            '{text: "*Beast Code \($version) is out*\n\($notes)", unfurl_links: false, unfurl_media: false}' |
             curl -fsS --retry 3 -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK_URL"
