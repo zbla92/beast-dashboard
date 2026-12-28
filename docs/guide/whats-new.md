@@ -1,5 +1,18 @@
 # What's new
 
+## 4.20.0
+
+- **The phone app is open to everyone on Android.** **Settings → Connection → Connect a phone → Show QR code → No app
+  yet? Get it** now has a link and a QR code for iPhone and for Android
+  ([The phone app](access.md#the-phone-app)).
+- **A chat shows the conversation first.** Replies are plain text, your messages are dark grey, and commands and edits
+  are behind a step count below each reply. Answered questions show the whole question with your answer ticked.
+- **Panels are cards beside the chat.** The plan, a side chat and files float next to the chat, which glides to its new
+  width. The message box is a card too, with its buttons in the bottom row.
+- **A darker look.** The side panel, cards and bars are less blue, borders are softer, and the wallpaper behind a chat is
+  darker, so text is easier to read.
+- **Shut down and sleep start after 4 seconds.** Before, it could take up to a minute.
+
 ## 4.19.0
 
 - **You give a key or password once.** `bd-secret` wrote a value only into the file the agent named, so the next chat, a
