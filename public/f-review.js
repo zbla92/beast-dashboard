@@ -238,7 +238,7 @@
   }
 
   function paletteItems() {
-    return RV.list.length ? [{ kind: 'action', label: 'Review tray', sub: `${RV.list.length} comments on diff lines`, icon: '✎', hay: 'review comments tray diff send', run: tray, rank: 5 }] : [];
+    return RV.list.length ? [{ kind: 'action', label: 'Review tray', sub: `${RV.list.length} comments on diff lines`, icon: '✎', hay: 'review comments tray diff send', run: tray, rank: 0 }] : [];
   }
 
   window.addEventListener('storage', e => { if (e.key === KEY) { RV.list = load(); renderPill(); } });

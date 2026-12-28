@@ -171,7 +171,7 @@ FEAT.help = (() => {
   function paletteItems() {
     return [
       { kind: 'action', label: 'Help', sub: 'what each part of beast-dash does', icon: 'help', hay: 'help docs guide how what explain', run: () => open(), rank: 35 },
-      ...HELP.map(t => ({ kind: 'action', label: 'Help: ' + t.title, sub: t.short, icon: t.icon, hay: `help ${t.id} ${t.title}`, run: () => open(t.id), rank: 50 })),
+      ...(PAL.q.trim() ? HELP : []).map(t => ({ kind: 'action', label: 'Help: ' + t.title, sub: t.short, icon: t.icon, hay: `help ${t.id} ${t.title}`, run: () => open(t.id), rank: 50 })),
     ];
   }
 

@@ -70,6 +70,14 @@ test('typing starts the list from the top, and the arrow keys bring the choice i
   assert.equal(p.list.scrollTop, 0);
 });
 
+test('before anything is typed each group has one title, over its first row', () => {
+  const app = read('app.js');
+  const ctx = vm.createContext({});
+  vm.runInContext(app.slice(app.indexOf('const PAL_GROUP'), app.indexOf('const PAST =')), ctx);
+  const rows = [{ kind: 'action', rank: 0 }, { kind: 'claude', rank: 1 }, { kind: 'claude', rank: 1 }, { kind: 'dev', rank: 10 }, { kind: 'other', rank: 11 }, { kind: 'action', group: 'Bots', rank: 26 }, { kind: 'action', rank: 27 }, { kind: 'action', rank: 37 }];
+  assert.deepEqual([...ctx.palHeads(rows)].map(r => r.head), ['Now', 'Chats', undefined, 'Servers and terminals', undefined, 'Bots', 'Actions', undefined]);
+});
+
 test('Cmd/Ctrl+K opens the palette from a text field and gives the cursor back when it closes', () => {
   const p = paletteKeys();
   const held = over => p.key(over)[0];

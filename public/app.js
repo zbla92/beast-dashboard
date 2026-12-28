@@ -2986,7 +2986,17 @@ function paletteItems() {
   if ((S.claude?.restorable || []).length) items.push({ kind: 'action', label: 'Restore Claude sessions', sub: `${S.claude.restorable.length} from before the restart`, icon: '↺', hay: 'restore claude sessions resume', run: () => restoreClaude(), rank: 0 });
   const score = it => { if (!q) return 0; const hay = it.hay.toLowerCase(); if (hay.includes(q)) return 1; const w = q.split(/\s+/); return w.every(x => hay.includes(x)) ? 2 : (fuzzy(it.label.toLowerCase(), q) ? 3 : 0); };
   const list = items.map((it, i) => ({ ...it, s: score(it), i })).filter(it => !q || it.s).sort((a, b) => (q ? a.s - b.s : 0) || a.rank - b.rank || a.i - b.i).slice(0, 40);
-  return [...list, ...pastItems(PAL.q.trim(), new Set(list.map(it => it.name)))];
+  return [...(q ? list : palHeads(list)), ...pastItems(PAL.q.trim(), new Set(list.map(it => it.name)))];
+}
+const PAL_GROUP = { claude: 'Chats', dev: 'Servers and terminals', other: 'Servers and terminals' };
+// with nothing typed the list is in rank order: a title over each run of one group. Typed words sort by match, across groups
+function palHeads(list) {
+  let last = null;
+  return list.map(it => {
+    const group = it.group || PAL_GROUP[it.kind] || (it.rank === 0 ? 'Now' : 'Actions'), head = group === last ? undefined : group;
+    last = group;
+    return { ...it, head };
+  });
 }
 const PAST = { q: '', res: null, seq: 0, timer: 0 };
 function stopPast() { clearTimeout(PAST.timer); PAST.seq++; PAST.q = ''; PAST.res = null; }
@@ -3034,6 +3044,7 @@ function searchItems() {
 function closePalette(pop = true) { if (!PAL.open) return; PAL.open = false; stopSearch(); stopPast(); $('#palette').classList.add('hidden'); if (pop) popLayer(); }
 const palKey = it => JSON.stringify([it.kind, it.sid, it.label, it.sub, it.extra, it.icon, it.tag, it.cls, it.head, it.hay], (k, v) => (v instanceof Node ? v.textContent : v));
 const palPick = i => { PAL.idx = i; document.querySelectorAll('#pal-list .pi').forEach((el, n) => el.classList.toggle('on', n === i)); };
+const palFollow = list => { if (PAL.idx) list.querySelector('.pi.on')?.scrollIntoView({ block: 'nearest' }); else list.scrollTop = 0; };   // the first row shows its title too
 // every new state draws this again while it is open: the list stays where it was scrolled, and is left alone if nothing in it
 // changed. follow: the arrow keys moved the choice, bring it into view
 function renderPalette(follow) {
@@ -3054,14 +3065,14 @@ function renderPalette(follow) {
   if (same && !follow && PAL.idx > 0) { const at = keys.indexOf(PAL.keys[PAL.idx]); PAL.idx = at < 0 ? Math.min(PAL.idx, Math.max(0, items.length - 1)) : at; }
   const drawn = same && items.length && keys.join() === PAL.keys.join();
   PAL.shownQ = PAL.q; PAL.keys = keys;
-  if (drawn) { palPick(PAL.idx); if (follow) list.querySelector('.pi.on')?.scrollIntoView({ block: 'nearest' }); return; }
+  if (drawn) { palPick(PAL.idx); if (follow) palFollow(list); return; }
   list.innerHTML = '';
   if (!items.length) { list.append(h('div', { class: 'pi dim' }, PAST.q && !PAST.res ? 'searching…' : 'nothing matches')); return; }
   items.forEach((it, i) => list.append(it.head ? h('div', { class: 'tsec' }, it.head) : '', h('div', { class: 'pi ' + it.kind + (i === PAL.idx ? ' on' : '') + (it.cls ? ' ' + it.cls : ''), onmousemove: () => { if (PAL.idx !== i) palPick(i); }, onclick: () => { closePalette(); it.run(); } },
     h('span', { class: 'ico' }, gico(it.icon)), h('span', { class: 'k' }, it.label, it.tag ? h('span', { class: 'badge tag acc ' + it.tag }, acct(it.tag)) : null), h('span', { class: 'c' + (it.kind === 'hit' ? ' wrap' : '') }, it.sub || '', it.extra ? h('span', { class: 'dim', style: 'display:block;font-size:11px' }, it.extra) : null),
     it.more ? h('span', { class: 'more' }, it.more.map(mm => h('button', { class: 'btn sm ghost', title: mm.t, onclick: ev => { ev.stopPropagation(); closePalette(); mm.f(); } }, gl(mm.l)))) : null)));
   list.scrollTop = top;
-  if (follow) list.querySelector('.pi.on')?.scrollIntoView({ block: 'nearest' });
+  if (follow) palFollow(list);
 }
 
 // ---------- push notifications (needs HTTPS: service workers only register on a secure origin) ----------
