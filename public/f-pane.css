@@ -43,6 +43,7 @@
 
   .fp2-panel:not(.sheet) .fp2-top { padding: 12px 16px 14px; }
   .fp2-panel:not(.sheet) .fp2-pbody { padding: 4px 2px; }
+  .fp2-panel:not(.sheet) .fp2-pbody > :not(.fp2-sec) { width: auto; margin: 8px 14px 0; }
   .fp2-panel:not(.sheet) .fp2-foot { padding: 12px 16px 14px; background: none; }
   .fp2-panel:not(.sheet) .fp2-sec { border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
   .side-panel:not(.sheet) .side-head { min-height: 52px; padding: 8px 12px 0 16px; border-bottom: 0; box-shadow: none; }
