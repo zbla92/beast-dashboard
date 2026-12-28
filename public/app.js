@@ -1950,7 +1950,7 @@ function assistantTurn(turn, ctx) {
   };
   for (const st of steps) {
     if (st.failed) { flush(); el.append(h('div', { class: 'tfail' }, ico('alert', 14), h('span', null, st.text))); continue; }
-    if (st.k === 'text') { flush(); el.append(h('div', { class: 'ttext', html: mdLite(st.text) })); continue; }
+    if (st.k === 'text') { flush(); el.append(h('div', { class: 'ttext' + (turn.answered && !st.end ? ' tmid' : ''), html: mdLite(st.text) })); continue; }
     const inl = inlineTool(st); if (inl) { flush(); el.append(inl); continue; }
     run.push(st);
   }

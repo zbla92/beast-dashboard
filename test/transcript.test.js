@@ -322,3 +322,16 @@ test('an answer taken back and replaced by a longer one replaces it in the chat'
   fs.writeFileSync(f, [u, said('a2', 'u1', 'the answer that stayed, and it is longer', 2), user('u2', 'a2', 'next', 3)].map(r => JSON.stringify(r)).join('\n') + '\n');
   assert.deepStrictEqual(tail(f).turns.map(x => x.id), ['u1', 'a2', 'u2']);
 });
+
+test('text said while working is told apart from the final answer', () => {
+  const ended = (...a) => { const r = said(...a); r.message.stop_reason = 'end_turn'; return r; };
+  const t = tail(file([
+    user('u1', null, 'go', 0), said('a1', 'u1', 'looking', 1), toolUse('a2', 'a1', 't1', 2),
+    queued('q1', 'a2', 'also this', 'human', 3), toolResult('r1', 'q1', 't1', 4),
+    said('a3', 'r1', 'found it', 5), toolUse('a4', 'a3', 't2', 6), toolResult('r2', 'a4', 't2', 7), ended('a5', 'r2', 'all done', 8),
+    user('u2', 'a5', 'more', 10), said('a6', 'u2', 'on it', 11), toolUse('a7', 'a6', 't3', 12),
+  ]));
+  const work = t.turns.filter(x => x.role === 'assistant');
+  assert.deepStrictEqual(work.map(x => !!x.answered), [true, true, false]);
+  assert.deepStrictEqual(work.flatMap(x => x.steps).filter(x => x.end).map(x => x.text), ['all done']);
+});
