@@ -13,7 +13,7 @@
    your own messages keep their 78% without the 640px cap. The phone is narrower than the column anyway. */
 body.chat-wide { --chat-col: 100%; --chat-user-max: 100%; }
 
-.chatpane { background: rgba(8,8,10,.81); }
+.chatpane { background: rgba(8,8,10,.62); }
 
 .termbar { gap: 6px; min-height: 46px; padding: 6px 12px; border-bottom: 1px solid var(--line); box-shadow: none; }
 .termbar .tid { gap: 8px; padding-block: 4px; margin-block: -4px; }
