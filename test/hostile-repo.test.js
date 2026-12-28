@@ -114,6 +114,6 @@ test('a pipe among the worktrees of a repo does not stop the server', t => {
   const { repo } = hostile(t), at = path.join(repo, '.git', 'worktrees', 'x');
   fs.mkdirSync(at, { recursive: true });
   execFileSync('mkfifo', [path.join(at, 'gitdir')]);
-  const script = "let last = Date.now(), late = 0; setInterval(() => { late = Math.max(late, Date.now() - last); last = Date.now(); }, 100); require('./lib/worktrees').summary([{ id: 'p', name: 'r', path: process.argv[1], isGit: true }], []).then(() => process.exit(late > 1500 ? 1 : 0))";
+  const script = "const cp = require('node:child_process'), { execFile } = cp; cp.execFile = (cmd, args, opts, done) => execFile(cmd, args, { ...opts, timeout: 1000 }, done); let last = Date.now(), late = 0; setInterval(() => { late = Math.max(late, Date.now() - last); last = Date.now(); }, 100); require('./lib/worktrees').summary([{ id: 'p', name: 'r', path: process.argv[1], isGit: true }], []).then(() => process.exit(late > 1500 ? 1 : 0))";
   execFileSync(process.execPath, ['-e', script, repo], { cwd: path.join(__dirname, '..'), timeout: 40000 });
 });

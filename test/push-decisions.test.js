@@ -42,7 +42,7 @@ test.before(async () => {
   patch('lib/pushgate.js', 'done: 30000', 'done: 0');
   const home = path.join(tmp, 'home'), bin = path.join(tmp, 'bin'), run = path.join(tmp, 'run');
   for (const d of [path.join(home, 'dev'), bin, run, path.join(app, 'state')]) fs.mkdirSync(d, { recursive: true });
-  fs.writeFileSync(path.join(bin, 'tmux'), `#!/bin/sh\n[ "$1" = list-panes ] && printf '${CHAT}\\t1\\t1\\t${tmp}\\tclaude\\t0\\t1\\n'\nexit 0\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'tmux'), `#!/bin/sh\n[ "$1" = list-panes ] && printf '${CHAT}\\t99999999\\t1\\t${tmp}\\tclaude\\t0\\t1\\n'\nexit 0\n`, { mode: 0o755 });
   const port = await freePort();
   fs.writeFileSync(path.join(app, 'state', 'settings.json'), JSON.stringify({ port, autoExpose: false, devRoot: path.join(home, 'dev') }));
   base = `http://127.0.0.1:${port}`;

@@ -268,7 +268,7 @@ test('watch ignores lock and temp files', async t => {
 
 test('watch survives a store that does not exist yet', async t => {
   const root = path.join(tmp(t), 'later', 'plans');
-  const store = createPlanStore({ root });
+  const store = createPlanStore({ root, pollMs: 300 });
   const seen = [];
   const w = store.watch(ev => seen.push(ev));
   t.after(() => w.close());
@@ -289,7 +289,7 @@ test('watch falls back to polling when fs.watch fails with ENOSPC', async t => {
   const realWatch = fs.watch;
   fs.watch = () => { const e = new Error('limit'); e.code = 'ENOSPC'; throw e; };
   const seen = [];
-  const w = createPlanStore({ root }).watch(ev => seen.push(ev));
+  const w = createPlanStore({ root, pollMs: 300 }).watch(ev => seen.push(ev));
   fs.watch = realWatch;
   t.after(() => w.close());
   fs.appendFileSync(path.join(root, 'demo-app', 'search-v2', 'events.jsonl'), '\n');

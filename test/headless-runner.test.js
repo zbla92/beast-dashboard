@@ -1,4 +1,4 @@
-const test = require('node:test');
+const { test, describe } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -20,6 +20,8 @@ function runner(t, start = 'new', extraEnv = {}, extraArgs = [], claude = FAKE) 
   return { p, sock, dir, argsLog, log: () => log, args: () => fs.existsSync(argsLog) ? fs.readFileSync(argsLog, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : [] };
 }
 
+const inLog = async (r, re) => { for (let i = 0; i < 200 && !re.test(r.log()); i++) await new Promise(res => setTimeout(res, 20)); assert.match(r.log(), re); };
+
 async function client(t, sock) {
   for (let i = 0; i < 100 && !fs.existsSync(sock); i++) await new Promise(r => setTimeout(r, 20));
   const c = net.connect(sock); await new Promise((r, j) => { c.once('connect', r); c.once('error', j); });
@@ -36,6 +38,25 @@ async function client(t, sock) {
   return { c, evs, until, op, text, clear: () => evs.splice(0) };
 }
 
+test('findTranscript: the known file wins, then a walk up from the folder, then any project dir; dir is always the session folder', async t => {
+  const { findTranscript, transcriptOf } = require('../lib/headless');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-home-')); const was = process.env.HOME; process.env.HOME = home; t.after(() => { process.env.HOME = was; });
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-cwd-')); const sub = path.join(base, 'org', 'proj'); fs.mkdirSync(sub, { recursive: true });
+  const put = f => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, '{}\n'); return f; };
+  assert.strictEqual(findTranscript(sub, 'personal', SID, null), null);
+  const atBase = put(transcriptOf(base, 'personal', SID));
+  assert.deepStrictEqual(findTranscript(sub, 'personal', SID, null), { dir: sub, file: atBase });
+  const known = put(path.join(home, '.claude', 'projects', '-elsewhere', SID + '.jsonl'));
+  assert.deepStrictEqual(findTranscript(sub, 'personal', SID, known), { dir: sub, file: known });
+  fs.rmSync(atBase);
+  assert.deepStrictEqual(findTranscript(sub, 'personal', SID, null), { dir: sub, file: known });
+  assert.deepStrictEqual(findTranscript(sub, 'personal', SID, '/etc/' + SID + '.jsonl'), { dir: sub, file: known });
+  assert.deepStrictEqual(findTranscript(path.join(base, 'gone'), 'personal', SID, known), { dir: null, file: known });
+  assert.strictEqual(findTranscript(sub, 'company', SID, known), null);
+  assert.strictEqual(findTranscript(sub, 'personal', 'not-a-uuid', known), null);
+});
+
+describe('headless-runner', { concurrency: 4 }, () => {
 test('hello, send and streamed deltas; child started with clean env and --session-id', async t => {
   const r = runner(t); const k = await client(t, r.sock);
   k.c.write('{"op":"hello"}\n');
@@ -52,7 +73,7 @@ test('hello, send and streamed deltas; child started with clean env and --sessio
   assert.ok(a.argv.includes('--session-id') && a.argv.includes(SID) && !a.argv.includes('--resume'));
   assert.ok(a.argv.includes('--permission-prompt-tool') && a.argv.includes('--include-partial-messages'));
   assert.strictEqual(a.child, null); assert.strictEqual(a.config, null);
-  assert.match(r.log(), /you: hi there/); assert.match(r.log(), /Echo: hi there/);
+  await inLog(r, /you: hi there/); await inLog(r, /Echo: hi there/);
   assert.doesNotMatch(r.log(), /^\s*[❯>]/m);
 });
 
@@ -88,7 +109,7 @@ test('a message sent while working is injected into the running turn', async t =
   assert.strictEqual(k.evs.filter(e => e.ev === 'result').length, 1);
   const tool = k.evs.find(e => e.ev === 'tool'); assert.strictEqual(tool.what, 'Wait a bit');
   assert.ok(k.evs.some(e => e.ev === 'tool-done' && e.id === 't1' && !e.error));
-  assert.match(r.log(), /you \(while working\): also this/);
+  await inLog(r, /you \(while working\): also this/);
 });
 
 test('interrupt ends the turn and the next message still works', async t => {
@@ -242,7 +263,7 @@ test('an extra login runs claude with its own config dir', async t => {
   await k.op({ op: 'send', text: 'hi' });
   await k.until(e => e.ev === 'result');
   assert.strictEqual(r.args()[0].config, cfg);
-  assert.match(r.log(), /\(work, /);
+  await inLog(r, /\(work, /);
 });
 
 test('bad input is rejected without killing the runner; SIGTERM removes the socket and stops claude', async t => {
@@ -264,7 +285,7 @@ test('a stream line whose handler throws is skipped, and the turn and the next t
   const r = runner(t); const k = await client(t, r.sock);
   await k.op({ op: 'send', text: 'poison' });
   await k.until(e => e.ev === 'result');
-  assert.match(r.log(), /skipped a stream line/);
+  await inLog(r, /skipped a stream line/);
   k.clear();
   await k.op({ op: 'send', text: 'poisonresult' });
   const res = await k.until(e => e.ev === 'result' && e.reason === 'result line failed');
@@ -365,7 +386,7 @@ test('model and effort switch live, carry over a restart as --model / --effort, 
   await k.until(e => e.ev === 'snapshot' && e.model === 'claude-sonnet-9' && e.effort === 'max');
   assert.strictEqual((await k.op({ op: 'model', model: 'gpt' })).ev, 'error');
   assert.strictEqual((await k.op({ op: 'effort', effort: 'turbo' })).ev, 'error');
-  assert.match(r.log(), /model sonnet/); assert.match(r.log(), /effort max/);
+  await inLog(r, /model sonnet/); await inLog(r, /effort max/);
   k.clear();
   await k.op({ op: 'restart' }); await k.op({ op: 'send', text: 'again' });
   await k.until(e => e.ev === 'result' && e.subtype === 'success');
@@ -474,24 +495,6 @@ test('a message sent during the upgrade restart runs as a working turn that can 
   assert.strictEqual(res.reason, 'aborted_streaming');
 });
 
-test('findTranscript: the known file wins, then a walk up from the folder, then any project dir; dir is always the session folder', async t => {
-  const { findTranscript, transcriptOf } = require('../lib/headless');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-home-')); const was = process.env.HOME; process.env.HOME = home; t.after(() => { process.env.HOME = was; });
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-cwd-')); const sub = path.join(base, 'org', 'proj'); fs.mkdirSync(sub, { recursive: true });
-  const put = f => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, '{}\n'); return f; };
-  assert.strictEqual(findTranscript(sub, 'personal', SID, null), null);
-  const atBase = put(transcriptOf(base, 'personal', SID));
-  assert.deepStrictEqual(findTranscript(sub, 'personal', SID, null), { dir: sub, file: atBase });
-  const known = put(path.join(home, '.claude', 'projects', '-elsewhere', SID + '.jsonl'));
-  assert.deepStrictEqual(findTranscript(sub, 'personal', SID, known), { dir: sub, file: known });
-  fs.rmSync(atBase);
-  assert.deepStrictEqual(findTranscript(sub, 'personal', SID, null), { dir: sub, file: known });
-  assert.deepStrictEqual(findTranscript(sub, 'personal', SID, '/etc/' + SID + '.jsonl'), { dir: sub, file: known });
-  assert.deepStrictEqual(findTranscript(path.join(base, 'gone'), 'personal', SID, known), { dir: null, file: known });
-  assert.strictEqual(findTranscript(sub, 'company', SID, known), null);
-  assert.strictEqual(findTranscript(sub, 'personal', 'not-a-uuid', known), null);
-});
-
 test('chat names: claude-chat-YYMMDD-HHMM, -n on collision, -<login> suffix', async () => {
   const { chatName } = require('../lib/headless');
   const d = new Date(2026, 9, 29, 9, 5);
@@ -510,13 +513,13 @@ test('/clear moves the chat to the new conversation id: snapshot follows it and 
   const moved = await k.until(e => e.ev === 'snapshot' && e.sessionId === NEW);
   assert.strictEqual(moved.v, 4);
   await k.until(e => e.ev === 'result');
-  assert.match(r.log(), new RegExp(`conversation is now ${NEW} \\(was ${SID}\\)`));
+  await inLog(r, new RegExp(`conversation is now ${NEW} \\(was ${SID}\\)`));
   k.clear(); await k.op({ op: 'restart' });
   await k.until(e => e.ev === 'snapshot' && e.sessionId === NEW && e.childAt > 0 && e.state === 'idle');
   await k.op({ op: 'send', text: 'after' }); await k.until(e => e.ev === 'result');
   const a = r.args().filter(x => x.argv);
   assert.ok(a[a.length - 1].argv.includes('--resume') && a[a.length - 1].argv.includes(NEW) && !a[a.length - 1].argv.includes(SID));
-  assert.match(r.log(), new RegExp(`claude resume ${NEW}`));
+  await inLog(r, new RegExp(`claude resume ${NEW}`));
 });
 
 test('the snapshot knows the version right after a start, from the binary path or from claude on PATH', async t => {
@@ -600,7 +603,7 @@ test('inbox: a send is acked with its id, waits in the inbox while claude works 
   assert.deepStrictEqual(snap.inbox.map(m => m.id), ['m-2']);
   await k.until(e => e.ev === 'result');
   assert.deepStrictEqual(inboxIds(k).slice(-1), ['']);
-  assert.match(r.log(), /claude took in: also this/);
+  await inLog(r, /claude took in: also this/);
 });
 
 test('inbox: messages still waiting at an interrupt are replayed together as the next turn and leave the inbox', async t => {
@@ -625,7 +628,7 @@ test('inbox: messages claude never took in are dropped and logged when claude ex
   await k.until(e => e.ev === 'inbox' && e.inbox.length === 1);
   await k.until(e => e.ev === 'state' && e.state === 'exited');
   await k.until(e => e.ev === 'inbox' && !e.inbox.length);
-  assert.match(r.log(), /not taken in \(claude exited\): lost one/);
+  await inLog(r, /not taken in \(claude exited\): lost one/);
   k.clear(); await k.op({ op: 'send', text: 'back' }); await k.until(e => e.ev === 'result');
   assert.strictEqual(k.text(), 'Echo: back');
 });
@@ -641,7 +644,7 @@ test('inbox: a restart sends the waiting messages to the new claude under the sa
   assert.strictEqual(k.text(), 'Echo: keep me');
   assert.deepStrictEqual(inboxIds(k), ['']);
   const a = r.args().filter(x => x.argv); assert.strictEqual(a.length, 2); assert.ok(a[1].argv.includes('--resume'));
-  assert.match(r.log(), /sending again 1 message claude had not taken in yet/);
+  await inLog(r, /sending again 1 message claude had not taken in yet/);
 });
 
 test('inbox: a message sent during a restart waits in the inbox until the new claude takes it', async t => {
@@ -675,7 +678,7 @@ test('inbox: a slash command whose echo text never matches leaves by uuid; witho
   await k2.until(e => e.ev === 'result');
   assert.deepStrictEqual(inboxIds(k2), ['m-1']);
   await k2.until(e => e.ev === 'inbox' && !e.inbox.length, 3000);
-  assert.match(r2.log(), /not taken in \(no echo from claude\): \/compact/);
+  await inLog(r2, /not taken in \(no echo from claude\): \/compact/);
   await k2.op({ op: 'restart' });
   for (let i = 0; i < 50 && logged(r2) < 2; i++) await new Promise(res => setTimeout(res, 20));
   assert.strictEqual(logged(r2), 2);
@@ -691,8 +694,8 @@ test('inbox: a message claude ran without an echo is not sent again on restart; 
   k.clear();
   await k.op({ op: 'restart' });
   await k.until(e => e.ev === 'inbox' && !e.inbox.length);
-  assert.match(r.log(), /not taken in \(no echo from claude\): noecho\x1b/);
-  assert.match(r.log(), /sending again 1 message/);
+  await inLog(r, /not taken in \(no echo from claude\): noecho\x1b/);
+  await inLog(r, /sending again 1 message/);
   await new Promise(res => setTimeout(res, 200));
   const k2 = await client(t, r.sock); k2.c.write('{"op":"hello"}\n');
   const snap = await k2.until(e => e.ev === 'snapshot');
@@ -973,4 +976,5 @@ test('only an ordinary Claude chat is asked for suggestions, and the dashboard c
   assert.strictEqual(snap.suggestion.text, 'Go on');
   headless.apply(snap, { ev: 'state', state: 'working' });
   assert.strictEqual(snap.suggestion, null);
+});
 });

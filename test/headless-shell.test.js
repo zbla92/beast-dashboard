@@ -1,4 +1,4 @@
-const test = require('node:test');
+const { test, describe } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -49,8 +49,10 @@ function alive(pid) { try { process.kill(pid, 0); return true; } catch { return 
 async function pidOf(r) { for (let i = 0; i < 200 && !(fs.existsSync(r.pidf) && fs.readFileSync(r.pidf, 'utf8').trim()); i++) await wait(20); return +fs.readFileSync(r.pidf, 'utf8').trim(); }
 async function gone(pid) { for (let i = 0; i < 200 && alive(pid); i++) await wait(20); return !alive(pid); }
 const lingering = (r, js = 'setTimeout(()=>{},60000)') => `${NODE} -e '${js}' ${MARK} & echo $! > ${r.pidf}; wait`;
+const inLog = async (r, re) => { for (let i = 0; i < 200 && !re.test(r.log()); i++) await wait(20); assert.match(r.log(), re); };
 const userInputs = (r, text) => r.inputs().filter(x => Array.isArray(x) ? x[x.length - 1].text === text : x === text);
 
+describe('headless-shell', { concurrency: 4 }, () => {
 test('shell: runs in the session folder with a clean env, streams output, and the next message carries it as bash blocks', async t => {
   const r = runner(t, { FAKE_NO_UUID: '1' }); const k = await client(t, r.sock);
   const cwd = fs.realpathSync(r.dir);
@@ -66,7 +68,7 @@ test('shell: runs in the session folder with a clean env, streams output, and th
   const streamed = k.evs.filter(e => e.ev === 'shell-out' && e.id === ack.id).map(e => e.chunk).join('');
   assert.strictEqual(streamed, end.out);
   assert.deepStrictEqual((await k.snap()).shells, [end]);
-  assert.match(r.log(), /\$ pwd; echo/); assert.match(r.log(), /\[exit 3\]/);
+  await inLog(r, /\$ pwd; echo/); await inLog(r, /\[exit 3\]/);
   await k.op({ op: 'send', text: 'hi' });
   await k.until(e => e.ev === 'shells' && !e.shells.length);
   await k.until(e => e.ev === 'result');
@@ -95,7 +97,7 @@ test('shell: one command at a time, a running one is not attached, stop kills th
   assert.strictEqual((await k.op({ op: 'shell-stop', id: ack.id })).ev, 'ack');
   const end = (await k.ended(ack.id)).shell;
   assert.strictEqual(end.state, 'stopped'); assert.ok(await gone(pid));
-  assert.match(r.log(), /\[stopped\]/);
+  await inLog(r, /\[stopped\]/);
   assert.strictEqual((await k.op({ op: 'shell-stop', id: ack.id })).error, 'no such running command');
   await k.op({ op: 'send', text: 'next' }); await k.until(e => e.ev === 'result' && k.evs.filter(x => x.ev === 'result').length === 2);
   assert.match(userInputs(r, 'next')[0][1].text, /<bash-stderr>\nStopped by the user<\/bash-stderr>$/);
@@ -122,7 +124,7 @@ test('shell: BD_HL_SHELL_MS times a command out and the note says so', async t =
   const pid = await pidOf(r);
   const end = (await k.ended(ack.id)).shell;
   assert.strictEqual(end.state, 'timeout'); assert.ok(await gone(pid));
-  assert.match(r.log(), /\[timed out\]/);
+  await inLog(r, /\[timed out\]/);
   await k.op({ op: 'send', text: 'hi' }); await k.until(e => e.ev === 'result');
   assert.match(userInputs(r, 'hi')[0][1].text, /<bash-stderr>\nTimed out after 1 s<\/bash-stderr>$/);
 });
@@ -154,7 +156,7 @@ test('shell: a command killed by a signal we did not send ends done with the sig
   const ack = await k.op({ op: 'shell', cmd: 'kill -9 $$' });
   const end = (await k.ended(ack.id)).shell;
   assert.strictEqual(end.state, 'done'); assert.strictEqual(end.code, null); assert.strictEqual(end.signal, 'SIGKILL');
-  assert.match(r.log(), /\[killed SIGKILL\]/);
+  await inLog(r, /\[killed SIGKILL\]/);
   await k.op({ op: 'send', text: 'hi' }); await k.until(e => e.ev === 'result');
   assert.match(userInputs(r, 'hi')[0][1].text, /<bash-stderr>\nKilled by SIGKILL<\/bash-stderr>$/);
   const ok = await k.op({ op: 'shell', cmd: 'true' });
@@ -177,6 +179,7 @@ test('shell: a message re-sent after a restart keeps its bash blocks', async t =
   await k.ended((await k.op({ op: 'shell', cmd: 'echo kept' })).id);
   await k.op({ op: 'send', text: 'keep me' });
   await k.until(e => e.ev === 'inbox' && e.inbox.length === 1);
+  for (let i = 0; i < 200 && !userInputs(r, 'keep me').length; i++) await wait(20);
   await k.op({ op: 'restart' });
   await k.until(e => e.ev === 'result' && e.subtype === 'success');
   await k.until(e => e.ev === 'inbox' && !e.inbox.length);
@@ -214,7 +217,7 @@ test('shell: a shell that cannot start ends in error with the reason, $SHELL fal
   fs.rmSync(cwd, { recursive: true, force: true });
   const b = await k.op({ op: 'shell', cmd: 'echo x' });
   const end = (await k.ended(b.id)).shell;
-  assert.strictEqual(end.state, 'error'); assert.match(end.out, /^cannot run \/bin\/bash: .*ENOENT/); assert.match(r.log(), /\[failed\]/);
+  assert.strictEqual(end.state, 'error'); assert.match(end.out, /^cannot run \/bin\/bash: .*ENOENT/); await inLog(r, /\[failed\]/);
 });
 
 test('apply keeps snap.shells current: start, appended output with the 64 KB cap, state change, list', () => {
@@ -311,4 +314,5 @@ test('client: shell input is checked before it reaches a runner', async () => {
   assert.deepStrictEqual(await headless.shellStop('claude-x', 'nope'), { ok: false, error: 'bad command id' });
   assert.deepStrictEqual(await headless.shellInput('claude-x', '../x', 'a'), { ok: false, error: 'bad command id' });
   assert.deepStrictEqual(await headless.shellDrop('claude-x', 5), { ok: false, error: 'bad command id' });
+});
 });
