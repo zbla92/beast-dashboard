@@ -1,5 +1,12 @@
 # What's new
 
+## 4.20.1
+
+- **Stop also stops a command Codex was just about to run.** When you pressed stop at the moment Codex asked for a
+  command, the command could still be allowed. Now it is declined.
+- **The page no longer shows an error in its log while it starts.** It waits until all its parts are loaded.
+- **New pictures in the guide.** They show the new chat, message box and plan panel.
+
 ## 4.20.0
 
 - **The phone app is open to everyone on Android.** **Settings → Connection → Connect a phone → Show QR code → No app
