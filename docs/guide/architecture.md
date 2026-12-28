@@ -20,6 +20,7 @@ lib/worktrees.js     git worktrees (local only)
 lib/subagents.js     subagent transcripts
 lib/diagnostics.js   the diagnostics file    lib/eventlog.js the events in it
 public/              the UI — vanilla JS: app.js + feature modules f-*.js / f-*.css (hooks via feat())
+public/shared-chat.js  tool wording, model names and state patches; the phone app carries a copy, so no DOM and no Node
 lib/ui-bundle.js     joins the scripts and stylesheets index.html lists into /f-all.js and /f-all.css
 bin/                 hook script + installer, HTTPS setup, icon generator,
                      gate.sh (boots an isolated copy, checks every route and the guards)

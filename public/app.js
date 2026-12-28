@@ -1,5 +1,6 @@
 /* Beast Dash — frontend (vanilla JS, no deps) */
 'use strict';
+const { toolLook, modelName, applyOps } = SHARED_CHAT;
 const $ = (s, el = document) => el.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
   const el = document.createElement(tag);
@@ -985,12 +986,6 @@ const titleOf = need => (need ? `(${need}) ` : '') + 'Beast Code';
 
 // ---------- stats ----------
 const usd = v => v == null ? '–' : v < 10 ? '$' + v.toFixed(2) : '$' + v.toFixed(0);
-// "claude-opus-5[1m]" -> "Opus 5 · 1M", "claude-fable-5-1" -> "Fable 5.1", "claude-haiku-4-5-20251001" -> "Haiku 4.5"
-function modelName(id) {
-  if (!id) return null; if (/^(gpt|o\d|codex)/i.test(id)) return id; const m = String(id).match(/^(?:claude-)?([a-z]+)(?:-(\d+)(?:-(\d+))?)?(?:-\d{8})?(?:\[(\w+)\])?/i); if (!m) return id;
-  const name = m[1][0].toUpperCase() + m[1].slice(1); const ver = m[2] ? ' ' + m[2] + (m[3] ? '.' + m[3] : '') : '';
-  return name + ver + (m[4] ? ' · ' + m[4].toUpperCase() : '');
-}
 // plan limits (5 h session / 7 d / Fable) per account, as Claude Code's /usage shows them
 const inStr = ts => { const s = Math.max(0, (ts - Date.now()) / 1000); const mm = Math.round(s / 60); if (s < 60) return '<1m'; if (mm < 60) return mm + 'm'; if (mm < 1440) return Math.floor(mm / 60) + 'h ' + (mm % 60) + 'm'; return Math.floor(mm / 1440) + 'd ' + Math.floor(mm % 1440 / 60) + 'h'; };
 const whenStr = ts => { const d = new Date(ts); const hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); return Math.abs(ts - Date.now()) < 86400e3 && d.getDate() === new Date().getDate() ? hm : d.toLocaleDateString([], { weekday: 'short' }) + ' ' + hm; };
@@ -1862,25 +1857,7 @@ const trim1 = (s, n) => s.length > n ? s.slice(0, n) + '…' : s;
 // Consecutive tool calls fold into one quiet row ("ran 3 commands · edited 2 files ▸"); each call opens on its own and
 // loads its full input/output (diff, command output, an agent's answer) only then. What's open survives re-renders.
 const CHAT = { open: new Set(), detail: new Map(), liveAt: new Map(), focus: (() => { try { return localStorage.getItem('bd.chat.steps') !== '1'; } catch { return true; } })() };
-const fileBase = p => String(p || '').split('/').pop();
 const durTxt = ms => { const s = Math.round(ms / 1000); return s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm ' + String(s % 60).padStart(2, '0') + 's' : Math.floor(s / 3600) + 'h ' + Math.floor(s % 3600 / 60) + 'm'; };
-// one tool call -> { icon, label, sub, meta, cat }; cat drives the group summary
-function toolLook(t) {
-  const n = t.name || '';
-  if (n === 'Bash' || n === 'PowerShell') return { icon: '$', label: t.desc || t.cmd || 'command', sub: t.desc ? t.cmd : '', meta: t.bg ? 'background' : '', cat: 'cmd' };
-  if (n === 'Read') return { icon: '◱', label: 'Read ' + fileBase(t.file), meta: t.image ? 'image' : t.lines ? t.lines + ' lines' : '', cat: 'read', title: t.file };
-  if (n === 'Edit' || n === 'MultiEdit') return { icon: 'fileText', label: 'file edited: ' + fileBase(t.file), diff: t, cat: 'edit', title: t.file };
-  if (n === 'Write') return { icon: 'fileText', label: (t.created ? 'file created: ' : 'file written: ') + fileBase(t.file), diff: t, cat: 'edit', title: t.file };
-  if (n === 'NotebookEdit') return { icon: 'fileText', label: 'file edited: ' + fileBase(t.file), cat: 'edit' };
-  if (n === 'Grep' || n === 'Glob') return { icon: '⌕', label: (n === 'Grep' ? 'Search ' : 'Find ') + t.pattern, meta: t.count != null ? t.count + (n === 'Glob' ? ' files' : ' hits') : '', cat: 'search' };
-  if (n === 'Agent' || n === 'Task') return { icon: '✦', label: 'Agent · ' + (t.desc || 'subagent'), meta: [t.sub, t.bg ? 'background' : ''].filter(Boolean).join(' · '), cat: 'agent' };
-  if (n === 'WebSearch') return { icon: '⌕', label: 'Web search · ' + t.query, cat: 'web' };
-  if (n === 'WebFetch') { let host = t.url; try { host = new URL(t.url).host; } catch {} return { icon: '↗', label: 'Fetch ' + host, cat: 'web', title: t.url }; }
-  if (n === 'TodoWrite') return { icon: '☑', label: 'Updated the to-do list', cat: 'other', tag: 'to-do list' };
-  if (n === 'Skill') return { icon: '◆', label: t.what || 'Skill', cat: 'other', tag: 'a skill' };
-  const mcp = n.match(/^mcp__(.+?)__(.+)$/); if (mcp) { const srv = mcp[1].replace(/^claude[-_]in[-_]/, '').replace(/^claude_ai_/, '').replace(/_/g, ' '); return { icon: '⚙', label: srv + ' · ' + mcp[2].replace(/_/g, ' '), cat: 'other', tag: srv }; }
-  return { icon: '⚙', label: t.what || n, cat: 'other', tag: n };
-}
 function groupSummary(tools) {
   const c = {}, tags = []; for (const t of tools) { const L = toolLook(t); c[L.cat] = (c[L.cat] || 0) + 1; if (L.tag && !tags.includes(L.tag)) tags.push(L.tag); }
   const pl = (k, one, many) => c[k] ? (c[k] === 1 ? one : many.replace('#', c[k])) : null;
@@ -2827,7 +2804,7 @@ function renderRail() {
 }
 
 // ---------- events ----------
-const LIVE = { base: null, seq: null, connected: false, lastMsg: 0, offlineSince: 0, retry: 0, timer: null };
+const LIVE = { base: null, seq: null, connected: false, lastMsg: 0, offlineSince: 0, retry: 0, refused: 0, timer: null };
 const LIVE_BACKOFF = [1000, 2000, 5000, 10000];
 const LIVE_SILENCE = 25000;
 function renderLiveDot() {
@@ -2839,14 +2816,8 @@ function liveUp() { LIVE.lastMsg = Date.now(); if (LIVE.connected) return; LIVE.
 function liveDown() { feat('liveDown'); LIVE.connected = false; if (!LIVE.offlineSince) LIVE.offlineSince = Date.now(); renderLiveDot(); }
 function retryLive() { if (LIVE.timer) return; const ms = LIVE_BACKOFF[Math.min(LIVE.retry++, LIVE_BACKOFF.length - 1)]; LIVE.timer = setTimeout(() => { LIVE.timer = null; reconnect(); }, ms); }
 function applyState(d, cached) { if (!cached && d.host && d.host.build) { if (!S.build) S.build = d.host.build; else if (S.build !== d.host.build) { S.build = d.host.build; newBuild(); } } Object.assign(S, { projects: d.projects, wip: d.wip || S.wip, runtime: d.runtime, settings: d.settings, host: d.host, claude: d.claude || S.claude, health: d.health || S.health || {}, crashes: d.crashes || [], secrets: d.secrets || [], problems: d.problems || [], ci: d.ci || [], setupScan: d.setupScan || null }); if (document.hidden) { UI.stale = true; showNeed(needCount()); } else render(); }
-function applyOps(root, ops) {
-  for (const [p, ...val] of ops) {
-    if (p.includes('__proto__')) throw new Error('unsafe path');
-    let o = root; for (let i = 0; i < p.length - 1; i++) o = o[p[i]];
-    if (val.length) o[p[p.length - 1]] = val[0]; else delete o[p[p.length - 1]];
-  }
-}
 function reconnect() { feat('reconnect'); try { UI.es && UI.es.close(); } catch {} clearTimeout(LIVE.timer); LIVE.timer = null; LIVE.connected = false; LIVE.base = null; LIVE.seq = null; LIVE.lastMsg = Date.now(); connect(); }
+function refusePatch() { if (!LIVE.refused++) return reconnect(); UI.es.close(); liveDown(); LIVE.retry = LIVE.refused - 2; retryLive(); }
 function connect() {
   const es = new EventSource('/api/events');
   es.onopen = liveUp;
@@ -2855,8 +2826,8 @@ function connect() {
   es.addEventListener('patch', e => {
     liveUp(); const p = JSON.parse(e.data);
     if (!LIVE.base || p.from !== LIVE.seq) return reconnect();
-    try { applyOps(LIVE.base, p.ops); } catch { return reconnect(); }
-    LIVE.seq = p.to; applyState(structuredClone(LIVE.base)); pruneChats();
+    try { LIVE.base = applyOps(LIVE.base, p.ops); } catch { return refusePatch(); }
+    LIVE.refused = 0; LIVE.seq = p.to; applyState(structuredClone(LIVE.base)); pruneChats();
   });
   es.addEventListener('history', e => { S.hist = JSON.parse(e.data); drawSparks(); });
   es.addEventListener('stats', e => { S.stats = JSON.parse(e.data); const H = S.hist; const push = (a, v) => { a.push(v); if (a.length > 180) a.shift(); }; push(H.cpu, S.stats.cpu.pct); push(H.mem, S.stats.mem.used / S.stats.mem.total * 100); push(H.gpu, S.stats.gpu?.util || 0); push(H.net, [S.stats.net.rxRate, S.stats.net.txRate]); push(H.cores ||= [], S.stats.cpu.cores); push(H.t, S.stats.ts); if (document.hidden) { UI.stale = true; return; } renderRailFoot(); sysLive(); if (!UI.menuOpen && UI.view === 'home') renderStats(); });

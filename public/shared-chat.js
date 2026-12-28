@@ -1,0 +1,94 @@
+'use strict';
+const SHARED_CHAT = (() => {
+  const REFUSED = ['__proto__', 'constructor', 'prototype'];
+
+  const fileBase = p => String(p || '').split('/').pop();
+  const hostOf = url => { const m = /^\s*[a-z][a-z\d+.-]*:\/\/(?:[^/?#]*@)?([^/?#]+)/i.exec(url); return m ? m[1].toLowerCase() : url; };
+
+  // one tool call -> { icon, label, sub, meta, cat, tag, title, diff }; cat drives the group summary
+  function toolLook(t) {
+    const n = t.name || '';
+    const look = (icon, label, cat, more) => ({ icon, label, sub: '', meta: '', cat, tag: null, title: '', diff: null, ...more });
+    const known = (detail, label) => detail ? label : t.what || n;
+    if (n === 'Bash' || n === 'PowerShell') return look('$', t.desc || t.cmd || t.what || 'command', 'cmd', { sub: t.desc && t.cmd || '', meta: t.bg ? 'background' : '' });
+    if (n === 'Read') return look('◱', known(t.file, 'Read ' + fileBase(t.file)), 'read', { meta: t.image ? 'image' : t.lines ? t.lines + ' lines' : '', title: t.file || '' });
+    if (n === 'Edit' || n === 'MultiEdit') return look('fileText', known(t.file, 'file edited: ' + fileBase(t.file)), 'edit', { diff: t, title: t.file || '' });
+    if (n === 'Write') return look('fileText', known(t.file, (t.created ? 'file created: ' : 'file written: ') + fileBase(t.file)), 'edit', { diff: t, title: t.file || '' });
+    if (n === 'NotebookEdit') return look('fileText', known(t.file, 'file edited: ' + fileBase(t.file)), 'edit');
+    if (n === 'Grep' || n === 'Glob') return look('⌕', known(t.pattern, (n === 'Grep' ? 'Search ' : 'Find ') + t.pattern), 'search', { meta: t.count != null ? t.count + (n === 'Glob' ? ' files' : ' hits') : '' });
+    if (n === 'Agent' || n === 'Task') return look('✦', known(t.desc, 'Agent · ' + t.desc), 'agent', { meta: [t.sub, t.bg ? 'background' : ''].filter(Boolean).join(' · ') });
+    if (n === 'WebSearch') return look('⌕', known(t.query, 'Web search · ' + t.query), 'web');
+    if (n === 'WebFetch') return look('↗', known(t.url, 'Fetch ' + hostOf(t.url)), 'web', { title: t.url || '' });
+    if (n === 'TodoWrite') return look('☑', 'Updated the to-do list', 'other', { tag: 'to-do list' });
+    if (n === 'Skill') return look('◆', t.what || 'Skill', 'other', { tag: 'a skill' });
+    const mcp = /^mcp__(.+?)__(.+)$/.exec(n);
+    if (mcp) { const server = mcp[1].replace(/^claude[-_]in[-_]/, '').replace(/^claude_ai_/, '').replace(/_/g, ' '); return look('⚙', server + ' · ' + mcp[2].replace(/_/g, ' '), 'other', { tag: server }); }
+    return look('⚙', t.what || n, 'other', { tag: n });
+  }
+
+  // "claude-opus-5[1m]" -> "Opus 5 · 1M", "claude-fable-5-1" -> "Fable 5.1", "claude-haiku-4-5-20251001" -> "Haiku 4.5"
+  function modelName(id) {
+    if (typeof id !== 'string' || !id) return null;
+    if (/^(gpt|o\d|codex)/i.test(id)) return id;
+    const [, base, size] = /^([\s\S]*?)(?:-(?:\d{8}|latest))?(?:\[(\w+)\])?$/.exec(id);
+    const old = /^claude-(\d{1,2})(?:-(\d{1,2}))?-([a-z]+)$/i.exec(base);
+    const now = /^(?:claude-)?([a-z]+)(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/i.exec(base);
+    if (!old && !now) return id;
+    const [family, major, minor] = old ? [old[3], old[1], old[2]] : now.slice(1);
+    return family[0].toUpperCase() + family.slice(1) + (major ? ' ' + major + (minor ? '.' + minor : '') : '') + (size ? ' · ' + size.toUpperCase() : '');
+  }
+
+  function pathOf(op) {
+    const path = Array.isArray(op) ? op[0] : null;
+    if (!Array.isArray(path) || !path.length) throw new Error('An op needs a path');
+    return path.map(part => {
+      if (typeof part !== 'string' && typeof part !== 'number') throw new Error('A path has only names and numbers');
+      if (REFUSED.includes(String(part))) throw new Error('A path has a refused name');
+      return String(part);
+    });
+  }
+
+  function indexOf(list, key) {
+    const index = /^\d+$/.test(key) ? Number(key) : -1;
+    if (index < 0 || index >= list.length) throw new Error('A path leads nowhere');
+    return index;
+  }
+
+  function childOf(parent, key) {
+    const child = Array.isArray(parent) ? parent[indexOf(parent, key)] : Object.hasOwn(parent, key) ? parent[key] : null;
+    if (typeof child !== 'object' || child === null) throw new Error('A path leads nowhere');
+    return child;
+  }
+
+  function put(parent, key, value) {
+    parent[Array.isArray(parent) ? indexOf(parent, key) : key] = value;
+  }
+
+  function applyOps(state, ops) {
+    if (!Array.isArray(ops)) throw new Error('A patch needs a list of ops');
+    const copies = new Set();
+    const own = value => {
+      if (copies.has(value)) return value;
+      const copy = Array.isArray(value) ? [...value] : { ...value };
+      copies.add(copy);
+      return copy;
+    };
+    const next = own(state);
+    for (const op of ops) {
+      const path = pathOf(op), last = path.pop();
+      let parent = next;
+      for (const key of path) {
+        const child = own(childOf(parent, key));
+        put(parent, key, child);
+        parent = child;
+      }
+      if (op.length > 1) put(parent, last, op[1]);
+      else if (Array.isArray(parent)) throw new Error('A patch cannot delete a list entry');
+      else delete parent[last];
+    }
+    return next;
+  }
+
+  return { toolLook, modelName, applyOps };
+})();
+if (typeof module !== 'undefined') module.exports = SHARED_CHAT;

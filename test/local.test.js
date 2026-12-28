@@ -8,7 +8,7 @@ const pub = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8'
 const localSrc = pub('f-local.js');
 const appSrc = pub('app.js');
 const glue = appSrc.slice(appSrc.indexOf('const STATE_KEEP_MS'), appSrc.indexOf("$('#btn-palette').onclick"));
-const applyStateSrc = appSrc.slice(appSrc.indexOf('function applyState('), appSrc.indexOf('function applyOps('));
+const applyStateSrc = appSrc.slice(appSrc.indexOf('function applyState('), appSrc.indexOf('function reconnect('));
 
 const fakeIndexedDB = () => {
   const data = new Map();
