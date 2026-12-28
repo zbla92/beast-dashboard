@@ -15,11 +15,10 @@ LIVE="$(node -e 'try{console.log(JSON.parse(require("fs").readFileSync(process.a
 FAIL=0; fail() { echo "FAIL  $*"; FAIL=1; }; ok() { echo "ok    $*"; }
 
 echo "== syntax"
-while IFS= read -r f; do node --check "$f" 2>/tmp/gate-$$.err || { fail "node --check $f"; sed 's/^/      /' /tmp/gate-$$.err | head -5; }; done < <(cd "$REPO" && find server.js lib public bin test -name '*.js' -not -path '*/node_modules/*' | sed "s#^#$REPO/#")
-[ $FAIL = 0 ] && ok "node --check"
+if (cd "$REPO" && find server.js lib public bin test -name '*.js' -not -path '*/node_modules/*' -print0 | xargs -0 -P8 -n1 node --check) 2>/tmp/gate-$$.err; then ok "node --check"; else fail "node --check"; head -20 /tmp/gate-$$.err | sed 's/^/      /'; fi
 
 echo "== unit tests"
-if (cd "$REPO" && node --test test/*.test.js > /tmp/gate-$$.unit 2>&1); then ok "node --test ($(grep -c '^✔' /tmp/gate-$$.unit) passed)"; else fail "node --test"; grep -E '^✖|Error|expected|actual' /tmp/gate-$$.unit | head -20 | sed 's/^/      /'; fi
+if (cd "$REPO" && node --test test/*.test.js > /tmp/gate-$$.unit 2>&1); then ok "node --test ($(sed -n 's/^ℹ pass //p' /tmp/gate-$$.unit) passed)"; else fail "node --test"; grep -E '^✖|Error|expected|actual' /tmp/gate-$$.unit | head -20 | sed 's/^/      /'; fi
 
 echo "== boot isolated copy on 127.0.0.1:$PORT"
 TMP="$(mktemp -d /tmp/bd-gate-XXXX)"

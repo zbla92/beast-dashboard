@@ -18,5 +18,7 @@ A live dashboard that runs Claude chats all day. People use it from a laptop and
 
 ## Checks
 
+- While working: `bin/check.sh` checks the syntax of the files changed since `main` and runs only the tests that name them. The full gate runs once, at the end.
 - `node --test test/*.test.js` (the `test/` form fails on Node 24)
 - `bin/gate.sh <port>` boots an isolated copy (`BD_TEST=1`, own state, loopback) on a free port and checks every route and guard. Never use the live dashboard's port.
+- Wait for the thing itself, not for a fixed time: poll its port, file or output in a short loop with a limit, or use the finish event of a background command. No `sleep 10` before a look. A slow test usually waits out a timeout: find what it waits for before raising a limit.
