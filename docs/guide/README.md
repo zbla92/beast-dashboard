@@ -40,3 +40,4 @@ Not for reading through. Open a page when you need that one thing.
 - [Analytics](analytics.md) — the numbers in AI health: formulas, thresholds, alarms
 - [Session waste report](cost-report.md) — `bin/cost-report`: where tokens went that could have been saved
 - [Unattended runs](unattended.md) — bot calls: the note, the clock and the time budget
+- [Web and phone app](web-and-app.md) — which features each side has, and what they share

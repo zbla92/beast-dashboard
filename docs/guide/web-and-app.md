@@ -1,0 +1,101 @@
+# Web and phone app
+
+The dashboard has two front ends: the web page and the phone app (iPhone and Android). **A chat feature is built on both,
+or it gets a row here that says why not.** Change the row in the same change as the feature.
+
+"not built yet" means there is no known reason for the gap.
+
+## Writing and sending
+
+| Feature | Web | App | Why one side does not have it |
+|---|---|---|---|
+| Send a message, also while Claude works (now or queued) | yes | yes | |
+| Attach photos and files | yes | yes | |
+| Drop or paste a file, long paste as a file, draw on an image | yes | no | not built yet |
+| Dictation, with retry and redo | yes | yes | |
+| Draft kept per chat | yes | yes | |
+| Queued messages: send now, edit, remove | yes | yes | |
+| Queued messages: change the order | yes | no | not built yet |
+| Unconfirmed message: send again or discard | yes | yes | |
+| Stop Claude | yes | yes | |
+| Bring back an earlier message with the up arrow | yes | no | not built yet |
+| Quote selected text into the message | yes | no | not built yet |
+| Run a shell command with `!` | yes | partly: shows the runs, has no shell mode | not built yet |
+| Warning before a key or password is sent | yes | no | not built yet |
+| Suggested reply | yes | no | not built yet |
+
+## Reading
+
+| Feature | Web | App | Why one side does not have it |
+|---|---|---|---|
+| Tool steps, grouped, open for detail | yes | yes | |
+| Hide all steps | yes | no, groups fold one by one | not built yet |
+| Diffs inside tool steps | yes | yes | |
+| Tables: copy as text | yes | yes | |
+| Tables: copy as an image | yes | no | not built yet |
+| Images and video | yes | yes | |
+| Thinking | partly: says it is thinking | partly: says it is working | the transcript stores thinking without its text |
+| Dim texts written while working, once the answer is in | yes | no | not built yet |
+| Older messages load on scroll, jump to the latest | yes | yes | |
+| Your question stays pinned over a long answer | yes | no | not built yet |
+| Find in chat | yes | yes | |
+| Copy code and selected text | yes | yes, copies a whole block | |
+| Copy the last answer with one tap | no | yes | not built yet |
+| Report an answer | no | yes | not built yet |
+| Side chats (`/side`, `/btw`) | yes | yes | |
+| Subagents | yes, own view with cost | partly: the prompt and answer in the tool step | not built yet |
+
+## Cards and plans
+
+| Feature | Web | App | Why one side does not have it |
+|---|---|---|---|
+| Question cards | yes | yes | |
+| Permission cards: allow, allow for this chat, deny | yes | yes | |
+| Approve a plan or keep planning | yes | yes | |
+| Secret cards | yes | yes | |
+| Problem and access cards | yes | partly: shows the text, opens the browser to answer | not built yet |
+| Plans: see progress, answer open questions | yes | yes | |
+| Plans: continue once, run to the end | yes | no | not built yet |
+
+## Chats
+
+| Feature | Web | App | Why one side does not have it |
+|---|---|---|---|
+| Chat list, fixed order, which chats wait for you | yes | yes | |
+| Mute, mark unread, folders, settle, snooze | yes | no | not built yet |
+| Rename, Kill | yes | yes | |
+| New chat: project, account, first message | yes | yes | |
+| New chat: model and effort, continue an old chat, guess the project | yes | no | not built yet |
+| New chat here (from an open chat) | yes | no | not built yet |
+| Change model and effort | yes | yes | |
+| Context meter and Compact | yes | yes | |
+| Clear | partly: terminal sessions only | yes | a chat on the web offers New chat here instead |
+| Restart on a new Claude version, runner log, sign in to Claude | yes | no | not built yet |
+| Search old chats | yes | no | not built yet |
+
+## Around the chat
+
+| Feature | Web | App | Why one side does not have it |
+|---|---|---|---|
+| Push notifications, a tap opens the chat | yes | yes | |
+| Answer from the notification | partly: Allow, Deny, go on; not on iPhone | yes: Allow, Deny, question options | iOS ignores buttons on web notifications; question options: not built yet |
+| Notification kinds, quiet hours, mute | yes | partly: on or off | not built yet |
+| Usage limits and reset times | yes | yes | |
+| Spend, analytics, pace | yes | no | not built yet |
+| Machine load | yes | yes | |
+| Ports, containers, stop services | yes | no | not built yet |
+| Open a file named in a chat | yes | yes | |
+| Browse, download and edit files | yes | no | not built yet |
+| Git changes: review, commit, push, undo a turn | yes | no, only the diffs in tool steps | not built yet |
+| Settings | yes | partly: server, notifications, link to the web | not built yet |
+| Bots | yes | no | not built yet |
+| Pair a device | yes | yes | |
+| List and remove paired devices | yes | no | not built yet |
+| Demo without a server | no | yes | the web page always comes from a server |
+
+## Where shared things live
+
+- Pure chat logic is in `public/shared-chat.js`. Change it here, then copy it to the app with `bun tools/shared.ts`
+  (run in the app repo).
+- The fields the app reads are listed in `test/fixtures/app-contract.json`. `test/app-contract.test.js` checks them
+  against the real server.
