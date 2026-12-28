@@ -950,6 +950,7 @@ test('an empty suggestion is dropped', async t => {
 test('the flag goes out only with the switch on, read again each time claude starts', async t => {
   const r = suggesting(t, { on: false });
   const k = await suggestingClient(t, r);
+  for (let i = 0; i < 100 && !r.args().length; i++) await pause(20);
   assert.strictEqual(r.flagged(r.args()[0]), false);
   r.set(true);
   await k.op({ op: 'restart' });
