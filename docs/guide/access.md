@@ -125,7 +125,7 @@ address** ([how to turn it on](#https-push-notifications-and-the-phone)). The ap
 
 1. On a paired device, or on your computer while nothing is paired yet, open ⚙ **Settings → Connection → Connect a
    phone → Show QR code**.
-2. Scan the QR code with the phone's camera. The app opens with the address and the code filled in; tap **Connect**.
+2. Scan the QR code with the phone's camera, or with **Scan QR code** in the app. The app opens with the address and the code filled in; tap **Connect**.
    Or open the app and type the HTTPS address and the code yourself.
 
 The phone is now one of your [paired devices](#paired-devices). The web page that the app opens in the phone's browser

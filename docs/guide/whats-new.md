@@ -1,16 +1,18 @@
 # What's new
 
-## Next
+## 4.16.0
 
 - **There is an iPhone app.** It shows your chats, plans and machine, and you can answer, send photos and start chats from
   it. The setup, this window and **Settings → Connection → Connect a phone** now have the TestFlight link as a QR code, and
   one press later the code that connects the phone. This window offers it only while no phone with the app is paired.
   Android is not open to everyone yet ([The phone app](access.md#the-phone-app)).
-- **Connecting a phone is one QR code.** **Settings → Connection → Connect a phone → Show QR code**, scan it, done. It no
-  longer disappears once some other device is paired, for example a phone whose app you deleted, and the limit of 30
-  devices is gone. Below it are only the paired devices, each with **Remove**, which now works from any computer that can
-  open the dashboard. The rows for pairing this computer, typing a code, refusing and *Not paired* are gone from
-  Settings; `bin/bd-pair on`, `off` and `list` on the machine do the same.
+- **Connecting a phone is one QR code.** **Settings → Connection → Connect a phone → Show QR code**, scan it with the
+  camera or with **Scan QR code** in the app, done. It no longer disappears once some other device is paired, for example
+  a phone whose app you deleted, and the limit of 30 devices is gone. Below it are only
+  the paired devices, each with **Remove**. The rows for pairing this computer, typing a code, refusing and *Not paired*
+  are gone from Settings; `bin/bd-pair on`, `off` and `list` on the machine do the same.
+- **Remove works from a computer that is not paired.** It answered 403 with *Only a paired device can do this*, although
+  the dashboard refused nobody. While refusing is on, it still takes a paired device.
 
 ## 4.15.0
 
