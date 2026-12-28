@@ -2,8 +2,8 @@
    Warm means you, cool means the machine: amber/orange = waiting on you, cyan/indigo/mint = the machine at work.
    Token names are kept from v1 so feature CSS (f-*.css) and inline styles in app.js keep working. */
 :root {
-  --bg: #0c0d12; --bg2: #13141a; --panel: rgba(255,255,255,.06); --panel2: rgba(255,255,255,.1); --panel3: rgba(255,255,255,.15);
-  --line: rgba(255,255,255,.09); --line2: rgba(255,255,255,.15);
+  --bg: #0a0b0e; --bg2: #0f1014; --panel: rgba(255,255,255,.06); --panel2: rgba(255,255,255,.1); --panel3: rgba(255,255,255,.15);
+  --line: rgba(255,255,255,.065); --line2: rgba(255,255,255,.11);
   --border: var(--line); --border2: var(--line2); --hair: var(--line);
   --fill: rgba(255,255,255,.05); --fill2: rgba(255,255,255,.09);
   --text: #f2f3f5; --muted: #bdc0c7; --dim: #979ba4;
@@ -22,9 +22,9 @@
   --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, 'SF Mono', Menlo, 'JetBrains Mono', monospace;
   --r-sm: 7px; --r: 10px; --r-lg: 14px; --r-xl: 16px; --r-2xl: 20px; --r-pill: 999px;
-  --sheet: rgba(16,17,24,.7); --glass-1: rgba(22,23,30,.62); --glass-2: rgba(22,23,30,.7); --glass-3: rgba(30,31,38,.84); --glass-solid: #1c1d24;
+  --sheet: rgba(11,12,16,.7); --glass-1: rgba(16,17,21,.62); --glass-2: rgba(16,17,21,.7); --glass-3: rgba(22,23,28,.86); --glass-solid: #15161a;
   --blur-1: blur(24px); --blur-2: blur(32px); --blur-3: blur(44px);
-  --edge: rgba(255,255,255,.12); --edge-soft: rgba(255,255,255,.08);
+  --edge: rgba(255,255,255,.085); --edge-soft: rgba(255,255,255,.055);
   --hl: inset 0 1px 0 var(--edge); --hl-soft: inset 0 1px 0 var(--edge-soft);
   --shadow-pane: 0 30px 80px -16px rgba(0,0,0,.7), 0 4px 14px rgba(0,0,0,.35);
   --shadow-float: 0 24px 60px -12px rgba(0,0,0,.72), 0 2px 8px rgba(0,0,0,.3);

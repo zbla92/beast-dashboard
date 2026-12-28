@@ -106,7 +106,7 @@ body.term-open .maincol { visibility: hidden; }
   html, body { height: 100%; overflow: hidden; }
   body::before { background-image: linear-gradient(var(--sheet), var(--sheet)), url('earth-soft.jpg'); background-size: 100% 100%, auto 118lvh; background-position: 0 0, 76% 50%; background-blend-mode: normal, lighten; }
   .rail { left: var(--glass-gap); top: var(--glass-gap); bottom: var(--glass-gap); width: calc(var(--rail-w) - var(--glass-gap)); padding: 14px 10px 10px; background: transparent; border-right: 1px solid var(--line); }
-  .rail::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: rgba(170,175,185,.06); }
+  .rail::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: rgba(6,7,9,.5); }
   .maincol { position: fixed; top: var(--glass-gap); right: var(--glass-gap); bottom: var(--glass-gap); left: var(--rail-w); margin: 0; min-height: 0; padding-bottom: 0; overflow-x: hidden; overflow-y: auto; }
   .top { height: 52px; padding: 0 16px 0 22px; gap: 12px; background: rgba(16,18,20,.42); border-bottom: 1px solid var(--line); box-shadow: var(--hl); backdrop-filter: var(--blur-1); -webkit-backdrop-filter: var(--blur-1); }
   .vtitle { min-width: 0; font-size: var(--fs-md); }

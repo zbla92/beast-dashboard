@@ -1,10 +1,10 @@
 :root {
-  --card-tint: rgba(150,165,180,.09);
-  --card-tint-hover: rgba(150,165,180,.15);
+  --card-tint: rgba(150,160,172,.065);
+  --card-tint-hover: rgba(150,160,172,.11);
   --card-sheen: none;
   --card-fill: var(--card-sheen), var(--card-tint);
   --card-fill-hover: var(--card-sheen), var(--card-tint-hover);
-  --card-edge: rgba(255,255,255,.09);
+  --card-edge: rgba(255,255,255,.065);
   --card-rim: inset 0 1px 0 rgba(255,255,255,.04);
   --card-lift: 0 0 transparent;
   --card-blur: blur(20px);
@@ -16,8 +16,8 @@
 }
 
 .drawer, .modal .box, .pal, .menu, .fp2-panel, .fp2-sh {
-  --card-tint: rgba(150,165,180,.09);
-  --card-tint-hover: rgba(150,165,180,.15);
+  --card-tint: rgba(150,160,172,.065);
+  --card-tint-hover: rgba(150,160,172,.11);
   --card-fill: var(--card-tint);
   --card-fill-hover: var(--card-tint-hover);
   --card-lift: 0 0 transparent;
