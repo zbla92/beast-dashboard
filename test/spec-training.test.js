@@ -341,7 +341,7 @@ test('own chat: a new bot is a repository with the preamble; teaching turns comm
   const [c, made] = await call('POST', '/api/specialist', { name, title: 'Teacher' });
   assert.strictEqual(c, 201);
   const dir = made.specialist.dir;
-  const commits = async () => (await call('GET', `/api/specialist/${name}/train/history`))[1].commits;
+  const commits = async () => (await call('GET', `/api/specialist/${name}/train/history`))[1].commits || [];
   assert.deepStrictEqual((await commits()).map(x => [x.source, x.message]), [['start', 'Starting point']]);
   assert.ok(gitIn(dir, 'show', 'HEAD:CLAUDE.md').startsWith('<!-- beast-dash bot preamble v3: written by the dashboard, do not edit -->\n'));
   assert.deepStrictEqual(gitIn(dir, 'ls-files').trim().split('\n'), ['CLAUDE.md']);
