@@ -44,7 +44,7 @@
 .chatpane:has(> .cscroll) { --chat-inset: var(--tb-h); top: calc(-1 * var(--tb-h)); }
 .chatpane > .cscroll { padding-top: calc(16px + var(--chat-inset)); scroll-padding-top: calc(8px + var(--chat-inset)); }
 
-.turn.assistant > .ttext, .tqa, .ttodo, .turn.user, .turn.assistant.cmenu { backdrop-filter: var(--card-blur); -webkit-backdrop-filter: var(--card-blur); }
+.tqa, .ttodo, .turn.user, .turn.assistant.cmenu { backdrop-filter: var(--card-blur); -webkit-backdrop-filter: var(--card-blur); }
 .turn.user .tqa, .ttext .tqa, .ttext .ttodo, .turn.user.queued, .turn.ask .ttext.askplan { backdrop-filter: none; -webkit-backdrop-filter: none; }
 
 #term-bar, .maincol > .top, .termside-head, .dh, .modal .box .sh, .sa-head, .cv-vh, .cv-urlbar { border-bottom: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }

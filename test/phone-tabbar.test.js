@@ -48,11 +48,11 @@ test('the pinned question hides while the phone keyboard is open', () => {
   assert.match(pinCss, /body\.kb-open \.qpin \{ display: none; \}/);
 });
 
-test('the composer has no Focus or keyboard button, and Focus lives in the chat options', () => {
+test('the composer has no Focus or keyboard button, and showing the steps lives in the chat options', () => {
   assert.doesNotMatch(app, /kbToggle|focusToggle|cfocus/);
   assert.doesNotMatch(css, /cfocus/);
   const menu = app.slice(app.indexOf('function sessMenu'), app.indexOf("label: 'Compact context'"));
-  assert.match(menu, /chat && !logOn \? \{ label: 'Focus'[^\n]*onclick: toggleChatFocus \}/);
+  assert.match(menu, /chat && !logOn \? \{ label: CHAT\.focus \? 'Show all steps' : 'Hide steps'[^\n]*onclick: toggleChatFocus \}/);
   assert.match(app, /conv\.classList\.toggle\('focus', CHAT\.focus && !box\.closest\('#drawer'\)\)/);
 });
 

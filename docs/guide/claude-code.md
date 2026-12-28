@@ -202,8 +202,8 @@ Permission prompts and questions Claude asks are shown in the chat as cards with
 ## Talking to it
 
 Open the session — the conversation rendered from the transcript: your messages on
-the right, Claude's on the left in the order it happened, tool calls folded into rows between its
-text (open one for the Edit / Write diff, the Bash command and output, an agent's answer — loaded
+the right, Claude's on the left in the order it happened, tool calls behind a step count below each
+reply (open one for the Edit / Write diff, the Bash command and output, an agent's answer — loaded
 only when opened), *worked 3m 12s* at the end of each turn, and while Claude works a live turn with what it is running and its
 own status line (`✻ Testing… 4m 08s · ↓ 7.5k tokens`) plus ■ Stop. *Files edited* links to the
 diffs. Drop or paste files (or tap 📎) to attach them — they land in `<devRoot>/.pasted/<project>` and their paths go into
@@ -212,7 +212,8 @@ terminal output.
 
 Reading a long chat:
 
-- **Focus**, in the Options menu, hides the tool rows and leaves the conversation.
+- A chat shows only the conversation. The commands, edits and reads of a reply are behind *8 steps ›* below it; **Show all
+  steps**, in the Options menu, puts them back between the messages on that device.
 - The question a long reply answers stays pinned at the top while you scroll; a click goes back to its start.
 - **Ctrl/Cmd+F** or **Find in chat** searches the conversation and loads older turns as needed; Enter and Shift+Enter
   step through the matches.

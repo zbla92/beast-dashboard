@@ -1310,7 +1310,7 @@ function sessMenu(ev, name) {
     !cl && sess ? sessInfoRow('Folder', home(sess.cwd), sess.cwd) : null,
     'sep',
     cl ? { label: 'New chat here', sub: [sess.project && byId()[sess.project]?.name, acctName(cl.account)].filter(Boolean).join(' · '), icon: ico('plus', 15), onclick: () => newChatHere(name) } : null,
-    chat && !logOn ? { label: 'Focus', sub: CHAT.focus ? 'on: tool calls hidden' : 'off: tool calls shown', icon: ico('focus', 15), title: 'only your messages and Claude\'s replies', onclick: toggleChatFocus } : null,
+    chat && !logOn ? { label: CHAT.focus ? 'Show all steps' : 'Hide steps', sub: CHAT.focus ? 'now only the conversation' : 'now every command and edit', icon: ico('focus', 15), title: 'the commands, edits and reads between the messages', onclick: toggleChatFocus } : null,
     cl && !isCodexChat(cl) ? { label: 'Compact context', sub: c ? fmtTok(c.used) + ' · ' + ctxPct(c) + '%' : '', icon: ico('compact', 15), disabled: !canCompact(cl), title: idle ? 'summarise the conversation and continue with a smaller context' : 'only when Claude is idle', onclick: () => compactSession(name) } : null,
     cl ? { label: 'Rename…', icon: ico('pencil', 15), onclick: () => renameDialog(name) } : null,
     unreadItem(name, cl),
@@ -1860,7 +1860,7 @@ const trim1 = (s, n) => s.length > n ? s.slice(0, n) + '…' : s;
 // ---------- Claude's turn, in order: its text, then the tools it ran, then more text … (like the Claude app) ----------
 // Consecutive tool calls fold into one quiet row ("ran 3 commands · edited 2 files ▸"); each call opens on its own and
 // loads its full input/output (diff, command output, an agent's answer) only then. What's open survives re-renders.
-const CHAT = { open: new Set(), detail: new Map(), liveAt: new Map(), focus: (() => { try { return localStorage.getItem('bd.chat.focus') === '1'; } catch { return false; } })() };
+const CHAT = { open: new Set(), detail: new Map(), liveAt: new Map(), focus: (() => { try { return localStorage.getItem('bd.chat.steps') !== '1'; } catch { return true; } })() };
 const fileBase = p => String(p || '').split('/').pop();
 const durTxt = ms => { const s = Math.round(ms / 1000); return s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm ' + String(s % 60).padStart(2, '0') + 's' : Math.floor(s / 3600) + 'h ' + Math.floor(s % 3600 / 60) + 'm'; };
 // one tool call -> { icon, label, sub, meta, cat }; cat drives the group summary
@@ -1941,8 +1941,14 @@ function assistantTurn(turn, ctx) {
     run.push(st);
   }
   flush();
-  if (turn.dur) el.firstChild.append(h('span', { class: 'tdur' }, 'worked ' + durTxt(turn.dur)));
-  else if (turn.stopped != null) el.firstChild.append(h('span', { class: 'tdur stopped' }, 'you stopped it after ' + durTxt(turn.stopped)));
+  const time = turn.dur ? 'worked ' + durTxt(turn.dur) : turn.stopped != null ? 'you stopped it after ' + durTxt(turn.stopped) : '';
+  const cls = 'tdur' + (!turn.dur && turn.stopped != null ? ' stopped' : '');
+  if (time) el.firstChild.append(h('span', { class: cls }, time));
+  const ran = steps.filter(st => st.k !== 'text' && !st.failed && st.name !== 'AskUserQuestion');
+  if (ran.length) {
+    const key = 's:' + ran[0].id; el.classList.toggle('steps', CHAT.open.has(key));
+    el.firstChild.append(h('button', { class: 'tsteps', 'aria-expanded': String(CHAT.open.has(key)), onclick: ev => { const o = el.classList.toggle('steps'); ev.currentTarget.setAttribute('aria-expanded', String(o)); o ? CHAT.open.add(key) : CHAT.open.delete(key); } }, plural(ran.length, 'step'), h('span', { class: 'tcar' }, '›')));
+  }
   return el;
 }
 function toggleChatFocus() {
@@ -1952,7 +1958,7 @@ function toggleChatFocus() {
     const anchor = [...conv.querySelectorAll(':scope > .turn.user, :scope > .turn > .ttext')].find(el => el.getBoundingClientRect().bottom > top);
     return { conv, scroller, anchor, was: anchor && anchor.getBoundingClientRect().top, atEnd: scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60 };
   });
-  CHAT.focus = !CHAT.focus; try { localStorage.setItem('bd.chat.focus', CHAT.focus ? '1' : '0'); } catch {}
+  CHAT.focus = !CHAT.focus; try { localStorage.setItem('bd.chat.steps', CHAT.focus ? '0' : '1'); } catch {}
   for (const { conv } of spots) conv.classList.toggle('focus', CHAT.focus);
   for (const { scroller, anchor, was, atEnd } of spots) { if (atEnd) scroller.scrollTop = scroller.scrollHeight; else if (anchor) scroller.scrollTop += anchor.getBoundingClientRect().top - was; }
 }
