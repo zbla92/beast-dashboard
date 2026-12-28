@@ -11,6 +11,7 @@ const path = require('path');
 const EVENTS = { SessionStart: { async: true }, UserPromptSubmit: { async: true }, PreToolUse: { async: true }, PermissionRequest: { async: true }, Notification: { async: true }, Stop: { async: true }, StopFailure: { async: true }, SessionEnd: { timeout: 3 } };
 const isOurs = h => h && h.type === 'command' && typeof h.command === 'string' && h.command.includes('claude-hook.sh');
 const isPlanHook = h => h && h.type === 'command' && typeof h.command === 'string' && h.command.replace(/"/g, '').endsWith('/bin/plan context');
+const isPlanCheck = h => h && h.type === 'command' && typeof h.command === 'string' && h.command.replace(/"/g, '').endsWith('/bin/plan-check.sh');
 const GUARD_MATCHER = 'Bash|Grep|Glob';
 const isGuard = h => h && h.type === 'command' && typeof h.command === 'string' && h.command.replace(/"/g, '').endsWith('/bin/pasted-guard.sh');
 
@@ -20,7 +21,7 @@ function hooksProblem(s) {
   if (!isPlain(s)) return 'not a JSON object';
   if (s.hooks === undefined) return null;
   if (!isPlain(s.hooks)) return 'hooks is not an object';
-  for (const ev of Object.keys(EVENTS)) {
+  for (const ev of [...Object.keys(EVENTS), 'PostToolUse']) {
     const groups = s.hooks[ev];
     if (groups !== undefined && !(Array.isArray(groups) && groups.every(g => isPlain(g) && (g.hooks === undefined || Array.isArray(g.hooks))))) return `hooks.${ev} has an unexpected shape`;
   }
@@ -119,6 +120,8 @@ function run(opts = {}) {
   const reportBin = path.join(root, 'bin', 'bd-report');
   const recallBin = path.join(root, 'bin', 'bd-recall');
   const planCmd = /\s/.test(planBin) ? `"${planBin}" context` : `${planBin} context`;
+  const checkBin = path.join(root, 'bin', 'plan-check.sh');
+  const checkCmd = /\s/.test(checkBin) ? `"${checkBin}"` : checkBin;
   const guard = !remove && opts.pastedGuard !== false;
   const guardBin = path.join(root, 'bin', 'pasted-guard.sh');
   const guardCmd = /\s/.test(guardBin) ? `"${guardBin}"` : guardBin;
@@ -142,6 +145,9 @@ function run(opts = {}) {
     const start = stripFrom(s.hooks.SessionStart, isPlanHook);
     if (plans) start.push({ hooks: [{ type: 'command', command: planCmd, timeout: 5 }] });
     if (start.length) s.hooks.SessionStart = start; else delete s.hooks.SessionStart;
+    const post = stripFrom(s.hooks.PostToolUse, isPlanCheck);
+    if (plans) post.push({ matcher: 'Bash', hooks: [{ type: 'command', command: checkCmd, timeout: 5 }] });
+    if (post.length) s.hooks.PostToolUse = post; else delete s.hooks.PostToolUse;
     if (!Object.keys(s.hooks).length) delete s.hooks;
     const text = JSON.stringify(s, null, 2) + '\n';
     if (text === loaded.text) { log(`unchanged ${f}`); continue; }

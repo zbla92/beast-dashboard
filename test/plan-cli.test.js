@@ -258,6 +258,47 @@ test('note logs an event only and leaves plan.md bytes alone', t => {
   assert.equal(e.run(['note', 'x', '--task', 'nope']).code, 2);
 });
 
+test('note says that no status changed and lists the open tasks, those in progress first', t => {
+  const e = env(t);
+  seed(e);
+  e.run(['start', 'T2']);
+  const r = e.run(['note', 'build uploaded']);
+  assert.match(r.out, /^noted, no status changed\. Open: T2 Contract tests \(doing\), T1 /);
+  assert.match(r.out, /plan done <T> --gate/);
+  for (const id of ['T1', 'T2', 'T3', 'T4', 'T5']) e.run(['done', id]);
+  assert.equal(e.run(['note', 'all closed']).out, 'noted\n');
+});
+
+test('context warns when the statuses may be behind, and says the day of an old start', t => {
+  const e = env(t);
+  seed(e);
+  e.run(['start', 'T2', ...SESSION]);
+  assert.doesNotMatch(e.run(['context', ...SESSION], { input: '{}' }).out, /may be behind/);
+  const file = path.join(e.planDir('search-v2'), 'events.jsonl');
+  const old = new Date(Date.now() - 2 * 86400000).toISOString();
+  fs.writeFileSync(file, e.events('search-v2').map(x => JSON.stringify({ ...x, ts: old })).join('\n') + '\n');
+  for (const n of [1, 2, 3]) e.run(['note', `step ${n}`, ...SESSION]);
+  const { out } = e.run(['context', ...SESSION], { input: '{}' });
+  assert.match(out, /^The statuses may be behind: T2 in progress for over a day with nothing said about it; 3 notes since the last status change\./m);
+  assert.ok(out.includes(`doing since ${old.slice(0, 16).replace('T', ' ')} UTC.`));
+});
+
+test('check lists the open tasks after a commit or push of a chat that picked the plan, and is silent otherwise', t => {
+  const e = env(t);
+  seed(e);
+  const check = (command, args = SESSION, extra = {}) => e.run(['check', ...args], { input: JSON.stringify({ cwd: e.repo, tool_name: 'Bash', tool_input: { command }, ...extra }) });
+  assert.equal(check('git commit -m x', ['--session', 'claude-other']).out, '');
+  e.run(['start', 'T1', ...SESSION]);
+  for (const command of ['git commit -m x', 'cd a && git -C b push origin main']) {
+    const o = JSON.parse(check(command).out).hookSpecificOutput;
+    assert.equal(o.hookEventName, 'PostToolUse');
+    assert.match(o.additionalContext, /^Plan search-v2, open: T1 .*\(doing\)/);
+  }
+  for (const r of [check('git log'), check('ls'), check('git commit -m x', SESSION, { agent_id: 'a1' }), e.run(['check', ...SESSION], { input: 'not json' })]) assert.deepEqual([r.code, r.out, r.err], [0, '', '']);
+  e.setPlans(false);
+  assert.equal(check('git commit -m x').out, '');
+});
+
 test('list and show, text and json', t => {
   const e = env(t);
   seed(e, 'search-v2');

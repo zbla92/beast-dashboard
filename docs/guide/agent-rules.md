@@ -74,6 +74,8 @@ Use a plan for work with more than about 3 tasks or with parallel agents. If the
 - Freeze contracts first (schema, API types, formats) as task 1. After that, an agent that thinks a contract is wrong stops and reports.
 - Each task card stands alone: goal, files it owns, files it must not touch, model, the exact command that must pass.
 - Change status only through the CLI, when it happens: `plan start T3`, `plan done T3 --gate "<result>"`, `plan fail T3 --gate "<what failed>"`, `plan next "<one line>"`.
+- A `plan note` changes no status. When work on a task ends, by a release or an upload too, mark it in the same step, and keep `plan next` true.
+- A task ends where your own work ends. Mark it done and put what only the user can check (try it on a phone, a yes) into `plan ask`. Work that was not planned gets its own task.
 - A question for the user also goes in as `plan ask "<question>" --blocks T5`, and `plan answer q1 "<answer>"` once answered.
 - A session works on the plan it picked. If several are open, ask which one, then `plan use <topic>`.
 - One phase per conversation: when a phase is done, report and wait for the user's go.

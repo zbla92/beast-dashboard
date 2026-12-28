@@ -169,6 +169,8 @@ The same command adds two more hooks:
   whole `.pasted` upload folder or of another project's folder, so one project's files don't end up in
   another project's session. `--no-pasted-guard` turns it off for good, `--pasted-guard` back on.
 - `bin/plan context`, a `SessionStart` hook, only while the `plans` setting is on.
+- `bin/plan-check.sh`, a `PostToolUse` hook for Bash, only while the `plans` setting is on. After a git commit or push it
+  lists the open tasks of the plan the chat works on.
 
 **Verify:** open the dashboard, start a **New chat** in a project folder, send it a prompt, and watch the
 session in the rail go from *working* to *done* with Claude's reply in the chat. If the state never

@@ -43,6 +43,20 @@ test('plans on adds a synchronous plan context hook to both accounts, keeping ot
   }
 });
 
+test('plans on adds the commit check once, plans off removes it and keeps other PostToolUse hooks', t => {
+  const h = home(t);
+  const file = path.join(h, '.claude', 'settings.json');
+  const mine = { matcher: 'Edit', hooks: [{ type: 'command', command: '/opt/format.sh' }] };
+  fs.writeFileSync(file, JSON.stringify({ hooks: { PostToolUse: [mine] } }));
+  go(h, { plans: true });
+  go(h, { plans: true });
+  const check = { matcher: 'Bash', hooks: [{ type: 'command', command: path.join(ROOT, 'bin', 'plan-check.sh'), timeout: 5 }] };
+  assert.deepEqual(read(h).hooks.PostToolUse, [mine, check]);
+  go(h, { plans: false });
+  assert.deepEqual(read(h).hooks.PostToolUse, [mine]);
+  assert.equal(read(h, '.claude-company').hooks.PostToolUse, undefined);
+});
+
 test('second run is idempotent', t => {
   const h = home(t);
   go(h, { plans: true });

@@ -10,6 +10,7 @@ const MARK = { todo: ' ', doing: '~', done: 'x', blocked: '?', failed: '!', skip
 const CONTEXT_MAX = 1600;
 const NEXT_MAX = 600;
 const ANSWERED_MAX = 3;
+const OPEN_MAX = 8;
 const ARCHIVE_DECISION = 'The user decides in the dashboard whether to archive it; archive only when the user says so.';
 const VALUE_FLAGS = ['plan', 'repo', 'session', 'title', 'goal', 'gate', 'blocks', 'detail', 'task', 'topic', 'outcome', 'by', 'days'];
 const BOOL_FLAGS = ['all', 'json', 'clear'];
@@ -21,6 +22,7 @@ const COMMANDS = {
   path: { min: 0, max: 0, flags: [] },
   validate: { min: 0, max: 1, flags: [] },
   context: { min: 0, max: 0, flags: [] },
+  check: { min: 0, max: 0, flags: [] },
   use: { min: 0, max: 1, flags: ['clear'] },
   start: { min: 1, max: 1, flags: [] },
   done: { min: 1, max: 1, flags: ['gate'] },
@@ -45,6 +47,7 @@ const USAGE = `usage: plan <command> [args] [flags]
   path                                       absolute path of plan.md
   validate [file]                            check plan.md (or a file)
   context                                    SessionStart hook output (reads hook JSON on stdin)
+  check                                      hook output after a git commit or push (reads hook JSON on stdin)
   use <topic> | use --clear                  claim a plan for this session / drop the claim (logs release)
   start <T>                                  task -> doing
   done <T> [--gate "<text>"]                 task -> done
@@ -71,9 +74,12 @@ plan.md, at the path from plan path. Add phases and task cards by hand, then run
 - [ ] T1 Title · Opus
   The task card, indented by two spaces: goal, files it owns, files it must not touch, the command that must pass.
 
-Task status changes only through the commands above. Full format: docs/guide/plans.md in the Beast Code repo.
+Task status changes only through the commands above, at the moment they happen; a note changes no status. A task ends
+where your own work ends: mark it done, and put what only the user can check (try it on a phone, a yes) into plan ask.
+Full format: docs/guide/plans.md in the Beast Code repo.
 `;
 
+const COMMIT_RE = /\bgit\b[^|;&\n]*\s(commit|push)\b/;
 const SETTINGS_FILE = path.join(__dirname, '..', 'state', 'settings.json');
 
 const usage = msg => new PlanError(msg, 2);
@@ -211,6 +217,15 @@ function nonEmpty(text, what) {
 }
 
 function fmtTask(t) { return `${t.id} ${t.title}${t.model ? ` (${t.model})` : ''}`; }
+
+function openTasks(doc) {
+  const open = pf.tasks(doc).filter(t => ['doing', 'failed', 'todo'].includes(t.status));
+  const ordered = [...open.filter(t => t.status !== 'todo'), ...open.filter(t => t.status === 'todo')];
+  const more = ordered.length - OPEN_MAX;
+  return ordered.slice(0, OPEN_MAX).map(t => `${t.id} ${clipText(t.title, 50)}${t.status === 'todo' ? '' : ` (${t.status})`}`).join(', ') + (more > 0 ? `, ${more} more` : '');
+}
+
+const SAY_SO = 'If one of them is finished, say so now: plan done <T> --gate "<result>". What only the user can check goes into plan ask.';
 
 function summaryOf(dir, id, repoDir) {
   const { doc, mtimeMs } = load(dir);
@@ -361,11 +376,11 @@ const commands = {
     if (task !== undefined) requireTaskId(task);
     nonEmpty(text, 'note');
     if (/[\r\n]/.test(text)) throw usage('note must be one line');
-    mutate(ctx, locate(ctx), doc => {
+    const { open } = mutate(ctx, locate(ctx), doc => {
       if (task !== undefined && !pf.findTask(doc, task)) throw new PlanError(`no task ${task} in this plan`);
-      return { events: [{ type: 'note', ...(task !== undefined ? { task } : {}), text: text.trim() }] };
+      return { events: [{ type: 'note', ...(task !== undefined ? { task } : {}), text: text.trim() }], open: openTasks(doc) };
     }, { write: false });
-    return 'noted';
+    return open ? `noted, no status changed. Open: ${open}. ${SAY_SO}` : 'noted';
   },
 
   finish(ctx) {
@@ -491,9 +506,16 @@ function contextText(plan) {
     ...(s.finished ? [`This plan is finished. ${ARCHIVE_DECISION}`] : []),
   ];
   if (s.now && s.now.status === 'doing') {
-    const since = s.now.since ? new Date(s.now.since).toISOString().slice(11, 16) : null;
+    const at = s.now.since ? new Date(s.now.since) : null;
+    const since = at && at.toISOString().slice(Date.now() - at < 86400000 ? 11 : 0, 16).replace('T', ' ');
     lines.push(`Now: ${clipText(fmtTask(s.now), 100)}, doing${since ? ` since ${since} UTC` : ''}.`);
   }
+  const { stuck, notes } = pf.drift(doc, events);
+  const behind = [
+    ...(stuck.length ? [`${stuck.slice(0, OPEN_MAX).map(t => t.id).join(', ')} in progress for over a day with nothing said about ${stuck.length > 1 ? 'them' : 'it'}`] : []),
+    ...(notes > 2 ? [`${notes} notes since the last status change`] : []),
+  ];
+  if (behind.length && !s.finished) lines.push(`The statuses may be behind: ${behind.join('; ')}. First compare the open tasks and Next with the work that is done, and correct them with plan done|undo|ask|next.`);
   const failed = all.filter(t => t.status === 'failed').slice(0, 3);
   if (failed.length) lines.push(`Failed: ${failed.map(t => `${t.id} ${clipText(t.title, 60)}${t.gate ? `, gate ✗ ${clipText(t.gate.text, 80)}` : ''}`).join('; ')}.`);
   const waiting = s.waiting.slice(0, 3);
@@ -592,12 +614,32 @@ function runContext(env, flags) {
   });
 }
 
+function runCheck(env, flags) {
+  readHookInput(input => {
+    try {
+      const command = String((input.tool_input && input.tool_input.command) || '');
+      if (!plansOn() || input.agent_id || !COMMIT_RE.test(command)) process.exit(0);
+      const plan = pf.resolvePlan({ root: pf.storeRoot(env), cwd: input.cwd || process.cwd(), repo: repoArg(flags), session: flags.session || tmuxSession(env), topic: flags.plan });
+      const open = plan.error || plan.source === 'single' ? '' : openTasks(pf.readPlan(plan.dir).doc);
+      if (!open) process.exit(0);
+      const additionalContext = `Plan ${plan.topic}, open: ${open}. ${SAY_SO}`;
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext } }) + '\n', () => process.exit(0));
+    } catch {
+      process.exit(0);
+    }
+  });
+}
+
 function main(argv, env) {
   if (!argv.length) { process.stderr.write(USAGE); return 2; }
   const { cmd, flags, pos } = parseArgs(argv[0] === '-h' || argv[0] === '--help' ? ['help'] : argv);
   checkArgs(cmd, flags, pos);
   if (cmd === 'context') {
     runContext(env, flags);
+    return null;
+  }
+  if (cmd === 'check') {
+    runCheck(env, flags);
     return null;
   }
   const ctx = {
@@ -616,7 +658,7 @@ try {
   const code = main(process.argv.slice(2), process.env);
   if (code !== null) process.exitCode = code;
 } catch (e) {
-  if (process.argv[2] === 'context') process.exit(0);
+  if (['context', 'check'].includes(process.argv[2])) process.exit(0);
   process.stderr.write(`plan: ${e && e.message ? e.message : e}\n`);
   process.exitCode = e instanceof PlanError ? e.code : 1;
 }

@@ -31,9 +31,10 @@
   const RING_R = 11;
   const RING_C = 2 * Math.PI * RING_R;
   const UNDO_MS = 8000;
-  const LOOSE_SHORT = { waiting: 'waiting', idle: 'quiet', gone: 'chat gone', released: 'no chat', nearly: 'nearly done', replaced: 'replaced', quiet: 'quiet' };
+  const LOOSE_SHORT = { waiting: 'waiting', stuck: 'step unchanged', idle: 'quiet', gone: 'chat gone', released: 'no chat', nearly: 'nearly done', replaced: 'replaced', quiet: 'quiet' };
   const LOOSE_TEXT = {
     waiting: () => 'A question is waiting for your answer.',
+    stuck: p => `${p.stuck.map(t => t.id).join(', ')} ${p.stuck.length > 1 ? 'have' : 'has'} been in progress for over a day. The plan may be behind the work.`,
     idle: () => 'A chat still has it, but nothing has happened for a while.',
     gone: () => 'The chat that worked on it is gone.',
     released: () => 'No chat works on it any more.',

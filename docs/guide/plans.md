@@ -253,7 +253,7 @@ logs `claim cleared`.
 | `ask "<question>" [--blocks T5,T6] [--detail "<text>"]` | adds the next `qN` to Waiting on you; named tasks → blocked (done tasks refused) | ask |
 | `answer <qN> "<answer>"` | removes the question; tasks it blocked go back to todo unless another question still blocks them | answer |
 | `next "<text>"` | replaces the `## Next` text (`""` empties it) | |
-| `note "<text>" [--task T]` | logs a note only | note |
+| `note "<text>" [--task T]` | logs a note only, and prints the open tasks: a note changes no status | note |
 | `finish` | active → finished, also with open tasks, and prints `<topic> · plan finished. The user decides in the dashboard whether to archive it; archive only when the user says so.` Already finished: exit 0, `already finished`, nothing written | finish |
 | `keep [--days N]` | sets `keep_until` N days ahead (default 7, 1–365), prints `<topic> kept until <ISO>` | keep |
 | `archive [--outcome done\|partial\|dropped\|superseded] [--by <topic>]` | archives the plan, active or finished, and clears its claims (see §3). Prints `archived <topic> -> <repoDir>/_archive/<folder>` | archive |
@@ -296,6 +296,8 @@ agent's context; it caps it at 10,000 characters, our budget is ≈ 400 tokens (
 
 - No claim and no unfinished live plan for the repo, `plans` off, or any error: **prints nothing**,
   exit 0. It never fails the session start. With no claim, finished plans are never offered.
+- A claimed plan whose statuses may be behind (a task `doing` with no event about it for a day, or three notes since the last
+  status change) gets a line that says so and asks to compare the open tasks with the work first.
 - `cwd` not inside a git repo (e.g. a folder of projects): the unfinished live plans whose `repo` is
   that folder or below it, most recently changed first, max 5; nothing when there are none:
 
@@ -331,6 +333,12 @@ Then: T7 Rate limits (Sonnet), T8 Feature flag (Haiku).
 - Several unfinished live plans and no claim: one line per plan (`search-v2 4/10, now T6`, max 5) plus
   `Pick one with: plan use <topic>`.
 
+### `plan check` (PostToolUse hook)
+
+`bin/plan-check.sh` runs after every Bash call while Plans is on, and starts `plan check` only when the call mentions a
+git commit or push. For a session that claimed a plan with open tasks it prints one line of `additionalContext` that
+lists them. It never blocks, says nothing to subagents, and prints nothing on any error.
+
 ## 5. Server API
 
 Plans are read from the store (`BEAST_PLANS_DIR`, default `~/.beast/plans`).
@@ -360,6 +368,7 @@ Plans are read from the store (`BEAST_PLANS_DIR`, default `~/.beast/plans`).
   waiting: [{ id: 'q1', q: '…?', blocks: ['T9'], asked: '<ISO>' }],
   lastGate: { ok: false, text: 'lint · 2 errors', task: 'T5', at: '<ISO>' },
   errors: 0,
+  stuck: [{ id: 'T3', since: '<ISO>' }] /* doing, no event about it for a day */,
   loose: { reason: 'waiting', since: '<ISO>' } /* or null, below */ }
 ```
 
@@ -383,7 +392,8 @@ last event that is not `release` or `keep` (else `created`). The first rule that
 |---|---|---|
 | `finished` | the plan is finished and waits for the archive decision | `finishedAt` |
 | `waiting` | a question has waited `waitingDays` | the oldest `asked` |
-| `idle` | a live session claims it, no activity for `quietDays` (a live claimer otherwise means no loose end) | activity |
+| `idle` | a live session claims it, no activity for `quietDays` | activity |
+| `stuck` | a live session claims it and a task is `doing` with no event about it for `stuckDays` (a live claimer otherwise means no loose end) | the oldest such event |
 | `gone` | every session that claims it is gone | activity |
 | `released` | the last claim event is a `release` after the last activity | the release |
 | `nearly` | at most `nearlyOpen` tasks open, at least `nearlyPct` % done, no activity for `quietDays` | activity |
@@ -391,7 +401,7 @@ last event that is not `release` or `keep` (else `created`). The first rule that
 | `quiet` | no activity for `quietDays` | activity |
 
 `loose` is `null` for an archived plan, before `keep_until`, and when no rule holds. The thresholds
-are `LOOSE` in `lib/planfile.js`: `waitingDays` 1, `quietDays` 3, `replacedDays` 7, `nearlyOpen` 2,
+are `LOOSE` in `lib/planfile.js`: `waitingDays` 1, `stuckDays` 1, `quietDays` 3, `replacedDays` 7, `nearlyOpen` 2,
 `nearlyPct` 85, `keepDays` 7 (the `plan keep` default). Examples: `test/fixtures/plans/loose/`.
 
 **Claim cleanup** (`lib/planfile.js`, for the server when a session is deleted or archived):

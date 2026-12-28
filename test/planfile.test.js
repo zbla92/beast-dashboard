@@ -653,7 +653,7 @@ test('loose and outcome fixtures are canonical and their events valid', () => {
 });
 
 test('loose: every reason from its fixture, with the thresholds in one place', () => {
-  assert.deepStrictEqual(pf.LOOSE, { waitingDays: 1, quietDays: 3, replacedDays: 7, nearlyOpen: 2, nearlyPct: 85, keepDays: 7 });
+  assert.deepStrictEqual(pf.LOOSE, { waitingDays: 1, stuckDays: 1, quietDays: 3, replacedDays: 7, nearlyOpen: 2, nearlyPct: 85, keepDays: 7 });
   for (const [name, opts, want] of LOOSE_CASES) assert.deepStrictEqual(looseOf(`loose/${name}`, opts), want, name);
 });
 
@@ -671,6 +671,24 @@ test('loose: thresholds, live claimers and later work decide; archived plans hav
   assert.deepStrictEqual(looseOf('loose/kept', { now: new Date('2026-11-26T00:00:00Z') }), { reason: 'quiet', since: '2026-11-16T10:00:00.000Z' });
   assert.strictEqual(looseOf('outcomes/partial'), null);
   assert.strictEqual(looseOf('loose/quiet', { now: Date.parse('2026-11-20T12:00:00Z') }).reason, 'quiet');
+});
+
+test('stuck: a task in progress for a day with nothing said about it, also while notes keep the plan busy', () => {
+  const doc = pf.parse(['---', 'topic: u', 'title: U', 'repo: /srv/u', 'status: active', 'created: 2026-11-01T09:00:00Z', '---', '', '## Phase 1 — A', '', '- [~] T1 One', '- [~] T2 Two', '- [ ] T3 Three', ''].join('\n'));
+  const events = [
+    { ts: '2026-11-18T10:00:00.000Z', type: 'start', task: 'T1' },
+    { ts: '2026-11-20T09:00:00.000Z', type: 'start', task: 'T2' },
+    { ts: '2026-11-20T10:00:00.000Z', type: 'note', text: 'uploaded' },
+    { ts: '2026-11-20T11:00:00.000Z', type: 'note', text: 'released' },
+  ];
+  const stuck = [{ id: 'T1', since: '2026-11-18T10:00:00.000Z' }];
+  assert.deepStrictEqual(pf.drift(doc, events, NOW), { stuck, notes: 2 });
+  const of = (evs, opts) => pf.summarize(doc, evs, { now: NOW, ...opts });
+  assert.deepStrictEqual(of(events, { claimers: ['claude-a'] }).stuck, stuck);
+  assert.deepStrictEqual(of(events, { claimers: ['claude-a'] }).loose, { reason: 'stuck', since: '2026-11-18T10:00:00.000Z' });
+  const looked = [...events, { ts: '2026-11-20T11:30:00.000Z', type: 'note', task: 'T1', text: 'still on it' }];
+  assert.strictEqual(of(looked, { claimers: ['claude-a'] }).loose, null);
+  assert.strictEqual(pf.drift(doc, [...events, { ts: '2026-11-20T11:40:00.000Z', type: 'next', text: 'x' }], NOW).notes, 0);
 });
 
 test('outcome: written by archive, read by task count for plans archived without one', () => {
