@@ -3042,7 +3042,7 @@ function searchItems() {
   return searchRes.hits.map(hh => ({ kind: 'hit', sid: hh.sessionId, label: (hh.title || (hh.cwd || '').split('/').pop() || hh.sessionId.slice(0, 8)), sub: (hh.role === 'user' ? 'you: ' : 'claude: ') + hh.snippet, tag: hh.account, icon: liveBySid[hh.sessionId] ? '●' : '○', extra: (hh.cwd || '').replace(/^\/home\/[^/]+\//, '~/') + ' · ' + ago(hh.ts || hh.mtime) + ' ago', run: () => { const live = liveBySid[hh.sessionId]; if (live) openSession(live, 'transcript'); else openTranscriptFile(hh); } }));
 }
 function closePalette(pop = true) { if (!PAL.open) return; PAL.open = false; stopSearch(); stopPast(); $('#palette').classList.add('hidden'); if (pop) popLayer(); }
-const palKey = it => JSON.stringify([it.kind, it.sid, it.label, it.sub, it.extra, it.icon, it.tag, it.cls, it.head, it.hay], (k, v) => (v instanceof Node ? v.textContent : v));
+const palKey = it => JSON.stringify([it.kind, it.sid, it.label, it.sub, it.extra, it.icon, it.tag, it.cls, it.hay], (k, v) => (v instanceof Node ? v.textContent : v));
 const palPick = i => { PAL.idx = i; document.querySelectorAll('#pal-list .pi').forEach((el, n) => el.classList.toggle('on', n === i)); };
 const palFollow = list => { if (PAL.idx) list.querySelector('.pi.on')?.scrollIntoView({ block: 'nearest' }); else list.scrollTop = 0; };   // the first row shows its title too
 // every new state draws this again while it is open: the list stays where it was scrolled, and is left alone if nothing in it

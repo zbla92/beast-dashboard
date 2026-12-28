@@ -78,6 +78,17 @@ test('before anything is typed each group has one title, over its first row', ()
   assert.deepEqual([...ctx.palHeads(rows)].map(r => r.head), ['Now', 'Chats', undefined, 'Servers and terminals', undefined, 'Bots', 'Actions', undefined]);
 });
 
+test('the chosen row stays chosen when a live change moves the title of its group to another row', () => {
+  const p = paletteList();
+  const app = read('app.js');
+  vm.runInContext(app.slice(app.indexOf('const PAL_GROUP'), app.indexOf('const PAST =')), p.ctx);
+  const show = (...labels) => { p.ctx.items = p.ctx.palHeads(labels.map(label => ({ kind: 'claude', label, rank: 1 }))); p.draw(); };
+  show('a', 'b', 'c');
+  p.ctx.PAL.idx = 1; p.draw(true);
+  show('b', 'c');
+  assert.equal(p.ctx.PAL.idx, 0);
+});
+
 test('Cmd/Ctrl+K opens the palette from a text field and gives the cursor back when it closes', () => {
   const p = paletteKeys();
   const held = over => p.key(over)[0];
