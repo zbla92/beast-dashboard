@@ -40,6 +40,24 @@ test('parallel tool results are not mistaken for a dead branch', () => {
   assert.deepStrictEqual(steps.map(x => x.done), [true, true]);
 });
 
+test('an answered question keeps its whole text, its options and the typed note', () => {
+  const question = 'Which one? ' + 'x'.repeat(300), input = { questions: [{ question, options: [{ label: 'A (Recommended)' }, { label: 'B' }] }] };
+  const ask = toolUse('a1', 'u1', 't1', 1); Object.assign(ask.message.content[0], { name: 'AskUserQuestion', input });
+  const t = tail(file([user('u1', null, 'go', 0), ask, { ...toolResult('r1', 'a1', 't1', 2), toolUseResult: { answers: { [question]: 'A (Recommended), but later' } } }]));
+  const step = t.turns.find(x => x.role === 'assistant').steps.find(x => x.k === 'tool');
+  assert.deepStrictEqual([step.qs, step.qopts, step.answers], [[question], [['A (Recommended)', 'B']], ['A (Recommended), but later']]);
+});
+
+test('an answer is split into the picked options and the typed note', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  const answerParts = new Function(src.slice(src.indexOf('function answerParts('), src.indexOf('function qaCard(')) + 'return answerParts;')();
+  const opts = ['A (Recommended)', 'B', 'B, with C'];
+  assert.deepStrictEqual(answerParts('A (Recommended), but later', opts), { picks: ['A'], note: 'but later' });
+  assert.deepStrictEqual(answerParts('B, with C, A (Recommended)', opts), { picks: ['B, with C', 'A'], note: '' });
+  assert.deepStrictEqual(answerParts('something else', opts), { picks: ['something else'], note: '' });
+  assert.deepStrictEqual(answerParts('', opts), { picks: [], note: '' });
+});
+
 test('messages sent while Claude works show up, task notifications become events', () => {
   const t = tail(file([
     user('u1', null, 'start', 0), toolUse('a1', 'u1', 't1', 1),

@@ -1665,7 +1665,7 @@ function convTurn(turn, name, ctx = { session: name }) {
     if (turn.role === 'event') return h('div', { class: 'tevent' + (turn.status === 'failed' || turn.status === 'killed' ? ' bad' : '') }, h('span', { class: 'ic' }, ico(turn.status === 'interrupted' ? 'stop' : turn.status === 'compacted' ? 'shrink' : turn.status === 'completed' ? 'check' : turn.status === 'failed' || turn.status === 'killed' ? 'x' : 'gear', 13)), h('span', { class: 'tx' }, turn.status === 'interrupted' ? 'interrupted' : turn.text), turn.ts ? h('span', { class: 'dim mono' }, new Date(turn.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : null);
     if (turn.role === 'shell') return h('div', { class: 'turn user shell' }, h('div', { class: 'who' }, gl('❯ you · shell'), hhmm(turn.ts)), h('pre', { class: 'mcode small' }, '! ' + turn.text), turn.out ? h('details', { class: 'ttools' }, h('summary', null, 'output'), h('pre', { class: 'mcode small' }, turn.out)) : null);
     if (turn.role === 'assistant') return assistantTurn(turn, ctx);
-    return h('div', { class: 'turn ' + turn.role + (turn.queued ? ' midturn' : '') }, h('div', { class: 'who' }, gl('❯ you'), hhmm(turn.ts), turn.queued ? h('span', { class: 'steer', title: 'Sent while Claude was working — it read this mid-turn and kept going, so the answer may come later in the turn' }, ico('redo', 12), ' Steer') : null),
+    return h('div', { class: 'turn ' + turn.role + (turn.queued ? ' midturn' : '') }, h('div', { class: 'who' }, gl('❯ you'), turn.queued ? h('span', { class: 'steer', title: 'Sent while Claude was working — it read this mid-turn and kept going, so the answer may come later in the turn' }, 'sent while working ·') : null, hhmm(turn.ts)),
       turn.text ? userBody(turn.text) : null);
 }
 function syncChildren(parent, items) {
@@ -1886,13 +1886,26 @@ function groupSummary(tools) {
   return [pl('cmd', 'ran a command', 'ran # commands'), pl('edit', 'edited a file', 'edited # files'), pl('read', 'read a file', 'read # files'), pl('search', 'searched', '# searches'), pl('agent', 'started an agent', 'started # agents'), pl('web', 'looked something up', '# web lookups'), c.other ? 'used ' + tags.slice(0, 2).join(', ') + (tags.length > 2 ? ' +' + (tags.length - 2) : '') : null].filter(Boolean).join(' · ');
 }
 const diffMeta = t => t.add != null || t.del ? h('span', { class: 'tdm' }, t.add ? h('b', { class: 'ad' }, '+' + t.add) : null, t.del ? h('b', { class: 'dl' }, '−' + t.del) : null) : null;
+function answerParts(text, opts) {
+  const picks = [], labels = [...opts].sort((a, b) => b.length - a.length); let note = text;
+  for (let l; (l = labels.find(x => x && (note === x || note.startsWith(x + ', ')))); note = note.slice(l.length + 2)) picks.push(l.replace(/\s*\(recommended\)$/i, ''));
+  return picks.length ? { picks, note } : { picks: note ? [note] : [], note: '' };
+}
+function qaCard(items, waiting) {
+  return h('div', { class: 'tqa' }, items.map(x => {
+    const { picks, note } = answerParts(x.a || '', x.opts || []);
+    return h('div', { class: 'qa' }, h('div', { class: 'q' }, x.q),
+      picks.length ? picks.map(p => h('div', { class: 'a' }, ico('check', 14), h('span', null, p))) : h('div', { class: 'a none' }, waiting ? 'waiting for your answer…' : 'no answer'),
+      note ? h('div', { class: 'note' }, note) : null);
+  }));
+}
 function toolDetailView(d) {
   if (d.error && !d.name) return h('div', { class: 'dim' }, d.error);
   const pre = (txt, cls = '') => h('pre', { class: 'mcode tout ' + cls }, txt);
   if (d.name === 'Bash' || d.name === 'PowerShell') return [pre('$ ' + d.cmd, 'tcmd'), d.out ? pre(d.out) : h('div', { class: 'dim tnone' }, d.done ? 'no output' : 'running…')];
   if (d.hunks) return [h('div', { class: 'cvd-box cvd-tool' }, d.file ? h('button', { class: 'cvd-tfile', title: d.file, onclick: ev => { ev.stopPropagation(); FEAT.peek.openFile(d.file); } }, fileIcon(d.file), h('span', null, d.file.split('/').pop())) : null, FEAT.code.hunks(d.hunks, langOf(d.file)), d.more ? h('div', { class: 'dim tnone' }, '… more changes not shown') : null), d.out ? pre(d.out, 'terr') : null];
   if (d.name === 'Agent' || d.name === 'Task') return [h('details', { class: 'tprompt' }, h('summary', null, 'prompt'), pre(d.prompt)), d.out ? h('div', { class: 'ttext tans', html: mdLite(d.out) }) : h('div', { class: 'dim tnone' }, 'working…')];
-  if (d.qa) return h('div', { class: 'tqa' }, d.qa.map(x => h('div', null, h('div', { class: 'q' }, x.q), h('div', { class: 'a' }, x.a || '—'))));
+  if (d.qa) return qaCard(d.qa);
   return [d.input && d.input !== '{}' ? pre(d.input) : null, d.out ? pre(d.out) : d.image ? h('div', { class: 'dim tnone' }, 'image') : null];
 }
 function toolRow(t, ctx) {
@@ -1915,7 +1928,7 @@ function toolRow(t, ctx) {
 }
 // inline, never folded: what Claude asked you and what you answered; its to-do list
 function inlineTool(t) {
-  if (t.name === 'AskUserQuestion') return h('div', { class: 'tqa' }, (t.qs || []).map((q, i) => h('div', null, h('div', { class: 'q' }, '？ ' + q), h('div', { class: 'a' }, t.answers ? (t.answers[i] || '—') : t.done ? '—' : 'waiting for your answer…'))));
+  if (t.name === 'AskUserQuestion') return qaCard((t.qs || []).map((q, i) => ({ q, a: t.answers?.[i], opts: t.qopts?.[i] })), !t.done && !t.stale);
   if (t.name === 'TodoWrite' && t.todos) return h('div', { class: 'ttodo' }, t.todos.map(x => h('div', { class: 'td ' + x.s }, h('span', { class: 'ck' }, gico(x.s === 'completed' ? '✓' : x.s === 'in_progress' ? '→' : '○', 13)), x.c)));
   return null;
 }
