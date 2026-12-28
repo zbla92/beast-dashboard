@@ -355,10 +355,7 @@ async function walkThrough() {
   await call('POST secret/:id/decline', { params: { id: card('sudo') } });
 
   const slow = call('POST send', { body: { session: quietChat, text: 'say nothing' }, status: 400 });
-  const aside = until('a side chat that stays', async () => {
-    await call('POST side-open', { body: { session: old }, status: [200, 400] });
-    return until('the side chat in the state', () => state.runtime.sides[old], 80).catch(() => null);
-  }, 5);
+  const aside = call('POST side-open', { body: { session: old } }).then(() => until('the side chat in the state', () => state.runtime.sides[old]));
   Promise.allSettled([slow, aside]);
 
   const { name: main } = await call('POST chat-new', { body: { target: { kind: 'project', id: project.id }, account: 'personal', empty: true } });

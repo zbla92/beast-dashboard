@@ -29,6 +29,18 @@ test('markChat stores the parent of a side chat and a later update keeps it', ()
   assert.strictEqual(claude.get('claude-main-1').side, undefined);
 });
 
+test('a side chat opened after the sessions were listed is not taken for gone', () => {
+  claude.markChat('claude-main-1', { cwd: tmp, account: 'personal', sessionId: SID });
+  claude.markChat('claude-side-new', { cwd: tmp, account: 'personal', sessionId: SID, side: 'claude-main-1' });
+  const born = claude.get('claude-side-new').firstSeen;
+  claude.reconcile(['claude-main-1'], born);
+  assert.strictEqual(claude.get('claude-side-new').gone, null);
+  assert.deepStrictEqual(side.abandoned({ 'claude-main-1': claude.get('claude-main-1'), 'claude-side-new': claude.get('claude-side-new') }), []);
+  claude.reconcile(['claude-main-1'], born + 1);
+  assert.ok(claude.get('claude-side-new').gone);
+  claude.forget('claude-side-new');
+});
+
 test('restorable skips side chats', () => {
   for (const name of ['claude-main-1', 'claude-side-1']) claude.get(name).gone = Date.now();
   const names = claude.restorable().map(r => r.tmux);

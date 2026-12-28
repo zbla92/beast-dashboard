@@ -483,7 +483,7 @@ async function tickBody() {
     if (!TEST && await expose.reconcile(snap, settings.get().autoExpose, settings.get().exposeDeny)) snap = { ...snap, exposures: await rt.exposures() };
     settle.expire(Date.now(), snap.sessions.length ? new Set(snap.sessions.map(s => s.name)) : null);
     lookAtCommands(snap);
-    await decorateClaude(snap);
+    await decorateClaude(snap, now);
     snap = side.hide(snap, claude.get);
     checkpoints.sweep(n => claude.get(n)?.state);
     await dropAbandonedSides();
@@ -669,14 +669,14 @@ function liveModel(s) {
 }
 // Claude sessions: peek at every claude-* pane, merge with hook state, keep the restore list current, scan usage.
 let lastUsageScan = 0;
-async function decorateClaude(snap) {
+async function decorateClaude(snap, now) {
   const names = snap.sessions.map(s => s.name);
   // a Claude session is anything named claude-* (dashboard / `cs` helper) or whose foreground process is `claude` (started by hand)
   const isClaude = s => s.name.startsWith('claude-') || s.current === 'claude' || !!claude.get(s.name);
   const cl = snap.sessions.filter(isClaude).map(s => s.name);
   headless.watch(cl.filter(isChat));
   for (const n of cl) if (isChat(n)) { const L = headless.live(n); if (L && !L.stale && L.v >= 2) claude.followChat(n, L.sessionId); }
-  claude.reconcile(names);
+  claude.reconcile(names, now);
   forgetDoneState();
   claude.refreshTitles();
   for (const s of snap.sessions) if (isClaude(s)) { if (watching.watched(s.name)) claude.autoSeen(s.name); s.claude = claude.info(s.name); s.claude.usage = usage.bySession(s.claude.sessionId); s.claude.ctx = ctxOf(s); liveModel(s); s.claude.cache = usage.cacheOf(s.claude); Object.assign(s.claude, await whereIs(s)); if (s.claudeVersion) s.claude.version = s.claudeVersion; s.claude.waitingOn = waitsFor(claude.get(s.name), s.claude.mode === 'chat' ? headless.live(s.name) : terminalRoster(claude.get(s.name))); s.claude.status = statusOf(s.claude, s.claude.mode === 'chat' ? headless.live(s.name) : null, s.claude.waitingOn, { heardAt: headless.heardAt(s.name) }); if (s.claude.mode !== 'chat') rosterChanged(s.name); if (s.claude.state === 'needs-you' && holds(s.claude.waitingOn)) s.claude.needsYou = false; const st = settle.of(s.name); if (st && !settle.wake(s.name, s.claude.state, s.claude.doneAt || s.claude.since || 0)) { s.claude.settled = st; s.claude.needsYou = false; } }
