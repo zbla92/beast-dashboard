@@ -266,3 +266,67 @@ test('a request whose line was only half written at the first look is counted on
   await usage.scan();
   assert.strictEqual(usage.bySession('sess-half').requests, 2);
 });
+
+const MB = 1 << 20;
+const userLine = bytes => { const wrap = JSON.stringify({ type: 'user', message: { content: '' } }).length + 1; return JSON.stringify({ type: 'user', message: { content: 'x'.repeat(bytes - wrap) } }) + '\n'; };
+
+test('a request on the border of two read blocks is counted, also when the border cuts a multi-byte character', async () => {
+  const model = 'claude-opus-5-5-č', cut = line('b1', now - 1000, {}, model), at = Buffer.from(cut).indexOf('č') + 1;
+  for (const [id, before] of [['sess-border', MB - cut.indexOf('"usage"') - 3], ['sess-border-char', MB - at]]) {
+    const fp = path.join(dir, id + '.jsonl');
+    fs.writeFileSync(fp, userLine(before) + cut + line('b2', now - 500, {}, model));
+    await usage.scan();
+    const s = usage.bySession(id);
+    assert.deepStrictEqual([s.requests, s.model, s.pending], [2, model, false], id);
+    assert.deepStrictEqual(Object.keys(usage.files()[fp].models), [model], id);
+    fs.rmSync(fp);
+  }
+});
+
+test('a last line cut inside a multi-byte character is read again from its start', async () => {
+  const fp = path.join(dir, 'sess-half-char.jsonl'), first = line('c1', now - 2000, {}), second = Buffer.from(line('c2', now - 1000, {}, 'claude-opus-5-5-č')), cut = second.indexOf('č') + 1;
+  fs.writeFileSync(fp, Buffer.concat([Buffer.from(first), second.subarray(0, cut)]));
+  await usage.scan();
+  assert.strictEqual(usage.files()[fp].offset, Buffer.byteLength(first));
+  fs.appendFileSync(fp, second.subarray(cut));
+  await usage.scan();
+  const s = usage.bySession('sess-half-char');
+  assert.deepStrictEqual([s.requests, s.model, s.pending], [2, 'claude-opus-5-5-č', false]);
+});
+
+test('a whole last line without a line break is counted at once, and only once', async () => {
+  const fp = path.join(dir, 'sess-open-end.jsonl');
+  fs.writeFileSync(fp, line('n1', now - 2000, {}) + line('n2', now - 1000, {}).trimEnd());
+  await usage.scan();
+  assert.strictEqual(usage.bySession('sess-open-end').requests, 2);
+  fs.appendFileSync(fp, '\n' + line('n3', now - 500, {}));
+  await usage.scan();
+  assert.deepStrictEqual([usage.bySession('sess-open-end').requests, usage.bySession('sess-open-end').pending], [3, false]);
+});
+
+test('a transcript that shrank is counted again from its start', async () => {
+  const fp = path.join(dir, 'sess-shrank.jsonl');
+  fs.writeFileSync(fp, line('k1', now - 3000, {}) + line('k2', now - 2000, {}) + line('k3', now - 1000, {}));
+  await usage.scan();
+  assert.strictEqual(usage.bySession('sess-shrank').requests, 3);
+  fs.writeFileSync(fp, line('k4', now - 500, {}));
+  await usage.scan();
+  const s = usage.bySession('sess-shrank');
+  assert.deepStrictEqual([s.requests, s.in, s.pending], [1, 1000, false]);
+});
+
+test('empty lines and Windows line breaks change nothing, and neither does the order of the keys', async () => {
+  const fp = path.join(dir, 'sess-crlf.jsonl');
+  const turned = JSON.stringify({ message: { usage: { input_tokens: 1000, output_tokens: 100 }, model: 'claude-opus-5-5' }, timestamp: new Date(now - 500).toISOString(), requestId: 'w3', type: 'assistant' });
+  fs.writeFileSync(fp, '\n' + line('w1', now - 2000, {}).replace('\n', '\r\n') + '\r\n\n' + line('w2', now - 1000, {}) + turned + '\r\n');
+  await usage.scan();
+  const s = usage.bySession('sess-crlf');
+  assert.deepStrictEqual([s.requests, s.in, s.pending], [3, 3000, false]);
+});
+
+test('a request with a raw line separator in its text is counted', async () => {
+  const fp = path.join(dir, 'sess-separator.jsonl'), o = JSON.parse(line('l1', now - 1000, {}));
+  fs.writeFileSync(fp, JSON.stringify({ ...o, message: { ...o.message, content: 'one\u2028two' } }) + '\n');
+  await usage.scan();
+  assert.strictEqual(usage.bySession('sess-separator').requests, 1);
+});
