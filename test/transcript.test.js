@@ -323,8 +323,25 @@ test('an answer taken back and replaced by a longer one replaces it in the chat'
   assert.deepStrictEqual(tail(f).turns.map(x => x.id), ['u1', 'a2', 'u2']);
 });
 
+const ended = (...a) => { const r = said(...a); r.message.stop_reason = 'end_turn'; return r; };
+const steps = t => t.turns.filter(x => x.role === 'assistant').map(x => [!!x.answered, x.steps.filter(s => s.k === 'text').map(s => !!s.end)]);
+
+test('work that goes on after the final answer in the same turn is not taken for answered', () => {
+  const hook = { ...user('h1', 'a1', 'hook feedback', 2), isMeta: true };
+  const start = [user('u1', null, 'go', 0), ended('a1', 'u1', 'first answer', 1), hook];
+  assert.deepStrictEqual(steps(tail(file([...start, toolUse('a2', 'h1', 't1', 3), toolResult('r1', 'a2', 't1', 4), said('a3', 'r1', 'checking again', 5)]))), [[false, [true, false]]]);
+  assert.deepStrictEqual(steps(tail(file([...start, said('a3', 'h1', 'checking again', 5)]))), [[false, [false]]]);
+});
+
+test('an answer cut off by an interrupt is not answered by what comes later', () => {
+  const t = tail(file([
+    user('u1', null, 'go', 0), said('a1', 'u1', 'half an answer', 1), user('i1', 'a1', '[Request interrupted by user]', 2),
+    ended('a2', 'i1', 'agent finished', 4),
+  ]));
+  assert.deepStrictEqual(steps(t), [[false, [false]], [true, [true]]]);
+});
+
 test('text said while working is told apart from the final answer', () => {
-  const ended = (...a) => { const r = said(...a); r.message.stop_reason = 'end_turn'; return r; };
   const t = tail(file([
     user('u1', null, 'go', 0), said('a1', 'u1', 'looking', 1), toolUse('a2', 'a1', 't1', 2),
     queued('q1', 'a2', 'also this', 'human', 3), toolResult('r1', 'q1', 't1', 4),
