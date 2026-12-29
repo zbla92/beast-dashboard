@@ -92,6 +92,22 @@ test('a Claude chat is left to its hooks', () => {
   assert.deepStrictEqual(seen, []);
 });
 
+test('an open request in the state brings its input and reason, the same each time, and leaves out an input that is too large', () => {
+  const r = chat('cx-input', 'cx'), ask = req => {
+    claude.setLive(() => ({ state: 'working', pending: [{ rid: 'a', tool: 'Bash', what: 'w', at: 5, ...req }] }));
+    return JSON.parse(JSON.stringify(claude.info('cx-input').ask));
+  };
+  const small = { kind: 'permission', input: { command: 'touch x' }, reason: 'writes' };
+  assert.deepStrictEqual(ask(small), { rid: 'a', kind: 'permission', tool: 'Bash', what: 'w', input: { command: 'touch x' }, reason: 'writes', at: 5 });
+  assert.strictEqual(JSON.stringify(ask(small)), JSON.stringify(ask(structuredClone(small))));
+  for (const input of [{ command: 'š'.repeat(9000) }, null, 'text']) assert.ok(!('input' in ask({ kind: 'permission', input })));
+  const questions = [{ question: 'Which?', options: [] }];
+  assert.ok(!('input' in ask({ kind: 'question', questions, input: { questions } })), 'the questions are already there');
+  r.mode = 'terminal';
+  assert.ok(!claude.info('cx-input').ask);
+  claude.setLive(() => null);
+});
+
 test('an async question holds queued messages only while its turn runs, any other question until it is answered', async () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   let busy;

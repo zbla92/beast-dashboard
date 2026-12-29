@@ -152,6 +152,7 @@
       "kind": "'permission'|'question'",
       "tool": "string",
       "what": "string",
+      "input?": "any{}",
       "questions?": "Question[]",
       "async?": "boolean",
       "at": "number"

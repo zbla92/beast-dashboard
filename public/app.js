@@ -347,7 +347,7 @@ function liveStream(name, again) {
   const turn = () => { if (!HL.snap) HL.snap = { state: 'working', pending: [] }; if (!HL.snap.turn) HL.snap.turn = { startedAt: (HL.snap.state === 'working' && HL.snap.since) || Date.now(), text: '', tools: [] }; return HL.snap.turn; };
   const saw = list => { for (const m of list) HL.seen.add(m.id); };
   on('ping', () => {});
-  on('snapshot', o => { HL.snap = { ...o, pending: o.pending || [], inbox: o.inbox || [] }; HL.up = true; HL.retry = 0; saw(HL.snap.inbox); paintRequests(name); liveRender(true); });
+  on('snapshot', o => { HL.snap = { ...o, pending: o.pending || [], inbox: o.inbox || [] }; HL.up = true; HL.retry = 0; saw(HL.snap.inbox); dropAsks(name, HL.snap.pending); paintRequests(name); liveRender(true); });
   on('inbox', o => { if (!HL.snap) HL.snap = { pending: [] }; const gone = (HL.snap.inbox || []).some(m => !o.inbox.some(x => x.id === m.id)); HL.snap.inbox = o.inbox || []; saw(HL.snap.inbox); liveRender(false); if (gone) setTimeout(() => liveRender(false), 900); });
   on('gone', () => { if (HL.snap) HL.snap.stale = true; });
   on('delta', o => { const t = turn(); if (t.text.length < 200 * 1024) t.text += o.text; paintLive(); });
@@ -355,7 +355,7 @@ function liveStream(name, again) {
   on('tool', o => { turn().tools.push({ id: o.id, name: o.name, what: o.what, done: false, at: o.at || Date.now() }); paintLive(); });
   on('tool-done', o => { const x = HL.snap && HL.snap.turn && HL.snap.turn.tools.find(y => y.id === o.id); if (x) { x.done = true; x.error = !!o.error; } paintLive(); });
   on('pending', o => { if (!HL.snap) HL.snap = { pending: [] }; HL.snap.pending = [...HL.snap.pending.filter(x => x.rid !== o.req.rid), o.req]; paintRequests(name); liveRender(false); });
-  on('resolved', o => { if (HL.snap) HL.snap.pending = HL.snap.pending.filter(x => x.rid !== o.rid); paintRequests(name); liveRender(false); });
+  on('resolved', o => { if (HL.snap) { HL.snap.pending = HL.snap.pending.filter(x => x.rid !== o.rid); dropAsks(name, HL.snap.pending); } paintRequests(name); liveRender(false); });
   on('state', o => { if (!HL.snap) HL.snap = { pending: [] }; HL.snap.state = o.state; HL.snap.since = o.since; if (o.state !== 'working') HL.snap.turn = null; else HL.snap.suggestion = null; liveRender(false); });
   const livePills = () => { renderRail(); if (TERM.open) renderTermPanel(); feat('onState'); };
   on('result', o => { if (HL.snap) { HL.snap.turn = null; HL.snap.lastResult = { at: Date.now(), end: o.end || 'turn', interrupted: !!o.interrupted, isError: !!o.isError, subtype: o.subtype, reason: o.reason, wakeOutcome: o.wake ? o.wake.outcome : null }; } liveRender(false); livePills(); });
@@ -424,9 +424,18 @@ const grantLines = grant => grant.flatMap(u => u.type === 'addRules' ? u.rules.m
   : u.type === 'addDirectories' ? u.directories.map(d => `files in ${d}`)
   : ['file edits and simple file commands (mkdir, touch, mv, cp, rm) in the folders of this chat']);
 const ASK_GAP = 400; let answeredAt = 0;
-const askKept = rid => { try { return JSON.parse(sessionStorage.getItem('bd.ask.' + rid)) || []; } catch { return []; } };
-const keepAsk = (rid, v) => { try { if (v) sessionStorage.setItem('bd.ask.' + rid, JSON.stringify(v)); else sessionStorage.removeItem('bd.ask.' + rid); } catch {} };
+const askKey = (name, req) => `bd.ask.${name}:${req.rid}:${req.at || 0}`;
+const askKept = key => { try { return JSON.parse(sessionStorage.getItem(key)); } catch { return null; } };
+const keepAsk = (key, v) => { try { if (v) sessionStorage.setItem(key, JSON.stringify(v)); else sessionStorage.removeItem(key); } catch {} };
+function dropAsks(name, open) {
+  const keys = open.map(req => askKey(name, req));
+  try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(`bd.ask.${name}:`) && !keys.includes(k)) sessionStorage.removeItem(k); } catch {}
+}
 const NOTE_MAX = 2000;
+const shownText = text => visibleText(String(text ?? '').replace(/\r\n/g, '\n'));
+const askWaits = req => !req.input && !(req.questions || []).length;
+const askWaiting = (req, what, refusal) => [h('div', { class: 'cmenu-q' }, `The full ${what} is still loading, so it cannot be allowed yet. If it does not appear, reload the page, or press ${refusal} and ask for it again.`),
+  req.what ? h('div', { class: 'dim' }, 'In short: ' + shownText(req.what)) : null];
 const askCommand = text => {
   const body = h('div', { class: 'cmenu-q mono askcmd' }, text);
   const size = h('div', { class: 'dim asksize hidden' }, `${plural(text.split('\n').length, 'line')}, ${text.length} characters. Scroll to read all of it.`);
@@ -434,63 +443,63 @@ const askCommand = text => {
   return [body, size];
 };
 function askCard(name, req, done) {
-  const planText = planOf(req);
+  const planText = planOf(req), draft = askKey(name, req), waits = askWaits(req);
   let sending = false, card, keys = 0;
   const agent = isCodexChat(claudeOf(name)) ? 'Codex' : 'Claude';
   const key = () => ++keys < 10 ? keys : null;
   const reply = async (decision, answers, message, scope) => {
     if (sending || Date.now() - Math.max(answeredAt, card._at) < ASK_GAP) return; sending = true; answeredAt = Date.now(); card.classList.add('busy');
     try { await api('hl-answer', { session: name, rid: req.rid, decision, answers, message, scope }); } catch (e) {
-      if (e.message === 'no such request') { toast('Already answered'); keepAsk(req.rid, null); done(); return; }
+      if (e.message === 'no such request') { toast('Already answered'); keepAsk(draft, null); done(); return; }
       toast(e.message, 'err'); sending = false; card.classList.remove('busy'); return;
     }
-    keepAsk(req.rid, null); done();
+    keepAsk(draft, null); done();
   };
   const refusal = (placeholder, fallback) => {
-    const kept = askKept(req.rid);
+    const kept = askKept(draft);
     const refuse = () => {
       const text = note.value.trim();
       if (text.length > NOTE_MAX) return toast(`The message is too long (${NOTE_MAX} characters max)`, 'err');
       reply('deny', null, text || fallback);
     };
-    const note = h('textarea', { class: 'txt asknote', rows: 2, placeholder, 'aria-label': placeholder, oninput: e => keepAsk(req.rid, e.target.value), onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); refuse(); } } });
+    const note = h('textarea', { class: 'txt asknote', rows: 2, placeholder, 'aria-label': placeholder, oninput: e => keepAsk(draft, e.target.value), onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); refuse(); } } });
     note.value = typeof kept === 'string' ? kept : '';
     return { note, refuse };
   };
   if (req.kind === 'question' && req.tool === 'ExitPlanMode' && !(req.questions || []).length) {
     const planBody = planText ? h('div', { class: 'ttext askplan' }) : null;
-    if (planBody) planBody.innerHTML = mdLite(planText);
+    if (planBody) planBody.innerHTML = mdLite(shownText(planText));
     const { note, refuse } = refusal('What to change (optional)', 'The user wants to keep planning.');
-    card = h('div', { class: 'turn assistant cmenu ask rq rq-q' }, requestHead('fileText', agent + ' has a plan ready', req.at), planBody, note,
-      h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', 'data-k': key(), onclick: () => reply('allow', {}) }, 'Approve and start'),
+    card = h('div', { class: 'turn assistant cmenu ask rq rq-q' }, requestHead('fileText', agent + ' has a plan ready', req.at), waits ? askWaiting({}, 'plan', 'Keep planning') : planBody, note,
+      h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', disabled: waits, 'data-k': key(), onclick: () => reply('allow', {}) }, 'Approve and start'),
         h('button', { class: 'btn sm', 'data-k': key(), onclick: refuse }, 'Keep planning')));
   } else if (req.kind !== 'question' || !(req.questions || []).length) {
     const answers = req.kind === 'question' ? {} : undefined;
     const { note, refuse } = refusal('Message with Deny (optional)', 'The user denied this.');
-    card = h('div', { class: 'turn assistant cmenu ask rq rq-perm' }, requestHead('alert', agent + ' wants to use ' + (req.tool || 'a tool'), req.at), askCommand(req.input ? commandOf(req.tool || 'a tool', req.input) : req.what || req.tool || ''), req.tool === 'Bash' && req.input?.description ? h('div', { class: 'dim' }, agent + ' says: ' + req.input.description) : null, req.reason ? h('div', { class: 'dim' }, req.reason) : null,
+    card = h('div', { class: 'turn assistant cmenu ask rq rq-perm' }, requestHead('alert', agent + ' wants to use ' + shownText(req.tool || 'a tool'), req.at), waits ? askWaiting(req, 'command', 'Deny') : askCommand(commandOf(req.tool || 'a tool', req.input)), req.tool === 'Bash' && req.input?.description ? h('div', { class: 'dim' }, agent + ' says: ' + shownText(req.input.description)) : null, req.reason ? h('div', { class: 'dim' }, shownText(req.reason)) : null,
       req.grant ? h('div', { class: 'askgrant dim' }, 'Allow for this chat covers, until the chat restarts:', grantLines(req.grant).map(t => h('div', { class: 'mono' }, visibleText(t)))) : null,
       note,
-      h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', 'data-k': key(), onclick: () => reply('allow', answers) }, 'Allow'),
-        req.grant ? h('button', { class: 'btn sm', 'data-k': key(), 'data-scope': 'session', onclick: () => reply('allow', null, undefined, 'session') }, 'Allow for this chat') : null,
+      h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', disabled: waits, 'data-k': key(), onclick: () => reply('allow', answers) }, 'Allow'),
+        req.grant ? h('button', { class: 'btn sm', disabled: waits, 'data-k': key(), 'data-scope': 'session', onclick: () => reply('allow', null, undefined, 'session') }, 'Allow for this chat') : null,
         h('button', { class: 'btn sm', 'data-k': key(), onclick: refuse }, 'Deny')));
   } else {
-    const qs = req.questions || [], instant = qs.length === 1 && !qs[0].multiSelect, kept = askKept(req.rid);
-    const picked = qs.map((q, i) => new Set((q.options || []).map(x => x.label).filter(l => !instant && kept[i]?.picked.includes(l)))); const other = qs.map((q, i) => kept[i]?.other || '');
+    const qs = req.questions || [], instant = qs.length === 1 && !qs[0].multiSelect, saved = askKept(draft), kept = Array.isArray(saved) ? saved : [];
+    const picked = qs.map((q, i) => new Set((q.options || []).map(x => x.label).filter(l => !instant && Array.isArray(kept[i]?.picked) && kept[i].picked.includes(l)))); const other = qs.map((q, i) => typeof kept[i]?.other === 'string' ? kept[i].other : '');
     const answersOf = () => Object.fromEntries(qs.map((q, i) => [q.question, [...picked[i], other[i].trim()].filter(Boolean).join(', ')]));
     const ready = () => qs.every((q, i) => picked[i].size || other[i].trim());
     const submit = instant ? null : h('button', { class: 'btn sm primary', disabled: !ready(), onclick: () => { if (ready()) reply('allow', answersOf()); } }, 'Send answers');
-    const sync = () => { if (submit) submit.disabled = !ready(); keepAsk(req.rid, qs.map((q, i) => ({ picked: [...picked[i]], other: other[i] }))); };
+    const sync = () => { if (submit) submit.disabled = !ready(); keepAsk(draft, qs.map((q, i) => ({ picked: [...picked[i]], other: other[i] }))); };
     const blocks = qs.map((q, i) => {
       const btns = (q.options || []).map(o => {
-        const b = h('button', { class: 'btn sm cmenu-opt askopt' + (picked[i].has(o.label) ? ' cur' : ''), 'data-k': key(), title: o.description || '', onclick: () => {
+        const b = h('button', { class: 'btn sm cmenu-opt askopt' + (picked[i].has(o.label) ? ' cur' : ''), 'data-k': key(), title: shownText(o.description), onclick: () => {
           if (instant) { picked[i] = new Set([o.label]); return reply('allow', answersOf()); }
           if (picked[i].has(o.label)) picked[i].delete(o.label); else { if (!q.multiSelect) picked[i].clear(); picked[i].add(o.label); }
           for (const x of btns) x.classList.toggle('cur', picked[i].has(x._label)); sync();
-        } }, h('b', null, o.label), o.description ? h('span', { class: 'dim' }, o.description) : null);
+        } }, h('b', null, shownText(o.label)), o.description ? h('span', { class: 'dim' }, shownText(o.description)) : null);
         b._label = o.label; return b;
       });
       const inp = h('input', { class: 'txt askother', placeholder: 'Other…', value: other[i], oninput: e => { other[i] = e.target.value; sync(); }, onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter' && ready()) reply('allow', answersOf()); } });
-      return h('div', { class: 'askq' }, h('div', { class: 'cmenu-q' }, q.header ? h('span', { class: 'ag-tag' }, q.header) : null, ' ', q.question, q.multiSelect ? h('span', { class: 'dim' }, '  (pick any)') : null), h('div', { class: 'cmenu-opts' }, btns), inp);
+      return h('div', { class: 'askq' }, h('div', { class: 'cmenu-q' }, q.header ? h('span', { class: 'ag-tag' }, shownText(q.header)) : null, ' ', shownText(q.question),q.multiSelect ? h('span', { class: 'dim' }, '  (pick any)') : null), h('div', { class: 'cmenu-opts' }, btns), inp);
     });
     card = h('div', { class: 'turn assistant cmenu ask rq rq-q' }, requestHead('chat', agent + ' is asking', req.at), ...blocks,
       h('div', { class: 'askrow' }, submit, h('button', { class: 'btn sm ghost', onclick: () => reply('deny', null, 'The user dismissed the question without answering.') }, 'Skip')));
@@ -516,7 +525,7 @@ const planOf =req => req.input && typeof req.input.plan === 'string' ? req.input
 function requests(name, done) {
   const cl = claudeOf(name) || {}, lv = liveOf(name);
   const asks = cl.mode === 'chat' ? (lv ? lv.pending : cl.ask ? [cl.ask] : []) : [];
-  return [...asks.map(req => ({ id: 'q:' + req.rid, at: req.at || 0, sig: (req.input ? 'i' : '') + planOf(req) + (req.grant ? JSON.stringify(req.grant) : ''), card: () => askCard(name, req, done) })), ...feat('requests', name, lv)].sort((a, b) => (a.at || 0) - (b.at || 0));
+  return [...asks.map(req => ({ id: `q:${req.rid}:${req.at || 0}`, at: req.at || 0, sig: askWaits(req) ? '' : 'full', waits: askWaits(req), card: () => askCard(name, req, done) })), ...feat('requests', name, lv)].sort((a, b) => (a.at || 0) - (b.at || 0));
 }
 // one card per conversation box: the chat pane and the session drawer can show the same request, and a shared node
 // would move into whichever rendered last (a closed drawer keeps it, and the chat loses its Allow / Deny)
@@ -528,7 +537,7 @@ function requestTail(box, name, refresh) {
   const list = requests(name, () => { for (const ms of [300, 1200]) setTimeout(r.refresh || (() => liveRender(false)), ms); });
   for (const id of r.nodes.keys()) if (!list.some(x => x.id === id)) r.nodes.delete(id);
   const cards = list.map(x => {
-    const kept = r.nodes.get(x.id); if (kept && kept.sig === (x.sig || '')) return kept.el;
+    const kept = r.nodes.get(x.id); if (kept && (x.waits || kept.sig === (x.sig || ''))) return kept.el;
     const el = x.card(box); r.nodes.set(x.id, { sig: x.sig || '', el }); return el;
   });
   cards.forEach((el, i) => { if (r.shown[i] !== el) el._at = Date.now(); });

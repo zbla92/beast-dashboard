@@ -54,7 +54,7 @@ test('nothing inside an unclosed code fence is finished', () => {
 const pendingSrc = appSrc.match(/^const pendingKey = .*$/m)[0];
 const liveSrc = appSrc.slice(appSrc.indexOf('function chatLiveKey('), appSrc.indexOf('function paintLive()'));
 const liveBoot = () => {
-  const streams = [], timers = [], docOn = {}, winOn = {}, clock = { now: 1e6, hidden: false };
+  const streams = [], timers = [], dropped = [], docOn = {}, winOn = {}, clock = { now: 1e6, hidden: false };
   class ES {
     constructor(url) { this.url = url; this.readyState = 0; this.on = {}; streams.push(this); }
     addEventListener(ev, fn) { (this.on[ev] = this.on[ev] || []).push(fn); }
@@ -72,7 +72,7 @@ const liveBoot = () => {
     window: { addEventListener: (ev, fn) => (winOn[ev] = winOn[ev] || []).push(fn) },
     claudeOf: () => ({ mode: 'chat', state: 'idle' }), stateKey: () => '', queuedKey: () => '', chatMode: () => true, isChatSess: () => true,
     renderChatPane() {}, renderSessionDrawer() {}, paintRequests() {}, paintLive() {}, renderRail() {}, renderTermPanel() {}, feat: () => [],
-    LIVE_BACKOFF: [1000, 2000, 5000, 10000],
+    LIVE_BACKOFF: [1000, 2000, 5000, 10000], dropAsks: (name, open) => dropped.push([name, open.map(x => x.rid).join()]),
   });
   vm.runInContext(pendingSrc + liveSrc + ';this.HL = HL; this.liveStream = liveStream; this.liveOf = liveOf; this.chatLiveKey = chatLiveKey;', ctx);
   const advance = ms => {
@@ -87,7 +87,7 @@ const liveBoot = () => {
     clock.now = end;
   };
   const fire = (on, ev) => { for (const fn of on[ev] || []) fn(); };
-  return { ctx, S, streams, clock, advance, visible: () => { clock.hidden = false; fire(docOn, 'visibilitychange'); }, online: () => fire(winOn, 'online') };
+  return { ctx, S, streams, dropped, clock, advance, visible: () => { clock.hidden = false; fire(docOn, 'visibilitychange'); }, online: () => fire(winOn, 'online') };
 };
 const ask = { rid: 'r1', kind: 'question', tool: 'AskUserQuestion', questions: [{ question: 'Which?', options: [] }], at: 1 };
 const rids = ctx => [...ctx.liveOf('claude-x').pending].map(x => x.rid);
@@ -180,4 +180,15 @@ test('bug C: a state change keeps pending requests; only resolved or a fresh sna
   assert.deepStrictEqual(rids(ctx), ['r2']);
   es.emit('snapshot', snapshot());
   assert.deepStrictEqual(rids(ctx), []);
+});
+
+test('drafts of requests that are gone are dropped on a snapshot and on resolved, not when the stream only drops', () => {
+  const { ctx, streams, dropped } = liveBoot();
+  ctx.liveStream('claude-x');
+  streams[0].emit('snapshot', snapshot([ask, { ...ask, rid: 'r2' }]));
+  streams[0].fail(false);
+  assert.deepStrictEqual(dropped, [['claude-x', 'r1,r2']]);
+  streams[0].emit('snapshot', snapshot([ask, { ...ask, rid: 'r2' }]));
+  streams[0].emit('resolved', { ev: 'resolved', rid: 'r1' });
+  assert.deepStrictEqual(dropped.slice(2), [['claude-x', 'r2']]);
 });

@@ -19,7 +19,7 @@ const boot = (o = {}) => {
     ...require('../public/shared-chat'),
     plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`,
     ResizeObserver: class { observe() {} },
-    sessionStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } },
+    sessionStorage: Object.defineProperties(store, Object.fromEntries(Object.entries({ getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } }).map(([k, value]) => [k, { value, configurable: true }]))),
     h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids, isConnected: true, classList: { add() {}, remove() {}, toggle() {} }, innerHTML: '' }),
     gl: x => x,
     ico: () => null,
@@ -40,7 +40,7 @@ const boot = (o = {}) => {
     TERM: { open: true, active: 'claude-x' }, UI: {}, PAL: {}, IS_PHONE: false,
     $: sel => sel === '#modal' ? { classList: { contains: () => true } } : o.pane,
   };
-  vm.runInNewContext(cardSrc + '; this.askCard = askCard; this.requestTail = requestTail; this.paintRequests = paintRequests; this.askKeys = askKeys;', ctx);
+  vm.runInNewContext(cardSrc + '; this.askCard = askCard; this.requestTail = requestTail; this.paintRequests = paintRequests; this.askKeys = askKeys; this.dropAsks = dropAsks;', ctx);
   return { ctx, clock, toasts, askCard: (...a) => Object.assign(ctx.askCard(...a), { _at: 0 }), requestTail: ctx.requestTail, paintRequests: ctx.paintRequests, askKeys: ctx.askKeys, calls, boxes };
 };
 const buttons = card => findAll(card, n => n.tag === 'button');
@@ -109,7 +109,8 @@ test('a real question keeps its options and Skip', () => {
   assert.deepStrictEqual(labels, ['A', 'B', 'Send answers', 'Skip']);
 });
 
-const perm = (rid, at) => ({ rid, kind: 'permission', tool: 'Bash', what: 'run ' + rid, at });
+const perm = (rid, at) => ({ rid, kind: 'permission', tool: 'Bash', what: 'run ' + rid, input: { command: 'run ' + rid }, at });
+const bare = (rid, at) => ({ ...perm(rid, at), input: undefined });
 
 test('a permission card shows why a guard asks', () => {
   const { askCard } = boot();
@@ -366,13 +367,88 @@ test("a note that is too long is not sent", () => {
 });
 
 test("the card is rebuilt once the live stream brings the input of a request", () => {
-  const o = { lv: { pending: [perm("a", 10)] } };
+  const o = { lv: { pending: [bare("a", 10)] } };
   const { requestTail } = boot(o), view = box();
-  const [bare] = requestTail(view, "claude-x").kids;
+  const [waiting] = requestTail(view, "claude-x").kids;
   o.lv = { pending: [{ ...perm("a", 10), input: { command: "ls" } }] };
   const [full] = requestTail(view, "claude-x").kids;
-  assert.notStrictEqual(full, bare);
+  assert.notStrictEqual(full, waiting);
   assert.strictEqual(requestTail(view, "claude-x").kids[0], full);
+});
+
+const off = card => buttons(card).filter(b => b.attrs.disabled).map(textOf);
+
+test("a card without the input says it is still loading and cannot be allowed, only refused", () => {
+  const grant = [{ type: "addDirectories", directories: ["/tmp/out"] }];
+  const { askCard, calls } = boot();
+  const card = askCard("claude-x", { ...bare("a", 10), what: "tidy \u202eup", grant }, () => {});
+  assert.deepStrictEqual(off(card), ["Allow", "Allow for this chat"]);
+  assert.match(textOf(card), /full command is still loading.*reload the page, or press Deny.*tidy \\u202eup/);
+  press(card, "Deny");
+  assert.strictEqual(calls[0].body.decision, "deny");
+  const waiting = askCard("claude-x", { ...plan, input: undefined }, () => {});
+  assert.deepStrictEqual(off(waiting), ["Approve and start"]);
+  assert.match(textOf(waiting), /full plan is still loading/);
+  assert.deepStrictEqual(off(askCard("claude-x", { ...perm("b", 10), grant }, () => {})), []);
+});
+
+test("the card stays the same node when the stream drops and comes back, also when the state has no input", () => {
+  const question = { rid: "q", kind: "question", tool: "AskUserQuestion", questions: [{ question: "Which?", options: [] }], at: 5 };
+  for (const [live, state] of [[perm("a", 10), perm("a", 10)], [perm("a", 10), bare("a", 10)], [{ ...question, input: { questions: question.questions } }, question]]) {
+    const o = { cl: { mode: "chat", ask: state }, lv: { pending: [live] } };
+    const { requestTail } = boot(o), view = box();
+    const [card] = requestTail(view, "claude-x").kids;
+    o.lv = null;
+    assert.strictEqual(requestTail(view, "claude-x").kids[0], card);
+    o.lv = { pending: [structuredClone(live)] };
+    assert.strictEqual(requestTail(view, "claude-x").kids[0], card);
+  }
+});
+
+test("a new request under a used id gets its own card", () => {
+  const o = { lv: { pending: [{ ...perm("codex-1", 10), input: { command: "ls" } }] } };
+  const { requestTail } = boot(o), view = box();
+  const [first] = requestTail(view, "claude-x").kids;
+  o.lv = { pending: [{ ...perm("codex-1", 20), input: { command: "rm x" } }] };
+  const [second] = requestTail(view, "claude-x").kids;
+  assert.notStrictEqual(second, first);
+  assert.ok(textOf(second).includes("rm x"));
+});
+
+test("a draft stays with its chat and its request, and a draft of another shape is not used", () => {
+  const store = {}, { askCard, ctx } = boot({ store });
+  type(askCard("claude-x", perm("codex-1", 10), () => {}), "mine");
+  assert.strictEqual(note(askCard("claude-y", perm("codex-1", 10), () => {})).value, "");
+  assert.strictEqual(note(askCard("claude-x", perm("codex-1", 20), () => {})).value, "");
+  assert.strictEqual(note(askCard("claude-x", perm("codex-1", 10), () => {})).value, "mine");
+  const questions = [{ question: "Which?", options: [{ label: "A" }], multiSelect: true }];
+  for (const odd of ["mine", {}, [null], [{ picked: "A", other: 3 }]]) {
+    ctx.sessionStorage.setItem("bd.ask.claude-x:q:5", JSON.stringify(odd));
+    assert.deepStrictEqual(off(askCard("claude-x", { rid: "q", kind: "question", questions, at: 5 }, () => {})), ["Send answers"]);
+  }
+});
+
+test("a draft goes when its request is no longer open, the drafts of open requests and of other chats stay", () => {
+  const store = {}, { askCard, ctx } = boot({ store });
+  for (const [chat, rid] of [["claude-x", "a"], ["claude-x", "b"], ["claude-x-2", "a"]]) type(askCard(chat, perm(rid, 10), () => {}), "text");
+  store.other = "1";
+  ctx.dropAsks("claude-x", [perm("b", 10)]);
+  assert.deepStrictEqual(Object.keys(store), ["bd.ask.claude-x:b:10", "bd.ask.claude-x-2:a:10", "other"]);
+});
+
+test("hidden characters are escaped in every text of a card", () => {
+  const { askCard } = boot(), x = "a\u202eb";
+  const cards = [
+    { ...perm("a", 10), tool: "Bash", input: { command: x, description: x }, reason: x },
+    { ...perm("b", 10), tool: x },
+    { rid: "q", kind: "question", questions: [{ header: x, question: x, options: [{ label: x, description: x }] }] },
+  ];
+  for (const req of cards) {
+    const text = textOf(askCard("claude-x", req, () => {}));
+    assert.ok(text.includes("a\\u202eb") && !text.includes("\u202e"), text);
+  }
+  const body = findAll(askCard("claude-x", { ...plan, input: { plan: x } }, () => {}), n => n.attrs.class === "ttext askplan")[0].innerHTML;
+  assert.strictEqual(body, "MD:a\\u202eb");
 });
 
 test("digits typed into the note never answer the card, not even with Alt", () => {
