@@ -442,6 +442,10 @@ async function walkThrough() {
   await call('GET tree/:id', { params: { id: file.id }, query: { path: '' } });
   await call('GET download/:id', { params: { id: file.id }, query: { path: file.rel, inline: 1 } });
   await call('GET locate-file?image=1', { query: { p: path.join(shop, 'public', 'favicon.png') } });
+  const id = 'contract01234567';
+  fs.mkdirSync(path.join(app, 'state', 'shows'), { recursive: true });
+  fs.writeFileSync(path.join(app, 'state', 'shows', `${id}.html`), '<p>demo</p>');
+  await call('GET show/:id', { params: { id } });
   assert.match(project.icon, /^\/api\/icon\//);
   await call('GET icon/:project', { params: { project: project.id } });
   await Promise.all([dash.next('stats'), dash.next('history'), dash.next('patch')]);

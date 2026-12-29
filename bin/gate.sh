@@ -191,6 +191,17 @@ r="$(mem -d '{"memoryScope":"everyone"}' "$B/api/settings")"; [ "$r" != 200 ] ||
 for h in "Origin: https://evil.example" "Sec-Fetch-Site: cross-site"; do
   r="$(mem -H "$h" -d '{"q":"valve"}' "$B/api/memory/passages")"; [ "$r" = 403 ] && ok "POST memory with $h -> 403" || fail "POST memory with $h -> $r"
 done
+printf '<p>gate</p><script>document.title="x"</script>' > "$TMP/gate-show.html"
+r="$(BEAST_DASH_PORT="$PORT" "$TMP/bin/bd-show" "$TMP/gate-show.html" --title Gate | tail -1)"
+SHOW="$(sed -n 's/^!\[Gate\](show:\([a-z0-9]\{16\}\).*)$/\1/p' <<< "$r")"
+[ -n "$SHOW" ] && ok "bd-show keeps a page and prints its line" || fail "bd-show -> $r"
+r="$(curl -s -m 15 -D /tmp/gate-$$.hdr -o /tmp/gate-$$.body -w '%{http_code}' "$B/api/show/$SHOW")"
+[ "$r" = 200 ] && grep -q '<p>gate</p>' /tmp/gate-$$.body && grep -qi '^content-security-policy: sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src .none.' /tmp/gate-$$.hdr && ! grep -qi 'allow-same-origin\|^access-control-allow-origin' /tmp/gate-$$.hdr && ok "GET show -> the page, sandboxed, with no network" || fail "GET show -> $r"
+for p in "${SHOW}x" "$SHOW.png" "..%2f..%2fsettings" "%2e%2e/settings.json" "$SHOW/x"; do r="$(mem --path-as-is "$B/api/show/$p")"; [ "$r" = 404 ] && ok "GET show/$p -> 404" || fail "GET show/$p -> $r"; done
+r="$(mem -d '{"html":"","title":"x"}' "$B/api/show")"; [ "$r" = 400 ] && ok "POST show without a page -> 400" || fail "POST show without a page -> $r"
+for h in "Origin: null" "Origin: https://evil.example" "Sec-Fetch-Site: cross-site"; do
+  r="$(mem -H "$h" -d '{"html":"<p>x</p>","title":"x"}' "$B/api/show")"; [ "$r" = 403 ] && ok "POST show with $h -> 403" || fail "POST show with $h -> $r"
+done
 ss() { curl -s -m 15 -o /tmp/gate-$$.body -w '%{http_code}' -X POST "$@" "$B/api/setup/scan"; }
 for h in "Origin: https://evil.example" "Sec-Fetch-Site: cross-site"; do
   r="$(ss -H "$h")"; [ "$r" = 403 ] && ok "POST setup/scan with $h -> 403" || fail "POST setup/scan with $h -> $r"

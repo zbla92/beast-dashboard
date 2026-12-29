@@ -152,7 +152,7 @@ function run(opts = {}) {
   }
   const binDir = opts.binDir || path.join(home, '.local', 'bin');
   try { linkBin(binDir, 'plan', planBin, plans, log); } catch (e) { log(`warning: could not update the plan command link: ${e.message}`); }
-  if (!planOnly) for (const name of ['bd-chat', 'bd-ask', 'bd-bot', 'bd-wait', 'bd-clear', 'bd-secret', 'bd-sudo', 'bd-report', 'bd-recall', 'bd-mac']) {
+  if (!planOnly) for (const name of ['bd-chat', 'bd-ask', 'bd-bot', 'bd-wait', 'bd-clear', 'bd-secret', 'bd-sudo', 'bd-report', 'bd-recall', 'bd-mac', 'bd-show']) {
     try { linkBin(binDir, name, path.join(root, 'bin', name), !remove, log); } catch (e) { log(`warning: could not update the ${name} command link: ${e.message}`); }
   }
 }

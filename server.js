@@ -34,6 +34,8 @@ function decodeSeg(s) { try { return decodeURIComponent(s); } catch { return nul
 const claude = require('./lib/claude');
 const files = require('./lib/files');
 const pasted = require('./lib/pasted');
+const { createShows, CSP: SHOW_CSP } = require('./lib/shows');
+const shows = createShows({ dir: path.join(STATE, 'shows') });
 const transcript = require('./lib/transcript');
 const health = require('./lib/health');
 const search = require('./lib/search');
@@ -1274,6 +1276,13 @@ async function api(req, res, url, device) {
     const ext = path.extname(fp).toLowerCase(); const type = (ext === '.js' ? 'text/plain; charset=utf-8' : MIME[ext]) || ({ '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.pdf': 'application/pdf', '.csv': 'text/csv; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json' })[ext] || 'application/octet-stream';
     // an uploaded .html / .svg must not run script as the dashboard's origin: sandbox it (no scripts, opaque origin)
     res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=3600', ...(type === 'application/octet-stream' ? { 'content-disposition': 'attachment' } : {}), ...(/html|svg/.test(type) ? { 'content-security-policy': 'sandbox' } : {}) }); return fs.createReadStream(fp).on('error', () => res.destroy()).pipe(res);
+  }
+  if (parts[0] === 'show') {
+    if (m === 'POST' && !parts[1]) return json(res, 200, await shows.add(await readBody(req, 3e6)));
+    const page = m === 'GET' && parts[1] && !parts[2] ? shows.page(parts[1]) : null;
+    if (page === null) return json(res, 404, { error: 'this chart is no longer kept' });
+    if (req.headers['sec-fetch-dest'] === 'document') return json(res, 403, { error: 'a chart opens only inside a chat' });
+    return send(res, 200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': SHOW_CSP, 'referrer-policy': 'no-referrer', 'x-dns-prefetch-control': 'off', vary: 'Sec-Fetch-Dest', 'cache-control': 'private, max-age=31536000, immutable' }, page);
   }
   // ---- v1.4 features ----
   if (m === 'GET' && parts[0] === 'plans' && !parts[1]) return json(res, 200, { plans: planStore.summaries({ projects, sessions: planSessions(), archived: url.searchParams.get('archived') === '1' }), requests: planStore.requests({ projects }) });

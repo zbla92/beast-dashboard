@@ -152,6 +152,21 @@ const SHARED_CHAT = (() => {
     return done ? `${done[1]} · done` : text;
   }
 
-  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, eventText };
+  const SHOW_WIDTHS = [320, 390, 520, 728, 1000];
+  const SHOW = /^show:([a-z0-9]{16})(?:\?h=(\d{1,5}(?:,\d{1,5}){4}))?$/;
+  const fitShow = height => Math.min(4000, Math.max(40, Math.ceil(height)));
+  function showOf(src) {
+    const m = SHOW.exec(src);
+    return m ? { id: m[1], heights: m[2] ? m[2].split(',').map(Number) : [] } : null;
+  }
+  function showHeight(heights, width) {
+    if (heights.length !== SHOW_WIDTHS.length) return 320;
+    const above = SHOW_WIDTHS.findIndex(w => w >= width);
+    if (above < 0) return fitShow(heights[heights.length - 1]);
+    return fitShow(SHOW_WIDTHS[above] === width || !above ? heights[above] : Math.max(heights[above - 1], heights[above]));
+  }
+  const showLine = (title, id, heights) => `![${title.replace(/[[\]\\`\s]+/g, ' ').trim()}](show:${id}${heights.length ? `?h=${heights.map(fitShow).join(',')}` : ''})`;
+
+  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;

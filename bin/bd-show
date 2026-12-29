@@ -1,0 +1,73 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { dashPort, post } = require('./bd-chat');
+
+const USAGE = `usage: bd-show <file.html> --title "<title>" [--json]
+
+Shows an HTML page (a chart, progress bars, a diagram) inside the chat, on the web and in the phone app.
+It checks the page in Chrome, prints where the screenshot is and prints one line. Look at the screenshot,
+then copy that line onto its own line in your answer: the page appears there.
+
+The page:
+  - is one file with inline <style> and <script>; nothing loads from the network, pictures are data: URIs
+  - has no background of its own, no outer card and no title banner; it sits on the dark chat
+  - is fluid, from 320 to 1000 px wide; charts get a height in px, never vh
+  - uses the theme: --foreground --muted-foreground --card --muted --border --primary --success --warning
+    --destructive, --chart-1 to --chart-6 (in this order), --radius, --font-sans, --font-mono
+
+  --title     what the page shows; an old app shows only this
+  --json      print the dashboard's answer as JSON
+
+Exit codes: 0 stored, 1 refused or failed, 2 usage, 3 dashboard unreachable.
+The dashboard port comes from BEAST_DASH_PORT, then state/settings.json, then 8787.`;
+
+function parse(argv) {
+  const o = { args: [] };
+  const rest = [...argv];
+  while (rest.length) {
+    const a = rest.shift();
+    if (a === '--title') {
+      if (!rest.length) throw new Error('--title needs a value');
+      o.title = rest.shift();
+    } else if (a.startsWith('--title=')) o.title = a.slice(8);
+    else if (a === '--json') o.json = true;
+    else if (a === '-h' || a === '--help') o.help = true;
+    else if (a.startsWith('--')) throw new Error(`unknown flag ${a}`);
+    else o.args.push(a);
+  }
+  return o;
+}
+
+function render(r) {
+  return [
+    r.screenshot ? `Screenshot (728 px wide): ${r.screenshot}` : null,
+    ...(r.notes || []).map(n => `Note: ${n}`),
+    'To show it, put this line on its own in your answer, exactly as it is:',
+    r.line
+  ].filter(Boolean).join('\n');
+}
+
+async function main(argv, env, io) {
+  const parsed = (() => { try { return parse(argv); } catch (e) { return e; } })();
+  if (parsed instanceof Error) { io.err(`bd-show: ${parsed.message}`); return 2; }
+  const o = parsed;
+  if (o.help) { io.out(USAGE); return 0; }
+  if (o.args.length !== 1 || !(o.title || '').trim()) { io.err('bd-show: give one HTML file and --title (bd-show --help)'); return 2; }
+  const html = (() => { try { return fs.readFileSync(path.resolve(io.cwd, o.args[0]), 'utf8'); } catch (e) { return e; } })();
+  if (html instanceof Error) { io.err(`bd-show: cannot read ${o.args[0]}: ${html.code || html.message}`); return 1; }
+  const port = dashPort(env);
+  const r = await post(port, '/api/show', { html, title: o.title }).catch(e => e);
+  if (r instanceof Error) { io.err(r.late ? `bd-show: ${r.message}` : `bd-show: cannot reach the dashboard on 127.0.0.1:${port}: ${r.message}`); return r.late ? 1 : 3; }
+  if (r.status !== 200 || !r.body.line) { io.err(`bd-show: ${r.body.error || `HTTP ${r.status}`}`); return 1; }
+  io.out(o.json ? JSON.stringify(r.body) : render(r.body));
+  return 0;
+}
+
+module.exports = { main, parse, render };
+
+if (require.main === module) {
+  const io = { out: s => console.log(s), err: s => console.error(s), cwd: process.cwd() };
+  main(process.argv.slice(2), process.env, io).then(code => { process.exitCode = code; }, e => { console.error(`bd-show: ${e.message}`); process.exitCode = 1; });
+}

@@ -75,6 +75,7 @@
     "POST push-ios-unsubscribe": { "body": ["token"], "reply": "Done" },
     "GET locate-file": { "query": ["p"], "reply": "FileLocation" },
     "GET locate-file?image=1": { "query": ["p"], "reply": "bytes" },
+    "GET show/:id": { "reply": "bytes" },
     "GET read/:id": { "query": ["path"], "reply": "FileContent" },
     "GET tree/:id": { "query": ["path"], "reply": "Tree" },
     "GET download/:id": { "query": ["path", "inline"], "reply": "bytes" },
