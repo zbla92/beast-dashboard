@@ -158,7 +158,7 @@ Lines that explain a failure, printed before its last line:
 | No sudo | `There is no sudo here.` |
 | Exit 5 | `The commands to run by hand:` and one command per line; for Node without a distro package `install Node 18 or newer: https://nodejs.org/en/download` |
 | `apt-get update` failed | `The package lists could not be refreshed. Going on with the old ones.` |
-| Node download | `Downloading Node 26 from https://nodejs.org`, then `There is no Node download for this processor.`, `The list of Node downloads is not what was expected.`, `The checksum of the Node download is wrong, so it was not unpacked.` or `Node 24 does not run on this system.` |
+| Node download | `Downloading Node 26 from https://nodejs.org`, then `There is no Node download for this processor.`, `The list of Node downloads is not what was expected.`, `The checksum of the Node download is wrong, so it was not unpacked.` or `Node 26 does not run on this system.` |
 | `BD_CLAUDE_BIN` is not a program | `BD_CLAUDE_BIN must be the path of a program` |
 
 The last line of each failure:

@@ -291,7 +291,7 @@ async function boot() {
   for (const name of ['claude-shop-old', 'claude-shop-quiet']) tmux('-f', '/dev/null', 'new-session', '-d', '-s', name, '-c', shop, 'sleep 600');
 
   const env = { ...process.env, HOME: home, PATH: at('bin') + ':' + process.env.PATH, TMUX_TMPDIR: at('tmux'), XDG_RUNTIME_DIR: at('run'), BD_TEST: '1', BD_PROBE: 'node', BD_FAKE_CLAUDE: at('bin', 'claude'), BEAST_PLANS_DIR: plans, BD_SPECIALISTS_DIR: at('specialists'), BD_SKILLS_HOME: home, BD_PROVIDERS_FILE: at('providers.json'), FAKE_AUTH_DIR: at('fake-auth'), FAKE_CODEX_LOG: at('codex.log') };
-  for (const k of ['TMUX', 'TMUX_PANE', 'CLAUDE_CONFIG_DIR', 'BD_CODEX']) delete env[k];
+  for (const k of ['TMUX', 'TMUX_PANE', 'CLAUDE_CONFIG_DIR', 'BD_COMPANY_DIR', 'BD_CODEX']) delete env[k];
   proc = spawn(process.execPath, ['server.js'], { cwd: app, env, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const out of [proc.stdout, proc.stderr]) out.on('data', d => { log += d; });
   await until('boot', () => fetch(`${base}/api/version`).then(r => r.ok, () => false));

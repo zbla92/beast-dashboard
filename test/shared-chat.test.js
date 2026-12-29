@@ -82,12 +82,23 @@ test('a patch that leads nowhere, breaks a list or names a prototype throws and 
   const state = { list: [1, 2], a: { text: 'x' } }, before = structuredClone(state);
   const bad = [
     [['missing', 'x'], 1], [['toString', 'x'], 1], [['a', 'text', 'x'], 1], [['list', '2'], 1], [['list', '-1'], 1], [['list', 'length'], 0], [['list', '0']],
-    [[], 1], [], ['a', 1], [[{}], 1], null, ...['__proto__', 'constructor', 'prototype'].flatMap(k => [[[k], 1], [['a', k]], [['a', k, 'x'], 1], [[[k], 'x'], 1]]),
+    [[], 1], [], ['a', 1], [[{}], 1], null, [['__proto__'], 1], [['a', '__proto__']], ...['__proto__', 'constructor', 'prototype'].flatMap(k => [[['a', k, 'x'], 1], [[[k], 'x'], 1]]),
   ];
   for (const op of bad) assert.throws(() => applyOps(state, [[['a', 'text'], 'y'], op]), Error, JSON.stringify(op));
   for (const ops of [null, undefined, {}, 'x']) assert.throws(() => applyOps(state, ops), Error);
   assert.deepStrictEqual(state, before);
   assert.strictEqual({}.x, undefined);
+});
+
+test('a project folder called prototype or constructor is a name like any other', () => {
+  for (const k of ['prototype', 'constructor']) {
+    const added = applyOps({ projects: {} }, [[['projects', k], { hidden: true }]]);
+    assert.deepStrictEqual(Object.entries(added.projects), [[k, { hidden: true }]]);
+    const changed = applyOps(added, [[['projects', k, 'hidden'], false]]);
+    assert.strictEqual(changed.projects[k].hidden, false);
+    assert.deepStrictEqual(Object.keys(applyOps(changed, [[['projects', k]]]).projects), []);
+  }
+  assert.strictEqual(Object.hidden, undefined);
 });
 
 test('everything the server sends for a change gives the new state', () => {

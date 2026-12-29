@@ -1,7 +1,5 @@
 'use strict';
 const SHARED_CHAT = (() => {
-  const REFUSED = ['__proto__', 'constructor', 'prototype'];
-
   const fileBase = p => String(p || '').split('/').pop();
   const hostOf = url => { const m = /^\s*[a-z][a-z\d+.-]*:\/\/(?:[^/?#]*@)?([^/?#]+)/i.exec(url); return m ? m[1].toLowerCase() : url; };
 
@@ -43,7 +41,7 @@ const SHARED_CHAT = (() => {
     if (!Array.isArray(path) || !path.length) throw new Error('An op needs a path');
     return path.map(part => {
       if (typeof part !== 'string' && typeof part !== 'number') throw new Error('A path has only names and numbers');
-      if (REFUSED.includes(String(part))) throw new Error('A path has a refused name');
+      if (String(part) === '__proto__') throw new Error('A path has a refused name');
       return String(part);
     });
   }

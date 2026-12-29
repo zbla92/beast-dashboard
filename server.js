@@ -1073,10 +1073,8 @@ const whisper = createWhisper({ root: ROOT, home: require('os').homedir(), run, 
 if (!process.env.BD_TEST) whisper.stopOrphan().catch(e => console.error('whisper stopOrphan:', e.message));
 // UI build version = newest mtime of the files the page is made of. Open pages poll /api/version and reload
 // themselves (when idle) once it changes, so a phone never runs an old index.html against a new app.js.
-const UI_FILE = /^(index\.html|app\.js|bot-icons\.js|style\.css|sw\.js|f-[\w-]+\.(js|css))$/;   // f-*.js / f-*.css = feature modules
+const bundle = createBundle(PUBLIC), bundled = new Map(), uiVersion = bundle.version;
 const deviceCache = () => (readJson(path.join(STATE, 'settings.json'), {}, false) || {}).deviceCache !== false;
-function uiVersion() { let v = 0; let fl = []; try { fl = fs.readdirSync(PUBLIC).filter(f => UI_FILE.test(f)); } catch {} for (const f of fl) { try { v = Math.max(v, fs.statSync(path.join(PUBLIC, f)).mtimeMs); } catch {} } return Math.round(v).toString(36); }
-const bundle = createBundle(PUBLIC), bundled = new Map();
 function sendBundle(req, res, f, url) {
   const v = uiVersion(), etag = `W/"${v}"`;
   const headers = { 'content-type': MIME[path.extname(f)], 'cache-control': url.searchParams.get('v') === v ? 'private, max-age=31536000, immutable' : 'no-cache', etag };
