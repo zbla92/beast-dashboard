@@ -478,8 +478,10 @@ const HELP = [
       {
         h: 'In a chat',
         md: [
-          'When Claude hands work to subagents, a chip in the chat bar shows how many are running or finished. Open it for each agent: type, model, prompt, steps and cost.',
+          'When Claude hands work to subagents, a chip in the chat bar shows how many are running or finished. Open it for each agent: whether it is working or stuck, what it is doing now, what it did so far, model and cost.',
           '',
+          '- The coloured line says how it is going. Blue: it is working. Yellow: one step takes longer than 2 minutes, or several steps in a row failed. Red: no sign of life for 10 minutes, so it is stuck or was stopped. Green: finished.',
+          '- The exact commands and the task it was given are folded at the bottom.',
           '- The cost is the API-equivalent price of the tokens. On a subscription nothing is billed per token; it measures how much work was done.',
           '- Open a tool row in the chat to see an agent\'s prompt and answer.',
         ].join('\n'),
