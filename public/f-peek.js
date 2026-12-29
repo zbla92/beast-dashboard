@@ -354,7 +354,7 @@ FEAT.peek = (() => {
     const f = R.file; const x = R.items.find(y => y.key === R.cur);
     const at = f ? rootInfo(f.root).path + '/' + f.rel : x && x.root + '/' + x.rel;
     openMenu(ev, [
-      { label: 'Open in Code view', onclick: () => FEAT.code.open({ session: R.sess, root: f ? f.root : R.items[0]?.rid }) },
+      { label: 'Open in Code view', sub: phone() ? '' : FEAT.code.codeKey(), onclick: () => FEAT.code.open({ session: R.sess, root: f ? f.root : R.items[0]?.rid }) },
       ...(f ? [{ label: 'Edit in Code view', onclick: () => FEAT.code.open({ session: R.sess, root: f.root, file: f.rel }) }] : []),
       ...(at ? [{ label: 'Copy path', onclick: async () => { const ok = await FEAT.preview.copyText(at); toast(ok ? 'Copied' : 'copy failed', ok ? 'ok' : 'err'); } }] : []),
       ...(f ? [{ label: 'Download', onclick: () => h('a', { href: `/api/download/${enc(f.root)}?path=${enc(f.rel)}`, download: baseOf(f.rel) }).click() }] : []),

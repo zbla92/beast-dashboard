@@ -351,6 +351,7 @@ const HELP = [
         md: [
           '- **Chat side panel**: the Files button beside a chat opens the repos that session edited, their pending changes and a file or diff viewer. **Files edited** lists what the session touched.',
           '- **Code**: every repo with pending work, grouped by org, with a diff and file viewer. See Work in progress.',
+          '- **Ctrl+Alt+G** (**Cmd+Option+G** on a Mac) opens Code on the repo of the chat you are in, and goes back to the chat.',
         ].join('\n'),
       },
       {

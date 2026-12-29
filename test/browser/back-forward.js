@@ -203,6 +203,20 @@ T['desktop code from a chat'] = async b => {
   if (errors.length) results.push('  errors: ' + errors.join(' | '));
   await ctx.close();
 };
+T['desktop Ctrl+Alt+G between a chat and Code'] = async b => {
+  const { page, ctx, errors } = await setup(b, false);
+  await page.keyboard.press('Control+Alt+KeyG'); await settle(page);
+  check('no chat open: nothing happens', await where(page), { view: 'home', term: null });
+  await page.click(`#rail .rrow >> nth=1`); await settle(page);
+  const A = (await where(page)).term, project = await page.evaluate(() => S.runtime.sessions.find(s => s.name === TERM.active).project);
+  await page.keyboard.press('Control+Alt+KeyG'); await settle(page);
+  check('chat -> code', await where(page), { view: 'code', term: null });
+  check('on the repo of the chat', { root: await page.evaluate(() => FEAT.code.state.root) }, { root: project });
+  await page.keyboard.press('Meta+Alt+KeyG'); await settle(page);
+  check('Cmd on a Mac: code -> the chat', await where(page), { view: 'home', term: A, depth: 1 });
+  if (errors.length) results.push('  errors: ' + errors.join(' | '));
+  await ctx.close();
+};
 T['desktop dialog hands its entry to a chat'] = async b => {
   const { page, ctx, errors } = await setup(b, false);
   await page.click('#nav .navb[data-view="tasks"]'); await settle(page);
