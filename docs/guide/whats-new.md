@@ -1,6 +1,6 @@
 # What's new
 
-## Unreleased
+## 4.23.0
 
 - **Going through pictures no longer flashes.** Next and Previous used to close the whole window and open a new one. The
   window now stays, the old picture dims while the next one loads, and the new one slides in.
@@ -14,7 +14,6 @@
   the ⋯ menu. The rules in **Settings → How Claude works** no longer make Claude remind you to clear.
 - **Add to a finished plan.** **Update plan** on the *Plan finished* card puts the plan in the message box. Write what to
   add and send: Claude adds the steps to the same plan and opens it again.
-
 - **Pictures no longer download again after an update.** They stay in the browser's own cache on disk. A reload only asks
   whether a picture changed, and downloads it again if it did.
 - **Stopping a Codex or API chat no longer takes five seconds.** The dashboard did not recognise it as a chat, waited five
