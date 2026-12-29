@@ -78,7 +78,7 @@ const HELP = [
         md: [
           '- A chat that works on a plan gets a **Plan** button in its bar with a progress ring. It opens the panel beside the conversation: phases, tasks ticking off, Next, the last gate and open questions.',
           '- **Answer** a question in the panel. In a chat the answer joins the stack above the message box and goes out with your next Send, asking Claude to record it with `plan answer`. With no live session it is saved to the plan directly.',
-          '- The tick box of a step marks it done or open again. **Edit plan** asks Claude in the chat to change the plan. **Complete plan** finishes and archives it.',
+          '- The tick box of a step marks it done or open again. **Edit plan…** in the ⋯ menu asks Claude in the chat to change the plan. **Complete plan** finishes and archives it; **Keep open** leaves a finished plan where it is.',
           '- A chat with no plan offers **Make a plan…**; when the repo has one open plan nobody picked, it offers to continue it. The ⋯ menu has **Leave this plan**.',
           '- Archived plans can be opened read-only and restored.',
           '- On a phone the same things are in the session\'s Options menu.',

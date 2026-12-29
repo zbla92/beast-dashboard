@@ -739,10 +739,12 @@
 
   function actionsMenu(p, rerender) {
     const canMake = isLive(TERM.active);
+    const canEdit = isLive(targetOf(p));
     const open = stepsOpen(p);
     const item = (label, small, on, dis) => h('div', { class: 'mi' + (dis ? ' dis' : ''), role: 'menuitem', onclick: () => { EXP.act = false; rerender(); on(); } }, h('span', { class: 'fp2-mi-t' }, label, small ? h('small', null, small) : null));
     const btn = h('button', { class: 'fp2-x fp2-act-b' + (EXP.act ? ' on' : ''), 'aria-label': 'plan actions', 'aria-expanded': EXP.act ? 'true' : 'false', onclick: () => { EXP.act = !EXP.act; EXP.menu = false; rerender(); } }, ico('dots', 16));
     const menu = EXP.act ? h('div', { class: 'menu fp2-actm', role: 'menu' },
+      item('Edit plan…', canEdit ? 'Tell Claude what to change' : NOT_LIVE, () => openUpdate(p), !canEdit),
       item('New plan…', canMake ? 'Ask Claude to make a plan' : NOT_LIVE, () => openMake(TERM.active), !canMake),
       p.sessions.includes(TERM.active) ? item('Leave this plan', canMake ? 'This chat stops working on it; the plan stays' : NOT_LIVE, () => sendOnce(TERM.active, leaveMsg(p.topic)), !canMake) : null,
       open ? h('div', { class: 'sep' }) : null,
@@ -934,8 +936,6 @@
     const d = DET[p.id] || p;
     const nav = detailNav(p);
     const out = [];
-    const req = ST.requests.find(r => r.id === p.id);
-    if (!readOnly && req) out.push(finishedCard(req));
     if (!readOnly && p.waiting.length) out.push(questionsRow(p));
     if (d.phases) out.push(steps(p, d, rerender, nav, readOnly));
     else out.push(h('div', { class: 'dim fp2-load' }, 'loading…'));
@@ -1005,14 +1005,13 @@
   const closeButton = () => h('button', { class: 'fp2-x', 'aria-label': 'close plan', onclick: toggle }, ico('x', 16));
 
   const planSummary = (p, ...right) => [
-    h('div', { class: 'fp2-ptitle' }, planLabel(p)),
+    p.title && p.title !== p.topic ? h('div', { class: 'fp2-ptitle' }, p.title) : null,
     h('div', { class: 'fp2-bar' + (allDone(p) ? ' full' : '') }, h('i', { style: `width:${p.pct}%` })),
     h('div', { class: 'fp2-pmeta' }, h('b', null, `${p.done}/${p.total} steps`), ...right),
   ];
 
   const statePill = p => {
-    if (p.waiting.length) return h('span', { class: 'fp2-st amber' }, 'waiting on you');
-    if (p.finished) return null;
+    if (p.waiting.length || p.finished) return null;
     return p.loose ? h('span', { class: 'fp2-st dim' }, `${LOOSE_SHORT[p.loose.reason]} ${ago(Date.parse(p.loose.since))}`) : null;
   };
 
@@ -1020,21 +1019,20 @@
     const p = c.shown;
     const nav = detailNav(p);
     const others = c.list.length - 1;
-    const live = isLive(targetOf(p));
+    const req = ST.requests.find(r => r.id === p.id);
     const toggleList = () => { EXP.menu = !EXP.menu; EXP.act = false; if (EXP.menu) loadArchived(); rerender(); };
     return [
       h('div', { class: 'fp2-row' },
         h('button', { class: 'fp2-pname' + (EXP.menu ? ' on' : ''), 'aria-expanded': String(EXP.menu), title: planLabel(p), onclick: toggleList }, h('span', { class: 'fp2-ptopic' }, p.topic), h('small', null, ico(EXP.menu ? 'chevronUp' : 'chevronDown', 11), others > 0 ? ` +${others}` : '')),
         typeof helpTip === 'function' ? helpTip('plans') : null,
         h('span', { class: 'fp2-sp' }),
-        h('button', { class: 'btn fp2-edit' + (live ? '' : ' off'), 'aria-disabled': live ? null : 'true', title: live ? 'Tell Claude what to change' : NOT_LIVE, onclick: () => { if (live) openUpdate(p); else toast(NOT_LIVE, 'err'); } }, ico('pencil', 14), 'Edit plan'),
         actionsMenu(p, rerender),
         closeButton()),
       ...planSummary(p,
-        gateChip(p.lastGate, () => { if (p.lastGate.task) nav.task(p.lastGate.task); else sheet(gateSheet(p)); }),
         statePill(p),
-        allDone(p) ? h('span', { class: 'fp2-pstate' }, 'All done')
+        allDone(p) ? h('span', { class: 'fp2-pstate' }, req ? 'Finished ' + finishedWhen(req.since) : 'All done')
           : p.phase ? h('button', { class: 'fp2-phase', title: `Phase ${p.phase.n} · ${p.phase.name}`, onclick: () => nav.phase(p.phase.n) }, `Phase ${p.phase.n} of ${p.phase.of}`) : null),
+      gateChip(p.lastGate, () => { if (p.lastGate.task) nav.task(p.lastGate.task); else sheet(gateSheet(p)); }),
       c.own && c.own.id !== p.id ? h('button', { class: 'fp2-link back', onclick: () => pickPlan(c.own.id) }, gl('← this session’s plan')) : null,
     ];
   }
@@ -1072,9 +1070,10 @@
 
   function planFoot(p) {
     const open = stepsOpen(p);
-    return open && !allDone(p)
-      ? [h('button', { class: 'btn fp2-wide off', disabled: true }, 'Complete plan'), h('div', { class: 'fp2-fnote' }, open)]
-      : [h('button', { class: 'btn fp2-wide grn', onclick: () => confirmComplete(p) }, gl('✓ Complete plan'))];
+    if (open && !allDone(p)) return [h('button', { class: 'btn fp2-wide off', disabled: true }, 'Complete plan'), h('div', { class: 'fp2-fnote' }, open)];
+    const complete = h('button', { class: 'btn fp2-wide grn', onclick: () => confirmComplete(p) }, gl('✓ Complete plan'));
+    const req = ST.requests.find(r => r.id === p.id);
+    return req ? [h('div', { class: 'fp2-foot-b' }, h('button', { class: 'btn', onclick: () => keepPlan(req) }, 'Keep open'), complete)] : [complete];
   }
 
   function panel(phone) {
