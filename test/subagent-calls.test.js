@@ -55,6 +55,9 @@ test('the list says a silent agent is stuck and the detail folds its commands in
   fs.utimesSync(fp, at / 1000, at / 1000);
   const [a] = subagents.forSession(path.join(proj, 'sess-3.jsonl')).agents;
   assert.deepStrictEqual(a.status, { state: 'stuck', text: 'No sign of life for 30 min. It is stuck or was stopped. Last seen running the tests' });
+  fs.appendFileSync(fp, JSON.stringify(use('t3', 'cat b.js')) + '\n');
+  assert.strictEqual(subagents.forSession(path.join(proj, 'sess-3.jsonl')).agents[0].status.text, 'Working: running the tests', 'of two steps started together it names the one that takes time');
+  fs.writeFileSync(fp, fs.readFileSync(fp, 'utf8').split('\n').slice(0, 3).join('\n') + '\n');
   const d = subagents.agentDetail(path.join(proj, 'sess-3.jsonl'), 'eee');
   assert.deepStrictEqual(d.groups.map(g => [g.label, g.files, g.open]), [['Read files', ['a.js'], false], ['Running the tests', [], true]]);
 });
