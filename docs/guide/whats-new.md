@@ -1,5 +1,14 @@
 # What's new
 
+## 4.26.0
+
+- **Charts, progress bars and diagrams inside an answer**, on the web and in the phone app. Ask for one and Claude makes
+  it with the new command `bd-show`. The button above a chart opens it larger.
+- **The message box is darker glass** and floats over the chat: only soft colours come through, so typing over a bright
+  picture is easy.
+- **Quieter working rows.** The logo and the time show while Claude works, a group of steps has one icon, and a finished
+  background command is one plain line.
+
 ## 4.25.0
 
 - **The back arrow in Code returns to the chat you came from.**
