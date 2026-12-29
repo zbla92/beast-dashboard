@@ -4,20 +4,23 @@ FEAT.mac = (() => {
   const st = { panel: null };
 
   function open(opener, done, host = '') {
-    const input = h('input', { class: 'txt mc-host', name: 'host', value: host, placeholder: 'user@my-mac', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'User and address of the Mac' });
-    const go = h('button', { class: 'btn primary', type: 'submit' }, 'Connect');
+    const go = h('button', { class: 'btn primary', type: 'button', onclick: () => start() }, ico('sparkle', 14), host ? 'Let an agent fix it' : 'Start the agent');
     const out = h('div', { class: 'mc-out', role: 'status' });
     const x = h('button', { class: 'btn sm ghost icon', title: 'close (Esc)', 'aria-label': 'close', onclick: () => close() }, ico('x', 15));
-    const step = (n, title, ...body) => h('li', { class: 'mc-step' }, h('span', { class: 'mc-n' }, String(n)), h('div', { class: 'mc-b' }, h('b', null, title), ...body));
+    const step = (n, title, text) => h('li', { class: 'mc-step' }, h('span', { class: 'mc-n' }, String(n)), h('div', { class: 'mc-b' }, h('b', null, title), h('span', { class: 'mc-hint' }, text)));
+    const plan = () => [
+      h('p', { class: 'mc-lead' }, 'Every chat can then build, test and sign on it. An agent sets it up in a new chat, you type no address:'),
+      h('ol', { class: 'mc-steps' },
+        step(1, 'It finds your Mac', 'On Tailscale or on the local network. The Mac has to be awake.'),
+        step(2, 'It signs in', 'The first time you get one line to paste in Terminal on the Mac. If Remote Login is off, it tells you where to turn it on.'),
+        step(3, 'It checks what is there', 'git, Xcode, a logged-in user for signing, and whether the Mac falls asleep.'),
+        step(4, 'It tells you if everything is set up', 'If something is missing, you get the exact thing to do. It installs and changes nothing else without your yes.')),
+      h('div', { class: 'mc-go' }, go),
+    ];
     const layer = h('div', { class: 'modal', onclick: e => { if (e.target === layer) close(); } },
-      h('div', { class: 'box pr-panel mc-panel', role: 'dialog', 'aria-modal': 'true', 'aria-label': TITLE },
-        h('div', { class: 'sh' }, h('h3', null, TITLE), h('span', { class: 'sp' }), x),
-        h('p', { class: 'mc-lead' }, 'Every chat can then build, test and sign on it. Your files, git and the chats stay here.'),
-        h('ol', { class: 'mc-steps' },
-          step(1, 'On the Mac, turn on Remote Login', h('span', { class: 'mc-hint' }, 'System Settings → General → Sharing → Remote Login'),
-            h('span', { class: 'mc-hint' }, 'A sleeping Mac does not answer. To use it while you are away, plug it in, leave the lid open and turn on Battery → Options → Prevent automatic sleeping on power adapter when the display is off. The screen still locks.')),
-          step(2, 'Type its user and address', h('span', { class: 'mc-hint' }, 'The user name on the Mac, then @, then its Tailscale or network name'),
-            h('form', { class: 'mc-form', onsubmit: e => { e.preventDefault(); connect(); } }, input, go))),
+      h('div', { class: 'box pr-panel mc-panel', role: 'dialog', 'aria-modal': 'true', 'aria-label': host ? 'Mac' : TITLE },
+        h('div', { class: 'sh' }, h('h3', null, host ? 'Mac' : TITLE), h('span', { class: 'sp' }), x),
+        ...(host ? [] : plan()),
         out));
     const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
     const close = () => {
@@ -25,36 +28,43 @@ FEAT.mac = (() => {
       layer.remove(); document.removeEventListener('keydown', onKey, true);
       opener.focus();
     };
-
-    const command = text => h('div', { class: 'mc-cmd' }, h('code', null, text),
-      h('button', { class: 'btn sm', type: 'button', onclick: async () => { const ok = await FEAT.preview.copyText(text); toast(ok ? 'copied' : 'copy failed', ok ? 'ok' : 'err'); } }, 'Copy'));
     const checkRow = c => h('div', { class: 'mc-check' + (c.ok ? ' ok' : '') }, ico(c.ok ? 'check' : 'x', 14), h('b', null, c.label), h('span', null, c.text));
+    const fine = r => r.ok && r.checks.every(c => c.ok);
     const view = r => [
       r.error ? h('p', { class: 'mc-err', role: 'alert' }, r.error) : '',
       r.detail ? h('p', { class: 'mc-hint' }, r.detail) : '',
-      r.command ? h('p', { class: 'mc-hint' }, 'Open Terminal on the Mac, paste this line and press Enter. Then press Connect again.') : '',
-      r.command ? command(r.command) : '',
       r.checks ? h('div', { class: 'mc-checks' }, r.checks.map(checkRow)) : '',
-      r.checks ? h('p', { class: r.ok ? 'mc-done' : 'mc-err' }, r.ok ? `${r.name} is connected. New chats know about it; a running chat learns it when its Claude process next starts.` : 'Not connected yet: git is needed on the Mac.') : '',
-      r.ok ? h('button', { class: 'btn primary', type: 'button', onclick: () => close() }, 'Done') : '',
+      r.checks ? h('p', { class: r.ok ? 'mc-done' : 'mc-err' }, r.ok ? `${r.name} is connected.` : 'git is needed on the Mac.') : '',
+      fine(r) ? h('button', { class: 'btn primary', type: 'button', onclick: () => close() }, 'Done') : go,
     ];
 
-    async function connect() {
+    async function start() {
       if (go.disabled) return;
       go.disabled = true;
+      try {
+        const r = await api('mac/ask', { account: savedAcct() });
+        if (!r.sent) { saveDraft(r.name, r.prompt); toast('The chat started, but the message did not arrive. It is in the chat box, press Send.', 'err'); }
+        close();
+        $('#modal').classList.add('hidden');
+        if (FEAT.help?.layerOpen()) FEAT.help.closeLayer(false);
+        openTerm(r.name, { chat: true });
+      } catch (e) { out.replaceChildren(h('p', { class: 'mc-err', role: 'alert' }, 'Could not start the agent: ' + e.message), ...(host ? [go] : [])); }
+      go.disabled = false;
+    }
+
+    async function test() {
       out.replaceChildren(h('p', { class: 'mc-hint' }, 'Asking the Mac…'));
       try {
-        const r = await api('mac/connect', { host: input.value.trim() });
+        const r = await api('mac/connect', { host });
         out.replaceChildren(...view(r));
         if (r.ok) done().catch(e => toast(e.message, 'err'));
-      } catch (e) { out.replaceChildren(h('p', { class: 'mc-err', role: 'alert' }, e.message)); }
-      go.disabled = false;
+      } catch (e) { out.replaceChildren(h('p', { class: 'mc-err', role: 'alert' }, e.message), go); }
     }
 
     document.body.append(layer);
     st.panel = layer;
     document.addEventListener('keydown', onKey, true);
-    if (host) connect(); else input.focus();
+    if (host) test(); else go.focus();
   }
 
   function rows(row) {
@@ -72,7 +82,7 @@ FEAT.mac = (() => {
         ? row('Mac', `${host} · every chat can build, test and sign on it`, h('span', { class: 'mc-btns' },
           h('button', { class: 'btn sm', onclick: e => open(e.currentTarget, paint, host) }, 'Test'),
           h('button', { class: 'btn sm', onclick: () => off().catch(e => toast(e.message, 'err')) }, 'Disconnect')))
-        : row(TITLE, 'chats on this machine build, test and sign on it', h('button', { class: 'btn sm primary', onclick: e => open(e.currentTarget, paint) }, 'Connect')));
+        : row(TITLE, 'an agent sets it up, then chats build, test and sign on it', h('button', { class: 'btn sm primary', onclick: e => open(e.currentTarget, paint) }, 'Connect')));
     }
     paint().catch(e => toast(e.message, 'err'));
     return [head];
@@ -81,7 +91,7 @@ FEAT.mac = (() => {
   async function offer(el) {
     const s = await api('mac').catch(() => null);
     el.replaceChildren(...(s && s.available && !s.host ? [h('div', { class: 'pr-offer' }, ico('laptop', 20),
-      h('div', { class: 'pr-offer-t' }, h('b', null, 'Use your Mac from this machine'), h('span', null, 'Chats build, test and sign iOS and macOS apps on it. Two steps.')),
+      h('div', { class: 'pr-offer-t' }, h('b', null, 'Use your Mac from this machine'), h('span', null, 'Chats build, test and sign iOS and macOS apps on it. An agent sets it up.')),
       h('button', { class: 'btn sm primary', onclick: e => open(e.currentTarget, () => offer(el)) }, TITLE))] : []));
   }
 

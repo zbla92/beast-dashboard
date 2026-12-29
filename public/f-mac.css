@@ -5,16 +5,11 @@
 .mc-n { flex: none; width: 22px; height: 22px; border: 1px solid var(--card-edge); border-radius: 50%; color: var(--muted); font-size: var(--fs-sm); line-height: 20px; text-align: center; }
 .mc-b { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--fs-md); }
 .mc-hint { margin: 0; color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
-.mc-form { display: flex; gap: 8px; margin-top: 8px; }
-.mc-form .btn { flex: none; }
-.mc-form .mc-host { flex: 1; width: 100%; min-width: 0; font-family: var(--mono); }
+.mc-go { display: flex; justify-content: flex-end; margin-top: var(--sp-4); }
 .mc-out { display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--sp-4); }
 .mc-out:empty { display: none; }
 .mc-err, .mc-done { margin: 0; font-size: var(--fs-sm); text-wrap: pretty; }
 .mc-err { color: var(--red); overflow-wrap: anywhere; }
-.mc-cmd { display: flex; align-items: flex-start; gap: 8px; }
-.mc-cmd code { flex: 1; min-width: 0; font-family: var(--mono); font-size: var(--fs-sm); overflow-wrap: anywhere; user-select: all; }
-.mc-cmd .btn { flex: none; }
 .mc-checks { display: flex; flex-direction: column; gap: 6px; }
 .mc-check { display: grid; grid-template-columns: 14px 84px 1fr; gap: 8px; align-items: start; font-size: var(--fs-sm); }
 .mc-check > svg { margin-top: 2px; color: var(--red); }
@@ -22,6 +17,6 @@
 .mc-check span { min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
 .mc-btns { display: flex; gap: 8px; }
 @media (max-width: 900px) {
-  .mc-form .btn, .mc-form .mc-host, .mc-out .btn { min-height: 44px; }
-  .mc-form .mc-host { font-size: 16px; }
+  .modal .box.mc-panel { width: 100%; }
+  .mc-go .btn, .mc-out .btn { flex: 1; min-height: 44px; }
 }

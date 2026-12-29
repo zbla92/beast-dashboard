@@ -14,6 +14,9 @@
   it, such as *Worked for 2m 14s · 12 steps*. Click it to see them. Longer texts stay.
 - **A calmer plan panel.** The title of the plan leads, the last check has its own line, and a finished plan asks once, at
   the bottom: **Keep open** or **Complete plan**. **Edit plan…** moved to the ⋯ menu.
+- **An agent connects your Mac.** Press **Settings → Connection → Connect a Mac → Start the agent**. It finds the Mac,
+  signs in and tells you what is ready and what is missing. You type no address
+  ([Use your Mac](use-your-mac.md#turn-it-on)).
 - **The web page and the phone app stay in step.** A new list shows what each of them has and what is still missing
   ([Web and phone app](web-and-app.md)).
 - **Faster first start with a long history.** Reading old usage takes about a third of the processor time it did.

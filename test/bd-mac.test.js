@@ -148,6 +148,31 @@ test('no Mac, an offline Mac, a folder outside git and wrong use', async t => {
   assert.strictEqual((await go(top, ['run', '--', 'true'])).code, 90);
 });
 
+test('connect says what is ready and what is missing, and hands out the line to paste', async t => {
+  const conf = at('state', 'settings.json'), text = fs.readFileSync(conf, 'utf8'), seen = [], answer = {};
+  const srv = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', c => { body += c; });
+    req.on('end', () => { seen.push([req.url, JSON.parse(body)]); res.writeHead(answer.status || 200); res.end(JSON.stringify(answer.body)); });
+  });
+  await new Promise(done => srv.listen(0, '127.0.0.1', done));
+  t.after(() => { srv.close(); fs.writeFileSync(conf, text); });
+  const o = { env: { BEAST_DASH_PORT: String(srv.address().port) } };
+  answer.body = { ok: true, name: 'My Mac', checks: [{ ok: true, label: 'git', text: '2.50' }, { ok: false, label: 'Xcode', text: 'Install Xcode' }] };
+  const good = await go(root, ['connect'], o);
+  assert.deepStrictEqual([good.code, good.out], [0, 'ready    git: 2.50\nmissing  Xcode: Install Xcode\nMy Mac is connected\n']);
+  fs.writeFileSync(conf, '{}');
+  assert.strictEqual((await go(root, ['connect'], o)).code, 90);
+  answer.body = { ok: false, error: 'It does not know this machine yet.', command: 'echo key' };
+  const key = await go(root, ['connect', 'you@mac'], o);
+  assert.strictEqual(key.code, 1);
+  assert.match(key.err, /does not know this machine/);
+  assert.match(key.out, /^echo key && id -un \| pbcopy$/m);
+  assert.deepStrictEqual(seen, [['/api/mac/connect', { host: 'me@mac' }], ['/api/mac/connect', { host: 'you@mac' }]]);
+  Object.assign(answer, { status: 403, body: { error: 'only the chat' } });
+  assert.match((await go(root, ['connect', 'you@mac'], o)).err, /only the chat/);
+});
+
 test('chats hear about the Mac only when one is connected', () => {
   const { chatPrompt } = require('../lib/chatprompt');
   assert.doesNotMatch(chatPrompt('', true), /bd-mac/);

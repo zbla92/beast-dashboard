@@ -20,16 +20,16 @@ test.after(() => fs.rmSync(root, { recursive: true, force: true }));
 const { createMacSetup } = require('../lib/macsetup');
 const DENIED = 'me@mac: Permission denied (publickey,password).';
 
-function setup({ platform = 'linux', host = '', mac = {}, fails = null, lookMs } = {}) {
+function setup({ platform = 'linux', host = '', mac = {}, fails = null, lookMs, peers = [], started = { ok: true, name: 'claude-chat-1', sent: true } } = {}) {
   const has = { uname: 'echo Darwin', id: 'echo me', scutil: 'echo "My Mac"', stat: 'echo me', 'xcode-select': 'exit 0', git: 'echo git version 2.50', xcodebuild: '[ "$1" = -version ] && echo "Xcode 27.3"; exit 0', ...mac };
   for (const [name, body] of Object.entries(has)) tool('mac', name, body);
   fs.rmSync(at('ssh-fail'), { force: true });
   if (fails) fs.writeFileSync(at('ssh-fail'), fails);
   fs.rmSync(at('home'), { recursive: true, force: true }); fs.mkdirSync(at('home'));
   process.env.HOME = at('home');
-  const state = { mac: { host, dir: 'beast-mac' } }, saved = [];
-  const s = createMacSetup({ platform, lookMs, settings: { get: () => state }, save: v => { saved.push(v); state.mac = v; } });
-  return { ...s, saved };
+  const state = { mac: { host, dir: 'beast-mac' } }, saved = [], chats = [];
+  const s = createMacSetup({ platform, lookMs, settings: { get: () => state }, save: v => { saved.push(v); state.mac = v; }, peers: async () => peers, startChat: async (account, prompt) => { chats.push([account, prompt]); return started; } });
+  return { ...s, saved, chats };
 }
 const failing = r => r.checks.filter(c => !c.ok).map(c => c.id);
 
@@ -122,6 +122,21 @@ test('a failed test keeps the Mac that is connected, and two tests do not run at
   const [a, b] = await Promise.all([s.connect('me@mac'), s.connect('me@mac')]);
   assert.deepStrictEqual([a.state, b.state], ['key', 'busy']);
   assert.strictEqual(s.info().host, 'me@old');
+});
+
+test('the agent is told which Macs there are, and only its chat may connect one', async () => {
+  const s = setup({ peers: [{ name: 'my-mac', ip: '100.64.0.2', os: 'macOS', online: true }, { name: 'my-phone', ip: '100.64.0.3', os: 'iOS', online: true }] });
+  assert.strictEqual((await s.ask('work')).name, 'claude-chat-1');
+  const [[account, prompt]] = s.chats;
+  assert.strictEqual(account, 'work');
+  assert.match(prompt, /^- my-mac \(100\.64\.0\.2\), online$/m);
+  assert.match(prompt, /bd-mac connect <user@host>/);
+  assert.doesNotMatch(prompt, /my-phone/);
+  assert.deepStrictEqual(['claude-chat-1', 'claude-chat-2', undefined].map(s.mayConnect), [true, false, false]);
+  const failed = setup({ host: 'me@mac', started: { ok: false, error: 'no login' } });
+  assert.strictEqual((await failed.ask()).ok, false);
+  assert.match(failed.chats[0][1], /^Check the Mac that is connected to this machine \(me@mac\)/);
+  assert.strictEqual(failed.mayConnect(undefined), false);
 });
 
 test('a dashboard that runs on a Mac does not offer it', async () => {

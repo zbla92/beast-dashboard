@@ -796,7 +796,7 @@ const HELP = [
       {
         h: 'A Mac for builds',
         md: [
-          'When the dashboard runs on Linux, its chats can build, test and sign on your Mac. Turn on **Remote Login** on the Mac, then press **Settings → Connection → Connect a Mac**.',
+          'When the dashboard runs on Linux, its chats can build, test and sign on your Mac. Press **Settings → Connection → Connect a Mac**: an agent finds the Mac, connects it and tells you what is ready and what is missing.',
           '',
           '- The chat, its files and git stay here; the Mac gets a copy of the working tree.',
           '- Every chat may run commands on it without asking. A command that deletes files outside its own copy waits for you on a card; temporary files are free.',
