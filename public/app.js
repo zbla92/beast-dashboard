@@ -905,7 +905,7 @@ function renderSessionList(S3) {
     s.title ? Object.assign(h('div', { class: 'tsec' }, s.title), { _key: 'sec:' + s.title }) : null,
     Object.assign(h('div', { class: 'tcard' }), { _key: 'card:' + s.kind + s.title, _rows: s.items.map(it => item(it, s.kind)) }),
   ]).filter(Boolean);
-  if (!sessCount()) rows.push(Object.assign(h('div', { class: 'note', style: 'padding:12px' }, 'No tmux sessions. Start a Claude session from a project card (', ico('sparkle', 13), ' Claude ', ico('chevronDown', 11), ') or a dev server (', ico('play', 12), ').'), { _key: 'empty' }));
+  if (!sessCount()) rows.push(Object.assign(h('div', { class: 'note', style: 'padding:12px' }, 'No chats are open. Start one with New chat.'), { _key: 'empty' }));
   keepRows($('#term-list'), rows);
   feat('termRows');
 }
@@ -1243,7 +1243,7 @@ const sessWho = name => { const s = S.runtime.sessions.find(x => x.name === name
 async function killSession(name, label) {
   const cl = claudeOf(name); const busy = cl && isBusy(cl);
   const ok = await confirmBox({ title: 'Kill this session?', who: sessWho(name), icon: 'power', ok: 'Kill session', danger: true,
-    text: [busy ? 'Claude is in the middle of a turn — that work stops here.' : 'The process stops and the tmux session is closed.', cl ? 'The conversation stays in history; you can resume it from ＋ New session → Resume.' : 'To just hide it, use Close view instead.'] });
+    text: [busy ? 'Claude is in the middle of a turn — that work stops here.' : 'The process stops and the tmux session is closed.', cl ? 'The conversation stays in history; New chat → Continue an old chat opens it again.' : 'To just hide it, use Close view instead.'] });
   if (!ok) return;
   act('Kill ' + (label || name), api('stop', { session: name })).then(() => closeView(name));
 }
@@ -1362,7 +1362,7 @@ function sessMenu(ev, name) {
     ...feat('sessMenu', name, sess, cl),
     'sep',
     chat ? { label: logOn ? 'Back to chat' : 'Runner log', icon: ico(logOn ? 'chat' : 'log', 15), onclick: () => setMode(logOn ? 'chat' : 'term') } : null,
-    sess && !IS_PHONE ? { label: 'Copy attach command', sub: mac, icon: ico('copy', 15), onclick: () => navigator.clipboard.writeText(mac).then(() => toast('copied')) } : null,
+    sess && !IS_PHONE ? { label: 'Copy attach command', sub: mac, icon: ico('copy', 15), onclick: async () => { const ok = await FEAT.preview.copyText(mac); toast(ok ? 'copied' : 'copy failed', ok ? 'ok' : 'err'); } } : null,
     { label: 'Close view', sub: 'keeps running', icon: ico('x', 15), onclick: () => closeView(name) },
     sess ? 'sep' : null,
     sess ? { label: 'Kill session', icon: ico('power', 15), danger: true, onclick: () => killSession(name) } : null,

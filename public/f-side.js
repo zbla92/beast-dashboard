@@ -93,7 +93,7 @@ FEAT.side = (() => {
     if (isPhone()) hide(); else paint();
   }
 
-  const copy = text => navigator.clipboard.writeText(text).then(() => toast('Copied', 'ok'), () => toast('Copy is blocked here', 'err'));
+  const copy = async text => { const ok = await FEAT.preview.copyText(text); toast(ok ? 'Copied' : 'copy failed', ok ? 'ok' : 'err'); };
 
   function answerBlock(turn) {
     const text = answerText(turn);

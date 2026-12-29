@@ -1197,7 +1197,7 @@ FEAT.code = (() => {
     function buildWorktrees() {
       D.wtList = h('div', { class: 'cv-rows' });
       D.wtManage = h('button', { class: 'btn sm cv-more', hidden: true, onclick: () => { const r = info(); if (r) FEAT.worktrees.open(byId()[r.project]); } }, 'Manage worktrees');
-      D.wtHint = h('div', { class: 'cv-empty', hidden: true }, h('span', null, 'This repo has one checkout. Start a chat in a worktree from its project menu to add another.'));
+      D.wtHint = h('div', { class: 'cv-empty', hidden: true }, h('span', null, 'This repo has one checkout. To add another, press + on one of its chats and pick a chat in a git worktree.'));
       return h('div', { class: 'cv-tab' }, h('div', { class: 'cv-scroll cv-secs' },
         h('section', { class: 'cv-sec', 'aria-label': 'Worktrees' }, h('header', { class: 'cv-sech' }, h('span', { class: 'cv-sect' }, 'Worktrees'), typeof helpTip === 'function' ? helpTip('worktrees') : null), D.wtList, D.wtManage), D.wtHint));
     }

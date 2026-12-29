@@ -13,7 +13,7 @@
 .pk-head[hidden], .pk-head > [hidden] { display: none; }
 .pk-sp { flex: 1; min-width: 0; }
 .pk-ib { all: unset; box-sizing: border-box; display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--r); color: var(--dim); cursor: pointer; }
-.pk-ib:hover { background: var(--fill2); color: var(--fg); }
+.pk-ib:hover { background: var(--fill2); color: var(--text); }
 .pk-ib.on { color: var(--accent); }
 .pk-ib:focus-visible, .pk-scope:focus-visible, .pk-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .pk-scope { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 4px; flex: none; height: 28px; padding: 0 8px 0 10px; border-radius: 14px; background: var(--fill2); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
@@ -41,11 +41,11 @@
 .pk:not(.wide) .pk-rail { position: absolute; left: 8px; top: 4px; bottom: auto; max-height: min(70%, 420px); z-index: 4; border-radius: var(--r-lg); box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pane); }
 .pk-segs { display: flex; flex: none; gap: 2px; margin: 4px 8px 6px; padding: 2px; border-radius: var(--r); background: var(--fill); }
 .pk-seg { all: unset; box-sizing: border-box; flex: 1; height: 22px; display: grid; place-items: center; border-radius: calc(var(--r) - 2px); font-size: var(--fs-xs); font-weight: 600; color: var(--dim); cursor: pointer; }
-.pk-seg.on { background: var(--panel2, var(--fill2)); color: var(--fg); }
+.pk-seg.on { background: var(--panel2, var(--fill2)); color: var(--text); }
 .pk-seg:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .pk-changes, .pk-files { display: flex; flex-direction: column; min-height: 0; }
 .pk-changes[hidden], .pk-files[hidden] { display: none; }
-.pk-filter { margin: 0 8px 6px; height: 26px; padding: 0 8px; border: 0; border-radius: var(--r); background: var(--fill); color: var(--fg); font: inherit; font-size: var(--fs-sm); }
+.pk-filter { margin: 0 8px 6px; height: 26px; padding: 0 8px; border: 0; border-radius: var(--r); background: var(--fill); color: var(--text); font: inherit; font-size: var(--fs-sm); }
 .pk-filter:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .pk-tree { padding: 0 4px; }
 .pk-tree .frow[hidden] { display: none; }

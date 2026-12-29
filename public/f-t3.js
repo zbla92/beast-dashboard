@@ -76,16 +76,9 @@
     setTimeout(() => ta.focus(), 30);
   }
 
-  const TRIAGE = 'Read ~/beast-dash/docs/TRIAGE.md and run the triage it describes, working in ~/beast-dash. Report first; change nothing until I say so.';
-  function triage() {
-    const p = S.projects.find(p => p.dirName === 'beast-dash') || S.projects.find(p => p.name === 'beast-dash');
-    newSessionModal('new', TRIAGE, { project: p ? p.id : null, account: 'personal' });
-  }
-
   function paletteItems() {
     return [
       { kind: 'action', label: 'Copy prompt link', sub: 'a link that opens New chat with a prompt filled in', icon: '⛓', hay: 'copy prompt link url share new chat', run: linkDialog, rank: 29 },
-      { kind: 'action', label: 'Triage beast-dash', sub: 'new chat: logs, crashes, gate, open plan items — report only', icon: '⚕', hay: 'triage beast-dash health logs errors check', run: triage, rank: 29 },
     ];
   }
 

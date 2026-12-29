@@ -241,7 +241,7 @@ FEAT.specAsk = (() => {
     go.onclick = send;
     input.onkeydown = ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); send(); } };
     const acts = h('div', { class: 'sax-acts' },
-      c.text ? h('button', { class: 'btn sm', type: 'button', onclick: async () => { markCardSeen(c); const t = await fullText(c); navigator.clipboard.writeText(t).then(() => toast('Copied', 'ok'), () => toast('Could not copy', 'err')); } }, ico('copy', 13), 'Copy') : null,
+      c.text ? h('button', { class: 'btn sm', type: 'button', onclick: async () => { markCardSeen(c); const t = await fullText(c); const ok = await FEAT.preview.copyText(t); toast(ok ? 'Copied' : 'copy failed', ok ? 'ok' : 'err'); } }, ico('copy', 13), 'Copy') : null,
       c.text ? h('button', { class: 'btn sm', type: 'button', title: 'put this text in the message box of this chat', onclick: async () => { markCardSeen(c); insertText(c.session, await fullText(c)); } }, ico('arrowUp', 13), 'Insert') : null,
       c.runId && FEAT.specialists ? h('button', { class: 'btn sm', type: 'button', onclick: () => { markCardSeen(c); FEAT.specialists.openRun({ runId: c.runId, specialist: c.specialist, state: c.state, endedAt: c.endedAt }); } }, ico('ext', 13), 'Open run') : null,
       canFollow ? h('button', { class: 'btn sm', type: 'button', onclick: () => { markCardSeen(c); more.classList.toggle('hidden'); if (!more.classList.contains('hidden')) input.focus(); } }, ico('redo', 13), 'Continue') : null);

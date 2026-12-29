@@ -356,7 +356,7 @@ FEAT.peek = (() => {
     openMenu(ev, [
       { label: 'Open in Code view', onclick: () => FEAT.code.open({ session: R.sess, root: f ? f.root : R.items[0]?.rid }) },
       ...(f ? [{ label: 'Edit in Code view', onclick: () => FEAT.code.open({ session: R.sess, root: f.root, file: f.rel }) }] : []),
-      ...(at ? [{ label: 'Copy path', onclick: () => navigator.clipboard.writeText(at).then(() => toast('Copied')) }] : []),
+      ...(at ? [{ label: 'Copy path', onclick: async () => { const ok = await FEAT.preview.copyText(at); toast(ok ? 'Copied' : 'copy failed', ok ? 'ok' : 'err'); } }] : []),
       ...(f ? [{ label: 'Download', onclick: () => h('a', { href: `/api/download/${enc(f.root)}?path=${enc(f.rel)}`, download: baseOf(f.rel) }).click() }] : []),
       { label: 'Refresh', onclick: () => { R.stack.reload(); loadCk(true); R.treeSig = ''; paint(); if (f) fetchFile(true); } },
       ...(R.narrow ? ['sep', { label: 'Collapse or expand all', onclick: toggleAll }] : []),
@@ -441,7 +441,7 @@ FEAT.peek = (() => {
   }
 
   function paintRet(cl) {
-    const waiting = !!FEAT.requests?.waiting?.(TERM.active);
+    const waiting = !!FEAT.pin.waiting(TERM.active);
     const text = waiting ? 'Waiting on you' : ['working', 'permission', 'question'].includes(statusKey(cl)) && cl.lastTool || statusTitle(cl);
     const sig = [chatTitle(cl), text, stCss(cl), waiting].join('|');
     if (sig === R.retSig) return;

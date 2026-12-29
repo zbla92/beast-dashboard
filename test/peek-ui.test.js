@@ -62,6 +62,18 @@ test('a card reloads only when its own edit count or numbers change', () => {
   assert.notStrictEqual(cardSig({ id: 't1', endAt: 7 }, { a: 1, d: 1 }, 1), before);
 });
 
+test('the bar under the full-width panel says Waiting on you while the chat has an open request', () => {
+  const start = src.indexOf('  function paintRet(cl) {');
+  const shown = open => {
+    const R = { ret: { replaceChildren(...els) { R.text = els.map(e => e.text).join('|'); } } };
+    const ctx = vm.createContext({ R, FEAT: { pin: { waiting: name => (name === 'claude-x' ? open : 0) } }, TERM: { active: 'claude-x' }, statusKey: () => 'idle', statusTitle: () => 'Done', chatTitle: () => 'Shop', stCss: () => 'idle', icon: () => ({ text: '' }), h: (tag, props, text = '') => ({ text }) });
+    vm.runInContext(src.slice(start, src.indexOf('\n  }\n', start) + 5) + 'paintRet({});', ctx);
+    return [R.text, R.ret.className];
+  };
+  assert.deepStrictEqual(shown(1), ['|Shop|Waiting on you|', 'pk-ret st-idle waiting']);
+  assert.deepStrictEqual(shown(0), ['|Shop|Done|', 'pk-ret st-idle']);
+});
+
 test('the follow pill says Following, or counts the edits that landed out of view', () => {
   assert.strictEqual(pillText(true, 3), 'Following');
   assert.strictEqual(pillText(false, 0), 'Follow');

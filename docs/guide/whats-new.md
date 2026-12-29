@@ -12,6 +12,11 @@
 - **Add to a finished plan.** **Update plan** on the *Plan finished* card puts the plan in the message box. Write what to
   add and send: Claude adds the steps to the same plan and opens it again.
 
+- **Stopping a Codex or API chat no longer takes five seconds.** The dashboard did not recognise it as a chat, waited five
+  seconds and then ended it by force.
+- **Small fixes.** The full-width side panel says *Waiting on you* when a chat needs an answer. **Copy** also works, or says
+  that it failed, over plain http. *Triage beast-dash* is gone from Ctrl+K: it pointed to a file that never shipped.
+
 ## 4.22.1
 
 - **`/clear` also works in a Codex chat that was already running.** Since 4.22.0 it no longer hangs on *thinking…* in new
