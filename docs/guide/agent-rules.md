@@ -11,7 +11,7 @@ set in every login, with **Add**, **Update** and **Remove**.
 | Set | What it covers |
 |---|---|
 | `dashboard` | How agents use the dashboard: upload folders, plans, starting other chats, looking up old chats, background waits, bots, secrets and sudo, when to stop and ask. |
-| `context` | Guardrails for context and tokens: which model or subagent does what, one phase per conversation, what to keep when Claude Code auto-compacts, when to clear and continue from the plan. |
+| `context` | Guardrails for context and tokens: which model or subagent does what, one phase per conversation, what to keep when Claude Code auto-compacts, when to stop on a plan. |
 | `code` | How to write code: like the repo's best existing code, no new abstractions or comments, edits through the edit tool, "done" only with evidence, few meaningful commits. |
 
 ## Adding them
@@ -142,7 +142,7 @@ The main session coordinates: it splits the work, hands out tasks, merges result
 
 ### One phase per conversation
 - A request to "do all of it" means: write the plan with phases, run one phase, report, and wait for the user's go before the next. Never chain several plans in one session.
-- When a phase is done and the plan is updated, stop and tell the user to `/clear` and continue from the plan, instead of running the next phase through auto-compacts.
+- When a phase is done and the plan is updated, stop and report, instead of running the next phase through auto-compacts. Don't ask or remind the user to clear or continue; the plan panel has the switch for that.
 - After the third auto-compact in one session, say so and suggest a fresh session.
 - Back in a long session after more than an hour, the prompt cache has expired and the next message pays for the whole context again. If the phase is done, suggest `/clear` and continuing from the plan instead.
 
@@ -186,8 +186,8 @@ Always keep: the active task card, the plan topic, the files changed so far, the
 ## The `prefs` set
 
 A fourth set is not copied from this page: it is written from your preferences in Settings → How Claude works, where you also add
-or remove it. Three knobs set its lines: when a chat on a plan stops and tells you to clear and continue (after each
-task, after each phase, or never), how many subagents one chat runs at a time (no limit leaves that line out), and the
+or remove it. Three knobs set its lines: when a chat on a plan stops and reports (after each
+task, after each phase, or no rule), how many subagents one chat runs at a time (no limit leaves that line out), and the
 model subagents start on when a task doesn't name one. The fourth preference, whether a chat asks before a large request
 if it should make a plan, has no line here. Changing a knob rewrites the set in each `CLAUDE.md` that has
 it; a file without it is left alone. With the defaults it reads:
@@ -196,7 +196,7 @@ it; a file without it is left alone. With the defaults it reads:
 <!-- beast-dash prefs -->
 ## Preferences
 Set in Beast Code → Settings → How Claude works. Change them there; this block is rewritten when they change.
-- On a plan, stop after each finished task: mark it in the plan, report in a few lines and tell the user to clear and continue from the plan.
+- On a plan, stop after each finished task: mark it in the plan and report in a few lines. Don't ask or remind the user to clear or continue; the plan panel has the switch for that.
 - When a task doesn't name a model, start subagents with `model: "sonnet"`.
 <!-- /beast-dash prefs -->
 ```

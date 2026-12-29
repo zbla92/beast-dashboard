@@ -231,7 +231,7 @@ ends the flags: every argument after it is text, even one that starts with `--`
 4. else exit 3 with the candidates listed.
 
 A session that has no live claim also claims the plan it acted on with a command that changes it
-(`start`, `done`, `undo`, `fail`, `ask`, `answer`, `next`, `note`, `finish`), so a chat that works on a plan
+(`start`, `done`, `undo`, `fail`, `ask`, `answer`, `next`, `note`, `finish`, `reopen`), so a chat that works on a plan
 keeps it. A live claim is never taken away this way, not even with `--plan` on another plan.
 Read-only commands claim nothing. When a session's claim moves from one live plan to another
 (`new`, `use`), the plan it left gets a `release` event (`moved to <repoDir>/<topic>`); `use --clear`
@@ -525,9 +525,11 @@ claim (`.claims/<name>.json`) if that names a live plan of the same repo, else n
 plan is not mapped to a session that did not pick it; it is only offered (`offered` above). `/clear`
 keeps the tmux session and so the claim.
 
-The **Continue once** and **Run plan to the end** card under a chat follows Settings → How Claude works → *Clear the context*:
-after each task it shows at any move of the plan since your last message, after each phase only when the turn's
-`plan done` finished the task's phase, and with *Never* only when Claude writes `/clear`. The same page has *Ask before
+The switch **Run to the end** is at the bottom of the plan panel, on an open plan of the chat that works on it, and the
+chat itself never asks. While it runs, a line under the chat says so and can turn it off. **Clear and continue** in the
+⋯ menu does one round. **Update plan** on a finished plan and **Edit plan…** in the ⋯ menu put the plan in the message
+box; what you write goes out with a line that tells Claude how to change the plan and, if it was finished, to run
+`plan reopen`. Settings → How Claude works → *Clear the context* sets when a round ends. The same page has *Ask before
 a large request whether to make a plan*, which switches the question a chat asks before it starts large work (only
 while Plans is on).
 

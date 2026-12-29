@@ -16,8 +16,8 @@ const SETS = ['dashboard', 'context', 'code'];
 const PREFS = { clearAfter: 'step', maxSubagents: 0, subagentModel: 'sonnet', planAsk: 'on' };
 const PREF_CHOICES = { clearAfter: ['step', 'phase', 'off'], maxSubagents: [0, 1, 2, 3, 4, 5, 6, 7, 8], subagentModel: ['sonnet', 'haiku', 'inherit'], planAsk: ['on', 'off'] };
 const CLEAR_AFTER = {
-  step: 'On a plan, stop after each finished task: mark it in the plan, report in a few lines and tell the user to clear and continue from the plan.',
-  phase: 'On a plan, carry on through the tasks of a phase; when the phase is done, update the plan, report and tell the user to clear and continue from the plan.',
+  step: 'On a plan, stop after each finished task: mark it in the plan and report in a few lines. Don\'t ask or remind the user to clear or continue; the plan panel has the switch for that.',
+  phase: 'On a plan, carry on through the tasks of a phase; when the phase is done, update the plan and report. Don\'t ask or remind the user to clear or continue; the plan panel has the switch for that.',
   off: "Don't suggest clearing the context yourself; the user decides when to clear.",
 };
 const ROOT = path.join(__dirname, '..');

@@ -56,7 +56,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Secret cards | yes | yes | |
 | Problem and access cards | yes | partly: shows the text, opens the browser to answer | not built yet |
 | Plans: see progress, answer open questions | yes | yes | |
-| Plans: continue once, run to the end | yes | no | not built yet |
+| Plans: run to the end, clear and continue, update a plan | yes | no | not built yet |
 
 ## Chats
 

@@ -21,7 +21,7 @@ const HELP = [
           'A plan is a piece of work too big for one chat: phases, tasks with a task card each, a **Next** note and the questions **waiting on you**. Claude writes it, works through it across sessions and `/clear`s, and Beast Code shows its progress live.',
           '',
           '- Plans are off until you turn on **Settings → Plans**. That links the `plan` command into `~/.local/bin` and adds a SessionStart hook to Claude Code\'s settings. Turning it off removes both and hides plans in the UI.',
-          '- When an agent should make a plan (more than about 3 tasks, parallel agents) is up to your agent rules in `CLAUDE.md`. **Settings → How Claude works** adds them and sets when a chat on a plan stops to clear.',
+          '- When an agent should make a plan (more than about 3 tasks, parallel agents) is up to your agent rules in `CLAUDE.md`. **Settings → How Claude works** adds them and sets when a chat on a plan stops to report.',
         ].join('\n'),
       },
       {
@@ -78,7 +78,7 @@ const HELP = [
         md: [
           '- A chat that works on a plan gets a **Plan** button in its bar with a progress ring. It opens the panel beside the conversation: phases, tasks ticking off, Next, the last gate and open questions.',
           '- **Answer** a question in the panel. In a chat the answer joins the stack above the message box and goes out with your next Send, asking Claude to record it with `plan answer`. With no live session it is saved to the plan directly.',
-          '- The tick box of a step marks it done or open again. **Edit plan…** in the ⋯ menu asks Claude in the chat to change the plan. **Complete plan** finishes and archives it; **Keep open** leaves a finished plan where it is.',
+          '- The tick box of a step marks it done or open again. **Edit plan…** in the ⋯ menu, and **Update plan** on a finished plan, put the plan in the message box: write what to change or add and send. **Complete plan** finishes and archives it; **Keep open** leaves a finished plan where it is.',
           '- A chat with no plan offers **Make a plan…**; when the repo has one open plan nobody picked, it offers to continue it. The ⋯ menu has **Leave this plan**.',
           '- Archived plans can be opened read-only and restored.',
           '- On a phone the same things are in the session\'s Options menu.',
@@ -100,7 +100,7 @@ const HELP = [
           '',
           'The pick is stored per tmux session, so it survives `/clear`: the next session reads the Next note and carries on.',
           '',
-          'When a chat on a plan stops after moving the plan since your last message (a step done or failed, the Next note updated, a question asked), or its last reply asks you to `/clear`, a card with two buttons appears under it (**Settings → How Claude works** can limit it to a finished phase or to `/clear` only). **Continue once** queues `/clear` and, once that is done, "Continue the plan <topic>". **Run plan to the end** keeps doing that by itself until the plan is finished, even with every device closed: Claude answers its own questions, tries again after a failed step, and ends with what it did, what is left for you and what it decided. The line under the chat turns it off.',
+          'The switch **Run to the end** at the bottom of the plan panel clears the chat and continues the plan by itself until it is finished, even with every device closed: Claude answers its own questions, tries again after a failed step, and ends with what it did, what is left for you and what it decided. If Claude is working when you turn it on, it starts when Claude is free. Turn it off at any time, there or on the line under the chat: Claude finishes the step it is on and stops. **Clear and continue** in the ⋯ menu queues `/clear` and "Continue the plan <topic>" a single time.',
         ].join('\n'),
       },
       {

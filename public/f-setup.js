@@ -11,7 +11,7 @@ FEAT.setup = (() => {
   const LINKS = [['agents', 'AGENTS.md'], ['skills', 'Skills']];
   const LINK_LABEL = { absent: 'not linked', current: 'linked', outdated: 'points elsewhere', conflict: 'a real file is there' };
   const KNOBS = [
-    ['clearAfter', 'Clear the context', 'When a plan is running, how often Claude suggests clearing.', [['step', 'After each step'], ['phase', 'After each phase'], ['off', 'Never']]],
+    ['clearAfter', 'Clear the context', 'How far a chat goes on a plan before it stops and reports, and when Run to the end clears.', [['step', 'After each step'], ['phase', 'After each phase'], ['off', 'Never']]],
     ['subagentModel', 'Subagent model', 'The model subagents start on when a task names none.', [['sonnet', 'Sonnet'], ['haiku', 'Haiku'], ['inherit', 'Same as chat']]],
     ['planAsk', 'Ask before a large request whether to make a plan', 'Chats ask first when a request has several steps or areas. Needs Plans on.', [['on', 'On'], ['off', 'Off']]],
   ];

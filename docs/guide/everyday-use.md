@@ -142,11 +142,12 @@ stage, commit and push from there.
 For work that takes several chats, turn on **Settings → Plans** and ask Claude to make a plan. You see the steps next to
 the chat, ticked as they are done, and questions for you on top.
 
-After a step the chat offers two buttons:
+At the bottom of the plan is a switch, **Run to the end**. Turn it on and Claude clears the chat and carries on by itself
+until all steps are done. It decides small things on its own, writes them down and lists them at the end. Your phone
+stays quiet until the plan is finished or stuck. Turn it off and Claude finishes the step it is on, then stops.
 
-- **Continue once** clears the chat and does the next step.
-- **Run plan to the end** does that by itself until all steps are done. Claude then decides small things on its own,
-  writes them down and lists them at the end. Your phone stays quiet until the plan is finished or stuck.
+When a plan is finished you can archive it, keep it open, or press **Update plan**: write what to add in the message box
+and send, and Claude adds the new steps to the same plan.
 
 ## Bots
 

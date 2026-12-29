@@ -323,7 +323,7 @@ test('the prefs set with the defaults is the example in the guide, which is not 
     MARKS.prefs.start,
     '## Preferences',
     'Set in Beast Code → Settings → How Claude works. Change them there; this block is rewritten when they change.',
-    '- On a plan, stop after each finished task: mark it in the plan, report in a few lines and tell the user to clear and continue from the plan.',
+    '- On a plan, stop after each finished task: mark it in the plan and report in a few lines. Don\'t ask or remind the user to clear or continue; the plan panel has the switch for that.',
     '- When a task doesn\'t name a model, start subagents with `model: "sonnet"`.',
     MARKS.prefs.end,
   ].join('\n'));
@@ -331,7 +331,7 @@ test('the prefs set with the defaults is the example in the guide, which is not 
 
 test('the prefs set has one line per knob in order and leaves out the subagent limit at 0', () => {
   assert.deepEqual(prefsLines({ clearAfter: 'phase', maxSubagents: 1, subagentModel: 'haiku' }), [
-    '- On a plan, carry on through the tasks of a phase; when the phase is done, update the plan, report and tell the user to clear and continue from the plan.',
+    '- On a plan, carry on through the tasks of a phase; when the phase is done, update the plan and report. Don\'t ask or remind the user to clear or continue; the plan panel has the switch for that.',
     '- Run at most one subagent at a time in a chat; wait for it to finish before starting another.',
     '- When a task doesn\'t name a model, start subagents with `model: "haiku"`.',
   ]);
