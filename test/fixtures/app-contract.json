@@ -144,9 +144,12 @@
       "effort": "string|null",
       "account": "string|null",
       "mode?": "string",
+      "unseen?": "boolean",
+      "ctx?": "Ctx|null",
       "sessionId": "string|null",
       "ask?": "Ask|null"
     },
+    "Ctx": { "used": "number", "window": "number", "compactAt?": "number|null" },
     "Ask": {
       "rid": "string",
       "kind": "'permission'|'question'",
@@ -222,11 +225,11 @@
     "PastTurns": { "turns": "Turn[]", "more": "boolean", "file?": "string", "cover?": "boolean" },
     "Turn": "UserTurn|AssistantTurn|EventTurn|ShellTurn",
     "UserTurn": { "role": "'user'", "id": "string", "ts": "number|null", "h": "string", "text": "string", "queued?": "boolean" },
-    "AssistantTurn": { "role": "'assistant'", "id": "string", "ts": "number|null", "h": "string", "steps": "Step[]", "dur?": "number", "stopped?": "number" },
+    "AssistantTurn": { "role": "'assistant'", "id": "string", "ts": "number|null", "h": "string", "steps": "Step[]", "dur?": "number", "stopped?": "number", "answered?": "true" },
     "EventTurn": { "role": "'event'", "id": "string", "ts": "number|null", "h": "string", "text": "string", "status": "string|null" },
     "ShellTurn": { "role": "'shell'", "id": "string", "ts": "number|null", "h": "string", "text": "string", "out": "string" },
     "Step": "TextStep|ToolStep",
-    "TextStep": { "k": "'text'", "text": "string", "failed?": "boolean" },
+    "TextStep": { "k": "'text'", "text": "string", "failed?": "boolean", "end?": "true" },
     "ToolStep": {
       "k": "'tool'",
       "id": "string",
@@ -374,6 +377,8 @@
     "GET events ping": "comes every 20 seconds, longer than the test runs",
     "TurnTool.error": "the server never sends it in a snapshot, only in tool-done",
     "Request.grant": "the runner of the test skips permissions, where the server leaves this offer out",
+    "TextStep.end": "the transcript of the test has no reply that ended its turn",
+    "AssistantTurn.answered": "the transcript of the test has no reply that ended its turn",
     "Voice.loaded": "needs Whisper installed",
     "POST transcribe": "needs Whisper installed; the test checks the refusal without it"
   },
