@@ -392,6 +392,47 @@ test("a card without the input says it is still loading and cannot be allowed, o
   assert.deepStrictEqual(off(askCard("claude-x", { ...perm("b", 10), grant }, () => {})), []);
 });
 
+test("a card whose input does not show the whole request says so and can only be refused", () => {
+  const grant = [{ type: "addDirectories", directories: ["/tmp/out"] }];
+  const unshown = [
+    ["Edit", { file_path: "" }], ["Edit", { file_path: "/a" }], ["Edit", { file_path: "/a", changes: [] }],
+    ["Edit", { file_path: "/a", changes: [{ path: "/a", diff: "+1" }, { path: "/b" }] }], ["Edit", { file_path: "/a", changes: [{ path: "/a", diff: "" }] }],
+    ["Write", { file_path: "/a" }], ["Bash", {}], ["Bash", { command: "input for a running command" }],
+  ];
+  for (const [tool, input] of unshown) {
+    const { askCard, calls } = boot();
+    const card = askCard("claude-x", { ...perm("a", 10), tool, input, grant }, () => {});
+    assert.deepStrictEqual(off(card), ["Allow", "Allow for this chat"], JSON.stringify([tool, input]));
+    assert.match(textOf(card), /cannot be shown here, so it cannot be allowed\. Press Deny/);
+    press(card, "Deny");
+    assert.strictEqual(calls[0].body.decision, "deny");
+  }
+  const shown = [["Edit", { file_path: "/a", changes: [{ path: "/a", diff: "+1" }] }], ["Edit", { file_path: "/a", old_string: "x", new_string: "" }], ["Write", { file_path: "/a", content: "" }], ["Mystery", {}]];
+  for (const [tool, input] of shown) assert.deepStrictEqual(off(boot().askCard("claude-x", { ...perm("a", 10), tool, input }, () => {})), [], JSON.stringify([tool, input]));
+  assert.deepStrictEqual(off(boot().askCard("claude-x", { ...plan, input: {} }, () => {})), ["Approve and start"]);
+});
+
+test("a card that is still loading changes when the input turns out not to show the request", () => {
+  const o = { lv: { pending: [{ ...bare("a", 10), tool: "Edit" }] } };
+  const { requestTail } = boot(o), view = box();
+  const [loading] = requestTail(view, "claude-x").kids;
+  o.lv = { pending: [{ ...perm("a", 10), tool: "Edit", input: { file_path: "" } }] };
+  const [card] = requestTail(view, "claude-x").kids;
+  assert.notStrictEqual(card, loading);
+  assert.match(textOf(card), /cannot be shown here/);
+});
+
+test("the card of a side chat is new when its input comes and when its id is used again", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "public", "f-side.js"), "utf8");
+  const { ctx } = boot();
+  ctx.ST = { name: "claude-x", card: null }; ctx.refresh = () => {};
+  vm.runInContext(src.slice(src.indexOf("  function askEl("), src.indexOf("  function bodyItems(")) + "; this.askEl = askEl;", ctx);
+  const loading = ctx.askEl(bare("a", 10)), full = ctx.askEl(perm("a", 10));
+  assert.notStrictEqual(full, loading);
+  assert.strictEqual(ctx.askEl(perm("a", 10)), full);
+  assert.notStrictEqual(ctx.askEl(perm("a", 20)), full);
+});
+
 test("the card stays the same node when the stream drops and comes back, also when the state has no input", () => {
   const question = { rid: "q", kind: "question", tool: "AskUserQuestion", questions: [{ question: "Which?", options: [] }], at: 5 };
   for (const [live, state] of [[perm("a", 10), perm("a", 10)], [perm("a", 10), bare("a", 10)], [{ ...question, input: { questions: question.questions } }, question]]) {

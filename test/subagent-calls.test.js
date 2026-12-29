@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-subcalls-'));
-fs.cpSync(path.join(__dirname, '..', 'lib'), path.join(tmp, 'lib'), { recursive: true });
+for (const part of ['lib', 'public/shared-chat.js']) fs.cpSync(path.join(__dirname, '..', part), path.join(tmp, part), { recursive: true });
 fs.mkdirSync(path.join(tmp, 'state'));
 process.env.HOME = path.join(tmp, 'home');
 const proj = path.join(tmp, 'home', '.claude', 'projects', 'proj');

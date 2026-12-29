@@ -30,6 +30,9 @@ test('a push offers Allow only when it shows the whole request', () => {
   assert.deepStrictEqual(permissionOf({ what: 'git push' }), { body: 'git push', kind: 'permission' });
   assert.deepStrictEqual(permissionOf({ what: 'a\nb' }), { body: 'a ⏎ b', kind: 'permission' });
   assert.strictEqual(permissionOf({ what: askedOf('Edit', { file_path: '/a' }) }).kind, 'permission-open');
+  for (const [tool, input] of [['Edit', { file_path: '' }], ['Edit', { file_path: '/a', changes: [{ path: '/a' }] }], ['Bash', { command: 'input for a running command' }]]) {
+    assert.strictEqual(permissionOf({ what: askedOf(tool, input) }).kind, 'permission-open', JSON.stringify(input));
+  }
   const long = permissionOf({ what: 'echo ' + 'x'.repeat(300) + '; rm -rf y' });
   assert.deepStrictEqual([long.kind, long.body.length], ['permission-open', 200]);
   assert.strictEqual(permissionOf({ what: 'curl -H "Authorization: Bearer ' + 'abcd1234'.repeat(5) + '" x' }).kind, 'permission-open');

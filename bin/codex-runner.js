@@ -373,6 +373,8 @@ function onSubagent(method, p) {
     if (p.turn.rootTurnId === run.stoppedTurn) stopTurn(turn);
     return;
   }
+  if (method === 'item/started' && p.item.type === 'fileChange') run.files.set(p.item.id, p.item);
+  if (method === 'item/completed') run.files.delete(p.item.id);
   const turn = run.subagents.get(p.threadId);
   if (!turn) return;
   if (method === 'turn/completed') run.subagents.delete(p.threadId);
@@ -434,7 +436,7 @@ function block(m, command, reason) {
 }
 
 async function onCommandApproval(m) {
-  const command = m.params.command ? unwrap(m.params.command) : 'input for a running command';
+  const command = m.params.command && m.params.kind !== 'writeStdin' ? unwrap(m.params.command) : 'input for a running command';
   const rule = commandRule(m.params.commandActions || []);
   if (rule === 'decline' || m.params.turnId === run.stoppedTurn) return decide(m.id, 'decline');
   const child = run.child;

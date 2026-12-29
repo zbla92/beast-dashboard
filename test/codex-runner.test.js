@@ -425,6 +425,26 @@ test('a command wrapped in any shell with -c or -lc is unwrapped, and one that c
   }
 });
 
+test('a file change of a subagent comes with its diff, and a request without readable content never passes for a whole one', async t => {
+  const { showsWhole } = require('../public/shared-chat');
+  const r = runner(t, null, 'new', ['--permission-mode', 'manual']); const k = await client(t, r.sock);
+  await idle(k);
+  for (const [text, input, whole] of [
+    ['subagent edit', { file_path: '/w/a.js', changes: [{ path: '/w/a.js', diff: '-1\n+2' }] }, true],
+    ['unknown edit', { file_path: '' }, false],
+    ['stdin', { command: 'input for a running command' }, false],
+  ]) {
+    k.clear();
+    await k.op({ op: 'send', text });
+    const { req } = await k.until(e => e.ev === 'pending');
+    assert.deepStrictEqual(req.input, input);
+    assert.strictEqual(showsWhole(req.tool, req.input), whole, text);
+    await k.op({ op: 'answer', rid: req.rid, decision: 'deny' });
+    await k.until(e => e.ev === 'result');
+  }
+  assert.deepStrictEqual(decisions(r), ['decline', 'decline', 'decline']);
+});
+
 function guarded(hook) {
   const dir = workdir();
   fs.mkdirSync(path.join(dir, '.claude'));

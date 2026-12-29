@@ -107,7 +107,8 @@ FEAT.side = (() => {
   }
 
   function askEl(req) {
-    if (!ST.card || ST.card.rid !== req.rid || ST.card.plan !== planOf(req)) ST.card = { rid: req.rid, plan: planOf(req), el: askCard(ST.name, req, refresh) };
+    const key = JSON.stringify([req.rid, req.at, planOf(req), askWaits(req)]);
+    if (!ST.card || ST.card.key !== key) ST.card = { key, el: askCard(ST.name, req, refresh) };
     return ST.card.el;
   }
 

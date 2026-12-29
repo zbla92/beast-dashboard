@@ -183,6 +183,15 @@ test('nothing is read or connected before the scripts after app.js are loaded', 
   assert.deepStrictEqual([t.gets, t.connects], [['state'], [1]]);
 });
 
+test('saveState leaves out the input of an open request and does not change the live state', () => {
+  const ask = { rid: 'r', what: 'ls', input: { command: 'secret' } };
+  const base = { projects: [1], runtime: { at: 1, sessions: [{ name: 'a', claude: { state: 'permission', ask } }, { name: 'b' }, { name: 'c', claude: { ask: null } }] } };
+  const t = bootGlue({ base, seq: 3 });
+  t.api.saveState();
+  assert.strictEqual(JSON.stringify(t.puts[0].d.runtime), '{"at":1,"sessions":[{"name":"a","claude":{"state":"permission","ask":{"rid":"r","what":"ls"}}},{"name":"b"},{"name":"c","claude":{"ask":null}}]}');
+  assert.strictEqual(base.runtime.sessions[0].claude.ask.input.command, 'secret');
+});
+
 test('saveState strips stats and statsHistory and tags the build', () => {
   const t = bootGlue({ base: { projects: [1], stats: { cpu: 1 }, statsHistory: [1], host: { build: 'b' }, runtime: { sessions: [{ name: 'a' }] } }, seq: 3 });
   t.api.saveState();

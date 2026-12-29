@@ -117,6 +117,21 @@ const SHARED_CHAT = (() => {
     return visibleText(whole.replace(/\r\n/g, '\n')).replace(/\n(?:[^\S\n]*\n){3,}/g, gap => `\n[${gap.split('\n').length - 2} empty lines]\n`);
   }
 
-  return { toolLook, modelName, applyOps, visibleText, commandOf };
+  const UNREAD_COMMAND = 'input for a running command';
+  function showsWhole(tool, input) {
+    if (!input) return false;
+    const has = key => typeof input[key] === 'string', filled = key => textIn(input, key).trim() !== '';
+    switch (tool) {
+      case 'Bash': case 'PowerShell': return filled('command') && input.command !== UNREAD_COMMAND;
+      case 'Write': return filled('file_path') && has('content');
+      case 'Edit':
+        if (Array.isArray(input.changes)) return input.changes.length > 0 && input.changes.every(c => c && textIn(c, 'path') && textIn(c, 'diff'));
+        return filled('file_path') && has('old_string') && has('new_string');
+      case 'ExitPlanMode': return filled('plan');
+      default: return true;
+    }
+  }
+
+  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;

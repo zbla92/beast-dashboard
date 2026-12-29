@@ -47,7 +47,12 @@ function onTurn(m) {
     return text === 'run' ? undefined : finish('completed', 'started');
   }
   if (text === 'bad-usage') notify('thread/tokenUsage/updated', { turnId: 't' + turn, tokenUsage: null });
-  const [, who, command] = /^(approve|subagent|late):([\s\S]*)$/.exec(text) || [];
+  if (text === 'subagent edit' || text === 'unknown edit') {
+    if (text === 'subagent edit') notify('item/started', { threadId: 'sub-thread', item: { type: 'fileChange', id: 'f' + turn, status: 'inProgress', changes: [{ path: '/w/a.js', kind: { type: 'update' }, diff: '-1\n+2' }] } });
+    return send({ id: 100, method: 'item/fileChange/requestApproval', params: { threadId: 'sub-thread', turnId: 'sub-t', itemId: 'f' + turn } });
+  }
+  if (text === 'stdin') return send({ id: 100, method: 'item/commandExecution/requestApproval', params: { kind: 'writeStdin', threadId, turnId: 't' + turn, itemId: 'i' + turn, command: 'cat', commandActions: [] } });
+  const [, who, command] =/^(approve|subagent|late):([\s\S]*)$/.exec(text) || [];
   if (who === 'approve' || who === 'late') notify('item/started', { item: { type: 'commandExecution', id: 'i' + turn, command, status: 'inProgress' } });
   const approval = { id: 100, method: 'item/commandExecution/requestApproval', params: { kind: 'command', threadId: who === 'subagent' ? 'sub-thread' : threadId, turnId: 't' + turn, itemId: 'i' + turn, command, commandActions: [] } };
   if (who === 'late') { late = approval; return; }

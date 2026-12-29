@@ -1,6 +1,6 @@
 /* Beast Dash — frontend (vanilla JS, no deps) */
 'use strict';
-const { toolLook, modelName, applyOps, visibleText, commandOf } = SHARED_CHAT;
+const { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole } = SHARED_CHAT;
 const $ = (s, el = document) => el.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
   const el = document.createElement(tag);
@@ -433,8 +433,9 @@ function dropAsks(name, open) {
 }
 const NOTE_MAX = 2000;
 const shownText = text => visibleText(String(text ?? '').replace(/\r\n/g, '\n'));
-const askWaits = req => !req.input && !(req.questions || []).length;
-const askWaiting = (req, what, refusal) => [h('div', { class: 'cmenu-q' }, `The full ${what} is still loading, so it cannot be allowed yet. If it does not appear, reload the page, or press ${refusal} and ask for it again.`),
+const askWaits = req => !(req.questions || []).length && !showsWhole(req.tool, req.input);
+const askWaiting = (req, what, refusal) => [h('div', { class: 'cmenu-q' }, req.input ? `The full ${what} cannot be shown here, so it cannot be allowed. Press ${refusal} and ask for it in another way.`
+  : `The full ${what} is still loading, so it cannot be allowed yet. If it does not appear, reload the page, or press ${refusal} and ask for it again.`),
   req.what ? h('div', { class: 'dim' }, 'In short: ' + shownText(req.what)) : null];
 const askCommand = text => {
   const body = h('div', { class: 'cmenu-q mono askcmd' }, text);
@@ -470,13 +471,13 @@ function askCard(name, req, done) {
     const planBody = planText ? h('div', { class: 'ttext askplan' }) : null;
     if (planBody) planBody.innerHTML = mdLite(shownText(planText));
     const { note, refuse } = refusal('What to change (optional)', 'The user wants to keep planning.');
-    card = h('div', { class: 'turn assistant cmenu ask rq rq-q' }, requestHead('fileText', agent + ' has a plan ready', req.at), waits ? askWaiting({}, 'plan', 'Keep planning') : planBody, note,
+    card = h('div', { class: 'turn assistant cmenu ask rq rq-q' }, requestHead('fileText', agent + ' has a plan ready', req.at), waits ? askWaiting({ input: req.input }, 'plan', 'Keep planning') : planBody, note,
       h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', disabled: waits, 'data-k': key(), onclick: () => reply('allow', {}) }, 'Approve and start'),
         h('button', { class: 'btn sm', 'data-k': key(), onclick: refuse }, 'Keep planning')));
   } else if (req.kind !== 'question' || !(req.questions || []).length) {
     const answers = req.kind === 'question' ? {} : undefined;
     const { note, refuse } = refusal('Message with Deny (optional)', 'The user denied this.');
-    card = h('div', { class: 'turn assistant cmenu ask rq rq-perm' }, requestHead('alert', agent + ' wants to use ' + shownText(req.tool || 'a tool'), req.at), waits ? askWaiting(req, 'command', 'Deny') : askCommand(commandOf(req.tool || 'a tool', req.input)), req.tool === 'Bash' && req.input?.description ? h('div', { class: 'dim' }, agent + ' says: ' + shownText(req.input.description)) : null, req.reason ? h('div', { class: 'dim' }, shownText(req.reason)) : null,
+    card = h('div', { class: 'turn assistant cmenu ask rq rq-perm' }, requestHead('alert', agent + ' wants to use ' + shownText(req.tool || 'a tool'), req.at), waits ? askWaiting(req, req.tool === 'Edit' || req.tool === 'Write' ? 'change' : 'command', 'Deny') : askCommand(commandOf(req.tool || 'a tool', req.input)), req.tool === 'Bash' && req.input?.description ? h('div', { class: 'dim' }, agent + ' says: ' + shownText(req.input.description)) : null, req.reason ? h('div', { class: 'dim' }, shownText(req.reason)) : null,
       req.grant ? h('div', { class: 'askgrant dim' }, 'Allow for this chat covers, until the chat restarts:', grantLines(req.grant).map(t => h('div', { class: 'mono' }, visibleText(t)))) : null,
       note,
       h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', disabled: waits, 'data-k': key(), onclick: () => reply('allow', answers) }, 'Allow'),
@@ -525,7 +526,7 @@ const planOf =req => req.input && typeof req.input.plan === 'string' ? req.input
 function requests(name, done) {
   const cl = claudeOf(name) || {}, lv = liveOf(name);
   const asks = cl.mode === 'chat' ? (lv ? lv.pending : cl.ask ? [cl.ask] : []) : [];
-  return [...asks.map(req => ({ id: `q:${req.rid}:${req.at || 0}`, at: req.at || 0, sig: askWaits(req) ? '' : 'full', waits: askWaits(req), card: () => askCard(name, req, done) })), ...feat('requests', name, lv)].sort((a, b) => (a.at || 0) - (b.at || 0));
+  return [...asks.map(req => ({ id: `q:${req.rid}:${req.at || 0}`, at: req.at || 0, sig: !askWaits(req) ? 'full' : req.input ? 'part' : '', waits: askWaits(req) && !req.input, card: () => askCard(name, req, done) })), ...feat('requests', name, lv)].sort((a, b) => (a.at || 0) - (b.at || 0));
 }
 // one card per conversation box: the chat pane and the session drawer can show the same request, and a shared node
 // would move into whichever rendered last (a closed drawer keeps it, and the chat loses its Allow / Deny)
@@ -3213,7 +3214,8 @@ function saveState(force) {
   if (!force && Date.now() - SAVED.at < STATE_SAVE_MS) return;
   SAVED.seq = LIVE.seq; SAVED.at = Date.now();
   const { stats, statsHistory, ...data } = LIVE.base;
-  LOCAL.put('state', data, MY_VER);
+  const sessions = data.runtime.sessions.map(s => s.claude?.ask?.input ? { ...s, claude: { ...s.claude, ask: { ...s.claude.ask, input: undefined } } } : s);
+  LOCAL.put('state', { ...data, runtime: { ...data.runtime, sessions } }, MY_VER);
 }
 const PRUNED = { key: '' };
 function pruneChats() {

@@ -9,7 +9,7 @@ const { execFile } = require('node:child_process');
 const root = path.join(__dirname, '..');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-gaps-')));
 const bin = path.join(tmp, 'fakebin'), answer = path.join(tmp, 'answer');
-fs.cpSync(path.join(root, 'lib'), path.join(tmp, 'lib'), { recursive: true });
+for (const part of ['lib', 'public/shared-chat.js']) fs.cpSync(path.join(root, part), path.join(tmp, part), { recursive: true });
 fs.mkdirSync(path.join(tmp, 'state')); fs.mkdirSync(bin);
 fs.writeFileSync(path.join(bin, 'tmux'), `#!/bin/sh\n[ "$1" = display-message ] && { echo claude-gap; exit 0; }\n. ${JSON.stringify(answer)}\n`, { mode: 0o755 });
 const PATH0 = process.env.PATH; process.env.PATH = bin + ':' + PATH0;

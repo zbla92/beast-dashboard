@@ -191,7 +191,7 @@ cannot resume a thread without a turn. The setting `chatAutoUpgrade` turns it of
 | `item/started` mcpToolCall / webSearch | `tool` with name `mcp__<server>__<tool>` / `WebSearch` |
 | `item/completed` of those | `tool-done {id, error}`; `error` when `status` is not `completed` or `exitCode` is not 0 (`declined` counts) |
 | `item/commandExecution/requestApproval` (id `n`) | guards, then by permission mode (below): reply, or `pending {req: {rid: 'codex-<n>', kind: 'permission', tool: 'Bash', what, input: {command}, reason, at}}`, `reason` only when a guard asks |
-| `item/fileChange/requestApproval` | by permission mode, or `pending` with `tool: 'Edit'`, `input: {file_path}` |
+| `item/fileChange/requestApproval` | by permission mode, or `pending` with `tool: 'Edit'`, `input: {file_path, changes: [{path, diff}]}`, also for a subagent. Without the diff the card says so and only Deny works |
 | `item/tool/requestUserInput` | `pending` with `kind: 'question'` and `questions` in the AskUserQuestion shape |
 | `serverRequest/resolved {requestId}` | `resolved {rid}` |
 | `thread/tokenUsage/updated` | `ctx {used: last.inputTokens + last.outputTokens, window: modelContextWindow}` |
@@ -308,7 +308,7 @@ So the runner, on `item/commandExecution/requestApproval`:
 - Text typed into a running command (`write_stdin`) raises no approval request under full access, so a shell left
   open would be a way around the guards. `config: {'features.unified_exec_tty': false}` on thread start and resume
   closes the input of every command at once; `features.unified_exec: false` had no effect. A `writeStdin` approval
-  request, if one still comes, shows the card.
+  request, if one still comes, shows the card, which can only be denied because the text is not in the request.
 - Not read: hooks in a project's own settings, hooks that are not commands, and `updatedInput`.
 
 ### Rule files
