@@ -101,7 +101,7 @@ FEAT.outbox = (() => {
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   function add(name, { text, typed, chips, prompts }) {
     track(name, text);
-    const pm = { uid: newId(), text, typed, chips, prompts, ts: Date.now(), tries: 0, lost: 0, before: roomOf(name).receipts.filter(r => r.text === keyOf(text)) };
+    const pm = { uid: newId(), text, typed, chips, prompts, ts: Date.now(), tries: 0, lost: 0, sid: liveOf(name)?.sessionId, before: roomOf(name).receipts.filter(r => r.text === keyOf(text)) };
     PENDING[name] = [...list(name), pm];
     return pm;
   }
@@ -113,7 +113,8 @@ FEAT.outbox = (() => {
     track(name);
     const live = liveOf(name), seen = HL.name === name ? HL.seen : null;
     for (const pm of list(name).filter(x => x.sent)) {
-      const shows = pm.receipt.turn || (pm.receipt.inbox || '').includes('@') || (pm.id && seen?.has(pm.id));
+      const cleared = pm.text.trim() === '/clear' && pm.sid && live?.sessionId && live.sessionId !== pm.sid;
+      const shows = cleared || pm.receipt.turn || (pm.receipt.inbox || '').includes('@') || (pm.id && seen?.has(pm.id));
       if (shows || Date.now() - pm.sentAt > (pm.id && live ? 300000 : 60000)) drop(name, pm);
     }
     for (const pm of list(name).filter(x => x.lost)) {

@@ -192,6 +192,22 @@ test('an answered message stays until the chat shows it', async () => {
   assert.strictEqual(b.list().length, 0);
 });
 
+test('a sent /clear is done once the chat has a new conversation, another message still waits to be shown', async () => {
+  const b = browser();
+  b.live.sessionId = 'one';
+  const clear = b.start('/clear');
+  clear.call.answer(200, { ok: true, id: 'm-1' });
+  await clear.done;
+  b.box.settle(A, []);
+  assert.deepStrictEqual([...b.box.shown(A)], [clear.pm]);
+  const next = b.start('hello');
+  next.call.answer(200, { ok: true, id: 'm-2' });
+  await next.done;
+  b.live.sessionId = 'two';
+  b.box.settle(A, []);
+  assert.deepStrictEqual([...b.box.shown(A)], [next.pm]);
+});
+
 test('a clock that is minutes off still finds the message', async () => {
   for (const ahead of [-600000, 600000]) {
     const b = browser({ ahead }), first = b.start('one');
