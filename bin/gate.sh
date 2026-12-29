@@ -23,13 +23,14 @@ if (cd "$REPO" && node --test test/*.test.js > /tmp/gate-$$.unit 2>&1); then ok 
 echo "== boot isolated copy on 127.0.0.1:$PORT"
 TMP="$(mktemp -d /tmp/bd-gate-XXXX)"
 (cd "$REPO" && tar --exclude=./state --exclude=./state-backups --exclude=./.git --exclude=./whisper/.venv -cf - .) | (cd "$TMP" && tar -xf -)
-mkdir -p "$TMP/state" && printf '{"port": %s, "autoExpose": false}\n' "$PORT" > "$TMP/state/settings.json"
-cp "$REPO/state/claude-sessions.json" "$TMP/state/" 2>/dev/null   # read-only copy: lets /api/subagents resolve the live sessions' transcripts
+mkdir -p "$TMP/state" "$TMP/tmux" && chmod 700 "$TMP/tmux" && printf '{"port": %s, "autoExpose": false}\n' "$PORT" > "$TMP/state/settings.json"
 node -e 'const fs=require("fs"),f=process.argv[1],s=(()=>{try{return JSON.parse(fs.readFileSync(f,"utf8"))}catch{return {}}})();const r=(tmux,n,specialist)=>({tmux,account:"personal",sessionId:"00000000-0000-4000-8000-00000000000"+n,cwd:process.argv[2],transcriptPath:null,state:"idle",since:Date.now(),firstSeen:Date.now(),mode:"chat",specialist});s["claude-spec-gate-bot"]=r("claude-spec-gate-bot",1,"gate-bot");s["claude-chat-gate-plain"]=r("claude-chat-gate-plain",2,null);s["claude-spec-gate-writer"]=r("claude-spec-gate-writer",3,"gate-writer");s["claude-spec-gate-lost"]=r("claude-spec-gate-lost",4,null);fs.writeFileSync(f,JSON.stringify(s))' "$TMP/state/claude-sessions.json" "$TMP"
 PLANS="$TMP/plans-store"; cp -r "$TMP/test/fixtures/plans/store" "$PLANS"
 SKH="$TMP/skills-home"; mkdir -p "$SKH/.claude"
-(cd "$TMP" && BD_TEST=1 BEAST_PLANS_DIR="$PLANS" BD_SPECIALISTS_DIR="$TMP/specialists" BD_SKILLS_HOME="$SKH" BD_PROVIDERS_FILE="$TMP/providers.json" FAKE_AUTH_DIR="$TMP/fake-auth" FAKE_SCAN_MS=1500 exec node server.js > "$TMP/server.log" 2>&1) & PID=$!
-cleanup() { kill "$PID" 2>/dev/null; sleep 0.3; kill -9 "$PID" 2>/dev/null; rm -rf "$TMP"; rm -f /tmp/gate-$$.*; }
+SOCK="$TMP/tmux/tmux-$(id -u)/default"; mkdir -m 700 "$TMP/tmux/tmux-$(id -u)"
+env -u TMUX -u TMUX_PANE tmux -S "$SOCK" -f /dev/null new-session -d -s claude-chat-gate-plain 'sleep 3600' 2>/dev/null
+(cd "$TMP" && unset TMUX TMUX_PANE && TMUX_TMPDIR="$TMP/tmux" BD_TEST=1 BEAST_PLANS_DIR="$PLANS" BD_SPECIALISTS_DIR="$TMP/specialists" BD_SKILLS_HOME="$SKH" BD_PROVIDERS_FILE="$TMP/providers.json" FAKE_AUTH_DIR="$TMP/fake-auth" FAKE_SCAN_MS=1500 exec node server.js > "$TMP/server.log" 2>&1) & PID=$!
+cleanup() { kill "$PID" 2>/dev/null; sleep 0.3; kill -9 "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; [ -S "$SOCK" ] && env -u TMUX tmux -S "$SOCK" kill-server 2>/dev/null; rm -rf "$TMP"; rm -f /tmp/gate-$$.*; }
 trap cleanup EXIT
 B="http://127.0.0.1:$PORT"
 for _ in $(seq 1 120); do curl -sf -m 2 "$B/api/version" >/dev/null 2>&1 && break; kill -0 $PID 2>/dev/null || break; sleep 0.5; done

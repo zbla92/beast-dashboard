@@ -27,15 +27,17 @@ test.before(async () => {
   const app = path.join(tmp, 'app'), home = path.join(tmp, 'home'), stray = path.join(tmp, 'stray.js');
   fs.cpSync(ROOT, app, { recursive: true, filter: src => !SKIP.has(path.basename(src)) || src === ROOT });
   port = await freePort();
-  for (const d of [path.join(home, 'dev'), path.join(app, 'state')]) fs.mkdirSync(d, { recursive: true });
+  for (const d of [path.join(home, 'dev'), path.join(app, 'state'), path.join(tmp, 'tmux')]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   fs.writeFileSync(path.join(app, 'state', 'settings.json'), JSON.stringify({ port, autoExpose: false, devRoot: path.join(home, 'dev') }));
   fs.writeFileSync(stray, "process.on('SIGUSR2', () => { Promise.reject(new Error('stray promise')); setTimeout(() => { throw new Error('stray timer'); }, 0); });\n");
-  boot = () => spawn('node', ['-r', stray, 'server.js'], { cwd: app, env: { ...process.env, BD_TEST: '1', HOME: home }, stdio: ['ignore', 'ignore', 'pipe'] });
+  const env = { ...process.env, BD_TEST: '1', HOME: home, TMUX_TMPDIR: path.join(tmp, 'tmux') };
+  for (const k of ['TMUX', 'TMUX_PANE']) delete env[k];
+  boot = () => spawn('node', ['-r', stray, 'server.js'], { cwd: app, env, stdio: ['ignore', 'ignore', 'pipe'] });
   proc = boot();
   proc.stderr.on('data', d => { log += d; });
   for (let i = 0; i < 120; i++) { if (await raw('/api/version').then(c => c === 200, () => false)) break; await new Promise(r => setTimeout(r, 250)); }
 });
-test.after(() => { if (proc) proc.kill('SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true }); });
+test.after(async () => { if (proc && proc.exitCode === null) await new Promise(r => { proc.once('exit', r); proc.kill('SIGKILL'); }); fs.rmSync(tmp, { recursive: true, force: true }); });
 
 for (const target of ['//', 'http://[', '//evil.example:99999/']) {
   test(`GET ${target} answers 400 and the server keeps running`, async () => {
