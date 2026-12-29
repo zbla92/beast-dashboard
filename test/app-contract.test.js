@@ -338,7 +338,7 @@ async function walkThrough() {
   await call('GET transcript-tool', { query: { session: old, id: 'toolu_nobody' }, status: 404 });
 
   const hook = (event, extra) => own('hook', { hook_event_name: event, session_id: uuid(2), cwd: shop, transcript_path: page.file, ...extra }, { 'x-tmux-session': old, 'x-ts': String(Date.now()) });
-  await own('claude-label', { session: old, label: 'My chat' });
+  await call('POST claude-label', { body: { session: old, label: 'My chat' } });
   await hook('UserPromptSubmit', { prompt: 'Do some work' });
   await hook('Stop', { last_assistant_message: 'All done' });
   await until('the end of a turn', () => chat(old)?.lastMessage === 'All done');
@@ -367,6 +367,8 @@ async function walkThrough() {
   let turns = 0;
   const end = () => live.next('result', ++turns);
   await say('slow'); await end();
+  await call('POST claude-model', { body: { session: main, model: 'opus' } });
+  await call('POST claude-model', { body: { session: main, effort: 'high' } });
   await say('perm');
   const { req } = await live.next('pending');
   await until('the permission in the state', () => chat(main)?.ask?.rid === req.rid);
@@ -378,7 +380,7 @@ async function walkThrough() {
   const { req: question } = await live.next('pending', 2);
   await until('the question in the state', () => chat(main)?.ask?.rid === question.rid);
   await call('GET state');
-  await call('POST hl-answer', { body: { session: main, rid: question.rid, decision: 'allow', answers: { 'Which color?': 'Red' } } });
+  await call('POST hl-answer', { body: { session: main, since: question.at, rid: question.rid, decision: 'allow', answers: { 'Which color?': 'Red' } } });
   await end();
   replies['no such request'] = (await call('POST hl-answer', { body: { session: main, rid: question.rid, decision: 'deny', message: 'No' }, status: 409 })).error;
 
@@ -448,6 +450,7 @@ async function walkThrough() {
   const dead = call('POST send', { body: { session: quietChat, text: 'hang up' }, status: 400 });
   await quietLive.next('gone');
   await dead;
+  await call('POST stop', { body: { session: main } });
   await open('GET hl-live/:session', { session: quietChat }).then(s => s.next('snapshot'));
 }
 
