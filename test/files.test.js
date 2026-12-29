@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const http = require('node:http');
+const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
@@ -151,6 +152,28 @@ test('paths are capped and say so', async t => {
   for (let i = 0; i <= 20000; i++) fs.writeFileSync(path.join(many, 'f' + i), '');
   const r = await files.paths(root);
   assert.strictEqual(r.paths.length, 20000); assert.strictEqual(r.truncated, true); assert.strictEqual(r.git, false);
+});
+
+test('stream: a file that grows while it is sent keeps to the announced size, one that shrinks ends the connection, an empty one is fine', async t => {
+  const { root } = tmp(t);
+  const pic = path.join(root, 'sub', 'shot.png');
+  const next = { change: () => {} };
+  await withServer((req, res) => { files.stream(root, req.url.slice(1), res, true, req.headers); next.change(); }, async url => {
+    const raw = () => new Promise((resolve, reject) => {
+      const chunks = [], socket = net.connect(new URL(url).port, '127.0.0.1', () => socket.write('GET /sub/shot.png HTTP/1.1\r\nhost: x\r\n\r\n'));
+      socket.setTimeout(500, () => { socket.destroy(); resolve({ body: Buffer.concat(chunks).toString().split('\r\n\r\n')[1], closed: false }); });
+      socket.on('data', c => chunks.push(c)).on('error', reject).on('end', () => resolve({ body: Buffer.concat(chunks).toString().split('\r\n\r\n')[1], closed: true }));
+    });
+    write(pic, 'first');
+    next.change = () => fs.appendFileSync(pic, ' and more');
+    assert.deepStrictEqual(await raw(), { body: 'first', closed: false });
+    write(pic, 'first');
+    next.change = () => fs.truncateSync(pic, 2);
+    assert.strictEqual((await raw()).closed, true);
+    write(pic, '');
+    next.change = () => {};
+    assert.deepStrictEqual(await raw(), { body: '', closed: false });
+  });
 });
 
 test('stream: an inline picture is sent again only after it changed, other files are never kept', async t => {
