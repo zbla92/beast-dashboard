@@ -9,13 +9,19 @@ work, Xcode.
 
 ## Turn it on
 
-1. On the Mac: **System Settings → General → Sharing → Remote Login**.
-2. In the dashboard: **Settings → Connection → Connect a Mac**. Type `user@host`, the user name on the Mac and its
-   Tailscale or network name, and press **Connect**.
-3. If the Mac does not know this machine yet, the screen shows one line. Paste it into Terminal on the Mac, press Enter,
-   then press **Connect** again.
+Wake the Mac, then press **Settings → Connection → Connect a Mac → Start the agent**. A new chat opens and the agent does
+the rest:
 
-The screen then says whether git, Xcode and a logged-in user are there, and how to fix what is missing. Without git the
+1. It finds the Mac on Tailscale or on the local network. You type no address.
+2. It signs in. If the Mac does not know this machine yet, you get one line to paste into Terminal on the Mac. The line
+   also copies your user name there, so you only paste it back into the chat. If the Mac does not answer, the agent tells
+   you where to turn on **Remote Login**.
+3. It checks git, Xcode, the logged-in user and the sleep settings, and says what is ready, what is missing and how to
+   fix it.
+
+Only the chat started with that button can connect a Mac; any other chat is refused. After a restart of the dashboard
+the button has to be pressed again. **Test** in the same place repeats the check later, and offers the agent when
+something is wrong. Without git the
 Mac is not connected. Without Xcode or a logged-in user it is, with less it can do.
 
 The line you paste holds the public half of this machine's ssh key. If the machine had no key, one is made in `~/.ssh`.

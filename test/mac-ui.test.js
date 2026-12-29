@@ -14,16 +14,16 @@ const settle = async () => { for (let i = 0; i < 20; i++) await null; };
 const CHECKS = [{ id: 'ssh', ok: true, label: 'Connection', text: 'signed in as me' }, { id: 'xcode', ok: false, label: 'Xcode', text: 'Install Xcode' }];
 
 const boot = (answers = {}, yes = true) => {
-  const calls = [], shown = [], copied = [], asked = [];
+  const calls = [], shown = [], opened = [], closed = [], drafts = [], asked = [];
   const el = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat().filter(k => k != null), value: attrs?.value || '', disabled: false, focus() {}, remove() { shown.splice(shown.indexOf(this), 1); },
     get isConnected() { return shown.includes(this); }, replaceChildren(...els) { this.kids = els; } });
   const ctx = {
-    FEAT: { preview: { copyText: async t => { copied.push(t); return true; } } }, h: el, ico: () => null, toast() {}, confirm: m => { asked.push(m); return yes; },
+    FEAT: {}, savedAcct: () => 'work', $: () => ({ classList: { add: c => closed.push(c) } }), saveDraft: (...a) => drafts.push(a), openTerm: name => opened.push(name), h: el, ico: () => null, toast() {}, confirm: m => { asked.push(m); return yes; },
     document: { body: { append: n => shown.push(n) }, addEventListener() {}, removeEventListener() {} },
     api: async (ep, body) => { calls.push(body === undefined ? [ep] : [ep, JSON.parse(JSON.stringify(body))]); const a = answers[ep]; if (a instanceof Error) throw a; return a || {}; },
   };
   vm.runInNewContext(src, ctx);
-  return { mac: ctx.FEAT.mac, calls, shown, copied, asked, answers, slot: () => el('div') };
+  return { mac: ctx.FEAT.mac, calls, shown, opened, closed, drafts, asked, answers, slot: () => el('div') };
 };
 const row = (label, hint, control) => ({ tag: 'row', attrs: {}, kids: [label, ' ', hint, control] });
 const button = (nodes, label) => nodes.flatMap(n => findAll(n, k => k.tag === 'button' && textOf(k) === label))[0];
@@ -37,35 +37,43 @@ test('the offer after an update shows only on a machine that is not a Mac and ha
   }
 });
 
-test('the offer opens the same screen as Settings, and goes away once a Mac is connected', async () => {
-  const p = boot({ mac: { available: true, host: '' }, 'mac/connect': { ok: true, name: 'My Mac', checks: CHECKS } }), slot = p.slot();
+test('the offer explains what the agent does, and one press starts it in a new chat', async () => {
+  const p = boot({ mac: { available: true, host: '' }, 'mac/ask': { ok: true, name: 'claude-chat-1', sent: true, prompt: 'go' } }), slot = p.slot();
   await p.mac.offer(slot);
   await press(button([slot], 'Connect a Mac'));
   assert.ok(p.mac.panelOpen());
-  const [input] = findAll(p.shown[0], n => n.tag === 'input'), [form] = findAll(p.shown[0], n => n.tag === 'form');
-  input.value = ' me@mac ';
-  p.answers.mac = { available: true, host: 'me@mac' };
-  form.attrs.onsubmit({ preventDefault() {} }); form.attrs.onsubmit({ preventDefault() {} }); await settle();
-  assert.deepStrictEqual(p.calls.filter(c => c[0] === 'mac/connect'), [['mac/connect', { host: 'me@mac' }]], 'a double press asks once');
-  assert.ok(textOf(p.shown[0]).includes('My Mac is connected') && textOf(p.shown[0]).includes('Install Xcode'));
-  assert.strictEqual(button([slot], 'Connect a Mac'), undefined);
-  await press(button(p.shown, 'Done'));
-  assert.ok(!p.mac.panelOpen());
+  assert.strictEqual(findAll(p.shown[0], n => n.tag === 'input').length, 0);
+  assert.match(textOf(p.shown[0]), /finds your Mac.*signs in.*checks what is there.*tells you if everything is set up/);
+  const go = button(p.shown, 'Start the agent');
+  go.attrs.onclick(); go.attrs.onclick(); await settle();
+  assert.deepStrictEqual(p.calls.filter(c => c[0] === 'mac/ask'), [['mac/ask', { account: 'work' }]], 'a double press starts one');
+  assert.deepStrictEqual([p.opened, p.closed, p.drafts, p.mac.panelOpen()], [['claude-chat-1'], ['hidden'], [], false]);
 });
 
-test('a Mac that does not know this machine shows the command to paste, and an error can be tried again', async () => {
-  const p = boot({ mac: { available: true, host: '' }, 'mac/connect': { ok: false, state: 'key', error: 'It does not know this machine yet.', command: 'echo key' } });
+test('a chat that did not get the message keeps it as a draft, and a failed start can be tried again', async () => {
+  const p = boot({ mac: { available: true, host: '' }, 'mac/ask': new Error('no login') });
   const rows = p.mac.rows(row); await settle();
   await press(button(rows, 'Connect'));
-  const [form] = findAll(p.shown[0], n => n.tag === 'form');
-  const submit = async () => { form.attrs.onsubmit({ preventDefault() {} }); await settle(); };
-  await submit();
-  await press(button(p.shown, 'Copy'));
-  assert.deepStrictEqual(p.copied, ['echo key']);
-  p.answers['mac/connect'] = new Error('down');
-  await submit();
-  assert.ok(textOf(p.shown[0]).includes('down'));
-  assert.strictEqual(button(p.shown, 'Connect').disabled, false);
+  await press(button(p.shown, 'Start the agent'));
+  assert.ok(textOf(p.shown[0]).includes('no login'));
+  p.answers['mac/ask'] = { ok: true, name: 'claude-chat-1', sent: false, prompt: 'go' };
+  await press(button(p.shown, 'Start the agent'));
+  assert.deepStrictEqual([p.opened, p.drafts], [['claude-chat-1'], [['claude-chat-1', 'go']]]);
+});
+
+test('Test shows the checks, and offers the agent when something is missing', async () => {
+  const p = boot({ mac: { available: true, host: 'me@mac' }, 'mac/connect': { ok: true, name: 'My Mac', checks: CHECKS } });
+  const rows = p.mac.rows(row); await settle();
+  await press(button(rows, 'Test'));
+  assert.deepStrictEqual(p.calls.filter(c => c[0] === 'mac/connect'), [['mac/connect', { host: 'me@mac' }]]);
+  assert.ok(textOf(p.shown[0]).includes('My Mac is connected') && textOf(p.shown[0]).includes('Install Xcode'));
+  assert.ok(button(p.shown, 'Let an agent fix it'));
+  p.shown[0].attrs.onclick({ target: p.shown[0] });
+  p.answers['mac/connect'] = { ok: true, name: 'My Mac', checks: CHECKS.slice(0, 1) };
+  await press(button(rows, 'Test'));
+  assert.strictEqual(button(p.shown, 'Let an agent fix it'), undefined);
+  await press(button(p.shown, 'Done'));
+  assert.ok(!p.mac.panelOpen());
 });
 
 test('Settings shows the connected Mac; Disconnect asks first', async () => {

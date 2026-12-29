@@ -7,7 +7,7 @@ const { spawn, execFileSync } = require('child_process');
 const settings = require('../lib/settings');
 const { copyDir, push, pull, sshArgs, status, unreachable } = require('../lib/macsync');
 const { deletesOutside } = require('../lib/macdelete');
-const { dashPort } = require('./bd-ask');
+const { dashPort, call } = require('./bd-ask');
 const { ask } = require('./bd-secret');
 
 const USAGE = `usage: bd-mac run [--gui] [--no-sync] [--note "<why>"] -- <command> [<arg>...]
@@ -15,6 +15,7 @@ const USAGE = `usage: bd-mac run [--gui] [--no-sync] [--note "<why>"] -- <comman
        bd-mac shot [<file>]
        bd-mac get <path on the Mac> [<to>]
        bd-mac wait | status
+       bd-mac connect [<user@host>]
 
 Runs a command on the connected Mac, in a copy of this git working tree. Your files, git and this chat stay here.
 
@@ -34,13 +35,15 @@ shot    save a screenshot of the booted simulator here and print its path
 get     copy a file or folder from the Mac here (a relative path starts in the copy) and print its path
 wait    return when the Mac answers again; run it in the background
 status  say whether the Mac answers and where the copy of this working tree is
+connect sign in to a Mac, say what is ready and what is missing on it, and make it the connected Mac; only for the chat
+        the user started with Settings → Connection → Connect a Mac
 
 Exit codes: the command's own, or with a line on stderr that starts with "bd-mac:"
   1 failed, 2 usage, 90 no Mac connected, 91 the Mac is asleep or offline, 92 the copy on the Mac was edited (bd-mac pull),
   93 declined or no answer`;
 
 const BOOT = `/usr/bin/perl -MMIME::Base64 -e '@ARGV=split(/\\0/,decode_base64(shift),-1);eval $ARGV[0];die $@ if $@' `;
-const BEAT_MS = 10000, STOP_MS = 5000, RETRY_MS = 10000, SHOW = 20;
+const BEAT_MS = 10000, STOP_MS = 5000, RETRY_MS = 10000, CONNECT_MS = 90000, SHOW = 20;
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 
 const say = s => process.stderr.write(`bd-mac: ${s}\n`);
@@ -190,7 +193,17 @@ async function tell(mac) {
   return 0;
 }
 
-const COMMANDS = { run: [run, Infinity], pull: [bringBack, 0], shot: [shot, 1], get: [get, 2, 1], wait: [waitFor, 0], status: [tell, 0] };
+async function connect(mac, [host = mac.host]) {
+  const { body: r } = await call(dashPort(process.env), 'POST', '/api/mac/connect', { host }, CONNECT_MS);
+  for (const c of r.checks || []) process.stdout.write(`${c.ok ? 'ready  ' : 'missing'}  ${c.label}: ${c.text}\n`);
+  if (r.ok) { process.stdout.write(`${r.name} is connected\n`); return 0; }
+  say(r.error || 'not connected: git is needed on the Mac');
+  if (r.detail) say(r.detail);
+  if (r.command) process.stdout.write(`Paste this line in Terminal on the Mac. It lets this machine in and copies the user name there:\n${r.command} && id -un | pbcopy\n`);
+  return 1;
+}
+
+const COMMANDS = { run: [run, Infinity], pull: [bringBack, 0], shot: [shot, 1], get: [get, 2, 1], wait: [waitFor, 0], status: [tell, 0], connect: [connect, 1] };
 
 async function main([name, ...argv]) {
   if (name === '-h' || name === '--help' || (argv.length === 1 && ['-h', '--help'].includes(argv[0]))) { process.stdout.write(`${USAGE}\n`); return 0; }
@@ -198,7 +211,7 @@ async function main([name, ...argv]) {
   if (!fn || argv.length > max || argv.length < min) { process.stderr.write(`${USAGE}\n`); return 2; }
   if (name === 'run') try { parse(argv); } catch (e) { say(e.message); process.stderr.write(`${USAGE}\n`); return 2; }
   const mac = { ...settings.DEFAULTS.mac, ...settings.get().mac };
-  if (!mac.host) { say('no Mac is connected; the user connects one in the dashboard, in Settings'); return 90; }
+  if (!mac.host && !(name === 'connect' && argv.length)) { say('no Mac is connected; the user connects one in the dashboard, in Settings'); return 90; }
   return fn(mac, argv);
 }
 

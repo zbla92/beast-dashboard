@@ -35,5 +35,5 @@ jobs:
               print "• $line\n";
             }')
           jq -n --arg version "${TAG#v}" --arg notes "$notes" \
-            '{text: "*Beast Code \($version) is out*\n\($notes)", unfurl_links: false, unfurl_media: false}' |
+            '{text: "🖥️ *Beast Code \($version) is out*\n\($notes)", unfurl_links: false, unfurl_media: false}' |
             curl -fsS --retry 3 -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK_URL"

@@ -330,7 +330,10 @@ const setupScan = require('./lib/setupscan').createScan({
   status: () => ({ ...setup.status(), mac: !!(settings.get().mac || {}).host }),
   onChange: () => pushState(false),
 });
-const macSetup = require('./lib/macsetup').createMacSetup({ settings, save: mac => { settings.update({ mac }); pushState(true); } });
+const macSetup = require('./lib/macsetup').createMacSetup({
+  settings, save: mac => { settings.update({ mac }); pushState(true); },
+  peers: async () => (await expose.tailscaleInfo()).peers, startChat: (account, prompt) => headless.startChat(settings.get().devRoot, account, prompt),
+});
 const setup = require('./lib/setup').createSetup({
   home: SETUP_HOME,
   settings: () => (TEST ? { ...settings.get(), accounts: [] } : settings.get()),
@@ -1490,9 +1493,11 @@ async function api(req, res, url, device) {
   if (m === 'GET' && parts[0] === 'version') return json(res, 200, { v: uiVersion(), deviceCache: deviceCache(), api: API, apiMin: API_MIN });
   if (parts[0] === 'pair') return pairApi(req, res, parts, device);
   if (m === 'GET' && parts[0] === 'mac' && !parts[1]) return json(res, 200, macSetup.info());
-  if (m === 'POST' && parts[0] === 'mac' && ['connect', 'disconnect'].includes(parts[1])) {
+  if (m === 'POST' && parts[0] === 'mac' && ['connect', 'disconnect', 'ask'].includes(parts[1])) {
     const b = await readBody(req);
-    if (await secrets.fromChat(req)) return json(res, 403, { error: IN_DASHBOARD });
+    const asked = parts[1] === 'connect' && macSetup.mayConnect((await secrets.caller(req))?.session);
+    if (!asked && await secrets.fromChat(req)) return json(res, 403, { error: parts[1] === 'connect' ? 'only the chat that the user starts with Settings → Connection → Connect a Mac can do this' : IN_DASHBOARD });
+    if (parts[1] === 'ask') { const r = await macSetup.ask(b?.account); setTimeout(tick, 300); setTimeout(tick, 2500); return json(res, r.ok ? 200 : 500, r); }
     return json(res, 200, parts[1] === 'connect' ? await macSetup.connect(b?.host) : macSetup.disconnect());
   }
   // speech-to-text: the recorded audio goes straight through to the local Whisper service (beast-whisper, GPU).
