@@ -1,5 +1,21 @@
 # What's new
 
+## 4.22.0
+
+- **A message you send is never lost and never sent twice.** When the connection drops while you press send, the message
+  stays in the chat as **Not confirmed** until the chat shows it. **Send again** is safe to press: a message that did
+  arrive is not taken a second time. A chat that was already running learns this after its next restart.
+- **Permission and plan cards show the whole request.** You see the full command or change, with hidden characters
+  written out, and **Allow** works only once all of it is there. The card says when a file would be created, deleted or
+  moved. With **Deny** or **Keep planning** you can add a note, which Claude or Codex gets right after the refusal.
+- **Chats come back after a crash without a restart.** When all chats stop at once while the dashboard is running, they
+  come back by themselves, if **Settings → Sessions → Bring chats back after a reboot** is on.
+- **Texts written while working are dimmed once the answer is in,** so the answer stands out.
+- **The web page and the phone app stay in step.** A new list shows what each of them has and what is still missing
+  ([Web and phone app](web-and-app.md)).
+- **Faster first start with a long history.** Reading old usage takes about a third of the processor time it did.
+- **A new install without Node gets Node 26 LTS.** An existing install keeps its Node.
+
 ## 4.21.1
 
 - **Connect a Mac says how to keep the Mac awake.** A sleeping Mac does not answer, so a chat cannot build on it. To use

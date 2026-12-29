@@ -35,7 +35,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Tables: copy as an image | yes | no | not built yet |
 | Images and video | yes | yes | |
 | Thinking | partly: says it is thinking | partly: says it is working | the transcript stores thinking without its text |
-| Dim texts written while working, once the answer is in | yes | no | not built yet |
+| Dim texts written while working, once the answer is in | yes | yes | |
 | Older messages load on scroll, jump to the latest | yes | yes | |
 | Your question stays pinned over a long answer | yes | no | not built yet |
 | Find in chat | yes | yes | |

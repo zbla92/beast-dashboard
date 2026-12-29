@@ -245,7 +245,7 @@ test('push.notify reaches iPhones without web subscriptions, and a failing APNs 
   const dir = tmpDir(t);
   fs.cpSync(path.join(__dirname, '..', 'lib'), path.join(dir, 'lib'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'public'));
-  fs.copyFileSync(path.join(__dirname, '..', 'public', 'key-shapes.js'), path.join(dir, 'public', 'key-shapes.js'));
+  for (const f of ['key-shapes.js', 'shared-chat.js']) fs.copyFileSync(path.join(__dirname, '..', 'public', f), path.join(dir, 'public', f));
   const push = require(path.join(dir, 'lib', 'push.js')), apns = require(path.join(dir, 'lib', 'apns.js')), seen = [];
   t.mock.method(console, 'error', () => {});
   assert.deepStrictEqual(await push.notify(DATA), { sent: 0 });
@@ -337,7 +337,7 @@ test('web and app devices are listed without endpoints, and only a delivered web
   const dir = tmpDir(t);
   fs.cpSync(path.join(__dirname, '..', 'lib'), path.join(dir, 'lib'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'public'));
-  fs.copyFileSync(path.join(__dirname, '..', 'public', 'key-shapes.js'), path.join(dir, 'public', 'key-shapes.js'));
+  for (const f of ['key-shapes.js', 'shared-chat.js']) fs.copyFileSync(path.join(__dirname, '..', 'public', f), path.join(dir, 'public', f));
   const push = require(path.join(dir, 'lib', 'push.js'));
   const keys = () => ({ p256dh: crypto.createECDH('prime256v1').generateKeys('base64url'), auth: crypto.randomBytes(16).toString('base64url') });
   const good = { endpoint: 'https://fcm.googleapis.com/good-secret', keys: keys() }, bad = { endpoint: 'https://fcm.googleapis.com/bad-secret', keys: keys() };
