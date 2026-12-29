@@ -3,6 +3,7 @@
 const net = require('net');
 const fs = require('fs');
 const path = require('path');
+try { fs.writeFileSync('/proc/self/comm', 'beast-chat'); } catch {}
 const { randomUUID } = require('crypto');
 const providers = require('../lib/providers');
 const taken = require('../lib/msgid').createTaken();

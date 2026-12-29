@@ -3,6 +3,7 @@
 const net = require('net');
 const fs = require('fs');
 const path = require('path');
+try { fs.writeFileSync('/proc/self/comm', 'beast-chat'); } catch {}
 const { spawn } = require('child_process');
 const { randomUUID } = require('crypto');
 const { describeTool } = require('../lib/tooldesc');

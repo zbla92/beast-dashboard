@@ -10,6 +10,8 @@
   moved. With **Deny** or **Keep planning** you can add a note, which Claude or Codex gets right after the refusal.
 - **Chats come back after a crash without a restart.** When all chats stop at once while the dashboard is running, they
   come back by themselves, if **Settings → Sessions → Bring chats back after a reboot** is on.
+- **Stopping `node` by name no longer stops the dashboard and the chats.** On Linux they now run under their own names,
+  `beast-dash` and `beast-chat`. A chat that was already running gets its name after its next restart.
 - **Only the answer stays when Claude is done.** Short texts written while working and the steps fold into one line above
   it, such as *Worked for 2m 14s · 12 steps*. Click it to see them. Longer texts stay.
 - **A calmer plan panel.** The title of the plan leads, the last check has its own line, and a finished plan asks once, at

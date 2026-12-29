@@ -3,6 +3,7 @@ const http = require('http');
 const zlib = require('zlib');
 const fs = require('fs');
 const path = require('path');
+try { fs.writeFileSync('/proc/self/comm', 'beast-dash'); } catch {}
 const { spawn } = require('child_process');
 const { run, readBody, corrupted, readJson, writeJson, lockDir, flushCaches, dayWindow, readSmall, STATE, ROOT, HOME } = require('./lib/util');
 const { gitRead } = require('./lib/gitread');

@@ -72,6 +72,12 @@ test('a send with an id the runner already took is answered the same and not wri
   assert.strictEqual((await send('hi', 'one')).repeat, true);
 });
 
+test('a chat does not run under the name node, so stopping node by name leaves it alone', { skip: process.platform !== 'linux' }, async t => {
+  const r = runner(t); await client(t, r.sock);
+  assert.strictEqual(fs.readFileSync(`/proc/${r.p.pid}/comm`, 'utf8').trim(), 'beast-chat');
+  assert.match(fs.readFileSync(`/proc/${r.p.pid}/cmdline`, 'utf8'), /headless-runner\.js/);
+});
+
 test('hello, send and streamed deltas; child started with clean env and --session-id', async t => {
   const r = runner(t); const k = await client(t, r.sock);
   k.c.write('{"op":"hello"}\n');
