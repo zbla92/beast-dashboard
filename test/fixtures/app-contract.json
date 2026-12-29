@@ -146,9 +146,14 @@
       "mode?": "string",
       "unseen?": "boolean",
       "ctx?": "Ctx|null",
+      "status?": "ChatStatus",
+      "waitingOn?": "WaitingOn",
       "sessionId": "string|null",
       "ask?": "Ask|null"
     },
+    "ChatStatus": { "key": "string", "since": "number|null", "agents": "number", "commands": "number" },
+    "WaitingOn": { "agents": "Waiting[]", "shells": "Waiting[]" },
+    "Waiting": { "description": "string" },
     "Ctx": { "used": "number", "window": "number", "compactAt?": "number|null" },
     "Ask": {
       "rid": "string",
@@ -372,6 +377,9 @@
     "FileContent": { "binary": "boolean", "truncated": "boolean", "text": "string|null" }
   },
   "unseen": {
+    "WaitingOn.agents[]": "the chat of the test leaves no agent running",
+    "Waiting.description": "the chat of the test leaves nothing running",
+    "WaitingOn.shells[]": "the chat of the test leaves no command running",
     "Cpu.temp": "depends on a sensor of the machine that runs the test",
     "Stats.battery": "depends on the machine that runs the test having a battery",
     "GET events ping": "comes every 20 seconds, longer than the test runs",
