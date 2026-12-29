@@ -27,7 +27,6 @@
 @media (max-width: 900px) {
   :root { --code-fill: rgba(9,10,12,.88); }
   .top { background: rgba(18,20,23,.84); }
-  .tabbar { background: rgba(22,24,28,.86); }
   #view-home { gap: 10px; padding-top: 12px; }
 }
 

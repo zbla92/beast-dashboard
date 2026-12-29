@@ -22,7 +22,7 @@
   --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, 'SF Mono', Menlo, 'JetBrains Mono', monospace;
   --r-sm: 7px; --r: 10px; --r-lg: 14px; --r-xl: 16px; --r-2xl: 20px; --r-pill: 999px;
-  --sheet: rgba(11,12,16,.7); --glass-1: rgba(16,17,21,.62); --glass-2: rgba(16,17,21,.7); --glass-3: rgba(22,23,28,.86); --glass-solid: #15161a;
+  --glass-1: rgba(16,17,21,.62); --glass-2: rgba(16,17,21,.7); --glass-3: rgba(22,23,28,.86); --glass-solid: #15161a;
   --blur-1: blur(24px); --blur-2: blur(32px); --blur-3: blur(44px);
   --edge: rgba(255,255,255,.085); --edge-soft: rgba(255,255,255,.055);
   --hl: inset 0 1px 0 var(--edge); --hl-soft: inset 0 1px 0 var(--edge-soft);

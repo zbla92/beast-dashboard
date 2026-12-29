@@ -413,6 +413,20 @@ test('a chat that gets shorter or taller keeps its bottom edge where it was', ()
   assert.strictEqual(sc.scrollTop, 2000);
 });
 
+test('a composer that grows over the chat pushes what you were reading up by as much, and keeps a followed chat at its end', () => {
+  const t = bootSelection();
+  let tall = 100;
+  const set = {}, el = cls => ({ offsetHeight: 40, matches: s => s.includes(cls) });
+  const box = { matches: s => s === '.chatpane', style: { setProperty: (k, v) => { set[k] = v; } }, children: [el('.act-strip'), el('.qpin'), { matches: s => s.includes('.cbox2'), get offsetHeight() { return tall; } }] };
+  const sc = { scrollHeight: 2000, clientHeight: 600, scrollTop: 900, _follow: false, parentElement: box };
+  t.keepBottom(sc);
+  assert.deepStrictEqual([sc.scrollTop, set['--chat-foot']], [900, '140px']);
+  tall = 180; sc.scrollHeight = 2080; t.keepBottom(sc);
+  assert.deepStrictEqual([sc.scrollTop, set['--chat-foot']], [980, '220px']);
+  sc._follow = true; tall = 100; t.keepBottom(sc);
+  assert.deepStrictEqual([sc.scrollTop, set['--chat-foot']], [2080, '140px']);
+});
+
 test('opening and closing the keyboard leaves a chat you scrolled up in exactly where it was', () => {
   const t = bootSelection();
   const sc = { scrollHeight: 2110, clientHeight: 800, scrollTop: 1100, paddingTop: '110px', _follow: false };

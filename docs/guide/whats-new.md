@@ -1,5 +1,12 @@
 # What's new
 
+## Unreleased
+
+- **Glass buttons and message box, on the phone too.** The chat now scrolls behind the message box and the top buttons,
+  and shows through them blurred. The tab bar on the phone does the same with the page under it.
+- **The Earth is gone.** The background is plain dark, and messages no longer blur what is behind them, so scrolling
+  is lighter on the machine, most of all on a phone.
+
 ## 4.23.0
 
 - **Going through pictures no longer flashes.** Next and Previous used to close the whole window and open a new one. The

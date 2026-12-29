@@ -53,7 +53,7 @@
   const outOfView = scroller => {
     const sr = scroller.getBoundingClientRect();
     const inset = parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0;
-    return card => { const cr = card.getBoundingClientRect(); return !(cr.top < sr.bottom - EDGE && cr.bottom > sr.top + inset + EDGE); };
+    return card => { const cr = card.getBoundingClientRect(); return !(cr.top < sr.bottom - (scroller._foot || 0) - EDGE && cr.bottom > sr.top + inset + EDGE); };
   };
 
   function attachPill(box, scroller) {

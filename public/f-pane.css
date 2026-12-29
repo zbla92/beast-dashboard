@@ -63,6 +63,5 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .cbox2 > .cfield { background: var(--glass-solid); }
   :is(.fp2-panel, .side-panel):not(.sheet), .termframes > #term-ws.pk { background: var(--glass-solid) !important; backdrop-filter: none; -webkit-backdrop-filter: none; }
 }

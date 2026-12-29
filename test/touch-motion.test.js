@@ -72,23 +72,11 @@ test('the touch area of a copy button stays on the button, so a wide table can b
   assert.match(read('f-table.css'), /^\.mtcopy \{ position: relative;/m);
 });
 
-test('a wide screen gets a wallpaper that is already blurred, so nothing blurs the whole window', () => {
-  const glass = read('f-glass.css'), wide = glass.slice(glass.indexOf('@media (min-width: 901px) {'), glass.indexOf('@media (max-width: 1280px) and (min-width: 901px)', glass.indexOf('.maincol { position: fixed')));
-  assert.match(wide, /body::before \{[^}]*earth-soft\.jpg/);
-  assert.doesNotMatch(wide, /body::after|\.rail::before \{[^}]*backdrop-filter/);
-  assert.ok(fs.existsSync(path.join(pub, 'earth-soft.jpg')));
-});
-
 test('the working ring turns smoothly from an explicit start, around a round avatar', () => {
   const rail = read('f-railflat.css'), style = read('style.css');
   assert.match(style, /@keyframes rot \{ from \{ transform: rotate\(0deg\); \} to \{ transform: rotate\(360deg\); \} \}/);
   assert.match(rail, /\.st-working > \.rav > \.rdot \{[^}]*animation: rot [\d.]+s linear infinite/);
   assert.match(rail, /\.st-working > \.rav > \.av\.sm \{ border-radius: 50%; \}/);
-});
-
-test('a narrow screen gets the smaller wallpaper', () => {
-  assert.match(read('f-glass.css'), /@media \(max-width: 600px\) \{ body::before \{[^}]*earth-sm\.jpg/);
-  assert.ok(fs.statSync(path.join(pub, 'earth-sm.jpg')).size < fs.statSync(path.join(pub, 'earth.jpg')).size * 0.6);
 });
 
 test('a side panel moves only what is on screen, and not when the chat was switched', () => {

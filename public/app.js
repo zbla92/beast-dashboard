@@ -304,10 +304,18 @@ function followChat(sc, conv) {
   new ResizeObserver(() => keepBottom(sc)).observe(sc);
   new ResizeObserver(() => pinBottom(sc)).observe(conv);
 }
-const bottomEdge = sc => sc.scrollTop + sc.clientHeight - (parseFloat(getComputedStyle(sc).paddingTop) || 0);
-function markBottom(sc) { if (sc.clientHeight === sc._h) sc._edge = bottomEdge(sc); }
+const seenHeight = sc => sc.clientHeight && sc.clientHeight - (sc._foot || 0);
+const bottomEdge = sc => sc.scrollTop + seenHeight(sc) - (parseFloat(getComputedStyle(sc).paddingTop) || 0);
+function markBottom(sc) { if (seenHeight(sc) === sc._h) sc._edge = bottomEdge(sc); }
+function fitFoot(sc) {
+  if (!sc.clientHeight || !sc.parentElement?.matches('.chatpane')) return;
+  const foot = [...sc.parentElement.children].reduce((sum, el) => sum + (el === sc || el.matches('.qpin') ? 0 : el.offsetHeight), 0);
+  if (foot === sc._foot) return;
+  sc._foot = foot; sc.parentElement.style.setProperty('--chat-foot', foot + 'px');
+}
 function keepBottom(sc) {
-  const now = sc.clientHeight;
+  fitFoot(sc);
+  const now = seenHeight(sc);
   if (following(sc)) sc.scrollTop = sc.scrollHeight;
   else if (sc._h && now && sc._edge != null) sc.scrollTop += sc._edge - bottomEdge(sc);
   sc._h = now; sc._edge = now ? bottomEdge(sc) : null;
@@ -1729,6 +1737,7 @@ function renderConversation(box, name, t, o) {
   fillCtx(box);
   box.classList.remove('cdrop');
   if (!keptComp) { C.grow(); if (hadFocus) C.ta.focus({ preventScroll: true }); }
+  fitFoot(scroller);
   if (atBottom) scroller.scrollTop = scroller.scrollHeight;
   setTimeout(() => { pinBottom(scroller); FEAT.past.check(box); FEAT.past.measure(scroller); }, 0);
 }
