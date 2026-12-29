@@ -88,8 +88,10 @@ Beast Code can run commands on your machine, so **read [Access](docs/guide/acces
 </table>
 
 <p align="center">
-  <img src="docs/screenshots/phone-strip.png" width="100%" alt="Four phone screens: Mission Control, the list of chats, a chat and its changes">
+  <img src="docs/screenshots/phone-app.png" width="100%" alt="Four screens of the phone app: the overview, the list of chats, a permission request with Allow and Deny, and a diff">
 </p>
+
+**The phone app.** For [iPhone and Android](docs/guide/access.md#the-phone-app), open to everyone while it is in testing. The web page works on a phone too.
 
 Also in the box, all optional: [bots](docs/guide/bots.md) you teach once and ask from any chat, voice input transcribed on your own machine, push notifications, tunnels to your dev servers, and [secrets](docs/guide/secrets.md) that reach a chat without entering the conversation.
 

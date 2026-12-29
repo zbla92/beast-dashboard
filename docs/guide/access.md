@@ -112,6 +112,8 @@ overview of the machine and your plans, the list of chats and the chats themselv
 stopping, photos and files, dictation, answering permission requests and questions, side chats and starting a new chat.
 Code, analytics, bots and the dashboard's settings stay on the web page, and the app has a button that opens it.
 
+![The phone app: the overview, the list of chats, a permission request and a diff](../screenshots/phone-app.png)
+
 The app is built from its own project and is not part of this repository. It is still in testing:
 
 - **iPhone:** open <https://testflight.apple.com/join/wHmVn8dr> on the phone. It installs through TestFlight, Apple's app
