@@ -7,12 +7,12 @@ const path = require('node:path');
 const http = require('node:http');
 const zlib = require('node:zlib');
 const { spawn } = require('node:child_process');
+const { freePort } = require('./helpers');
 
 const ROOT = path.join(__dirname, '..');
 const SKIP = new Set(['.git', '.claude', 'state', 'state-backups', 'node_modules', '.venv', 'target', 'worktrees']);
 let tmp, proc, port, boot, log = '';
 
-const freePort = () => new Promise(resolve => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port: free } = s.address(); s.close(() => resolve(free)); }); });
 const raw = (target, headers = {}) => new Promise((resolve, reject) => {
   const chunks = [];
   const sock = net.connect(port, '127.0.0.1', () => sock.write([`GET ${target} HTTP/1.1`, ...Object.entries({ host: `127.0.0.1:${port}`, connection: 'close', ...headers }).map(([k, v]) => `${k}: ${v}`), '', ''].join('\r\n')));

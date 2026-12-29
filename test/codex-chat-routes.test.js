@@ -5,6 +5,7 @@ const os = require('node:os');
 const net = require('node:net');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { freePort } = require('./helpers');
 
 const ROOT = path.join(__dirname, '..');
 const SID = '11111111-2222-4333-8444-555555555555';
@@ -13,7 +14,6 @@ const ROLLS = { 'cx-old': '33333333-2222-4333-8444-555555555555', 'cx-runs': '44
 let tmp, proc, base, home, one, two, tmuxLog, failRespawn;
 const codexes = [];
 
-const freePort = () => new Promise(resolve => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 const post = async (route, body) => {
   const r = await fetch(`${base}/api/${route}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   return { status: r.status, body: await r.json().catch(() => ({})) };

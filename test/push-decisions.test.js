@@ -2,9 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
-const net = require('node:net');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { freePort } = require('./helpers');
 
 const ROOT = path.join(__dirname, '..');
 const SKIP = new Set(['.git', 'state', 'state-backups', 'node_modules', '.venv', 'target', 'worktrees']);
@@ -12,7 +12,6 @@ const CHAT = 'claude-pushtest';
 const NOTE = '<task-notification><task-id>b1</task-id></task-notification>';
 let tmp, app, proc, base, env, at;
 
-const freePort = () => new Promise(resolve => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 const until = async (what, fn) => { for (let i = 0; i < 100; i++) { const v = await fn(); if (v) return v; await new Promise(r => setTimeout(r, 100)); } throw new Error('timed out: ' + what); };
 const rows = () => { try { return fs.readFileSync(path.join(app, 'state', 'event-log.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(x => x.kind === 'push'); } catch { return []; } };
 const patch = (file, from, to) => {

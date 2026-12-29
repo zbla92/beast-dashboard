@@ -6,6 +6,7 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync, execFileSync } = require('node:child_process');
+const { freePort } = require('./helpers');
 const { writeClaim } = require('../lib/planfile');
 
 const ROOT = path.join(__dirname, '..');
@@ -115,7 +116,6 @@ test('the list only names shapes it has and says why something is not seen', () 
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (what, fn, tries = 800) => { for (let i = 0; i < tries; i++) { const v = await fn(); if (v) return v; await sleep(25); } throw new Error('timed out: ' + what); };
-const freePort = () => new Promise(resolve => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 const PLAN = (repo, status, extra = '') => `---
 topic: shop
 title: Shop search

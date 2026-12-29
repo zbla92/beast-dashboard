@@ -5,6 +5,7 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync, execFileSync } = require('node:child_process');
+const { freePort } = require('./helpers');
 const { createOnce, createTaken, valid } = require('../lib/msgid');
 const schedule = require('../lib/schedule');
 
@@ -98,7 +99,6 @@ test('a queued message with a compact before it has an id for each prompt, and a
 });
 
 const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const freePort = () => new Promise(resolve => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 
 test('the server passes a repeat on to the runner that knows it, and remembers it itself for an old runner', REAL, async t => {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-msgid-')));

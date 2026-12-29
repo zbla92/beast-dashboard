@@ -11,7 +11,7 @@ for f in "${CHANGED[@]}"; do
   name="$(basename "$f")"
   case "$f" in
     test/*.test.js) TESTS+=("$f") ;;
-    server.js|lib/*|bin/*|public/*|term/*|test/fixtures/*) mapfile -t -O "${#TESTS[@]}" TESTS < <(grep -lE "[/'\"\`]${name%.js}(\.js)?['\"\`]" test/*.test.js) ;;
+    server.js|lib/*|bin/*|public/*|term/*|test/fixtures/*|test/helpers.js) mapfile -t -O "${#TESTS[@]}" TESTS < <(grep -lE "[/'\"\`]${name%.js}(\.js)?['\"\`]" test/*.test.js) ;;
   esac
 done
 [ ${#JS[@]} = 0 ] || printf '%s\0' "${JS[@]}" | xargs -0 -P8 -n1 node --check || exit 1

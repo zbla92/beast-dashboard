@@ -6,6 +6,7 @@ const net = require('node:net');
 const path = require('node:path');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
+const { fakeTmux } = require('./helpers');
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-spec-runs-')));
 process.env.BD_TEST = '1';
@@ -21,25 +22,7 @@ const FAKE = path.join(__dirname, 'fixtures', 'fake-claude.js');
 const FAKE_ARGS = path.join(tmp, 'fake-args.jsonl');
 process.env.FAKE_ARGS = FAKE_ARGS;
 fs.mkdirSync(procs); fs.mkdirSync(bin);
-fs.writeFileSync(path.join(bin, 'tmux'), `#!/bin/sh
-D=${JSON.stringify(procs)}
-case "$1" in
-  has-session) n="\${3#=}"; [ -f "$D/$n.pid" ] && kill -0 "$(cat "$D/$n.pid")" 2>/dev/null && exit 0; exit 1 ;;
-  new-session)
-    name=""; while [ $# -gt 1 ]; do [ "$1" = "-s" ] && name="$2"; shift; done
-    cmd=$(printf '%s' "$1" | sed 's/^bash -ic /bash -c /')
-    sh -c "exec $cmd" </dev/null >"$D/$name.log" 2>&1 &
-    echo $! > "$D/$name.pid"; exit 0 ;;
-  respawn-pane)
-    name=""; while [ $# -gt 1 ]; do [ "$1" = "-t" ] && name="$2"; shift; done
-    name="\${name#=}"; name="\${name%:}"
-    [ -f "$D/$name.pid" ] && kill -9 "$(cat "$D/$name.pid")" 2>/dev/null
-    cmd=$(printf '%s' "$1" | sed 's/^bash -ic /bash -c /')
-    sh -c "exec $cmd" </dev/null >>"$D/$name.log" 2>&1 &
-    echo $! > "$D/$name.pid"; exit 0 ;;
-esac
-exit 0
-`, { mode: 0o755 });
+fakeTmux(bin, procs);
 const PATH0 = process.env.PATH; process.env.PATH = bin + ':' + PATH0;
 
 const store = require('../lib/specialists');

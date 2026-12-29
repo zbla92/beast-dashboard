@@ -3,9 +3,9 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const http = require('node:http');
-const net = require('node:net');
 const path = require('node:path');
 const { spawn, execFile } = require('node:child_process');
+const { freePort } = require('./helpers');
 const { createPairing, cookieOf } = require('../lib/pairing');
 const { ownerOf } = require('../lib/localtoken');
 
@@ -158,7 +158,6 @@ test('the cookie cannot be read by the page, and over https it is tied to this h
   assert.match(cookieOf(req(), null), /^bd_device=; Path=\/; Max-Age=0;/);
 });
 
-const freePort = () => new Promise(resolve => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 const until = async (what, fn) => { for (let i = 0; i < 100; i++) { const v = await fn(); if (v) return v; await new Promise(r => setTimeout(r, 100)); } throw new Error('timed out: ' + what); };
 
 test('a running dashboard: every route, removing a device, being locked out and getting back in', async t => {

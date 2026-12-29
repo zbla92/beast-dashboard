@@ -7,6 +7,7 @@ const path = require('node:path');
 const http = require('node:http');
 const zlib = require('node:zlib');
 const { spawn } = require('node:child_process');
+const { freePort } = require('./helpers');
 
 const ROOT = path.join(__dirname, '..');
 const SID = '11111111-2222-4333-8444-555555555555';
@@ -14,7 +15,6 @@ const CHAT = 'live-chat';
 const SKIP = new Set(['.git', '.claude', 'state', 'state-backups', 'node_modules', '.venv', 'target', 'worktrees']);
 let tmp, proc, port, runner, say;
 
-const freePort = () => new Promise(resolve => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port: free } = s.address(); s.close(() => resolve(free)); }); });
 const until = async (what, pred) => { for (let i = 0; i < 400; i++) { const v = await pred(); if (v) return v; await new Promise(r => setTimeout(r, 25)); } throw new Error('timeout: ' + what); };
 const post = (route, body) => fetch(`http://127.0.0.1:${port}/api/${route}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async r => { assert.strictEqual(r.status, 200, await r.clone().text()); return r.json(); });
 

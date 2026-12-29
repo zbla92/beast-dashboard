@@ -1,27 +1,11 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { fakeDash } = require('./helpers');
 const { main, parse, currentAccount } = require('../bin/bd-chat');
-
-function fakeDash(t, reply) {
-  const seen = [];
-  const srv = http.createServer((req, res) => {
-    const chunks = [];
-    req.on('data', c => chunks.push(c));
-    req.on('end', () => {
-      seen.push({ method: req.method, url: req.url, headers: req.headers, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) });
-      const [status, out] = reply(seen.at(-1).body);
-      res.writeHead(status, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(out));
-    });
-  });
-  t.after(() => srv.close());
-  return new Promise(resolve => srv.listen(0, '127.0.0.1', () => resolve({ port: srv.address().port, seen })));
-}
 
 function home(t, dirs) {
   const h = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-chat-home-'));

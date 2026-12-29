@@ -6,8 +6,8 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const net = require('node:net');
 const { spawn, spawnSync } = require('node:child_process');
+const { freePort } = require('./helpers');
 
 const WHISPER = path.join(__dirname, '..', 'whisper');
 const skip = spawnSync('python3', ['--version']).status === 0 ? false : 'no python3';
@@ -46,8 +46,6 @@ def get_speech_timestamps(audio, options): return [audio.strip()] if audio.strip
 def collect_chunks(audio, speech, max_duration): return speech, []
 `,
 };
-
-const freePort = () => new Promise(res => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); }); });
 
 async function boot(t, env) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-engine-'));

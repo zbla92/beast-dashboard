@@ -1,26 +1,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
+const { fakeDash } = require('./helpers');
 const { main } = require('../bin/bd-recall');
-
-function fakeDash(t, reply) {
-  const seen = [];
-  const srv = http.createServer((req, res) => {
-    const chunks = [];
-    req.on('data', c => chunks.push(c));
-    req.on('end', () => {
-      seen.push({ method: req.method, url: req.url, headers: req.headers, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) });
-      const [status, out] = reply(seen.at(-1).body);
-      res.writeHead(status, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(out));
-    });
-  });
-  t.after(() => srv.close());
-  return new Promise(resolve => srv.listen(0, '127.0.0.1', () => resolve({ port: srv.address().port, seen })));
-}
 
 function io() {
   const o = { outs: [], errs: [], cwd: '/work/repo' };

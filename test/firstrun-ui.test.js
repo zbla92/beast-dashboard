@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { walk } = require('./helpers');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'f-firstrun.js'), 'utf8');
 
@@ -14,7 +15,6 @@ const node = (tag, attrs, kids) => {
   return n;
 };
 const text = n => typeof n === 'string' ? n : (n.kids || []).map(text).join(' ');
-const walk = (n, fn) => { if (n && typeof n === 'object') { fn(n); (n.kids || []).forEach(k => walk(k, fn)); } };
 const find = (n, pred) => { const out = []; walk(n, x => { if (pred(x)) out.push(x); }); return out; };
 const settle = () => new Promise(r => setImmediate(r));
 
