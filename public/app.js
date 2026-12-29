@@ -1981,7 +1981,7 @@ function assistantTurn(turn, ctx) {
   };
   for (const st of steps) {
     if (st.failed) { flush(); el.append(h('div', { class: 'tfail' }, ico('alert', 14), h('span', null, st.text))); continue; }
-    if (st.k === 'text') { flush(); el.append(h('div', { class: 'ttext' + (turn.answered && !st.end ? ' tmid' : ''), html: mdLite(st.text) })); continue; }
+    if (st.k === 'text') { flush(); el.append(h('div', { class: 'ttext' + (st.fold ? ' tmid' : ''), html: mdLite(st.text) })); continue; }
     const inl = inlineTool(st); if (inl) { flush(); el.append(inl); continue; }
     run.push(st);
   }
@@ -1989,9 +1989,10 @@ function assistantTurn(turn, ctx) {
   const time = turn.dur ? 'worked ' + durTxt(turn.dur) : turn.stopped != null ? 'you stopped it after ' + durTxt(turn.stopped) : '';
   const cls = 'tdur' + (!turn.dur && turn.stopped != null ? ' stopped' : '');
   if (time) el.firstChild.append(h('span', { class: cls }, time));
-  if (ran.length) {
-    const key = 's:' + ran[0].id; el.classList.toggle('steps', CHAT.open.has(key));
-    el.firstChild.append(h('button', { class: 'tsteps', 'aria-expanded': String(CHAT.open.has(key)), onclick: ev => { const o = el.classList.toggle('steps'); ev.currentTarget.setAttribute('aria-expanded', String(o)); o ? CHAT.open.add(key) : CHAT.open.delete(key); } }, plural(ran.length, 'step'), h('span', { class: 'tcar' }, '›')));
+  if (ran.length || steps.some(st => st.fold)) {
+    const key = 's:' + (ran[0] || turn).id, folds = turn.answered; el.classList.toggle('steps', CHAT.open.has(key)); el.classList.toggle('folds', !!folds);
+    const btn = h('button', { class: folds ? 'tfold' : 'tsteps', 'aria-expanded': String(CHAT.open.has(key)), onclick: ev => { const o = el.classList.toggle('steps'); ev.currentTarget.setAttribute('aria-expanded', String(o)); o ? CHAT.open.add(key) : CHAT.open.delete(key); } }, [folds ? turn.dur || turn.took ? 'Worked for ' + durTxt(turn.dur || turn.took) : 'Worked' : null, ran.length ? plural(ran.length, 'step') : null].filter(Boolean).join(' · '), h('span', { class: 'tcar' }, '›'));
+    if (folds) el.firstChild.after(btn); else el.firstChild.append(btn);
   }
   return el;
 }

@@ -85,9 +85,9 @@ and the box on top finds one by any word that was said in it ([how](memory.md)).
 
 ![A chat: your message, Claude's answer and the number of steps it took](../screenshots/chat.png)
 
-Your messages are on the right in a dark grey box, Claude's replies are plain text on the left. What Claude ran and
-edited is behind a step count under the reply, such as *6 steps*; click it to see every step, and a step to see its diff
-or output.
+Your messages are on the right in a dark grey box, Claude's replies are plain text on the left. When Claude
+is done, what it ran, edited and wrote on the way is folded into one line above the answer, such as *Worked for 2m 14s ·
+6 steps*; click it to see every step, and a step to see its diff or output.
 
 **The bar next to the title** says where the chat is: working or done and for how long, the plan step it is on (or the
 next one), and one thing about git: files not committed, commits not pushed, or *All pushed*. *All pushed* is shown only
