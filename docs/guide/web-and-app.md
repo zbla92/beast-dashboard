@@ -86,7 +86,8 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Machine load | yes | yes | |
 | Ports, containers, stop services | yes | no | not built yet |
 | Open a file named in a chat | yes | yes | |
-| Browse, download and edit files | yes | no | not built yet |
+| Downloads folder of the server: browse, look at a file, save it to the device | yes | yes | |
+| Files of a project: browse, download, edit | yes | no | not built yet |
 | Git changes: review, commit, push, undo a turn | yes | no, only the diffs in tool steps | not built yet |
 | Settings | yes | partly: server, notifications, link to the web | not built yet |
 | Bots | yes | no | not built yet |

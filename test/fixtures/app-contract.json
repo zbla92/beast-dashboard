@@ -76,6 +76,7 @@
     "GET locate-file": { "query": ["p"], "reply": "FileLocation" },
     "GET locate-file?image=1": { "query": ["p"], "reply": "bytes" },
     "GET read/:id": { "query": ["path"], "reply": "FileContent" },
+    "GET tree/:id": { "query": ["path"], "reply": "Tree" },
     "GET download/:id": { "query": ["path", "inline"], "reply": "bytes" },
     "GET icon/:project": { "reply": "bytes" }
   },
@@ -377,6 +378,8 @@
     "Transcribed": { "text": "string", "hint?": "string|null" },
     "PushKey": { "key": "string" },
     "FileLocation": { "id": "string", "rel": "string", "name": "string", "size": "number" },
+    "Tree": { "entries": "TreeEntry[]" },
+    "TreeEntry": { "name": "string", "type": "'dir'|'file'", "path": "string", "size?": "number", "mtime": "number" },
     "FileContent": { "binary": "boolean", "truncated": "boolean", "text": "string|null" }
   },
   "unseen": {

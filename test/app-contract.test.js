@@ -439,6 +439,7 @@ async function walkThrough() {
 
   const file = await call('GET locate-file', { query: { p: path.join(shop, 'src', 'a.txt') } });
   await call('GET read/:id', { params: { id: file.id }, query: { path: file.rel } });
+  await call('GET tree/:id', { params: { id: file.id }, query: { path: '' } });
   await call('GET download/:id', { params: { id: file.id }, query: { path: file.rel, inline: 1 } });
   await call('GET locate-file?image=1', { query: { p: path.join(shop, 'public', 'favicon.png') } });
   assert.match(project.icon, /^\/api\/icon\//);
