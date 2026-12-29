@@ -36,6 +36,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Tables: copy as text | yes | yes | |
 | Tables: copy as an image | yes | no | not built yet |
 | Images and video | yes | yes | |
+| Charts and other pages Claude makes with `bd-show` | yes | yes | |
 | Thinking | partly: says it is thinking | partly: says it is working | the transcript stores thinking without its text |
 | Fold texts written while working into *Worked for…*, once the answer is in | yes | yes | |
 | Older messages load on scroll, jump to the latest | yes | yes | |

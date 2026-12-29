@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
 const mdLiteSrc = appSrc.slice(appSrc.indexOf('function chatFilePath('), appSrc.indexOf('// A past conversation from search'));
 const escSrc = appSrc.slice(appSrc.indexOf('const esc = s =>'), appSrc.indexOf('const fmtB ='));
-const ctx = vm.createContext({ LANG: {}, S: { host: { home: '/home/u', devRoot: '/home/u/dev' }, projects: [{ path: '/home/u/dev/app', worktreePaths: [] }] }, fileIcon: () => ({ outerHTML: '<i></i>' }), ico: () => ({ outerHTML: '<i></i>' }), hlLines: code => code.split('\n').map(l => l.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))) });
+const ctx = vm.createContext({ SHARED_CHAT: require('../public/shared-chat'), LANG: {}, S: { host: { home: '/home/u', devRoot: '/home/u/dev' }, projects: [{ path: '/home/u/dev/app', worktreePaths: [] }] }, fileIcon: () => ({ outerHTML: '<i></i>' }), ico: () => ({ outerHTML: '<i></i>' }), hlLines: code => code.split('\n').map(l => l.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))) });
 vm.runInContext(escSrc + mdLiteSrc + ';this.mdLite = mdLite; this.liveCut = liveCut;', ctx);
 const { mdLite, liveCut } = ctx;
 
@@ -34,6 +34,7 @@ const replies = {
   'fence inside a quote line': '> use ```x\n\nmore ``` code ```\n\nend',
   'lists and headings': '## Plan\n\n- one\n- two\n\n1. first\n2. second\n\n### Done\n\nok',
   'file paths and links': 'Edit /home/u/dev/app/src/a.js:12 and [docs](https://x.dev/a).\n\nThen `~/dev/app/b.ts`.\n\nfin',
+  'a chart between paragraphs': 'before\n\n![Visits](show:abcdefgh12345678?h=300,280,260,240,220)\n\nafter',
   'blocks joined by the block event': 'one block\n\ntwo block\n\n',
 };
 
@@ -191,4 +192,19 @@ test('drafts of requests that are gone are dropped on a snapshot and on resolved
   streams[0].emit('snapshot', snapshot([ask, { ...ask, rid: 'r2' }]));
   streams[0].emit('resolved', { ev: 'resolved', rid: 'r1' });
   assert.deepStrictEqual(dropped.slice(2), [['claude-x', 'r2']]);
+});
+
+test('a bd-show line becomes a chart element, except in code or with a bad id', () => {
+  const src = 'show:abcdefgh12345678?h=300,280,260,240,220';
+  assert.match(mdLite(`![Visits "a" <b>](${src})`), /<bd-show show="abcdefgh12345678" heights="300,280,260,240,220" name="Visits &quot;a&quot; &lt;b&gt;"><\/bd-show>/);
+  assert.doesNotMatch(mdLite('`![Visits](' + src + ')`'), /<bd-show/);
+  assert.doesNotMatch(mdLite('```\n![Visits](' + src + ')\n```'), /<bd-show/);
+  assert.doesNotMatch(mdLite('![Visits](show:../../etc)'), /<bd-show/);
+});
+
+test('a chart runs in a sandbox without the origin, and only its own frame can set its height', () => {
+  const show = fs.readFileSync(path.join(__dirname, '..', 'public', 'f-show.js'), 'utf8');
+  assert.match(show, /const SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox';/);
+  assert.match(show, /frame\.contentWindow === ev\.source/);
+  assert.match(show, /Number\.isFinite\(height\)/);
 });

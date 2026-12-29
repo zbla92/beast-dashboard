@@ -229,6 +229,14 @@ Pictures:
   named only by its path keeps the link and shows small under that line, in your own messages too; a path in a table or
   a code block stays text.
 
+Charts:
+
+- Ask for a chart, progress bars or a diagram and Claude can put it into the answer. It writes one HTML page and runs
+  `bd-show`, which checks the page in Chrome and gives it a line for the answer. The page loads nothing from
+  the network, cannot reach the dashboard and opens only inside a chat.
+- Point at a chart and press the button above it to open it larger.
+- The dashboard keeps the pages in `state/shows/` for 90 days, at most 1000 of them. After that only the title stays.
+
 Scroll up in a chat and the older messages load by themselves, also those from before a `/clear`. A line marks where
 each new conversation starts, and what is above the last line is dimmed: Claude does not see it and it costs no tokens,
 the dashboard only reads the files Claude Code keeps on disk (`cleanupPeriodDays` in Claude Code's settings says for how
