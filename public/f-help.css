@@ -13,7 +13,6 @@
 .hp-x:hover { background: var(--fill2); color: var(--text); }
 .hp-pop-t { margin: 8px 0 6px; color: var(--muted); line-height: 1.45; white-space: normal; }
 .hp-more { display: inline-flex; align-items: center; gap: 4px; margin: 0 -6px; padding: 5px 6px; border: 0; border-radius: var(--r-sm); background: none; color: var(--accent); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
-.bi-more { margin: 4px 16px 0; }
 .hp-more:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .hp-more:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 0; }
 .hp-pop.phone .hp-pop-t { font-size: var(--fs-md); }

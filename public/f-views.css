@@ -5,7 +5,6 @@
 #view-home { gap: 12px; padding-top: 14px; }
 
 .tile { min-height: 116px; padding: 16px 18px 14px; border-radius: var(--r-xl); border: 1px solid var(--card-edge); }
-.tile .k { font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
 
 .hog + .hog { border-top-color: rgba(255,255,255,.06); }
 .hog { padding: 12px 2px; }
@@ -21,7 +20,6 @@
 .seg { box-shadow: inset 0 0 0 1px var(--card-edge); }
 
 .ban { border-radius: var(--r-lg); background: color-mix(in srgb, var(--amber) 10%, rgba(22,24,28,.6)); border-color: color-mix(in srgb, var(--amber) 26%, transparent); box-shadow: var(--hl-soft); }
-.ban.err { background: color-mix(in srgb, var(--red) 10%, rgba(22,24,28,.6)); }
 .tunnels { border-radius: var(--r-xl); padding: 16px 18px; }
 .tunnels .row { border-top-color: rgba(255,255,255,.06); }
 .tunnels input { background: rgba(8,8,10,.42); border-color: var(--line); }
@@ -34,15 +32,13 @@
 }
 
 .run { background: rgba(8,8,10,.28); }
-.tk-file { background: rgba(255,255,255,.08); }
 .tsempty { padding: 28px 4px; line-height: 1.6; max-width: 56ch; }
 
 .drawer { background: var(--glass-3); border-left-color: var(--edge-soft); }
 .dh { border-bottom: 0; padding: 20px 26px 0; }
-.dh .path { color: var(--dim); }
 .db { padding-top: 6px; }
 .fbar, .fselbar { background: rgba(255,255,255,.035); border-bottom-color: rgba(255,255,255,.06); }
-.logbox, .fedit, .fmedia, .mcode { background: var(--code-fill); }
+.logbox, .fmedia, .mcode { background: var(--code-fill); }
 .logbox { border: 1px solid var(--card-edge); border-radius: var(--r-lg); }
 .dlx .cvd-file { --code-bg: var(--bg); }
 .dlx .fmedia:not(.pdf) { background: rgba(8,8,10,.5); }
@@ -56,7 +52,6 @@
 .modal .box .sh, .modal .box .foot { border-color: rgba(255,255,255,.07); }
 
 @media (max-width: 900px) {
-  .tk-files { padding-left: 0; }
   .dh { padding: 16px 16px 0; }
 }
 

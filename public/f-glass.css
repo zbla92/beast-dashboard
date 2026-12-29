@@ -14,16 +14,11 @@ body::before {
 .btn { border-radius: var(--r); border-color: var(--line); background: var(--fill); box-shadow: var(--hl-soft); }
 .btn:hover { background: var(--fill2); border-color: var(--line2); }
 .btn.ghost { background: transparent; border-color: transparent; box-shadow: none; }
-.btn.ghost:hover { background: var(--fill2); }
 .btn.primary { background: var(--primary); color: var(--on-primary); border-color: transparent; box-shadow: none; }
-.btn.primary:hover { background: var(--primary-hover); }
 .split .btn:last-child { border-radius: 0 var(--r) var(--r) 0; }
-.seg { background: var(--fill); border-radius: var(--r); box-shadow: inset 0 0 0 1px var(--line); }
 .segb { border-radius: calc(var(--r) - 3px); }
 .segb.on { background: var(--panel3); color: var(--text); box-shadow: var(--hl-soft); }
 .chip { border-radius: var(--r-pill); background: var(--fill); border-color: var(--line); }
-.chip:hover { background: var(--fill2); }
-.chip.on { background: var(--panel3); border-color: var(--line2); color: var(--text); box-shadow: var(--hl-soft); }
 .badge { border-radius: var(--r-pill); }
 input.txt, textarea.txt, select.txt, .txt { border-radius: var(--r); background: rgba(8,8,10,.42); border-color: var(--line); }
 input.txt:focus, textarea.txt:focus, select.txt:focus, .txt:focus { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: rgba(8,8,10,.6); }
@@ -36,12 +31,10 @@ input.txt:focus, textarea.txt:focus, select.txt:focus, .txt:focus { border-color
 .modal { background: var(--scrim); }
 .modal .box, .pal { background: var(--glass-3); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--hl), var(--shadow-float); backdrop-filter: var(--blur-3); -webkit-backdrop-filter: var(--blur-3); }
 .scrim { background: var(--scrim); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-.drawer { background: var(--glass-solid); }
 .drawer.open { background: var(--glass-3); box-shadow: var(--hl), var(--shadow-float); backdrop-filter: var(--blur-3); -webkit-backdrop-filter: var(--blur-3); }
 .dh .close { background: var(--glass-solid); }
-.ns-pick, .fp2-drop, .fp2-sh, .rv-pill, .conn, .cupd, .qacts, .qchip-list, .qpin { background: var(--glass-3); backdrop-filter: var(--blur-2); -webkit-backdrop-filter: var(--blur-2); }
+.fp2-drop, .fp2-sh, .rv-pill, .conn, .cupd, .qacts, .qchip-list, .qpin { background: var(--glass-3); backdrop-filter: var(--blur-2); -webkit-backdrop-filter: var(--blur-2); }
 .termframes { background: transparent; }
-.termbar { background: rgba(255,255,255,.025); }
 .termside { background: rgba(8,8,10,.18); }
 
 .brand { gap: 9px; padding: 2px 6px 10px; }
@@ -50,7 +43,6 @@ input.txt:focus, textarea.txt:focus, select.txt:focus, .txt:focus { border-color
 .nav2 { margin-top: 2px; padding-top: 0; border-top: 0; }
 .navb { height: 30px; gap: 8px; padding: 0 8px; border-radius: var(--r-sm); font-size: var(--fs-sm); }
 .navb .ico, .navb svg { width: 15px; height: 15px; }
-.navb:hover { background: var(--fill); }
 .navb.on { background: var(--fill2); color: var(--text); box-shadow: var(--hl-soft); }
 body.term-open .rail .navb.on { box-shadow: none; }
 .rail-head { margin: 10px 0 2px; padding: 4px 6px; border: 0; }
@@ -116,7 +108,6 @@ body.term-open .maincol { visibility: hidden; }
   .banner { margin-top: 14px; }
   .termpanel { top: var(--glass-gap); right: var(--glass-gap); bottom: var(--glass-gap); height: auto; background: rgba(10,10,12,.2); overflow: hidden; }
   body.focus .termpanel { left: var(--glass-gap); }
-  .termbar { box-shadow: var(--hl); }
   .conn { top: var(--glass-gap); right: var(--glass-gap); }
   .drawer { top: var(--glass-gap); right: var(--glass-gap); bottom: var(--glass-gap); height: auto; border: 0; border-left: 1px solid var(--line); border-radius: 0; overflow: hidden; transform: translateX(calc(100% + 24px)); }
   .drawer.open { transform: none; }
@@ -141,8 +132,6 @@ body.term-open .maincol { visibility: hidden; }
   .tbn { top: 2px; }
   .termpanel { background: rgba(10,10,12,.34); }
   .termside { background: transparent; }
-  .termbar { background: var(--glass-solid); }
-  .drawer { background: var(--glass-solid); }
   .drawer.open { background: rgba(14,16,18,.68); backdrop-filter: var(--blur-2); -webkit-backdrop-filter: var(--blur-2); }
   .btn, .segb, .chip { min-height: 36px; }
   .btn.icon { min-width: 40px; min-height: 40px; }

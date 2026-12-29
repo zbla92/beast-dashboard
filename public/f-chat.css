@@ -103,7 +103,6 @@ body.chat-wide { --chat-col: 100%; --chat-user-max: 100%; }
 .tr-sum .tlab { font-weight: 600; color: var(--text); }
 .tr-sum .tsub { font-size: var(--fs-sm); color: var(--muted); }
 .tr-sum .tmeta, .tg-sum .tmeta { color: var(--dim); }
-.tcar { color: var(--dim); }
 .tr-sum .tcar { opacity: 0; }
 .tr-sum:hover .tcar, .tr-sum:focus-visible .tcar, .trow.open > .tr-sum .tcar { opacity: 1; }
 @media (hover: none) { .tr-sum .tcar { opacity: .55; } }
@@ -114,7 +113,6 @@ body.chat-wide { --chat-col: 100%; --chat-user-max: 100%; }
 .tgroup.trun > .tg-sum .tlab { color: var(--text); }
 .tgroup.open > .tg-body { gap: 2px; margin: 2px 0 2px; padding-left: 0; border-left: 0; }
 .trow.open > .tr-body { padding: 2px 0 8px 26px; }
-.trow.err > .tr-sum .tlab { color: var(--red); }
 .trow.t-cmd .ti { color: var(--muted); }
 .trow.t-cmd .tl2 { flex-direction: row; align-items: center; gap: 10px; }
 .trow.t-cmd .tlab { flex: 0 1 auto; min-width: 0; max-width: 100%; }
@@ -288,9 +286,7 @@ body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .
 
 .termside-head { border-bottom: 1px solid var(--line); }
 .ibx-row { border-radius: 16px; background: var(--panel); box-shadow: var(--hl-soft); }
-.ibx-row.st-permission { background: color-mix(in srgb, var(--perm) 8%, var(--panel)); }
 .sa-row, .sa-result, .sa-pre { border-radius: 12px; background: var(--panel); }
-.sa-row.sa-run { background: color-mix(in srgb, var(--cyan) 7%, var(--panel)); }
 .sa-pre { background: #0e0f12; }
 
 @media (min-width: 901px) {

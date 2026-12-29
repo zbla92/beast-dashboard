@@ -47,7 +47,7 @@
 .past-hit { border-radius: var(--r); animation: past-hit 4s var(--ease) both; }
 @keyframes past-hit { 0%, 70% { box-shadow: 0 0 0 2px var(--accent), 0 0 0 7px color-mix(in srgb, var(--accent) 22%, transparent); } 100% { box-shadow: 0 0 0 2px transparent, 0 0 0 7px transparent; } }
 .ns-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-.ns-pchip, .grp.pchip { font-size: var(--fs-xs); line-height: 17px; padding: 0 6px; border-radius: var(--r-sm); background: var(--fill2); color: var(--muted); white-space: nowrap; }
+.ns-pchip { font-size: var(--fs-xs); line-height: 17px; padding: 0 6px; border-radius: var(--r-sm); background: var(--fill2); color: var(--muted); white-space: nowrap; }
 .ns-more { font-size: var(--fs-xs); }
 .ns-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: var(--fs-xs); white-space: nowrap; flex: none; }
 

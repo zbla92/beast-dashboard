@@ -1,5 +1,5 @@
 .au-hdr { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.au-hdr[hidden], .ausheet [hidden], .au-clip { display: none !important; }
+.au-hdr[hidden], .ausheet [hidden] { display: none !important; }
 .au-hb { min-height: 36px; background: var(--signal); border-color: transparent; color: var(--on-signal); font-weight: 600; }
 .au-hb:hover { background-color: color-mix(in srgb, var(--signal) 88%, #fff); }
 .au-ban { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; flex: none; padding: 8px max(20px, 3vw); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--amber) 9%, var(--panel)); font-size: var(--fs-md); color: var(--text); }

@@ -22,8 +22,6 @@
 .qchip-ask { width: 100%; min-width: 0; height: 28px; padding: 0 var(--sp-2) 0 calc(var(--sp-2) + 2px); border: 0; border-radius: var(--r-sm); outline: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-md); }
 .qchip-ask::placeholder { color: var(--dim); }
 .qchip-ask:focus { box-shadow: inset 0 -1px 0 var(--line2); }
-.qstack + .qchips { padding-top: 0; }
-.qstack + .qchips .qchip-list { border-radius: 0; }
 .qchips + .cbox2 { padding-top: 0; }
 .qchips:has(+ .cbox2.shellmode) { opacity: .55; }
 .mquote { margin: var(--sp-1) 0 var(--sp-2); padding: 2px 0 2px var(--sp-3); border-left: 2px solid var(--line2); color: var(--muted); }
