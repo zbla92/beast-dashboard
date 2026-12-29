@@ -181,7 +181,7 @@ To get messages when a chat finishes or needs you:
 3. **Settings → Notifications → Push → Enable**.
 
 You get a push when a chat finished or waits for you, unless you are looking at the dashboard, and when the machine is in
-trouble: too hot, out of memory, a dev server that died. The same page in Settings chooses which ones and sets quiet
+trouble: too hot, out of memory, a runaway process. The same page in Settings chooses which ones and sets quiet
 hours, and each chat can be muted on its own.
 
 To get a file onto the phone, tell Claude to put it in Downloads and open **Downloads** at the top of the page.

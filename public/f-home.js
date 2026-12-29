@@ -22,7 +22,7 @@ FEAT.home = (() => {
     const working = sess.filter(x => statusKey(x.claude) === 'working'); const need = needCount();
     const agents = sess.flatMap(x => (x.claude.bgTasks || []).filter(t => t.status === 'running').map(t => `${t.description || t.type} · ${sessTitle(x)}`));
     const u = S.claude?.usage; const today = u ? dayTotals(u).at(-1) : null; const usual = u ? usualDay(u) : null;
-    const soon = stoppingSoon(now); const crashed = S.crashes || []; const wip = FEAT.wip?.total(); const closing = FEAT.plan2?.closing();
+    const soon = stoppingSoon(now); const wip = FEAT.wip?.total(); const closing = FEAT.plan2?.closing();
     const cells = [
       need ? cell('chats', 'warn', 'Chats working', working.length, `${need} need${need === 1 ? 's' : ''} you`, 'open the first chat that waits for you', openWaiting)
         : cell('chats', working.length ? 'live' : '', 'Chats working', working.length, `${sess.length} open`, working.map(x => sessTitle(x)).join('\n') || 'no chat is working'),
@@ -31,7 +31,6 @@ FEAT.home = (() => {
       wip ? cell('wip', '', wip.files ? 'Uncommitted' : 'Unpushed', wip.files || wip.ahead, plural(wip.repos, 'repo') + (wip.files && wip.ahead ? ` · ↑${wip.ahead} unpushed` : ''), 'every repo with pending changes or unpushed commits, open in Code', () => FEAT.code.open({ overview: true })) : null,
       closing ? cell('plans', 'warn', closing.n === 1 ? 'Plan to close' : 'Plans to close', closing.n, closing.finished ? `${closing.finished} finished` : 'left behind', 'Finished plans waiting to be archived and plans nobody works on', () => FEAT.plan2.openLoose()) : null,
       soon ? cell('soon', 'warn', 'Stopping soon', soon.rows.length, `unused for ${soon.hours} h`, soon.rows.map(r => `${r.name} · idle ${fmtDur(r.idle)}`).join('\n'), jump('running')) : null,
-      crashed.length ? cell('crashed', 'hot', 'Crashed', crashed.length, crashed.map(c => c.name.split('__')[1] || c.name).join(', '), crashed.map(c => `${c.name} exited ${c.exitCode} ${ago(c.endedAt)} ago`).join('\n')) : null,
     ].filter(Boolean);
     return h('div', { class: 'hm-now' }, cells);
   }

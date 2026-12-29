@@ -59,7 +59,7 @@ function avatar(pid, size = '') {
 }
 
 // ---------- state ----------
-const S = { projects: [], runtime: { sessions: [], external: [], containers: [], recent: [], exposures: [], otherPorts: [] }, settings: {}, host: {}, stats: null, hist: { cpu: [], mem: [], gpu: [], net: [], cores: [], t: [] } };
+const S = { projects: [], runtime: { sessions: [], external: [], containers: [], exposures: [], otherPorts: [] }, settings: {}, host: {}, stats: null, hist: { cpu: [], mem: [], gpu: [], net: [], cores: [], t: [] } };
 const VIEWS = ['home', 'code', 'bots'];
 const UI = { view: VIEWS.includes(localStorage.getItem('bd.view')) ? localStorage.getItem('bd.view') : 'home', railShow: localStorage.getItem('bd.railShow') || 'all', drawer: null, showTunnels: false, menuOpen: false, follow: true, collapsed: JSON.parse(localStorage.getItem('bd.collapsed') || '{}') };
 
@@ -1474,8 +1474,8 @@ function renderRunning() {
   const el = $('#running'); el.innerHTML = ''; const P = byId(); const S3 = termSessions();
   const rows = [];
   const pname = id => P[id]?.name || null;
-  for (const s of S3.dev) rows.push({ kind: 'dev', id: s.pid, name: s.project, what: s.label, cmd: S.runtime.sessions.find(x => x.name === s.name)?.cmd || '', ports: s.ports, cpu: s.cpu, mem: s.mem, since: s.started, session: s.name,
-    actions: [['⌨', 'terminal', () => openTerm(s.name)], ['↻', 'restart', () => act('Restart ' + s.label, api('restart', { session: s.name }))], ['■', 'stop', () => act('Stop ' + s.label, api('stop', { session: s.name })), 'danger']] });
+  for (const s of S3.dev) rows.push({ kind: 'dev', id: s.pid, name: s.project, what: s.label, ports: s.ports, cpu: s.cpu, mem: s.mem, since: s.started, session: s.name,
+    actions: [['⌨', 'terminal', () => openTerm(s.name)], ['■', 'stop', () => act('Stop ' + s.label, api('stop', { session: s.name })), 'danger']] });
   for (const e of S.runtime.external) rows.push({ kind: 'proc', id: e.project, name: pname(e.project) || e.comm, what: e.label, cmd: e.cmd, ports: e.ports.filter(p => !p.ephemeral), cpu: e.cpu, mem: e.mem, since: e.startedAt, idle: S.runtime.idle?.['pid:' + e.pid], pid: e.pid, title: (e.unit ? 'systemd user unit ' + e.unit : 'started outside beast-dash') + ' (pid ' + e.pid + ')',
     actions: [...(e.unit ? [['↻', 'restart ' + e.unit, () => confirm(`Restart ${e.unit}?`) && act('Restart ' + e.unit, api('unit', { unit: e.unit, action: 'restart' }))]] : []), ['■', 'kill pid ' + e.pid, () => confirm(`Kill pid ${e.pid} (${e.comm})? It was started outside the dashboard.`) && act('Kill ' + e.pid, api('kill', { pid: e.pid })), 'danger']] });
   for (const c of S.runtime.containers) {
@@ -1559,10 +1559,6 @@ function renderBanner() {
   }
   const newVer = cv && !cv.error && !cv.checking && cv.current && cv.using === cv.current ? cv.current : null;
   if (ts && ts.online === false) parts.push(h('div', { class: 'ban err' }, h('b', null, gl('⚠ Tailscale is offline on the server')), ' (' + (ts.backend || '') + '). ' + (ts.health || []).join(' ')));
-  // dev servers started from the dashboard that died with a non-zero exit in the last 15 minutes
-  for (const c of (S.crashes || [])) { const p = byId()[c.project]; parts.push(h('div', { class: 'ban err' }, h('b', null, ico('play', 13), ` ${p ? p.name : c.project} · ${c.name.split('__')[1] || c.name} exited ${c.exitCode}`), h('span', { class: 'dim mono', style: 'font-size:11.5px' }, ` ${ago(c.endedAt)} ago · ${c.cmd || ''}`), h('span', { style: 'flex:1' }),
-    p ? h('button', { class: 'btn sm primary', onclick: () => act('Restart ' + c.name, api('restart', { session: c.name })) }, gl('↻ Restart')) : null,
-    h('button', { class: 'btn sm ghost', title: 'dismiss', onclick: () => api('dismiss-crash', { key: c.name + c.endedAt }) }, gl('✕')))); }
   // Claude sessions that existed but whose tmux session is gone (reboot / tmux kill): bring them back with --resume
   const rs = (S.claude?.restorable || []);
   if (rs.length) parts.push(h('div', { class: 'ban restore' },
@@ -2753,7 +2749,7 @@ function settingsModal(section) {
         row('Diagnostics', 'one file to send when something goes wrong: versions, what each chat was doing, recent errors · folder and session names are in it, no messages, passwords or keys', h('a', { href: '/api/diagnostics', class: 'btn sm' }, 'Download')),
         row('Cached app on this device', 'app files kept here so it opens without waiting for the network · clear it if the app looks broken', h('button', { class: 'btn sm', onclick: () => clearDevice().then(() => location.reload()) }, 'Clear'))),
       sect('notifications', 'Notifications', 'bell', 'var(--pink)',
-        ncb('done', 'Session finished'), ncb('permission', 'Needs permission'), ncb('error', 'Session error'), ncb('limit', 'Usage limit hit'), ncb('crash', 'Dev server died'), ncb('system', 'Server too hot / out of memory / runaway process / battery low'), ncb('digest', 'Monday weekly digest'), row('Morning summary', '08:00 — tasks to review, sessions that need you, yesterday\'s spend', sw(n.daily !== false, { 'data-n': 'daily' })),
+        ncb('done', 'Session finished'), ncb('permission', 'Needs permission'), ncb('error', 'Session error'), ncb('limit', 'Usage limit hit'), ncb('system', 'Server too hot / out of memory / runaway process / battery low'), ncb('digest', 'Monday weekly digest'), row('Morning summary', '08:00 — tasks to review, sessions that need you, yesterday\'s spend', sw(n.daily !== false, { 'data-n': 'daily' })),
         row('Quiet hours', 'no push between these times', h('span', { class: 'qh' }, qf, h('span', { class: 'dim' }, '–'), qt)),
         row('Quiet while I\'m at this computer', 'this device · no session push while you use this computer in any app; what you missed goes out when you step away' + (idleSupported() ? '' : ' · this browser can\'t tell, so only time spent in the dashboard counts'), idleControl()),
         row('Sound', 'ding on this device when a session needs you', sw(SOUND.on, { onchange: e => { SOUND.on = e.target.checked; localStorage.setItem('bd.sound', SOUND.on ? '1' : '0'); if (SOUND.on) ding('done'); } })),
@@ -2881,7 +2877,7 @@ function renderLiveDot() {
 function liveUp() { LIVE.lastMsg = Date.now(); if (LIVE.connected) return; LIVE.connected = true; feat('live'); LIVE.retry = 0; LIVE.offlineSince = 0; if (LIVE.base) renderHeader(); else renderLiveDot(); }
 function liveDown() { feat('liveDown'); LIVE.connected = false; if (!LIVE.offlineSince) LIVE.offlineSince = Date.now(); renderLiveDot(); }
 function retryLive() { if (LIVE.timer) return; const ms = LIVE_BACKOFF[Math.min(LIVE.retry++, LIVE_BACKOFF.length - 1)]; LIVE.timer = setTimeout(() => { LIVE.timer = null; reconnect(); }, ms); }
-function applyState(d, cached) { if (!cached && d.host && d.host.build) { if (!S.build) S.build = d.host.build; else if (S.build !== d.host.build) { S.build = d.host.build; newBuild(); } } Object.assign(S, { projects: d.projects, wip: d.wip || S.wip, runtime: d.runtime, settings: d.settings, host: d.host, claude: d.claude || S.claude, health: d.health || S.health || {}, crashes: d.crashes || [], secrets: d.secrets || [], problems: d.problems || [], ci: d.ci || [], setupScan: d.setupScan || null }); if (document.hidden) { UI.stale = true; showNeed(needCount()); } else render(); }
+function applyState(d, cached) { if (!cached && d.host && d.host.build) { if (!S.build) S.build = d.host.build; else if (S.build !== d.host.build) { S.build = d.host.build; newBuild(); } } Object.assign(S, { projects: d.projects, wip: d.wip || S.wip, runtime: d.runtime, settings: d.settings, host: d.host, claude: d.claude || S.claude, health: d.health || S.health || {}, secrets: d.secrets || [], problems: d.problems || [], ci: d.ci || [], setupScan: d.setupScan || null }); if (document.hidden) { UI.stale = true; showNeed(needCount()); } else render(); }
 function reconnect() { feat('reconnect'); try { UI.es && UI.es.close(); } catch {} clearTimeout(LIVE.timer); LIVE.timer = null; LIVE.connected = false; LIVE.base = null; LIVE.seq = null; LIVE.lastMsg = Date.now(); connect(); }
 function refusePatch() { if (!LIVE.refused++) return reconnect(); UI.es.close(); liveDown(); LIVE.retry = LIVE.refused - 2; retryLive(); }
 function connect() {

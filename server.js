@@ -359,7 +359,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 // ---- state ----
 let projects = []; let devRootIssue = null;
 let gitStatus = {};
-let snapshot = { sessions: [], recent: [], external: [], containers: [], otherPorts: [], exposures: [], ports: [] };
+let snapshot = { sessions: [], external: [], containers: [], otherPorts: [], exposures: [], ports: [] };
 let lastGit = 0, scanning = false, gitBusy = false;
 const clients = new Set();
 let lastStateJson = '';
@@ -367,7 +367,7 @@ let lastStateJson = '';
 function stateObj() {
   icons.poll(projects);
   const s = settings.get();
-  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { version: VERSION, update: dashUpdate.status(), test: TEST, nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, devRootIssue, firstRun: firstRun.status(), user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), planAuto: planAuto.all(), auth: authLogin.state() }, health: health.all(), crashes: recentCrashes(), secrets: secrets.pending(), problems: problems.unseen(), setupScan: setupScan.brief(), stats: sys.latest(), statsHistory: sys.history() };
+  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { version: VERSION, update: dashUpdate.status(), test: TEST, nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, devRootIssue, firstRun: firstRun.status(), user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), planAuto: planAuto.all(), auth: authLogin.state() }, health: health.all(), secrets: secrets.pending(), problems: problems.unseen(), setupScan: setupScan.brief(), stats: sys.latest(), statsHistory: sys.history() };
 }
 let ACCTS = null, acctsAt = 0;
 const nameSuffix = () => new RegExp('-(' + [...new Set([...accounts(), 'company'])].filter(a => a !== 'personal').join('|') + ')$');
@@ -499,7 +499,6 @@ async function tickBody() {
     await dropAbandonedSides();
     snapshot = snap; snapshotReady = true;
     await probeHealth();
-    detectCrashes();
     await claudeVersion();
     weeklyDigest().catch(() => {}); backupState();
     if (!TEST) detachHelpers().catch(e => console.error('detach', e));
@@ -521,18 +520,6 @@ async function probeHealth() {
   for (const e of snapshot.external) for (const p of e.ports) if (!p.ephemeral) ports.push({ port: p.port, addr: p.addr });
   for (const c of snapshot.containers) if (c.state === 'running') for (const p of c.ports) if (p.host) ports.push({ port: p.host, addr: p.hostIp });
   try { await health.refresh(ports); } catch (e) { console.error('health', e); }
-}
-// A dev server started from the dashboard that exited non-zero in the last 15 minutes: banner + push (once).
-const crashNotified = new Set();
-function recentCrashes() { const now = Date.now(); return snapshot.recent.filter(r => r.endedAt && now - r.endedAt < 15 * 60e3 && r.exitCode != null && r.exitCode !== 0 && !dismissedCrash.has(r.name + r.endedAt)); }
-const dismissedCrash = new Set();
-function detectCrashes() {
-  for (const r of recentCrashes()) {
-    const key = r.name + r.endedAt; if (crashNotified.has(key)) continue; crashNotified.add(key);
-    const p = proj(r.project); const title = `▶ ${p ? p.name : r.project} · ${r.name.split('__')[1] || r.name} exited ${r.exitCode}`;
-    console.log('crash:', title);
-    if (pushAllowed('crash')) push.notify({ title, body: oneLine(r.cmd || '', 80), url: '/', tag: 'crash-' + r.name }).catch(() => {});
-  }
 }
 
 // Installed Claude Code version (the sessions report theirs from the transcript): a mismatch = "restart to update".
@@ -1463,7 +1450,7 @@ async function api(req, res, url, device) {
   }
   if (m === 'GET' && parts[0] === 'badge') { // tiny summary for the Mac menubar (xbar / SwiftBar plugin in mac/)
     const cl = snapshot.sessions.filter(x => x.claude); const need = cl.filter(x => x.claude.needsYou); const u = usage.summary();
-    return json(res, 200, { need: need.length, working: cl.filter(x => x.claude.state === 'working' || x.claude.state === 'background' || (x.claude.state === 'needs-you' && holds(x.claude.waitingOn))).length, sessions: cl.length, today: u.total.today, needList: need.map(x => ({ name: x.name, label: x.claude.label, state: x.claude.state, msg: (x.claude.lastMessage || '').slice(0, 100) })), crashes: recentCrashes().length });
+    return json(res, 200, { need: need.length, working: cl.filter(x => x.claude.state === 'working' || x.claude.state === 'background' || (x.claude.state === 'needs-you' && holds(x.claude.waitingOn))).length, sessions: cl.length, today: u.total.today, needList: need.map(x => ({ name: x.name, label: x.claude.label, state: x.claude.state, msg: (x.claude.lastMessage || '').slice(0, 100) })) });
   }
   if (parts[0] === 'paste-image') {
     if (m !== 'POST') return json(res, 405, { error: 'POST only' });
@@ -1740,7 +1727,6 @@ async function api(req, res, url, device) {
       if (sid) history.setLabel(sid, r.label);
       setTimeout(tick, 100); return json(res, 200, r);
     }
-    case 'dismiss-crash': { dismissedCrash.add(String(b.key || '')); pushState(true); return json(res, 200, { ok: true }); }
     case 'claude-seen': { const r = claude.seen(String(b.session || '')); setTimeout(tick, 100); return json(res, 200, r); }
     case 'claude-unread': { const r = claude.markUnread(String(b.session || '')); if (r.ok) setTimeout(tick, 100); return json(res, r.ok ? 200 : 409, r); }
     case 'watching': { const r = watching.report(b.id, b.session, Date.now(), b.active === true, b.detector === true); if (r.ok && b.session && claude.autoSeen(b.session)) pushState(true); return json(res, r.ok ? 200 : 400, r); }   // the chat this tab is reading, or null
@@ -1841,11 +1827,6 @@ async function api(req, res, url, device) {
       if (b?.id !== undefined && !push.devices().some(d => d.id === b.id)) return json(res, 404, { error: 'unknown device' });
       const r = await push.notify({ title: 'Beast Code', body: 'Push works. Claude sessions will buzz you here when they need you.', url: '/', tag: 'test' }, b?.id);
       return json(res, 200, r);
-    }
-    case 'restart': {
-      const runs = rt.loadRuns(); const rec = runs[b.session]; if (!rec) return json(res, 404, { error: 'unknown session' });
-      const p = proj(rec.project); if (!p) return json(res, 404, { error: 'no project' });
-      await actions.stop(b.session); const r = await actions.start(p, rec.name, rec.cmd); setTimeout(tick, 800); return json(res, 200, r);
     }
     case 'kill': { if (!snapshot.external.some(x => String(x.pid) === String(b.pid))) return json(res, 403, { error: 'not a process the dashboard lists' }); const r = await actions.kill(+b.pid, !!b.force); setTimeout(tick, 300); return json(res, 200, r); }
     case 'docker': { const r = await actions.docker(b.id, b.action); setTimeout(tick, 500); return json(res, r.ok ? 200 : 500, r); }

@@ -19,6 +19,8 @@
   seconds and then ended it by force.
 - **Small fixes.** The full-width side panel says *Waiting on you* when a chat needs an answer. **Copy** also works, or says
   that it failed, over plain http. *Triage beast-dash* is gone from Ctrl+K: it pointed to a file that never shipped.
+- **Removed:** what was left of the dev-server run menu that went away in 4.0: the restart button, the *Dev server died*
+  notification and its banner. A dev server in tmux still shows under Running and can be stopped there.
 
 ## 4.22.1
 

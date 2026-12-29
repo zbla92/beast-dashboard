@@ -653,7 +653,7 @@ const HELP = [
       {
         h: 'What sends one',
         md: [
-          'In **Settings → Notifications** you choose: session finished, needs permission, session error, usage limit hit, dev server died, machine trouble (too hot, out of memory, runaway process, low battery), a Monday digest and a morning summary.',
+          'In **Settings → Notifications** you choose: session finished, needs permission, session error, usage limit hit, machine trouble (too hot, out of memory, runaway process, low battery), a Monday digest and a morning summary.',
           '',
           '- **Quiet hours** hold back pushes between two times.',
           '- **Sound** plays a ding on the device you are using.',
