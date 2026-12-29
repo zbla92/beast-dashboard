@@ -552,6 +552,29 @@ test('fake runner: a resumed run gets only the folders of the files given at ask
   assert.deepStrictEqual(h.launched[h.launched.length - 1].opts.runner.addDirs, []);
 });
 
+test('fake runner: a continue with the same message id reaches the runner once, also after a server restart; a failed one can go again', async () => {
+  const h = fakeHeadless();
+  const make = () => createRuns({ store, headless: h, tmuxHas: async name => h.up.has(name) });
+  const runs = make(), p = fresh();
+  const r = await runs.ask(p.name, { text: 'go' });
+  const end = () => h.emit(r.tmux, { ev: 'result', subtype: 'success', text: 'one', isError: false });
+  end();
+  const calls = [];
+  h.send = async (name, text) => { calls.push(text); return { ok: true }; };
+  const send = (who, text, msgId) => who.send(r.runId, { text, wait: false, msgId });
+  const [a, b] = await Promise.all([send(runs, 'two', 'one'), send(runs, 'two', 'one')]);
+  assert.deepStrictEqual(a, b);
+  await send(make(), 'two', 'one');
+  assert.strictEqual(calls.length, 1);
+  await assert.rejects(send(runs, 'two', 'a b'), status(400));
+  end();
+  h.send = async () => ({ ok: false, error: 'no' });
+  await assert.rejects(send(runs, 'three', 'two'), status(500));
+  h.send = async (name, text) => { calls.push(text); return { ok: true }; };
+  await send(runs, 'three', 'two');
+  assert.strictEqual(calls.length, 2);
+});
+
 test('fake runner: a send the runner took but did not answer is not sent again; a live company thread blocks archive', async () => {
   const h = fakeHeadless();
   const runs = createRuns({ store, headless: h, tmuxHas: async name => h.up.has(name) });

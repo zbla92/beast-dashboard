@@ -257,10 +257,10 @@ FEAT.specialists = (() => {
     for (const b of box.querySelectorAll('.csend')) b.disabled = lock;
   }
 
-  function sendCall(name, text, ms) {
+  function sendCall(name, text, ms, msgId) {
     const r = callOf(name);
     if (!r) return null;
-    return api('specialist/run/' + enc(r.runId) + '/send', { text, wait: false }, ms).then(x => { CALLS.set(r.runId, { ...r, ...x }); refresh(true); return x; });
+    return api('specialist/run/' + enc(r.runId) + '/send', { text, wait: false, msgId }, ms).then(x => { CALLS.set(r.runId, { ...r, ...x }); refresh(true); return x; });
   }
 
   function loadBotRuns(name) {

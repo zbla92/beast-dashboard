@@ -40,6 +40,7 @@ const history = require('./lib/history');
 const guess = require('./lib/guess');
 const icons = require('./lib/icons');
 const schedule = require('./lib/schedule');
+const msgid = require('./lib/msgid');
 const chatnotify = require('./lib/chatnotify');
 const autoresume = require('./lib/autoresume');
 const planAuto = require('./lib/planauto');
@@ -109,11 +110,11 @@ const isChat = name => typeof name === 'string' && claude.get(name)?.mode === 'c
 const codexChat = name => isChat(name) && logins.providerOf(headless.recordAccount(claude.get(name)) || 'personal', settings.get()) === 'codex';
 const NOT_IN_CODEX = what => `${what} is not available in Codex chats`;
 const codexCompact = (name, text) => codexChat(name) && /^\s*\/compact\s*$/.test(text);
-const sessionSend = (name, text, steer) => {
+const sessionSend = (name, text, steer, msgId) => {
   if (codexCompact(name, text)) return { ok: false, refused: true, status: 400, error: NOT_IN_CODEX('Compact') };
   const held = credentialRefusal(name, [text]);
   if (held) return { ok: false, refused: true, status: held.status, error: held.error };
-  return isChat(name) ? chatSend(name, text, steer) : { ok: false, error: 'not a chat session' };
+  return isChat(name) ? chatSend(name, text, steer, msgId) : { ok: false, error: 'not a chat session' };
 };
 async function uploadCwd(params) {
   const session = params.get('session');
@@ -216,10 +217,14 @@ const SWITCHING = new Set();
 const pathVersion = () => claudever.status().current || CLAUDE_VERSION;
 const chatBinFor = () => { const st = claudever.status(); return st.using && path.isAbsolute(st.bin || '') ? st.bin : null; };
 const isBotChat = name => !!specialists.botOfThread(name);
-const chatSend = async (name, text, steer) => {
+const once = msgid.createOnce();
+const chatSend = async (name, text, steer, msgId) => {
   const held = credentialRefusal(name, [text]);
   if (held) return { ok: false, refused: true, status: held.status, error: held.error };
-  return isBotChat(name) ? training.chatTurn(name, text, steer) : headless.send(name, text, undefined, undefined, steer);
+  const deliver = () => isBotChat(name) ? training.chatTurn(name, text, steer, msgId) : headless.send(name, text, undefined, undefined, steer, msgId);
+  if (!msgId) return deliver();
+  const { repeat, ...reply } = await once(name + '|' + msgId, deliver, () => !headless.live(name)?.msgIds);
+  return reply;
 };
 const isBotSession = name => { const rec = claude.get(name); return !!((rec && rec.specialist) || specialists.specialistOfTmux(name)); };
 const BOT_STAYS = specialists.BOT_STAYS;
@@ -557,7 +562,7 @@ async function runSchedule() {
   const exists = name => actions.sessionExists(name);
   const allow = j => !j.resume || autoresume.shouldFire({ enabled: !!settings.get().autoResume, job: j, rec: resumeRec(j.session), jobs: schedule.all() });
   autoClear();
-  const done = await schedule.run(busy, (name, text) => sessionSend(name, text, false), exists, allow);
+  const done = await schedule.run(busy, (name, text, msgId) => sessionSend(name, text, false, msgId), exists, allow);
   for (const j of done) {
     if ((j.whenFree || j.resume) && j.state === 'done') continue;   // the session's own "done" push already covers it
     if (j.key?.startsWith(chatnotify.KEY) && j.error === 'session gone') continue;
@@ -1612,12 +1617,12 @@ async function api(req, res, url, device) {
         : await worktrees.remove(p.path, String(b.path || ''), { force: !!b.force, deleteBranch: !!b.deleteBranch }, snapshot.sessions);
       lastGit = 0; setTimeout(tick, 300); return json(res, r.error ? 400 : 200, r);
     }
-    case 'schedule': { if ([].concat(b.prompts || b.prompt).some(p => codexCompact(String(b.session || ''), String(p)))) return json(res, 400, { ok: false, error: NOT_IN_CODEX('Compact') }); const held = credentialRefusal(String(b.session || ''), [].concat(b.prompts || b.prompt)); if (held) return json(res, held.status, { ok: false, error: held.error }); const r = schedule.add(b.session, Date.now(), b.prompts || b.prompt, { whenFree: true }); pushState(true); setTimeout(() => runSchedule().catch(() => {}), 300); return json(res, r.ok ? 200 : 400, r); }
+    case 'schedule': { if ([].concat(b.prompts || b.prompt).some(p => codexCompact(String(b.session || ''), String(p)))) return json(res, 400, { ok: false, error: NOT_IN_CODEX('Compact') }); const held = credentialRefusal(String(b.session || ''), [].concat(b.prompts || b.prompt)); if (held) return json(res, held.status, { ok: false, error: held.error }); const r = schedule.add(b.session, Date.now(), b.prompts || b.prompt, { whenFree: true, msgId: b.msgId }); pushState(true); setTimeout(() => runSchedule().catch(() => {}), 300); return json(res, r.ok ? 200 : 400, r); }
     case 'schedule-now': { // "send now" on a queued message: drop it from the queue and type it in
       const t = schedule.take(String(b.id || '')); if (!t.ok) return json(res, t.status, { error: t.error });
       const j = t.job; const rest = j.prompts.slice(j.idx), text = rest.join('\n\n');
-      const r = await sessionSend(j.session, text);
-      if (!r.ok && !r.refused) schedule.add(j.session, j.at, rest, { whenFree: j.whenFree });
+      const r = await sessionSend(j.session, text, undefined, schedule.sendId(j));
+      if (!r.ok && !r.refused) schedule.add(j.session, j.at, [text], { whenFree: j.whenFree, msgId: schedule.sendId(j), again: true });
       pushState(true); return json(res, r.ok ? 200 : r.status || 500, r);
     }
     case 'schedule-remove': { const r = schedule.remove(String(b.id || '')); pushState(true); return json(res, r.ok ? 200 : 409, r); }
@@ -1732,9 +1737,10 @@ async function api(req, res, url, device) {
     }
     case 'send': { // type into a tmux session (quick reply from the card / phone)
       if (typeof b.session !== 'string' || typeof b.text !== 'string') return json(res, 400, { error: 'session + text' });
+      if (b.msgId !== undefined && !msgid.valid(b.msgId)) return json(res, 400, { ok: false, error: 'bad message id' });
       if (SWITCHING.has(b.session)) return json(res, 409, { error: 'busy' });
       const held = credentialRefusal(b.session, [b.text]); if (held) return json(res, held.status, { ok: false, error: held.error });
-      if (isChat(b.session)) { if (b.enter === false) return json(res, 400, { error: 'chat sessions take whole messages' }); if (codexCompact(b.session, b.text)) return json(res, 400, { error: NOT_IN_CODEX('Compact') }); const r = await chatSend(b.session, b.text); setTimeout(tick, 300); return json(res, r.ok ? 200 : 400, r); }
+      if (isChat(b.session)) { if (b.enter === false) return json(res, 400, { error: 'chat sessions take whole messages' }); if (codexCompact(b.session, b.text)) return json(res, 400, { error: NOT_IN_CODEX('Compact') }); const r = await chatSend(b.session, b.text, undefined, b.msgId); setTimeout(tick, 300); return json(res, r.ok ? 200 : 400, r); }
       return json(res, 400, { error: 'not a chat session' });
     }
     case 'plan-answer': { const r = await planOps.answer(b); return json(res, r.status, r.body); }

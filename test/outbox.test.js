@@ -243,6 +243,46 @@ test('two tabs: a message sent again or settled in one is not sent from the othe
   assert.strictEqual(two.asked.length, 0);
 });
 
+test('a message to a bot call is found behind the note the call puts before it, long ones too', async () => {
+  const { note } = require('../lib/unattended').timed(T0, 30);
+  for (const text of ['go on', 'x '.repeat(1900), 'x'.repeat(5000)]) for (const where of ['inbox', 'transcript']) {
+    const b = browser();
+    b.ctx.FEAT.specialists = { callOf: () => ({ runId: 'r' }), sendCall: (name, t, ms, msgId) => b.ctx.api('specialist/run/r/send', { text: t, msgId }, ms) };
+    const pm = await b.lose(text);
+    assert.deepStrictEqual([b.asked[0].ms, b.asked[0].body.msgId], [60000, pm.uid]);
+    const whole = note + text.trim();
+    if (where === 'inbox') b.live.inbox = [b.note('m-1', whole)];
+    b.box.settle(A, where === 'inbox' ? [] : [b.turn('t1', whole.length > 4000 ? whole.slice(0, 4000) + '…' : whole)]);
+    assert.strictEqual(b.list().length, 0, where + ' ' + text.length);
+  }
+});
+
+test('a tab opened while a slow send still runs does not offer Send again before that send has ended', async () => {
+  const store = {}, one = browser({ store });
+  one.start('hello');
+  const two = browser({ store, now: T0 + 1000 });
+  two.box.settle(A, []);
+  const pm = two.list()[0];
+  offer(two);
+  assert.strictEqual(two.box.offered(A, pm), false);
+  two.clock.now = T0 + 20000;
+  offer(two);
+  assert.strictEqual(two.box.offered(A, pm), true);
+});
+
+test('messages of a closed chat leave the storage after a day, those of an open or restorable one stay', () => {
+  const at = (name, ts) => ['bd.unsent.' + name + '|u', JSON.stringify({ ts })];
+  const old = T0 - 90000000, store = Object.fromEntries([at('claude-open', old), at('claude-back', old), at('claude-gone', old), at('claude-new', T0)]);
+  const b = browser({ store });
+  Object.assign(b.ctx, { claudeOf: name => name === 'claude-open' ? {} : null });
+  b.ctx.S.claude.restorable = [{ tmux: 'claude-back' }];
+  b.box.onState();
+  assert.strictEqual(Object.keys(store).length, 4);
+  b.ctx.S.runtime = { sessions: [{ name: 'claude-open' }] };
+  b.box.onState();
+  assert.deepStrictEqual(Object.keys(store), ['bd.unsent.claude-open|u', 'bd.unsent.claude-back|u', 'bd.unsent.claude-new|u']);
+});
+
 test('a key in a message does not reach the storage', async () => {
   const b = browser(), key = 'ghp_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6';
   await b.lose('use ' + key);

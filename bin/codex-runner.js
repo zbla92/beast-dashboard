@@ -10,6 +10,7 @@ const providers = require('../lib/providers');
 const { chatPrompt } = require('../lib/chatprompt');
 const guards = require('../lib/guards');
 const { createShells } = require('../lib/shells');
+const taken = require('../lib/msgid').createTaken();
 const pkg = require('../package.json');
 
 const arg = name => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -91,7 +92,7 @@ const older = (a, b) => { const i = b.findIndex((n, k) => a[k] !== n); return i 
 function snapshot() {
   return { ev: 'snapshot', v: 4, sessionId: run.sid, state: S.state, since: S.since, turn: S.turn, pending: [...pending.values()].map(p => p.req), inbox: inboxList(),
     rate: S.rate, ctx: S.ctx, model: S.model, effort: S.effort, version: S.version, claude: null, provider: 'codex', app: pkg.version, childAt: run.childAt, caps: [], error: S.error, shells: shells.list(), addDirs: [...ADD_DIRS],
-    tasks: [], wake: null, lastResult: S.lastResult, stopTask: false };
+    tasks: [], wake: null, lastResult: S.lastResult, stopTask: false, msgIds: true };
 }
 const inboxList = () => inbox.map(m => ({ id: m.id, text: m.text, at: m.at }));
 function emit(o) { const l = JSON.stringify(o) + '\n'; for (const c of clients) c.write(l); }
@@ -680,12 +681,14 @@ function onClientOp(c, m) {
   switch (m.op) {
     case 'hello': c.write(JSON.stringify(snapshot()) + '\n'); return;
     case 'send': {
+      const had = taken.of(m.msgId); if (had) return ack({ id: had, repeat: true });
       if (run.stopping) return fail('runner is stopping');
       const text = typeof m.text === 'string' ? m.text : '';
       if (!text.trim() || text.length > MAX_SEND) return fail(`text must be 1..${MAX_SEND} chars`);
       if (S.state === 'exited' && !recordedThread()) return fail(S.error || 'codex is not running');
       clearTimeout(run.exitTimer);
       const id = send(text);
+      taken.add(m.msgId, id);
       if (S.state === 'exited') { restart(); if (EXIT_AFTER_RESULT) exitWhenQuiet(); }
       return ack({ id });
     }

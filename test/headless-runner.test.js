@@ -57,6 +57,21 @@ test('findTranscript: the known file wins, then a walk up from the folder, then 
 });
 
 describe('headless-runner', { concurrency: 4 }, () => {
+test('a send with an id the runner already took is answered the same and not written again', async t => {
+  const r = runner(t); const k = await client(t, r.sock);
+  const send = (text, msgId) => k.op({ op: 'send', text, msgId });
+  const first = await send('hi', 'one');
+  const [again, other] = [await send('hi', 'one'), await send('hi', 'two')];
+  assert.deepStrictEqual([again.ev, again.id, again.repeat], ['ack', first.id, true]);
+  assert.notStrictEqual(other.id, first.id);
+  assert.strictEqual((await k.op({ op: 'send', text: ' ', msgId: 'three' })).ev, 'error');
+  assert.strictEqual((await send('later', 'three')).ev, 'ack');
+  await inLog(r, /you.*: later/);
+  assert.strictEqual(r.log().match(/you.*: hi/g).length, 2);
+  await send('/clear', 'four');
+  assert.strictEqual((await send('hi', 'one')).repeat, true);
+});
+
 test('hello, send and streamed deltas; child started with clean env and --session-id', async t => {
   const r = runner(t); const k = await client(t, r.sock);
   k.c.write('{"op":"hello"}\n');

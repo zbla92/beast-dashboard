@@ -1,14 +1,15 @@
 'use strict';
 FEAT.outbox = (() => {
-  const KEY = 'bd.unsent.', TIMEOUT = 20000;
+  const KEY = 'bd.unsent.', TIMEOUT = 20000, CALL_TIMEOUT = 60000;
   const CHECK = 8000, CHECK_BLIND = 30000;
   const SLACK = 5000, CLOCK_SLACK = 60000;
-  const TURN_MAX = 4000, DAY = 86400000;
+  const KEY_MAX = 3000, HOUR = 3600000, DAY = 24 * HOUR, NOTE = '[unattended run] ';
   const MAYBE_TAKEN = ['runner did not answer', 'runner went away'];
   const rooms = new Map();
 
   const list = name => PENDING[name] || [];
-  const keyOf = text => { const whole = text.trim(); return FEAT.keys.hide(whole.length > TURN_MAX ? whole.slice(0, TURN_MAX) + '…' : whole).replace(/\s+/g, ' '); };
+  const withoutNote = text => text.startsWith(NOTE) && text.includes('\n\n') ? text.slice(text.indexOf('\n\n')) : text;
+  const keyOf = text => FEAT.keys.hide(withoutNote(text.trim()).trim().slice(0, KEY_MAX)).replace(/\s+/g, ' ').trim();
   const inboxKey = m => m.id + '@' + m.at;
   const isInbox = (r, id) => !!r.inbox && (r.inbox === id || r.inbox.startsWith(id + '@'));
   const isOpen = j => j.state === 'waiting' || j.state === 'running';
@@ -21,7 +22,7 @@ FEAT.outbox = (() => {
   const unsave = (name, pm) => { try { localStorage.removeItem(storeKey(name, pm)); } catch {} };
   function save(name, pm) {
     const { hide } = FEAT.keys;
-    const text = JSON.stringify({ uid: pm.uid, text: hide(pm.text), typed: hide(pm.typed), chips: pm.chips, prompts: pm.prompts && pm.prompts.map(hide), ts: pm.ts, tries: pm.tries, before: pm.before.map(({ text: _, ...r }) => r) });
+    const text = JSON.stringify({ uid: pm.uid, text: hide(pm.text), typed: hide(pm.typed), chips: pm.chips, prompts: pm.prompts && pm.prompts.map(hide), ts: pm.ts, tries: pm.tries, busy: pm.busy, before: pm.before.map(({ text: _, ...r }) => r) });
     if (text === pm.saved) return;
     try { localStorage.setItem(storeKey(name, pm), text); pm.saved = text; } catch {}
   }
@@ -40,7 +41,7 @@ FEAT.outbox = (() => {
           room.receipts.push(receipt);
           return receipt;
         });
-        return [{ ...pm, saved, lost: Date.now() }];
+        return [{ ...pm, saved, lost: Math.max(Date.now(), pm.busy || 0) }];
       } catch { return []; }
     });
     if (found.length) PENDING[name] = [...found.sort((a, b) => a.ts - b.ts), ...list(name)];
@@ -97,9 +98,10 @@ FEAT.outbox = (() => {
     unsave(name, pm);
   }
 
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   function add(name, { text, typed, chips, prompts }) {
     track(name, text);
-    const pm = { uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), text, typed, chips, prompts, ts: Date.now(), tries: 0, lost: 0, before: roomOf(name).receipts.filter(r => r.text === keyOf(text)) };
+    const pm = { uid: newId(), text, typed, chips, prompts, ts: Date.now(), tries: 0, lost: 0, before: roomOf(name).receipts.filter(r => r.text === keyOf(text)) };
     PENDING[name] = [...list(name), pm];
     return pm;
   }
@@ -149,12 +151,13 @@ FEAT.outbox = (() => {
     if ([408, 502, 504].includes(e.status) || MAYBE_TAKEN.includes(e.message)) return true;
     return e.status >= 500 && !e.refused;
   }
+  const timeout = (name, pm) => !pm.prompts && FEAT.specialists?.callOf(name) ? CALL_TIMEOUT : TIMEOUT;
   const request = (name, pm) => pm.prompts
-    ? api('schedule', { session: name, at: Date.now(), prompts: pm.prompts, whenFree: true }, TIMEOUT)
-    : FEAT.specialists?.sendCall(name, pm.text, TIMEOUT) || api('send', { session: name, text: pm.text }, TIMEOUT);
+    ? api('schedule', { session: name, at: Date.now(), prompts: pm.prompts, whenFree: true, msgId: pm.uid }, TIMEOUT)
+    : FEAT.specialists?.sendCall(name, pm.text, CALL_TIMEOUT, pm.uid) || api('send', { session: name, text: pm.text, msgId: pm.uid }, TIMEOUT);
 
   async function deliver(name, pm) {
-    Object.assign(pm, { at: Date.now(), lost: 0, tries: pm.tries + 1 });
+    Object.assign(pm, { at: Date.now(), lost: 0, tries: pm.tries + 1, busy: Date.now() + timeout(name, pm) });
     save(name, pm);
     const offline = navigator.onLine === false;
     try {
@@ -164,7 +167,7 @@ FEAT.outbox = (() => {
       return { state: 'sent' };
     } catch (e) {
       if (!maybeTaken(e, offline, pm.tries > 1)) { drop(name, pm); return { state: 'refused', error: e.message }; }
-      pm.lost = Date.now();
+      Object.assign(pm, { lost: Date.now(), busy: 0 });
       settle(name);
       return { state: 'lost' };
     }
@@ -174,11 +177,24 @@ FEAT.outbox = (() => {
     if (!pm.lost) return false;
     settle(name);
     if (!list(name).includes(pm)) return false;
-    const other = pm.saved && JSON.parse(stored(name, pm)).tries;
-    if (!other || other === pm.tries) return true;
-    Object.assign(pm, { tries: other, lost: Date.now() });
+    const other = pm.saved && JSON.parse(stored(name, pm));
+    if (!other || other.tries === pm.tries) return true;
+    Object.assign(pm, { tries: other.tries, lost: Math.max(Date.now(), other.busy || 0) });
     return false;
   }
 
-  return { CHECK, CHECK_BLIND, add, settle, shown, offered, deliver, claim, discard: drop };
+  let trimmedAt = 0;
+  function onState() {
+    if (SAVED.stale || !S.runtime?.sessions.length || Date.now() - trimmedAt < HOUR) return;
+    trimmedAt = Date.now();
+    try {
+      for (const k of Object.keys(localStorage).filter(x => x.startsWith(KEY))) {
+        const name = k.slice(KEY.length, k.lastIndexOf('|'));
+        if (claudeOf(name) || (S.claude?.restorable || []).some(r => r.tmux === name)) continue;
+        if (Date.now() - JSON.parse(localStorage.getItem(k)).ts > DAY) localStorage.removeItem(k);
+      }
+    } catch {}
+  }
+
+  return { CHECK, CHECK_BLIND, newId, add, settle, shown, offered, deliver, claim, discard: drop, onState };
 })();

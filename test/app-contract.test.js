@@ -360,7 +360,7 @@ async function walkThrough() {
 
   const { name: main } = await call('POST chat-new', { body: { target: { kind: 'project', id: project.id }, account: 'personal', empty: true } });
   const live = await open('GET hl-live/:session', { session: main });
-  const say = t => call('POST send', { body: { session: main, text: t } });
+  const say = t => call('POST send', { body: { session: main, text: t, msgId: crypto.randomUUID() } });
   let turns = 0;
   const end = () => live.next('result', ++turns);
   await say('slow'); await end();
@@ -385,7 +385,7 @@ async function walkThrough() {
   await live.next('inbox');
   const second = await open('GET hl-live/:session', { session: main });
   await second.next('snapshot');
-  const queued = async t => (await call('POST schedule', { body: { session: main, prompts: [t], whenFree: true } })).job;
+  const queued = async t => (await call('POST schedule', { body: { session: main, prompts: [t], whenFree: true, msgId: crypto.randomUUID() } })).job;
   const first = await queued('queued'), next = await queued('queued too');
   await until('the queue in the state', () => state.claude.schedule.length === 2);
   await call('GET state');

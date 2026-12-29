@@ -11,6 +11,8 @@ FEAT.side = (() => {
   const SHOWN = readShown();
   const ST = { parent: null, name: null, es: null, turns: [], pending: [], card: null, text: '', busy: false, asked: '', queued: '', confirm: false, put: new Set(), sig: '', view: null, composer: null, pop: null, seq: 0 };
 
+  const UNSENT = {};
+
   const isPhone = () => matchMedia('(max-width: 900px)').matches;
   const sideOf = parent => ((S.runtime && S.runtime.sides) || {})[parent] || null;
   const persist = () => { try { localStorage.setItem(SHOWN_KEY, JSON.stringify(SHOWN)); } catch {} };
@@ -50,13 +52,24 @@ FEAT.side = (() => {
   }
 
   async function ask(text) {
-    const parent = ST.parent;
+    const parent = ST.parent, id = UNSENT[parent]?.text === text ? UNSENT[parent].id : FEAT.outbox.newId();
+    delete UNSENT[parent];
     ST.asked = text;
     paint();
     try {
-      if (sideOf(parent)) await api('send', { session: sideOf(parent).name, text });
-      else { await api('side-open', { session: parent }); ST.queued = text; }
-    } catch (e) { ST.asked = ''; ST.queued = ''; toast(e.message, 'err'); paint(); }
+      if (sideOf(parent)) await api('send', { session: sideOf(parent).name, text, msgId: id });
+      else { await api('side-open', { session: parent }); ST.queued = { text, id }; }
+    } catch (e) { giveBack(parent, text, id, e); }
+  }
+
+  function giveBack(parent, text, id, e) {
+    UNSENT[parent] = { text, id };
+    toast(e.message, 'err');
+    if (ST.parent !== parent) return;
+    ST.asked = ''; ST.queued = '';
+    const ta = ST.composer?.querySelector('.side-ta');
+    if (ta) { ta.value = ta.value.trim() ? text + '\n' + ta.value : text; grow(ta); }
+    paint();
   }
 
   async function discard() {
@@ -150,6 +163,7 @@ FEAT.side = (() => {
 
   function composer() {
     const ta = h('textarea', { class: 'side-ta', rows: 1, placeholder: 'Ask a side question…', enterkeyhint: 'send' });
+    if (UNSENT[ST.parent]) { ta.value = UNSENT[ST.parent].text; requestAnimationFrame(() => grow(ta)); }
     const keys = FEAT.keys.guard('side:' + ST.parent, ST.parent, {
       place: card => el.before(card),
       change: fn => { ta.value = fn(ta.value); grow(ta); },
@@ -229,7 +243,7 @@ FEAT.side = (() => {
     const wanted = !!(main && TERM.open && parent && chatMode(parent) && SHOWN[parent]);
     if (!wanted) { if (panelEl()) teardown(TERM.open && ST.parent === parent); return; }
     const side = sideOf(parent);
-    if (ST.queued && side) { const text = ST.queued; ST.queued = ''; api('send', { session: side.name, text }).catch(e => { ST.asked = ''; toast(e.message, 'err'); paint(); }); }
+    if (ST.queued && side) { const { text, id } = ST.queued; ST.queued = ''; api('send', { session: side.name, text, msgId: id }).catch(e => giveBack(parent, text, id, e)); }
     const phone = isPhone();
     const sig = JSON.stringify([parent, side && side.name, phone, isBusy(claudeOf(parent))]);
     if (sig === ST.sig && !force && panelEl()) return;

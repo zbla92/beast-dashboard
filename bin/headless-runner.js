@@ -9,6 +9,7 @@ const { describeTool } = require('../lib/tooldesc');
 const { fromToolUse } = require('../lib/awaited');
 const { chatPrompt } = require('../lib/chatprompt');
 const { createShells, clean, short, executable } = require('../lib/shells');
+const taken = require('../lib/msgid').createTaken();
 
 const arg = name => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : undefined; };
 const SOCK = arg('sock'), CWD = arg('cwd') || process.cwd(), SID = arg('session-id'), ACCOUNT = arg('account') || 'personal';
@@ -68,7 +69,7 @@ const clock = () => new Date().toTimeString().slice(0, 8);
 function snapshot() {
   return { ev: 'snapshot', v: 4, sessionId: current, state: S.state, since: S.since, turn: S.turn, pending: [...pending.values()].map(p => p.req), inbox: inboxList(),
     rate: S.rate, ctx: S.ctx, model: S.model, effort: S.effort, version: S.version, claude: CLAUDE, childAt, caps: S.caps, error: S.error, shells: shells.list(), addDirs: [...ADD_DIRS],
-    tasks: taskList(), wake: S.wake, lastResult: S.lastResult, suggestion: S.suggestion, stopTask: true };
+    tasks: taskList(), wake: S.wake, lastResult: S.lastResult, suggestion: S.suggestion, stopTask: true, msgIds: true };
 }
 function inboxList() { return inbox.map(m => ({ id: m.id, text: m.text, at: m.at })); }
 function emitInbox() { emit({ ev: 'inbox', inbox: inboxList() }); }
@@ -588,7 +589,7 @@ function takeIn(o) {
 function dropUntaken(why, which = () => true) {
   const lost = inbox.filter(m => !queued.includes(m) && which(m));
   if (!lost.length) return;
-  for (const m of lost) { inbox.splice(inbox.indexOf(m), 1); tookIn.delete(m.id); line(dim(`  ✗ not taken in (${why}): ${clean(short(flat(m.text), 120))}`)); }
+  for (const m of lost) { inbox.splice(inbox.indexOf(m), 1); tookIn.delete(m.id); taken.drop(m.msgId); line(dim(`  ✗ not taken in (${why}): ${clean(short(flat(m.text), 120))}`)); }
   unheard = unheard.filter(m => inbox.includes(m));
   emitInbox();
 }
@@ -601,9 +602,10 @@ function sweep() {
   dropUntaken('no echo from claude', stale);
 }
 
-function send(text, deadline, steer) {
-  const m = { id: `m-${++msgSeq}`, uuid: randomUUID(), text, at: Date.now(), blocks: text.startsWith('/') ? [] : shells.take(), ...(steer === false ? { steer } : {}) };
+function send(text, deadline, steer, msgId) {
+  const m = { id: `m-${++msgSeq}`, uuid: randomUUID(), text, at: Date.now(), blocks: text.startsWith('/') ? [] : shells.take(), ...(steer === false ? { steer } : {}), msgId };
   mine.add(m.uuid);
+  taken.add(msgId, m.id);
   inbox.push(m); emitInbox();
   if (deadline) clockOn(deadline);
   deliver(m, false);
@@ -681,11 +683,12 @@ function onClientOp(c, m) {
   switch (m.op) {
     case 'hello': c.write(JSON.stringify(snapshot()) + '\n'); return;
     case 'send': {
+      const had = taken.of(m.msgId); if (had) return c.write(JSON.stringify({ ev: 'ack', cid: m.cid, id: had, repeat: true }) + '\n');
       if (stopping) return fail('runner is stopping');
       const text = typeof m.text === 'string' ? m.text : '';
       if (!text.trim() || text.length > MAX_SEND) return fail(`text must be 1..${MAX_SEND} chars`);
       if (m.deadline !== undefined && !(Number.isFinite(m.deadline) && m.deadline > Date.now())) return fail('deadline must be a future time in ms');
-      return c.write(JSON.stringify({ ev: 'ack', cid: m.cid, id: send(text, m.deadline, m.steer) }) + '\n');
+      return c.write(JSON.stringify({ ev: 'ack', cid: m.cid, id: send(text, m.deadline, m.steer, m.msgId) }) + '\n');
     }
     case 'interrupt': interrupt(); return ack();
     case 'shell': case 'shell-stop': case 'shell-input': case 'shell-drop': {

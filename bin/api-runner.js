@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { randomUUID } = require('crypto');
 const providers = require('../lib/providers');
+const taken = require('../lib/msgid').createTaken();
 
 const arg = name => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : undefined; };
 const SOCK = arg('sock'), CWD = path.resolve(arg('cwd') || process.cwd()), SID = arg('session-id'), START = arg('start');
@@ -35,7 +36,7 @@ const lstat = p => { try { return fs.lstatSync(p); } catch { return null; } };
 
 function snapshot() {
   return { ev: 'snapshot', v: 2, sessionId: SID, state: S.state, since: S.since, turn: S.turn, pending: [], inbox: [],
-    rate: null, ctx: null, model: MODEL, effort: null, version: null, claude: null, provider: PROVIDER, childAt: run.childAt, caps: [], error: S.error, shells: [], addDirs: [] };
+    rate: null, ctx: null, model: MODEL, effort: null, version: null, claude: null, provider: PROVIDER, childAt: run.childAt, caps: [], error: S.error, shells: [], addDirs: [], msgIds: true };
 }
 function emit(o) { const l = JSON.stringify(o) + '\n'; for (const c of clients) c.write(l); }
 function setState(state) { if (S.state === state) return; S.state = state; S.since = Date.now(); emit({ ev: 'state', state, since: S.since }); }
@@ -151,12 +152,15 @@ function onClientOp(c, m) {
   switch (m.op) {
     case 'hello': c.write(JSON.stringify(snapshot()) + '\n'); return;
     case 'send': {
+      const had = taken.of(m.msgId); if (had) return ack({ id: had, repeat: true });
       if (run.stopping) return fail('runner is stopping');
       const text = typeof m.text === 'string' ? m.text : '';
       if (!text.trim() || text.length > MAX_SEND) return fail('text must be 1..100000 chars');
       if (S.turn) return fail(`${TITLE} is still answering; wait for the answer`);
       clearTimeout(run.exitTimer);
-      ack({ id: `m-${++run.seq}` });
+      const id = `m-${++run.seq}`;
+      taken.add(m.msgId, id);
+      ack({ id });
       turn(text);
       return;
     }

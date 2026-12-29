@@ -44,8 +44,8 @@
     "GET transcript/:session": { "query": ["n", "v"], "reply": "Transcript" },
     "GET transcript-past/:session": { "query": ["sid", "before", "ts", "n"], "reply": "PastTurns" },
     "GET transcript-tool": { "query": ["session", "file", "id"], "reply": "ToolDetail", "errors": { "404": "FailedTool|Refusal" } },
-    "POST send": { "body": ["session", "text"], "reply": "Done" },
-    "POST schedule": { "body": ["session", "prompts", "whenFree"], "reply": "Scheduled" },
+    "POST send": { "body": ["session", "text", "msgId"], "reply": "Done" },
+    "POST schedule": { "body": ["session", "prompts", "whenFree", "msgId"], "reply": "Scheduled" },
     "POST schedule-now": { "body": ["id"], "reply": "Done" },
     "POST schedule-remove": { "body": ["id"], "reply": "Done" },
     "POST key": { "body": ["session", "key"], "reply": "Done" },
@@ -171,7 +171,8 @@
       "createdAt": "number",
       "state": "string",
       "whenFree": "boolean",
-      "error?": "string"
+      "error?": "string",
+      "msgId?": "string"
     },
     "SecretCard": {
       "id": "string",
