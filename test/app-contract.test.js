@@ -162,7 +162,10 @@ const text = t => [{ type: 'text', text: t }];
 const uses = ([name, input], i) => says([{ type: 'tool_use', id: `toolu_demo_${i}`, name, input }], { effort: 'high' });
 const gives = ([, , content, toolUseResult], i) => user([{ type: 'tool_result', tool_use_id: `toolu_demo_${i}`, content, is_error: i === 0 }], { toolUseResult });
 const CHAT = [
+  user('Say hello'),
+  says(text('Hello'), {}, 'end_turn'),
   user('Do some work'),
+  says(text('Looking')),
   ...TOOLS.flatMap((t, i) => [uses(t, i), gives(t, i)]),
   says(text('All done'), {}, 'end_turn'),
   { type: 'system', subtype: 'turn_duration', durationMs: 4000 },
