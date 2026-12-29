@@ -195,7 +195,11 @@ T['desktop code from a chat'] = async b => {
   check('code open, panel closed', await where(page), { view: 'code', term: null });
   await back(page); check('back -> the chat', await where(page), { view: 'home', term: A });
   await fwd(page); check('fwd -> code', await where(page), { view: 'code', term: null });
-  await back(page); await back(page); check('back -> home', await where(page), { view: 'home', term: null });
+  await back(page);
+  await page.evaluate(() => FEAT.code.open({ overview: true })); await settle(page);
+  await page.click('.cv-backchat'); await settle(page);
+  check('button -> the chat', await where(page), { view: 'home', term: A, depth: 1 });
+  await back(page); check('back -> home', await where(page), { view: 'home', term: null });
   if (errors.length) results.push('  errors: ' + errors.join(' | '));
   await ctx.close();
 };
@@ -291,6 +295,9 @@ T['phone code from a chat'] = async b => {
   check('code list', await where(page), { view: 'code', term: null });
   results.push(`  step: ${await page.evaluate(() => FEAT.code.state.step + ' layers ' + FEAT.code.state.layers)}`);
   await back(page); check('back -> the chat', await where(page), { term: A });
+  await page.evaluate(() => FEAT.code.open({ overview: true })); await settle(page);
+  await page.tap('.cv-backchat'); await settle(page);
+  check('button -> the chat', await where(page), { view: 'home', term: A });
   await back(page); check('back -> home', await where(page), { view: 'home', term: null });
   if (errors.length) results.push('  errors: ' + errors.join(' | '));
   await ctx.close();

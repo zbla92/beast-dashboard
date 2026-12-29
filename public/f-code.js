@@ -1575,7 +1575,7 @@ FEAT.code = (() => {
     }
 
     function leftHead() {
-      D.backChat = h('button', { class: 'cv-ib cv-backchat', title: 'Back to the chat', 'aria-label': 'Back to the chat', hidden: true, onclick: () => { const n = 1 + C.layers; C.fromTerm = null; C.layers = 0; closeView(); goBack(n); } }, ic('back', 16));
+      D.backChat = h('button', { class: 'cv-ib cv-backchat', title: 'Back to the chat', 'aria-label': 'Back to the chat', hidden: true, onclick: toChat }, ic('back', 16));
       D.repoAv = h('span', { class: 'cv-repoav' });
       D.repoName = h('span', { class: 'cv-reponame' });
       D.repoChev = h('span', { class: 'cv-chev' }, ic('chevronDown', 15));
@@ -1736,6 +1736,15 @@ FEAT.code = (() => {
       if (phone() && C.layers) { C.layers = 0; if (fromButton) popLayer(); }
       paint();
       return true;
+    }
+
+    // goBack() only moves the history, so the chat is put back here
+    function toChat() {
+      const name = C.fromTerm, n = 1 + C.layers, below = LAYERS.hist[LAYERS.depth - n];
+      closePop();
+      C.fromTerm = null; C.layers = 0;
+      closeView();
+      if (!busy() && below?.loc?.t === name) { applyLoc(below.loc); goBack(n); } else openTerm(name);
     }
 
     async function open(o = {}) {
