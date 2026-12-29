@@ -61,7 +61,7 @@ function avatar(pid, size = '') {
 // ---------- state ----------
 const S = { projects: [], runtime: { sessions: [], external: [], containers: [], exposures: [], otherPorts: [] }, settings: {}, host: {}, stats: null, hist: { cpu: [], mem: [], gpu: [], net: [], cores: [], t: [] } };
 const VIEWS = ['home', 'code', 'bots'];
-const UI = { view: VIEWS.includes(localStorage.getItem('bd.view')) ? localStorage.getItem('bd.view') : 'home', railShow: localStorage.getItem('bd.railShow') || 'all', drawer: null, showTunnels: false, menuOpen: false, follow: true, collapsed: JSON.parse(localStorage.getItem('bd.collapsed') || '{}') };
+const UI = { view: VIEWS.includes(localStorage.getItem('bd.view')) ? localStorage.getItem('bd.view') : 'home', railShow: localStorage.getItem('bd.railShow') || 'all', drawer: null, showTunnels: false, menuOpen: false };
 
 // ---------- api ----------
 async function api(path, body, ms) {
@@ -105,7 +105,6 @@ function runtimeFor(id) {
   const rt = S.runtime;
   return { sessions: rt.sessions.filter(s => s.project === id), external: rt.external.filter(e => e.project === id), containers: rt.containers.filter(c => c.project === id) };
 }
-function isLive(id) { const r = runtimeFor(id); return r.sessions.length || r.external.length || r.containers.some(c => c.state === 'running'); }
 function gitOf(p) { if (p.git) return p.git; if (p.parent) { const par = byId()[p.parent]; return par?.git || null; } return null; }
 function publicHost() { return S.host.publicHost || location.hostname; }
 function portUrl(port) { return `http://${publicHost()}:${port}`; }
@@ -332,7 +331,7 @@ async function renderChatPane(force) {
   if (document.body.classList.contains('recording')) return;   // never rebuild the reply box under a running recording; the next poll catches up
   if (!opening && chatSelected(pane)) { TERM.chatEv.held = true; return; }
   TERM.chatEv.held = false;
-  const cl = claudeOf(name) || {}; const key = [name, t.sig, t.total, cl.state, stateKey(cl), cl.lastTool, TERM.chatN, pendingKey(name), queuedKey(name), t.pending || '', liveKey(name), tailKey(name), cl.ask ? cl.ask.rid : '', cl.model, cl.effort].join(':');
+  const key = [name, t.sig, t.total, TERM.chatN, t.pending || '', chatLiveKey(name)].join(':');
   if (!force && TERM.chatEv.key === key) { return; }
   TERM.chatEv.key = key;
   renderConversation(pane, name, t, { n: TERM.chatN, more: () => { TERM.chatN = Math.min(200, TERM.chatN * 2); renderChatPane(true); }, refresh: () => renderChatPane(false) });
@@ -979,7 +978,7 @@ async function restoreClaude(tmux) {
     if (tmux && ok.length) openTerm(ok[0].name || ok[0].tmux);
   } catch (e) { toast('Restore failed: ' + e.message, 'err'); }
 }
-async function startClaude(p, account, opts = {}, quiet) {
+async function startClaude(p, account, opts = {}) {
   try { const r = await api('claude', { id: p.id, account, ...opts }); openTerm(r.name, { chat: true }); }
   catch (e) { toast('Chat failed: ' + e.message, 'err'); }
 }
@@ -1008,7 +1007,6 @@ function renderHeader() {
   const mac = (S.host.tailscale?.peers || []).find(p => p.os === 'macOS'); const macTxt = mac ? ` · mac ${mac.online ? 'online' : 'offline'}` : '';
   $('#hostline').textContent = `${S.host.hostname || ''}${mac ? (mac.online ? ' · mac online' : ' · mac offline') : ''}`; $('#hostline').title = `${S.host.tsName || ''} · ${S.host.tsIp || publicHost()}${macTxt} · ${S.projects.filter(p => !p.hidden).length} projects · dev root ${S.host.devRoot}`;
   renderLiveDot();
-  $('#tunnel-count').textContent = S.runtime.exposures.length;
   applyNav();
   const need = needCount();
   // phone tab bar badges
@@ -1264,22 +1262,20 @@ const canCompact = cl => !!cl && cl.mode === 'chat' && restingState(cl);
 const notIdleWhy = () => 'Wait until Claude is idle';
 function ctxMenu(ev, name) {
   const cl = claudeOf(name); if (!cl) return;
-  const c = cl.ctx; const ok = canCompact(cl); const why = ok ? '' : notIdleWhy(cl).toLowerCase();
+  const c = cl.ctx; const ok = canCompact(cl); const why = ok ? '' : notIdleWhy().toLowerCase();
   openMenu(ev, [
     { header: c ? `Context · ${fmtTok(c.used)} of ${fmtTok(c.window)} · ${ctxPct(c)}%` : 'Context' },
     FEAT.cache && FEAT.cache.view(cl).title ? { header: FEAT.cache.view(cl).title } : null,
     isCodexChat(cl) ? null : { label: 'Compact', sub: 'summarise, keep going here', icon: ico('compact', 15), disabled: !ok, title: why || 'Claude replaces the conversation so far with a summary and keeps going in this session; the full history stays in the transcript', onclick: () => compactSession(name) },
-    cl.mode !== 'chat' ? { label: 'Clear', sub: 'empty context, same terminal', icon: ico('x', 15), disabled: !ok, title: why || 'starts over with an empty context in this terminal; the old conversation stays in its transcript', onclick: () => clearSession(name) } : null,
     { label: 'New chat here', sub: 'fresh context, this one keeps running', icon: ico('plus', 15), onclick: () => newChatHere(name) },
   ].filter(Boolean));
 }
 async function sendSlash(name, cmd, doing) {
   const cl = claudeOf(name); if (!cl) return;
-  if (!canCompact(cl)) return toast(notIdleWhy(cl), 'err');
+  if (!canCompact(cl)) return toast(notIdleWhy(), 'err');
   try { await api('send', { session: name, text: cmd }); toast(doing, 'ok'); } catch (e) { toast(cmd + ' failed: ' + e.message, 'err'); }
 }
 const compactSession = name => sendSlash(name, '/compact', 'Compacting…');
-const clearSession = name => sendSlash(name, '/clear', 'Context cleared');
 function newChatHere(name) {
   newSessionModal('new', '', { here: name });
 }
@@ -1387,7 +1383,6 @@ function muteItem(name, cl) {
   return (cl && cl.hooked) || muted ? { label: muted ? 'Unmute notifications' : 'Mute notifications', sub: muted ? 'muted now' : '', icon: ico(muted ? 'bell' : 'bellOff', 15), onclick: () => api('claude-mute', { session: name, muted: !muted }).then(r => toast(r.muted.includes(name) ? 'muted' : 'unmuted')).catch(e => toast(e.message, 'err')) } : null;
 }
 const home = c => (c || '').replace(/^\/home\/[^/]+\//, '~/');
-// The command that attaches to a tmux session from another machine (needs the ssh alias from Settings).
 // Display name of a Claude account id ('personal' | 'company') — Settings → Accounts.
 const acctIds = () => S.host?.accounts || ['personal', 'company'];
 const acct = a => (a && S.settings?.accountLabels?.[a]) || (a && a !== 'personal' && a !== 'company' ? a[0].toUpperCase() + a.slice(1) : a) || '';
@@ -1409,9 +1404,6 @@ const AUTO_EXPOSE_WARN = 'Auto-expose forwards every loopback port your projects
 function exposeChip(ev, p) { ev.preventDefault(); if (!confirm(`Expose :${p.port} (${p.addr}) on the Tailscale IP? Every device on your tailnet can reach it until you remove it in Tunnels.`)) return; api('expose', { port: p.port }).then(r => toast(r.note || `exposed ${p.port}`, 'ok')).catch(e => toast('expose failed: ' + e.message, 'err')); }
 function portChip(p, extraTitle) { const hh = healthOf(p.port); const ok = reachable(p); return h('a', { href: portUrl(p.port), target: '_blank', title: (ok ? 'open ' + portUrl(p.port) : 'loopback only — click to expose it on the tailnet') + (hh ? '\n' + healthTitle(hh) : '') + (extraTitle || ''), class: (ok ? '' : 'lo') + (hh ? ' h-' + hh.state : ''), onclick: ev => { ev.stopPropagation(); if (!ok) exposeChip(ev, p); } }, hh ? h('i', { class: 'hd' }) : null, ':' + p.port); }
 const portLinksOf = ports => ports?.length ? h('span', { class: 'ports' }, ports.map(p => portChip(p))) : null;
-// A compact, uniform card: who (name · #n / worktree · account), where (branch · model · cost), and ONE status line —
-// what the session is doing, or a one-line recap of why it needs you. The whole card opens the terminal;
-// prompting, kill, mute, handoff and restart live in the terminal bar.
 const oneLine = (t, n = 160) => { t = String(t || '').replace(/```[\s\S]*?```/g, ' ').replace(/[*_`#>|]+/g, '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 // mise install (Omarchy): Claude Code only says "Run: mise upgrade claude" — do that, then restart this session (it = null: just install).
 // One at a time: the download takes a while, and every extra click used to queue one more restart of the session.
@@ -1687,7 +1679,7 @@ function renderConversation(box, name, t, o) {
   const hadFocus = takeRefocus(box, name) || (document.activeElement && document.activeElement.classList.contains('creply'));
   // drop local echoes once the transcript has them (or after a minute)
   const lastUser = [...t.turns].reverse().find(x => x.role === 'user');
-  const lv0 = (claudeOf(name) || {}).mode === 'chat' ? liveOf(name) : null;
+  const lv = (claudeOf(name) || {}).mode === 'chat' ? liveOf(name) : null;
   FEAT.outbox.settle(name, t.turns);
   const mine = FEAT.outbox.shown(name), going = mine.find(pm => !pm.lost);
   box._again = () => renderConversation(box, name, t, o);
@@ -1700,7 +1692,6 @@ function renderConversation(box, name, t, o) {
     ...feat('chatBar', name), h('button', { class: 'btn sm', onclick: o.refresh }, gl('↻')));
   const old = new Map(); for (const el of conv.children) if (el.dataset.h) old.set(el.dataset.h, el);
   const items = past.el ? [past.el] : [];
-  const lv = lv0;
   const inbox = lv && !lv.stale ? lv.inbox || [] : [];
   const starts = m => !turnAt(lv) || m.at <= turnAt(lv) + 1500;
   const shownTurns = lv && lv.turn ? past.turns.filter(x => !(x.role === 'assistant' && (x.ts || 0) >= lv.turn.startedAt - 3000)) : past.turns;
@@ -1966,7 +1957,6 @@ const UPLOAD_MAX_MB = 100;   // same as the server
 const PASTE_AS_FILE = 32 * 1024;
 const uploadQuery = ({ keep, session, target }) => (keep ? '&keep=1' : '') + (session ? '&session=' + encodeURIComponent(session) : '') + (target ? '&target=' + encodeURIComponent(JSON.stringify(target)) : '');
 const tooBigToUpload = file => (file.size > UPLOAD_MAX_MB * 1e6 ? `${file.name} is ${(file.size / 1e6).toFixed(0)} MB — max ${UPLOAD_MAX_MB} MB` : null);
-const localPreviewUrl = file => (/^image\/(png|jpeg|gif|webp)$/.test(file.type) ? URL.createObjectURL(file) : null);
 async function uploadFile(file, where = {}) {
   if (tooBigToUpload(file)) throw new Error(tooBigToUpload(file));
   if (/^image\/(png|jpeg|webp)$/.test(file.type)) return uploadImage(file, where);
@@ -2608,7 +2598,6 @@ function hlLines(text, lang) {
   return out;
 }
 // ---------- Files tab: tree on the left (changed files marked), preview on the right (diff vs HEAD, content, download, edit) ----------
-const FILES = { open: new Set(JSON.parse(localStorage.getItem('bd.fopen') || '[]')), sel: null, mode: 'auto', editing: false, wide: localStorage.getItem('bd.fwide') === '1' };
 const mediaOf = n => { const x = (n.split('.').pop() || '').toLowerCase(); return ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(x) ? 'img' : x === 'pdf' ? 'pdf' : ['mp4', 'webm', 'mov'].includes(x) ? 'video' : null; };
 
 // ---------- settings ----------
@@ -3062,8 +3051,7 @@ function renderPalette(follow) {
   list.innerHTML = '';
   if (!items.length) { list.append(h('div', { class: 'pi dim' }, PAST.q && !PAST.res ? 'searching…' : 'nothing matches')); return; }
   items.forEach((it, i) => list.append(it.head ? h('div', { class: 'tsec' }, it.head) : '', h('div', { class: 'pi ' + it.kind + (i === PAL.idx ? ' on' : '') + (it.cls ? ' ' + it.cls : ''), onmousemove: () => { if (PAL.idx !== i) palPick(i); }, onclick: () => { closePalette(); it.run(); } },
-    h('span', { class: 'ico' }, gico(it.icon)), h('span', { class: 'k' }, it.label, it.tag ? h('span', { class: 'badge tag acc ' + it.tag }, acct(it.tag)) : null), h('span', { class: 'c' + (it.kind === 'hit' ? ' wrap' : '') }, it.sub || '', it.extra ? h('span', { class: 'dim', style: 'display:block;font-size:11px' }, it.extra) : null),
-    it.more ? h('span', { class: 'more' }, it.more.map(mm => h('button', { class: 'btn sm ghost', title: mm.t, onclick: ev => { ev.stopPropagation(); closePalette(); mm.f(); } }, gl(mm.l)))) : null)));
+    h('span', { class: 'ico' }, gico(it.icon)), h('span', { class: 'k' }, it.label, it.tag ? h('span', { class: 'badge tag acc ' + it.tag }, acct(it.tag)) : null), h('span', { class: 'c' + (it.kind === 'hit' ? ' wrap' : '') }, it.sub || '', it.extra ? h('span', { class: 'dim', style: 'display:block;font-size:11px' }, it.extra) : null))));
   list.scrollTop = top;
   if (follow) palFollow(list);
 }
@@ -3203,9 +3191,7 @@ function safeToReload() {
   for (const t of document.querySelectorAll('textarea:not(.creply)')) if (t.value && t.value.trim()) return false;   // unsent text outside a chat (chat drafts are saved per chat and come back)
   if (!$('#modal')?.classList.contains('hidden')) return false;
   if (FEAT.newchat?.holds() || FEAT.keys.holds()) return false;
-  if (typeof PAL !== 'undefined' && PAL.open) return false;
-  if (typeof FILES !== 'undefined' && FILES.editing) return false;
-  for (const t of document.querySelectorAll('input.cmsg')) if (t.value && t.value.trim()) return false;
+  if (PAL.open) return false;
   return true;
 }
 async function checkVersion() {

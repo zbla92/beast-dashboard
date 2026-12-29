@@ -28,7 +28,6 @@ FEAT.specialists = (() => {
   const HOME = { node: null, key: '' };
 
   const enc = encodeURIComponent;
-  const hue = n => n.split('').reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
   const valid = p => !!p && !p.error;
   const runOf = s => !!s.claude?.specialist;
   const ownerOf = s => s.claude?.specialist || null;
@@ -119,8 +118,7 @@ FEAT.specialists = (() => {
     }
   }
 
-  const fallbackTile = (p, px) => h('span', { class: 'sp-tile', style: `width:${px}px;height:${px}px;background:${p.iconColor || `hsl(${hue(p.name)} 40% 45%)`}` }, p.iconGlyph || p.name.slice(0, 1).toUpperCase());
-  const tile = (p, size = 'sm') => window.BOT_ICON?.tile ? window.BOT_ICON.tile(p, TILE_PX[size]) : fallbackTile(p, TILE_PX[size]);
+  const tile = (p, size = 'sm') => window.BOT_ICON.tile(p, TILE_PX[size]);
 
   async function refresh(force) {
     if (V.busy || (!force && Date.now() - V.at < 4000)) return;

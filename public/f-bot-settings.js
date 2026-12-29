@@ -34,7 +34,6 @@ FEAT.botSettings = (() => {
   const textInput = (value, max) => h('input', { class: 'txt', value: value || '', maxlength: max, autocomplete: 'off', spellcheck: 'false' });
   const changed = (cur, base) => Object.fromEntries(Object.keys(cur).filter(k => cur[k] !== base[k]).map(k => [k, cur[k]]));
   const when = at => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-  const fallbackTile = p => h('span', { class: 'bs-tile', style: p.iconColor ? 'background:' + p.iconColor : null }, p.iconGlyph || String(p.title || p.name || '?')[0].toUpperCase());
 
   const undoMessage = e => {
     const m = e.message || '';
@@ -77,7 +76,7 @@ FEAT.botSettings = (() => {
     const paintIcons = () => iconRow.replaceChildren(
       iconBtn('auto', 'Auto, from the name', h('span', { class: 'bs-auto' }, 'Auto')),
       ...(legacy ? [iconBtn(legacy, 'Current', h('span', { class: 'bs-glyph' }, legacy))] : []),
-      ...D.keys.map(k => iconBtn(k, k, window.BOT_ICON?.svg(k, 18) || h('span', { class: 'bs-keyname' }, k))));
+      ...D.keys.map(k => iconBtn(k, k, window.BOT_ICON.svg(k, 18))));
     const swatch = (value, label, content, style) => h('button', { class: 'bs-sw' + (pick.color === value ? ' on' : ''), type: 'button', title: label, 'aria-pressed': pick.color === value ? 'true' : 'false', 'data-color': value || 'auto', style, onclick: () => { pick.color = value; paintColors(); } }, content);
     const paintColors = () => colorRow.replaceChildren(swatch(null, 'Auto, from the name', 'Auto', null), ...D.palette.map(c => swatch(c, c, null, 'background:' + c)));
     paintIcons(); paintColors();
@@ -368,7 +367,7 @@ FEAT.botSettings = (() => {
       if (!IS_PHONE) panes[id].first?.focus();
     };
     const headParts = () => [
-      window.BOT_ICON?.tile ? window.BOT_ICON.tile(D.p, 28) : fallbackTile(D.p),
+      window.BOT_ICON.tile(D.p, 28),
       h('h3', null, D.p.title || D.p.name),
       h('span', { class: 'sp' }),
       h('button', { class: 'btn sm', type: 'button', onclick: () => { close(); FEAT.bots?.openChat(D.name); } }, ico('chat', 13), 'Chat'),
@@ -395,7 +394,7 @@ FEAT.botSettings = (() => {
       const [detail, all] = await Promise.all([api('specialist/' + enc(name)), api('specialists')]);
       if (token !== D.token) return;
       D.name = name; D.p = detail.specialist; D.focus = focus;
-      D.keys = all.iconKeys || window.BOT_ICON?.keys || [];
+      D.keys = all.iconKeys || window.BOT_ICON.keys;
       D.palette = all.palette || [];
       mount(section);
     } catch (e) { toast(e.message, 'err'); }

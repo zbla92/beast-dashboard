@@ -25,7 +25,7 @@ const build = (list, extra = {}) => {
     h: (tag, attrs, ...kids) => node(tag, attrs, kids),
     ico: n => ({ tag: 'svg', attrs: { n }, kids: [] }),
     $: s => els[s],
-    acctIds: () => ['personal', 'company', 'cx'], isCodexLogin: a => a === 'cx', acctSuffix: () => '(?:-company)', acctOfName: n => n.endsWith('-company') ? 'company' : 'personal', acct: a => a, UI: { view: 'bots' }, S: { runtime: { sessions: [] } }, IS_PHONE: true, window: {},
+    acctIds: () => ['personal', 'company', 'cx'], isCodexLogin: a => a === 'cx', acctSuffix: () => '(?:-company)', acctOfName: n => n.endsWith('-company') ? 'company' : 'personal', acct: a => a, UI: { view: 'bots' }, S: { runtime: { sessions: [] } }, IS_PHONE: true, window: { BOT_ICON: { tile: (p, px) => ({ tag: 'span', attrs: { class: 'bot-tile', bot: p.name, size: px }, kids: [] }) } },
     plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`,
     api: async (p, body) => {
       sandbox.calls.push([p, body]);
@@ -97,20 +97,10 @@ test('opening a bot opens its detail on the Calls tab and clears its new runs', 
   assert.deepStrictEqual(dismissed, ['x']);
 });
 
-test('the fallback tile uses the glyph or the first letter, coloured from iconColor', async () => {
-  const sb = build([B('mailer', { iconGlyph: '@', iconColor: '#ff0000' }), B('zed')]);
+test('each row shows the BOT_ICON tile of its own bot', async () => {
+  const sb = build([B('zed'), B('mailer')]);
   await settle();
-  const tiles = find(sb.els['#bots'], n => cls(n, 'bt-tile') && !cls(n, 'bt-plus'));
-  assert.strictEqual(text(tiles[0]), '@');
-  assert.match(tiles[0].attrs.style, /#ff0000/);
-  assert.strictEqual(text(tiles[1]), 'Z');
-});
-
-test('BOT_ICON.tile is used when present', async () => {
-  const mark = { tag: 'span', attrs: { class: 'mine' }, kids: [] };
-  const sb = build([B('a')], { window: { BOT_ICON: { tile: () => mark } } });
-  await settle();
-  assert.strictEqual(find(sb.els['#bots'], n => n === mark).length, 1);
+  assert.deepStrictEqual(botRows(sb).map(r => find(r, n => cls(n, 'bot-tile')).map(n => [n.attrs.bot, n.attrs.size])), [[['mailer', 36]], [['zed', 36]]]);
 });
 
 test('openChat posts to the chat endpoint and opens the thread session', async () => {

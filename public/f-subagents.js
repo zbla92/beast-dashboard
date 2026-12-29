@@ -202,15 +202,5 @@
     loadTile();
   }
 
-  // ?subagents=<tmux name>[&agent=<id>] or &chip=1: opens that chat with the sheet on top (screenshots / tests)
-  function deepLink(q) {
-    const n = q.get('subagents'); if (!n) return false;
-    history.replaceState(null, '', location.pathname);
-    openTerm(n);
-    if (q.get('chip')) setTimeout(() => { const sc = document.querySelector('.cscroll'); if (sc) sc.scrollTop = 0; }, 3500);   // &chip=1: show the chat bar (screenshots)
-    else setTimeout(() => sheet(n, q.get('agent')), 2500);
-    return true;
-  }
-
-  FEAT.subagents = { chatBar, sessMenu, models: modelsSheet, deepLink, sheet, agents: name => DATA.get(name)?.j?.agents || [], partial: name => !!DATA.get(name)?.j?.partial };
+  FEAT.subagents = { chatBar, sessMenu, models: modelsSheet, sheet, agents: name => DATA.get(name)?.j?.agents || [], partial: name => !!DATA.get(name)?.j?.partial };
 })();

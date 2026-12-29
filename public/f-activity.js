@@ -14,7 +14,6 @@ FEAT.activity = (() => {
   const STOPS = new Map();
   const SENT_MS = 10 * 1000, ERR_MS = 5000;
   const age = ms => { const m = Math.floor(ms / 60000); return m < 60 ? m + 'm' : m < 1440 ? Math.floor(m / 60) + 'h' : Math.floor(m / 1440) + 'd'; };
-  const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
   const clock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); const hr = Math.floor(s / 3600); const mn = Math.floor(s % 3600 / 60); const sc = s % 60; return hr ? hr + 'h ' + String(mn).padStart(2, '0') + 'm' : mn ? mn + 'm ' + String(sc).padStart(2, '0') + 's' : sc + 's'; };
 
   function glyph(kind, size = 14) {

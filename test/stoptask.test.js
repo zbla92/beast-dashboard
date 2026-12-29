@@ -157,6 +157,7 @@ function bootUi(live) {
     liveOf: () => live.snap,
     claudeOf: () => ({ mode: 'chat', state: 'idle', waitingOn: { agents: [], shells: [] } }),
     inBackground: () => false, stateKey: () => '', statusTitle: () => '',
+    plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`,
     api: (ep, body) => new Promise((resolve, reject) => calls.push({ ep, body, resolve, reject })),
     toast() {},
   };

@@ -62,9 +62,9 @@
     refetch(); if (!busyOf(name)) setTimeout(refetch, 2500);
   }
 
-  function modal(box, onClose) {
+  function modal(box) {
     const m = $('#modal'); let done = false;
-    const close = () => { if (done) return; done = true; m.classList.add('hidden'); document.removeEventListener('keydown', onKey, true); if (onClose) onClose(); };
+    const close = () => { if (done) return; done = true; m.classList.add('hidden'); document.removeEventListener('keydown', onKey, true); };
     const onKey = ev => {
       if (!box.isConnected || m.classList.contains('hidden')) { done = true; document.removeEventListener('keydown', onKey, true); return; }
       if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(); }

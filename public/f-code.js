@@ -73,9 +73,9 @@ FEAT.code = (() => {
     const w = wipRoot(id); if (w) return w;
     const d = det.get(id)?.data?.root; if (d) return d;
     const p = byId()[id];
-    if (!p) return { id, project: id.split('~')[0], name: id, branch: null, worktree: id.includes('~'), staged: 0, unstaged: 0, untracked: 0, conflicts: 0, add: 0, del: 0, ahead: 0, behind: 0, live: [], flags: [] };
+    if (!p) return { id, project: id.split('~')[0], name: id, branch: null, worktree: id.includes('~'), staged: 0, unstaged: 0, untracked: 0, conflicts: 0, add: 0, del: 0, ahead: 0, behind: 0, live: [] };
     const g = gitOf(p) || {};
-    return { id, project: id, name: p.name, path: p.path, org: p.org, set: p.set || id, branch: g.branch || null, worktree: false, upstream: g.upstream, staged: 0, unstaged: 0, untracked: 0, conflicts: 0, add: 0, del: 0, ahead: g.ahead || 0, behind: g.behind || 0, live: [], flags: [] };
+    return { id, project: id, name: p.name, path: p.path, org: p.org, set: p.set || id, branch: g.branch || null, worktree: false, upstream: g.upstream, staged: 0, unstaged: 0, untracked: 0, conflicts: 0, add: 0, del: 0, ahead: g.ahead || 0, behind: g.behind || 0, live: [] };
   }
 
   const nameOrder = (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
@@ -1820,7 +1820,7 @@ FEAT.code = (() => {
   // o: { st: own state (open folders / selection), key: localStorage key for open folders, select: checkboxes + bulk
   // download (zip) / delete, noEdit, newest: files newest-first }. Projects use the defaults; ~/Downloads passes all of them.
   function tabFiles(el, p, o = {}) {
-    const st = o.st || FILES; const okey = o.key || 'bd.fopen';
+    const st = o.st; const okey = o.key;
     el.classList.add('files-tab');
     const tree = h('div', { class: 'ftree' }); const prev = h('div', { class: 'fprev' }, h('div', { class: 'dim fempty', style: 'padding:20px' }, o.select ? 'Pick a file to preview it. Select several to download them as one .zip.' : 'Pick a file. Changed files are marked; the preview shows their diff against HEAD.'));
     // selection (Downloads): a checkbox per row, a sticky bar with Download (one file direct, more / folders as .zip) and Delete
@@ -1841,8 +1841,6 @@ FEAT.code = (() => {
     const chk = path => o.select ? h('span', { class: 'fchk' + (picked.has(path) ? ' on' : ''), title: 'select', onclick: ev => { ev.stopPropagation(); if (picked.has(path)) picked.delete(path); else picked.add(path); syncChecks(); } }) : null;
     el.append(h('div', { class: 'fwrap' + (st.wide ? ' wide' : '') + (o.select ? ' sel' : '') }, selBar ? h('div', { class: 'ftreebox' }, selBar, tree) : tree, prev));
     renderSel();
-    const gitTarget = p.isGit ? p : byId()[p.parent];
-    const repoRel = path => (gitTarget && !p.isGit ? p.rel.slice(gitTarget.rel.length + 1) + '/' : '') + path;
     const rows = { st, key: okey, chk, newest: o.newest, newIn: o.newIn, onFile: (e, row) => { st.editing = false; if (st.sel !== e.path) { st.mode = 'auto'; st.line = 0; } st.sel = e.path; for (const x of tree.querySelectorAll('.frow.file.on')) x.classList.remove('on'); row.classList.add('on'); showFile(e); } };
     const loadDir = (rel, box, depth) => treeRows(p, rows, rel, box, depth);
     const cur = { e: null, mtime: 0, text: null };
@@ -1857,7 +1855,7 @@ FEAT.code = (() => {
       let content = null, diff = null;
       if (e.isNew) content = { text: '', mtime: 0, size: 0, isNew: true };
       else try { content = await api(`read/${p.id}?path=${encodeURIComponent(e.path)}`); } catch (err) { content = { error: err.message }; }
-      if (status && gitTarget) { try { const sub = (p.isGit ? '' : p.rel.slice(gitTarget.rel.length + 1) + '/'); diff = await api(`git/${gitTarget.id}/headdiff?file=${encodeURIComponent(sub + e.path)}&untracked=${status === '?' ? 1 : 0}`); } catch (err) { diff = { error: err.message }; } }
+      if (status && p.isGit) { try { diff = await api(`git/${p.id}/headdiff?file=${encodeURIComponent(e.path)}&untracked=${status === '?' ? 1 : 0}`); } catch (err) { diff = { error: err.message }; } }
       if (flash && (cur.e !== e || st.editing || DRAFTS.has(dk))) return;
       cur.mtime = content.mtime; cur.text = content.text;
       const canEdit = !o.noEdit && !content.error && !content.binary && !content.truncated;
@@ -1957,10 +1955,10 @@ FEAT.code = (() => {
           canEdit ? h('button', { class: 'btn sm' + (st.editing ? ' primary' : ''), title: 'edit this file (E)', onclick: startEdit }, gl('✎ edit')) : null,
           h('a', { class: 'btn sm', href: `/api/download/${p.id}?path=${encodeURIComponent(e.path)}&inline=1`, target: '_blank', rel: 'noopener', title: 'open in a new tab' }, gl(o.select ? '↗ Open' : '↗ open')),
           h('a', { class: 'btn sm' + (o.select ? ' primary' : ''), href: `/api/download/${p.id}?path=${encodeURIComponent(e.path)}`, download: e.name, title: 'download this file' }, gl(o.select ? '⇩ Download' : '⇩ download')),
-          h('button', { class: 'btn sm ghost', title: st.wide ? 'show tree' : 'hide tree', onclick: () => { st.wide = !st.wide; !o.st && localStorage.setItem('bd.fwide', st.wide ? '1' : '0'); el.querySelector('.fwrap').classList.toggle('wide', st.wide); } }, gico(st.wide ? '⇤' : '⇥', 15)));
+          h('button', { class: 'btn sm ghost', title: st.wide ? 'show tree' : 'hide tree', onclick: () => { st.wide = !st.wide; el.querySelector('.fwrap').classList.toggle('wide', st.wide); } }, gico(st.wide ? '⇤' : '⇥', 15)));
         prev.append(bar);
         if (st.editing && canEdit) { editView(); return; }
-        if (showDiff) { prev.append(h('div', { class: 'fdiff', 'data-root': (gitTarget || p).path, 'data-rel': repoRel(e.path) }, diffEl(diff.text, langOf(e.name)))); return; }
+        if (showDiff) { prev.append(h('div', { class: 'fdiff', 'data-root': p.path, 'data-rel': e.path }, diffEl(diff.text, langOf(e.name)))); return; }
         if (content.error) { prev.append(h('div', { class: 'dim', style: 'padding:20px' }, content.error)); return; }
         const media = mediaOf(e.name), raw = `/api/download/${p.id}?path=${encodeURIComponent(e.path)}&inline=1`;
         if (media === 'img') { prev.append(h('div', { class: 'fmedia' }, h('img', { src: raw, alt: e.name }))); return; }
@@ -1969,7 +1967,7 @@ FEAT.code = (() => {
         if (isHtml && !htmlSource) { const frame = h('iframe', { class: 'fmedia pdf', title: e.name }); frame.setAttribute('sandbox', ''); frame.src = raw; prev.append(keysStayOnPage(frame)); return; }
         if (content.binary) { prev.append(h('div', { class: 'dim', style: 'padding:20px' }, 'binary file — use download')); return; }
         if (status && diff && diff.error) prev.append(h('div', { class: 'dim', style: 'padding:6px 12px' }, 'diff: ' + diff.error));
-        prev.append(codeEl(content.text, langOf(e.name), { wrap: o.select || wrapOn(), line: st.line, rel: repoRel(e.path), root: gitTarget?.path, flash }));
+        prev.append(codeEl(content.text, langOf(e.name), { wrap: o.select || wrapOn(), line: st.line, rel: e.path, root: p.path, flash }));
         if (content.truncated) prev.append(h('div', { class: 'dim' }, '… truncated (2 MB shown) — download for the whole file'));
         prev.querySelector('.cvl.hit')?.scrollIntoView({ block: 'center' });
       }

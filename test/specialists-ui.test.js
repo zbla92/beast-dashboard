@@ -41,7 +41,7 @@ const build = (list, sessions, phone = false, extra = {}) => {
       if (p.endsWith('/ask')) return { ok: true, tmux: 'claude-spec-writer-261111-0930' };
       return { ok: true, specialist: { ...list[0], instructions: '' }, runs: [], thread: null };
     },
-    window: {}, sessTitle: s => s.name, renderChatPane() {}, openMenu() {}, closeMenu() {}, toast() {}, renderRail() {}, renderTermPanel() {}, openTerm(n) { sandbox.opened = n; }, claudeOf: () => null, PENDING: {}, uploadFile: async f => '/pasted/' + f.name, closeTermPanel() { sandbox.left = true; },
+    window: { BOT_ICON: { tile: () => ({ nodeType: 1, tag: 'svg', attrs: { class: 'bot-tile' }, kids: [] }) } }, sessTitle: s => s.name, renderChatPane() {}, openMenu() {}, closeMenu() {}, toast() {}, renderRail() {}, renderTermPanel() {}, openTerm(n) { sandbox.opened = n; }, claudeOf: () => null, PENDING: {}, uploadFile: async f => '/pasted/' + f.name, closeTermPanel() { sandbox.left = true; },
     document: { hidden: true, addEventListener() {}, removeEventListener() {} }, setInterval: () => 0, clearInterval() {}, setTimeout,
   };
   modal.replaceChildren = (...k) => { sandbox.shown = k[0]; };
@@ -173,7 +173,7 @@ test('the bot chat header has the icon and name, a Calls menu and a settings gea
   const bar = sb.FEAT.specialists.termBar('claude-spec-writer');
   assert.strictEqual(bar.length, 3);
   assert.match(text(bar[0]), /Writer/);
-  assert.strictEqual(find(bar[0], n => n.attrs.class === 'sp-tile').length, 1);
+  assert.strictEqual(find(bar[0], n => n.attrs.class === 'bot-tile').length, 1);
   assert.match(text(bar[1]), /Calls/);
   bar[2].attrs.onclick();
   assert.deepStrictEqual(settings, ['writer']);
@@ -181,7 +181,7 @@ test('the bot chat header has the icon and name, a Calls menu and a settings gea
   assert.strictEqual(sb.FEAT.specialists.termBar('claude-x'), null);
 });
 
-test('the bot icon comes from BOT_ICON when it is there', async () => {
+test('the bot icon comes from BOT_ICON at the chat bar size', async () => {
   const sizes = [];
   const sb = build([P('writer')], [], false, { window: { BOT_ICON: { tile: (p, px) => { sizes.push([p.name, px]); return { nodeType: 1, tag: 'svg', attrs: { class: 'bot-tile' }, kids: [] }; } } } });
   await sb.FEAT.specialists.refresh(true);

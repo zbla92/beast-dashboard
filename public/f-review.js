@@ -162,7 +162,6 @@
   addEventListener('resize', placeAsk);
 
   const BLOCK = new Set(['permission']);
-  const homeOf = c => (c || '').replace(/^\/home\/[^/]+\//, '~/');
   const inside = (a, b) => !!a && !!b && (a === b || a.startsWith(b.replace(/\/$/, '') + '/'));
   function sessionsFor(root) {
     const all = termSessions().claude.slice().sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
@@ -175,7 +174,7 @@
     for (const c of items) { if (!byRoot.has(c.root)) byRoot.set(c.root, []); byRoot.get(c.root).push(c); }
     const parts = [];
     for (const [root, list] of byRoot) {
-      parts.push(`Review comments on ${homeOf(root)} — please address each one:`);
+      parts.push(`Review comments on ${home(root)} — please address each one:`);
       list.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
       for (const c of list) parts.push(`\n${c.file}:${c.line}${c.side === 'old' ? ' (removed line)' : ''}\n> ${c.code.trim() || '(blank line)'}\n${c.text}`);
       parts.push('');
@@ -195,7 +194,7 @@
     const draw = () => {
       if (!RV.list.length) { close(); return; }
       list.replaceChildren(...RV.list.map(c => h('div', { class: 'rv-item' },
-        h('div', { class: 'rv-ih' }, fileIcon(c.file), h('span', { class: 'mono rv-f' }, `${c.file}:${c.line}`), roots.length > 1 ? h('span', { class: 'dim rv-r' }, homeOf(c.root)) : null, h('span', { class: 'sp' }),
+        h('div', { class: 'rv-ih' }, fileIcon(c.file), h('span', { class: 'mono rv-f' }, `${c.file}:${c.line}`), roots.length > 1 ? h('span', { class: 'dim rv-r' }, home(c.root)) : null, h('span', { class: 'sp' }),
           h('button', { class: 'btn sm ghost icon', title: 'remove this comment', onclick: () => { RV.list = RV.list.filter(x => x.id !== c.id); save(); draw(); } }, ico('x', 13))),
         h('div', { class: 'mono rv-code' }, c.code || ' '),
         h('div', { class: 'rv-txt' }, c.text))));

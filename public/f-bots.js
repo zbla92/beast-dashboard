@@ -28,12 +28,6 @@ FEAT.bots = (() => {
     return 'idle';
   }
 
-  function fallbackTile(p, size) {
-    const color = p.iconColor || '#64748b';
-    return h('span', { class: 'bt-tile', style: `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.46)}px;color:${color};background:color-mix(in srgb, ${color} 20%, transparent)` }, p.iconGlyph || (p.name || '?').slice(0, 1).toUpperCase());
-  }
-  const tile = (p, size) => window.BOT_ICON?.tile(p, size) || fallbackTile(p, size);
-
   const pinOf = p => p.provider && p.provider !== 'claude' ? p.model : (p.model || 'sonnet') + ' · ' + (p.effort || 'high');
   const newRuns = p => (FEAT.specialists?.unseenRuns() || []).filter(r => r.specialist === p.name).length;
 
@@ -52,7 +46,7 @@ FEAT.bots = (() => {
     const { week, median, last } = valid(p) ? statsOf(p) : {};
     const fresh = valid(p) ? newRuns(p) : 0;
     return h('button', { class: 'bt-row st-' + st, onclick: () => valid(p) ? openDetail(p.name) : toast(p.name + ': ' + p.error, 'err'), title: p.error || p.description || p.name },
-      tile(p, 36),
+      window.BOT_ICON.tile(p, 36),
       h('span', { class: 'bt-body' },
         h('span', { class: 'bt-name' }, h('span', { class: 'bt-nm' }, p.title || p.name), valid(p) ? h('span', { class: 'bt-pin mono' }, pinOf(p)) : null,
           fresh ? h('span', { class: 'badge bt-new-runs', title: plural(fresh, 'new finished call') }, 'new') : null),

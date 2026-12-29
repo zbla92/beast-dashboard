@@ -416,7 +416,7 @@ FEAT.peek = (() => {
     R.allBtn = btn('collapseAll', 'Collapse or expand all files (Shift+X)', toggleAll, 'pk-all');
     R.fullBtn = btn('full', 'Full width (Ctrl+Alt+E)', () => setFull(!PK.full));
     R.findBtn = btn('search', 'Open any file (⌘P)', quickFind);
-    R.head = h('header', { class: 'pk-head' }, R.railBtn, R.scopeBtn, R.sum, R.crumb, h('span', { class: 'pk-sp' }), R.followBtn, R.splitBtn, R.wrapBtn, R.allBtn, R.findBtn, btn('dots', 'More', moreMenu), R.fullBtn, btn('x', 'Close (Esc)', () => (phone() ? toggle(false) : toggle(false))));
+    R.head = h('header', { class: 'pk-head' }, R.railBtn, R.scopeBtn, R.sum, R.crumb, h('span', { class: 'pk-sp' }), R.followBtn, R.splitBtn, R.wrapBtn, R.allBtn, R.findBtn, btn('dots', 'More', moreMenu), R.fullBtn, btn('x', 'Close (Esc)', () => toggle(false)));
     R.segs = h('div', { class: 'pk-segs' }, ...[['changed', 'Changed'], ['files', 'Files']].map(([id, label]) => h('button', { class: 'pk-seg', 'data-seg': id, onclick: () => setSeg(id) }, label)));
     R.changes = h('div', { class: 'pk-changes' });
     R.filter = h('input', { class: 'pk-filter', placeholder: 'Filter files', 'aria-label': 'Filter files', autocomplete: 'off', spellcheck: 'false', oninput: filterTree });
@@ -685,7 +685,7 @@ FEAT.peek = (() => {
   const termBarKey = () => PK.on;
 
   function toolOpen(t) {
-    if (!t || !t.file || !['Edit', 'MultiEdit', 'Write'].includes(t.name)) return null;
+    if (!t || !t.file || !EDITS.includes(t.name)) return null;
     return h('button', { class: 'tr-open', title: 'open ' + t.file + ' in the viewer', onclick: ev => { ev.stopPropagation(); openFile(t.file); } }, 'open');
   }
 

@@ -35,7 +35,7 @@ const build = (p, extra = {}, askedInChat = false) => {
     FEAT: {}, calls, modal, toasts: [], shown: null, TERM: {}, closeTermPanel() {},
     h: (tag, attrs, ...kids) => node(tag, attrs, kids),
     ico: n => ({ nodeType: 1, tag: 'svg', attrs: { n }, kids: [] }),
-    acctIds: () => ['personal', 'company', 'cx'], isCodexLogin: a => a === 'cx', acctSuffix: () => '(?:-company)', acctOfName: n => n.endsWith('-company') ? 'company' : 'personal', $: () => modal, acct: a => a, window: {}, IS_PHONE: false, mdLite: t => t, durTxt: ms => ms / 1000 + 's', ago: () => '1m',
+    acctIds: () => ['personal', 'company', 'cx'], isCodexLogin: a => a === 'cx', acctSuffix: () => '(?:-company)', acctOfName: n => n.endsWith('-company') ? 'company' : 'personal', $: () => modal, acct: a => a, window: { BOT_ICON: { tile: () => ({ nodeType: 1, tag: 'span', attrs: { class: 'bot-tile' }, kids: [] }), svg: k => ({ nodeType: 1, tag: 'svg', attrs: { k }, kids: [] }) } }, IS_PHONE: false, mdLite: t => t, durTxt: ms => ms / 1000 + 's', ago: () => '1m',
     toast(m, k) { sandbox.toasts.push([m, k]); },
     document: { addEventListener() {}, removeEventListener() {} },
     api: async (path, body) => {
@@ -159,11 +159,10 @@ test('picking an icon sends its key and Auto sends auto; a swatch sends its colo
   assert.deepStrictEqual(updates(sb2)[0][1], { icon: 'auto', color: null, ifUpdatedAt: 'T1' });
 });
 
-test('icon choices use BOT_ICON when present and the key name otherwise', async () => {
-  const plain = await opened(profile(), 'settings');
-  assert.match(text(section(plain.shown, 'settings')), /mail/);
-  const sb = await opened(profile(), 'settings', { window: { BOT_ICON: { svg: k => ({ nodeType: 1, tag: 'svg', attrs: { k }, kids: [] }) } } });
-  assert.ok(find(section(sb.shown, 'settings'), n => n.tag === 'svg').length >= 3);
+test('icon choices draw every key from the server with BOT_ICON', async () => {
+  const sb = await opened(profile(), 'settings');
+  const drawn = find(section(sb.shown, 'settings'), n => n.tag === 'svg' && n.attrs.k).map(n => n.attrs.k);
+  assert.deepStrictEqual(drawn, ['database', 'chat', 'mail']);
 });
 
 test('Settings sends provider with a model id when switching to OpenAI', async () => {

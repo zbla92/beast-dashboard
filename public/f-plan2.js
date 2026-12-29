@@ -534,7 +534,7 @@
     ensureDetail(p);
   }
 
-  function noteSheet({ key, title, topic, p, build, placeholder, intro, goLabel }) {
+  function noteSheet({ key, title, p, build, placeholder, intro, goLabel }) {
     const ta = h('textarea', { class: 'fp2-sh-ta fp2-note', rows: 3, placeholder, autocomplete: 'off', autocapitalize: 'sentences', spellcheck: true });
     ta.value = DRAFT[key] || '';
     const pv = h('div', { class: 'fp2-sh-pv' });
@@ -562,13 +562,13 @@
     update();
     requestAnimationFrame(() => { if (ta.isConnected && !isPhone()) ta.focus(); });
     const hint = h('span', { class: 'fp2-sh-hint' }, 'Goes to ', h('b', null, sessLabel(targetOf(p))), ' as a message.');
-    const close = sheet({ title, sub: topic ? [h('span', { class: 'fp2-sh-tp' }, topic)] : null, body: h('div', { class: 'fp2-sh-ans fp2-note-b' }, h('div', { class: 'fp2-sh-intro dim' }, intro), ta, pv, ...(goLabel ? [hint, h('div', { class: 'fp2-sh-foot fp2-sh-btns' }, h('button', { class: 'btn', onclick: () => close() }, 'Cancel'), btn)] : [h('div', { class: 'fp2-sh-foot' }, hint, btn)])) });
+    const close = sheet({ title, body: h('div', { class: 'fp2-sh-ans fp2-note-b' }, h('div', { class: 'fp2-sh-intro dim' }, intro), ta, pv, ...(goLabel ? [hint, h('div', { class: 'fp2-sh-foot fp2-sh-btns' }, h('button', { class: 'btn', onclick: () => close() }, 'Cancel'), btn)] : [h('div', { class: 'fp2-sh-foot' }, hint, btn)])) });
     return close;
   }
 
-  const openUpdate = p => stacksAnswers(targetOf(p)) ? updateInChat(targetOf(p), p) : noteSheet({ key: 'upd|' + p.id, title: 'Edit ' + p.topic, topic: '', p, build: note => updateMsg(p.topic, note), placeholder: 'What should change? (optional)', intro: 'Claude changes the plan in this chat and shows you what changed.', goLabel: 'Send to Claude' });
+  const openUpdate = p => stacksAnswers(targetOf(p)) ? updateInChat(targetOf(p), p) : noteSheet({ key: 'upd|' + p.id, title: 'Edit ' + p.topic, p, build: note => updateMsg(p.topic, note), placeholder: 'What should change? (optional)', intro: 'Claude changes the plan in this chat and shows you what changed.', goLabel: 'Send to Claude' });
 
-  const openMake = name => noteSheet({ key: 'make|' + name, title: 'Make a plan', topic: '', p: { sessions: [name] }, build: makeMsg, placeholder: 'What is this plan for? (optional)', intro: 'Claude drafts a plan for this session and waits for your go before starting.' });
+  const openMake = name => noteSheet({ key: 'make|' + name, title: 'Make a plan', p: { sessions: [name] }, build: makeMsg, placeholder: 'What is this plan for? (optional)', intro: 'Claude drafts a plan for this session and waits for your go before starting.' });
 
   async function planOp(op, p, extra) {
     const key = op + '|' + p.id;

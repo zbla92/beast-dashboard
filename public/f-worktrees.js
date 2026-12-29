@@ -54,7 +54,7 @@ FEAT.worktrees = (() => {
     const root = h('div', { class: 'wtx' }, h('div', { class: 'dim' }, 'loading…'));
     el.append(root);
     const c = cache[p.id];
-    const refresh = async (force) => {
+    const refresh = async () => {
       const cur = cache[p.id] || (cache[p.id] = { d: null, at: 0, p: null });
       if (!cur.p) {
         cur.p = (async () => {
@@ -81,9 +81,9 @@ FEAT.worktrees = (() => {
       h('span', { class: 'wtx-sp' }),
       h('button', { class: 'btn sm', title: prunable ? `${plural(prunable, 'worktree')} whose folder is gone` : 'drop records of worktrees whose folder is gone', onclick: async () => {
         try { const r = await post('worktree-prune', { id: p.id }); toast('Prune\n' + (r.out || 'done').split('\n').slice(-3).join('\n'), 'ok'); } catch (e) { toast('Prune failed: ' + e.message, 'err'); }
-        refresh(true);
+        refresh();
       } }, 'Prune', prunable ? h('span', { class: 'wtx-n' }, prunable) : null),
-      h('button', { class: 'btn sm', onclick: () => refresh(true) }, gl('↻ refresh')));
+      h('button', { class: 'btn sm', onclick: () => refresh() }, gl('↻ refresh')));
     root.replaceChildren(head, ...(ws.length ? ws.map(w => wcard(p, d, w, refresh)) : [h('div', { class: 'chclean' }, 'No extra worktrees in this repo.')]));
   }
 
@@ -97,7 +97,7 @@ FEAT.worktrees = (() => {
       catch (e) { toast(label + ' failed: ' + e.message + (e.conflicts?.length ? '\n' + e.conflicts.slice(0, 6).join('\n') : ''), 'err'); }
       uiState.delete(p.id + '|' + w.path);
       if (cache[p.id]) cache[p.id].at = 0;
-      refresh(true);
+      refresh();
     };
 
     const sess = w.sessions.map(n => h('button', { class: 'lchip cl wtx-sess', title: 'open the terminal ' + n, onclick: () => openTerm(n) }, h('i', { class: 'd' }), w.claude && S.runtime.sessions.find(s => s.name === n)?.claude ? 'Claude' : 'shell', h('span', { class: 'wtx-sn' }, n)));

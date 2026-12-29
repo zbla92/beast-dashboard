@@ -6,7 +6,7 @@
   const orgTile = (name, size = 'sm') => h('span', { class: 'av ns-org ' + size, style: `--org:hsl(${HUES[hash(name) % HUES.length]} 22% 62%)`, title: name }, h('span', { class: 'g' }, mono(name)));
   const rootTile = (size = 'sm') => h('span', { class: 'av ns-root ' + size, title: 'no project' }, ico('folder', size === 'sm' ? 13 : 18));
   const devRoot = () => S.host.devRoot || '';
-  const tilde = p => String(p || '').replace(/^\/home\/[^/]+\//, '~/');
+  const tilde = home;
   const ROOT = () => ({ kind: 'root', cwd: devRoot(), name: tilde(devRoot()) || '~/dev' });
   const fromProject = p => ({ kind: 'project', id: p.id, org: p.org || undefined, cwd: p.path, name: p.name || p.dirName });
   const fromOrg = o => ({ kind: 'org', org: o, cwd: devRoot() + '/' + o, name: o });

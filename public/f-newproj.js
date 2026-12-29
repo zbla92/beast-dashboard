@@ -17,7 +17,6 @@ FEAT.newproj = (() => {
     const m = $('#modal'); m.classList.remove('hidden');
     const F = folders();
     const st = { org: '', group: '', fresh: false, acct: savedAcct(), touched: false, busy: false };
-    const orgAcct = o => FEAT.wip?.orgAccount ? FEAT.wip.orgAccount(o) : acctIds().includes((S.settings?.orgAccounts || {})[o]) ? S.settings.orgAccounts[o] : null;
     const close = () => { m.classList.add('hidden'); document.removeEventListener('keydown', onEsc, true); };
     const onEsc = e => { if (!box.isConnected) { document.removeEventListener('keydown', onEsc, true); return; } if (e.key !== 'Escape' || m.classList.contains('hidden')) return; e.preventDefault(); e.stopPropagation(); close(); };
     document.addEventListener('keydown', onEsc, true);
@@ -54,7 +53,7 @@ FEAT.newproj = (() => {
     };
     const pick = (org, group, fresh) => {
       st.org = org; st.group = group; st.fresh = fresh; err.classList.add('hidden');
-      if (!st.touched) st.acct = (!fresh && orgAcct(org)) || savedAcct();
+      if (!st.touched) st.acct = (!fresh && FEAT.wip.orgAccount(org)) || savedAcct();
       orgIn.classList.toggle('hidden', !fresh);
       if (!fresh) orgIn.value = '';
       renderList(); renderPath();
