@@ -53,7 +53,7 @@ test('the composer has no Focus or keyboard button, and showing the steps lives 
   assert.doesNotMatch(css, /cfocus/);
   const menu = app.slice(app.indexOf('function sessMenu'), app.indexOf("label: 'Compact context'"));
   assert.match(menu, /chat && !logOn \? \{ label: CHAT\.focus \? 'Show all steps' : 'Hide steps'[^\n]*onclick: toggleChatFocus \}/);
-  assert.match(app, /conv\.classList\.toggle\('focus', CHAT\.focus && !box\.closest\('#drawer'\)\)/);
+  assert.match(app, /conv\.classList\.toggle\('focus', CHAT\.focus\)/);
 });
 
 test('every glyph points at an icon that exists', () => {

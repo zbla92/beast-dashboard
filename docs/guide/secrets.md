@@ -176,8 +176,7 @@ A card leaves the list the moment it is answered, declined, timed out or every c
 sudo card leaves when the password is accepted for the run, not when the command ends.
 
 The chat draws its cards through the request list (`FEAT.secret.requests`, ids `s:<id>`), so a card appears without
-waiting for the transcript to change. The chat pane shows the input; the session drawer shows a row that points to
-the chat and never a second input. After Save, Send or Decline the card shows `saved`, `sent` or `declined` for
+waiting for the transcript to change. After Save, Send or Decline the card shows `saved`, `sent` or `declined` for
 6 seconds and then leaves on its own timer, even before the state update arrives. A 404 or 409 on answer means
 another device answered first: the card says "Answered on another device" for 2 seconds and leaves, with no error.
 

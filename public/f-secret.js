@@ -75,20 +75,17 @@ FEAT.secret = (() => {
       h('div', { class: 'scacts' }, allow, decline));
   }
 
-  const row = c => frame(c, h('div', { class: 'scrow' }, h('span', { class: 'dim' }, 'Waiting for you in the chat'),
-    h('button', { class: 'btn sm', type: 'button', onclick: () => { closeDrawer(); openTerm(c.session); } }, 'Open chat')));
-
-  function cardFor(c, box) {
+  function cardFor(c) {
     const d = done.get(c.id);
     if (d) return frame(c, h('div', { class: 'scstatus' + (d.text === ELSEWHERE ? ' elsewhere' : '') }, d.text));
-    return box.closest('#drawer') ? row(c) : c.kind === 'mac' ? buildMac(c) : build(c);
+    return c.kind === 'mac' ? buildMac(c) : build(c);
   }
 
   function requests(name) {
     const open = pending();
     for (const [id, d] of done) if (d.left && !open.some(c => c.id === id)) done.delete(id);
     const shown = [...open.filter(c => !done.has(c.id)), ...[...done.values()].filter(d => !d.left).map(d => d.card)];
-    return shown.filter(c => c.session === name).map(c => ({ id: 's:' + c.id, at: c.at, sig: done.get(c.id)?.text || '', settled: done.has(c.id), card: box => cardFor(c, box) }));
+    return shown.filter(c => c.session === name).map(c => ({ id: 's:' + c.id, at: c.at, sig: done.get(c.id)?.text || '', settled: done.has(c.id), card: () => cardFor(c) }));
   }
 
   return { requests, field };

@@ -343,11 +343,9 @@ const HL = { name: null, es: null, snap: null, up: false, at: 0, timer: 0, heal:
 const HL_QUIET = 40000;
 function liveWanted() {
   if (document.hidden) return null;
-  const n = TERM.active; if (TERM.open && n && chatMode(n) && isChatSess(n)) return n;
-  const d = UI.drawer === 'session:' + SESS.name && SESS.tab === 'transcript' ? SESS.name : null;
-  return d && isChatSess(d) ? d : null;
+  const n = TERM.active; return TERM.open && n && chatMode(n) && isChatSess(n) ? n : null;
 }
-const liveRender = force => { renderChatPane(force); if (HL.name && UI.drawer === 'session:' + HL.name && SESS.name === HL.name) renderSessionDrawer(false); };
+const liveRender = force => renderChatPane(force);
 function liveStream(name, again) {
   if (HL.name === name && !again) return;
   if (HL.es) HL.es.close();
@@ -541,8 +539,6 @@ function requests(name, done) {
   const asks = cl.mode === 'chat' ? (lv ? lv.pending : cl.ask ? [cl.ask] : []) : [];
   return [...asks.map(req => ({ id: `q:${req.rid}:${req.at || 0}`, at: req.at || 0, sig: !askWaits(req) ? 'full' : req.input ? 'part' : '', waits: askWaits(req) && !req.input, card: () => askCard(name, req, done) })), ...feat('requests', name, lv)].sort((a, b) => (a.at || 0) - (b.at || 0));
 }
-// one card per conversation box: the chat pane and the session drawer can show the same request, and a shared node
-// would move into whichever rendered last (a closed drawer keeps it, and the chat loses its Allow / Deny)
 const REQS = new WeakMap();
 function requestTail(box, name, refresh) {
   let r = REQS.get(box);
@@ -568,7 +564,7 @@ function paintRequests(name) {
     feat('requestsShown', b);
   }
 }
-// Poll while a conversation is on screen (panel chat or session drawer): the transcript grows while Claude writes
+// Poll while a conversation is on screen: the transcript grows while Claude writes
 // text, and no hook fires for that — 2 s is fast enough to feel live and cheap (a tail read of one file).
 document.addEventListener('selectionchange', () => { if (HL.held) paintLive(); if (TERM.chatEv.held && !chatSelected($('#term-chat'))) { TERM.chatEv.held = false; renderChatPane(false); } });
 const CHAT_SETTLE = 8000, CHAT_IDLE = 15000;
@@ -582,7 +578,6 @@ function chatDue(at, name, box) {
 setInterval(() => {
   if (document.hidden) return;
   if (TERM.open && TERM.active && chatMode(TERM.active) && chatDue(TERM.chatEv, TERM.active, $('#term-chat'))) renderChatPane(false);
-  if (UI.drawer && String(UI.drawer).startsWith('session:') && SESS.tab === 'transcript' && chatDue(SESS, SESS.name, $('#drawer'))) renderSessionDrawer(false);
 }, 2000);
 // Tell the server which chat you are reading (lib/watching.js): one that finishes under your eyes gets no done buzz
 // and is marked seen. Only while this tab is visible, focused and was used in the last 10 min, so a laptop left open
@@ -591,7 +586,7 @@ const WATCH = { id: 't' + Math.random().toString(36).slice(2, 12).padEnd(10, '0'
 for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) document.addEventListener(ev, () => { WATCH.input = Date.now(); }, { capture: true, passive: true });
 function watchingNow() {
   if ((IDLE.det && !IDLE.active) || document.hidden || !document.hasFocus() || Date.now() - WATCH.input > 10 * 60e3 || !$('#modal').classList.contains('hidden')) return null;
-  if (UI.drawer) return UI.drawer === 'session:' + SESS.name && SESS.tab === 'transcript' && claudeOf(SESS.name) ? SESS.name : null;
+  if (UI.drawer) return null;
   return TERM.open && !TERM.showList && TERM.active && claudeOf(TERM.active) ? TERM.active : null;
 }
 const IDLE = { det: null, ctl: null, active: false, state: null, starting: false };
@@ -634,7 +629,7 @@ window.addEventListener('focus', syncWatch);
 window.addEventListener('blur', syncWatch);
 window.addEventListener('pagehide', () => { WATCH.sent = undefined; try { navigator.sendBeacon?.('/api/watching', JSON.stringify({ id: WATCH.id, session: null, active: false })); } catch {} });
 if ((() => { try { return localStorage.getItem(IDLE_KEY) === '1'; } catch { return false; } })()) startIdle();
-document.addEventListener('visibilitychange', () => { if (document.hidden) liveStream(null); if (!document.hidden) { renderChatPane(false); if (UI.drawer && String(UI.drawer).startsWith('session:')) renderSessionDrawer(false); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) liveStream(null); if (!document.hidden) renderChatPane(false); });
 function openTerm(session, o = {}) {   // o.chat: this tab just started it as a chat (see bornChat)
   if (o.chat) TERM.born.set(session, Date.now());
   TERM.open = true; TERM.showList = false; TERM.active = session; TERM.draft = false;
@@ -1599,55 +1594,6 @@ function openMenu(ev, items) {
 }
 function onDocDown(e) { if (!$('#menu').contains(e.target)) { if (UI.menuAnchor && UI.menuAnchor.contains(e.target)) { UI.menuShut = UI.menuAnchor; UI.menuShutAt = Date.now(); } closeMenu(); } else setTimeout(() => { if (UI.menuOpen) document.addEventListener('mousedown', onDocDown, { once: true }); }, 0); }
 function closeMenu() { document.removeEventListener('mousedown', onDocDown); $('#menu').classList.add('hidden'); UI.menuOpen = false; render(); }
-// ---------- session drawer: the conversation of one Claude session + the files it edited (same #drawer element) ----------
-const SESS = { name: null, tab: 'transcript', n: 40 };
-function openSession(name, tab = 'transcript') {
-  const was = UI.drawer; UI.drawer = 'session:' + name; SESS.name = name; SESS.tab = tab;
-  $('#drawer').classList.add('open'); $('#scrim').classList.remove('hidden'); renderSessionDrawer(); if (!was) pushLayer('drawer'); trackVV(300);
-}
-async function renderSessionDrawer(full = true) {
-  const d = $('#drawer'); const name = SESS.name; if (!name) return; const s = S.runtime.sessions.find(x => x.name === name); const cl = s?.claude || {};
-  liveStream(liveWanted());
-  if (!full) { // poll: only the conversation body, only if the transcript changed
-    const body = d.querySelector('.db.sess'); if (!body || SESS.tab !== 'transcript' || SESS.inflight) return;
-    const req = SESS.req = (SESS.req || 0) + 1; SESS.inflight = req;
-    const t = await transcriptOf(name, SESS.n);
-    if (SESS.inflight === req) SESS.inflight = 0;
-    if (req !== SESS.req || SESS.name !== name) return;
-    chatOffline(body, !t); if (!t) return;
-    if (document.body.classList.contains('recording')) return;   // same as the chat pane: not while recording
-    const key = [name, t.sig, t.total, cl.state, stateKey(cl), cl.lastTool, SESS.n, pendingKey(name), queuedKey(name), t.pending || '', liveKey(name), tailKey(name), cl.ask ? cl.ask.rid : '', cl.model, cl.effort].join(':'); if (SESS.key === key) return; SESS.key = key;
-    renderConversation(body, name, t, { n: SESS.n, more: () => { SESS.n = Math.min(200, SESS.n * 2); renderSessionDrawer(); }, refresh: () => renderSessionDrawer(false) });
-    return;
-  }
-  const P = byId(); const pr = s && P[s.project];
-  const title = cl.label || (pr ? pr.name : name);
-  const head = h('div', { class: 'dh' }, h('div', { class: 'row1' }, h('h2', null, avatar(s && s.project, 'sm'), title, cl.title ? h('span', { class: 'dim', style: 'font-size:13px;font-weight:500' }, cl.title) : null, stateBadge(cl)),
-      h('button', { class: 'btn sm', onclick: () => { closeDrawer(); openTerm(name); } }, gl('⌨ Terminal')), h('button', { class: 'btn ghost close', onclick: closeDrawer }, gl('✕ Esc'))),
-    h('div', { class: 'path' }, name, ' · ', cl.cwd || s?.cwd || '', cl.usage ? ` · ${usd(cl.usage.cost)} · ${cl.usage.requests} requests` : ''),
-    h('div', { class: 'tabs' }, [['transcript', 'Conversation'], ['touched', `Files edited${cl.touched ? ' (' + cl.touched + ')' : ''}`]].map(([k, l]) => h('div', { class: 'tab' + (SESS.tab === k ? ' on' : ''), onclick: () => { SESS.tab = k; renderSessionDrawer(); } }, l))));
-  const body = h('div', { class: 'db sess' }); d.replaceChildren(head, body);
-  body.append(h('div', { class: 'dim', style: 'padding:20px' }, 'loading…'));
-  const drawerOpts = { n: SESS.n, more: () => { SESS.n = Math.min(200, SESS.n * 2); renderSessionDrawer(); }, refresh: () => renderSessionDrawer(false) };
-  const run = cachedFirst(body, name, SESS.tab === 'transcript' ? SESS.n : 0, () => SESS.name === name && SESS.tab === 'transcript' && body.isConnected, ct => renderConversation(body, name, ct, drawerOpts));
-  const failure = {};
-  const t = await fetchTranscript(name, SESS.n).catch(e => { failure.e = e; return null; });
-  run.open = false;
-  if (!t) { if (run.shown && SESS.name === name) updateFailed(body); else body.replaceChildren(h('div', { class: 'dim', style: 'padding:20px' }, failure.e.message)); return; }
-  if (SESS.name !== name) return;
-  if (run.shown) cachedDone(); else body.innerHTML = '';
-  if (SESS.tab === 'touched') {
-    const list = t.touched || []; if (!list.length) { body.append(h('div', { class: 'dim' }, 'No files edited by Claude in this session yet (counted from Edit / Write tool calls since the hooks were installed).')); return; }
-    const root = pr ? pr.path : (t.cwd || ''); const rel = f => root && f.startsWith(root + '/') ? f.slice(root.length + 1) : f;
-    body.append(h('div', { class: 'dim', style: 'margin-bottom:8px;font-size:12px' }, 'Newest first. Click a file to open it in the Files panel.'));
-    for (const f of list) { const r = rel(f.path);
-      body.append(h('div', { class: 'chfile', title: f.path, onclick: () => { closeDrawer(); FEAT.peek?.openFile(f.path); } },
-        h('span', { class: 'chst s' + (f.tool === 'Write' ? 'A' : 'M') }, f.tool === 'Write' ? 'W' : 'E'), fileIcon(f.path), h('span', { class: 'chpath' }, r), h('span', { class: 'dim mono', style: 'font-size:11px' }, ago(f.at) + ' ago'), h('span', { class: 'caret' }, ico('chevronRight', 12)))); }
-    return;
-  }
-  SESS.key = [name, t.sig, t.total, cl.state, stateKey(cl), cl.lastTool, SESS.n, pendingKey(name), queuedKey(name), t.pending || ''].join(':');
-  renderConversation(body, name, t, drawerOpts);
-}
 // The conversation itself: turns, tool calls, and a reply box that grows with the text and stays above the keyboard.
 // `t` is the /api/transcript payload. Draft text in the reply box survives re-renders.
 const queuedKey = name => (S.claude?.schedule || []).filter(j => j.session === name && (j.state === 'waiting' || j.state === 'running')).map(j => j.id + j.state + (j.idx || 0)).join(',');   // re-render the chat when its queue changes
@@ -1876,7 +1822,7 @@ function composer(box, name, conv, scroller, prevDraft) {
   const attach = h('button', { class: 'btn sm ghost qk', title: 'attach files — photo, screenshot, CSV, PDF, anything up to 100 MB (or drop / paste them here)', onclick: () => fileIn.click() }, ico('clip', 15));
   // 🎤 hold to talk (Web Speech API; Safari + Chrome): release sends
   const mic = voiceButton(ta, name);
-  conv.classList.toggle('focus', CHAT.focus && !box.closest('#drawer'));
+  conv.classList.toggle('focus', CHAT.focus);
   const tools = h('div', { class: 'ckeys' }, attach, drawBtn, fileIn);
   const acts = h('div', { class: 'cacts' }, mic), foot = h('div', { class: 'cfoot' }), ctx = h('span', { class: 'cctx' });
   const field = h('div', { class: 'cfield', onclick: ev => { if (ev.target === ev.currentTarget || ev.target.classList.contains('cline') || ev.target.classList.contains('cfoot')) ta.focus(); } },
@@ -2381,7 +2327,7 @@ function pastTurn(turn, file) {
 }
 // A past conversation from search (no live session): read-only view + "Resume here" (claude --resume in that folder)
 async function openTranscriptFile(hh) {
-  const was = UI.drawer; UI.drawer = 'session:file'; SESS.name = null; SESS.tab = 'transcript';
+  const was = UI.drawer; UI.drawer = 'session:file';
   $('#drawer').classList.add('open'); $('#scrim').classList.remove('hidden'); if (!was) pushLayer('drawer');
   const d = $('#drawer'); const title = hh.title || (hh.cwd || '').split('/').pop() || hh.sessionId.slice(0, 8);
   const live = hh.uuid && S.runtime.sessions.find(x => x.claude?.sessionId === hh.sessionId)?.name;
@@ -2617,11 +2563,6 @@ window.addEventListener('popstate', e => {
   settleLayers();
 });
 function closeDrawer(pop = true) { if (!UI.drawer) return; UI.drawer = null; liveStream(liveWanted()); fitTermPanel(); $('#drawer').classList.remove('open'); $('#scrim').classList.add('hidden'); if (pop) popLayer(); }
-function renderDrawer(force) {
-  if (!String(UI.drawer).startsWith('session:')) return;
-  const cl = S.runtime.sessions.find(x => x.name === SESS.name)?.claude; const ev = cl ? cl.lastEventAt + ':' + cl.state : '';
-  if (force) renderSessionDrawer(); else if (ev && ev !== SESS.lastEv) { SESS.lastEv = ev; renderSessionDrawer(false); }
-}
 // ---------- syntax colors (highlight.js from cdnjs; falls back to plain text when offline) + file-type icons ----------
 const LANG = { js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript', json: 'json', md: 'markdown', mdx: 'markdown', css: 'css', scss: 'scss', less: 'less', html: 'xml', htm: 'xml', xml: 'xml', svg: 'xml', vue: 'xml', py: 'python', sh: 'bash', bash: 'bash', zsh: 'bash', yml: 'yaml', yaml: 'yaml', toml: 'ini', ini: 'ini', env: 'bash', sql: 'sql', go: 'go', rs: 'rust', java: 'java', kt: 'kotlin', swift: 'swift', rb: 'ruby', php: 'php', c: 'c', h: 'c', cpp: 'cpp', cc: 'cpp', cs: 'csharp', dart: 'dart', graphql: 'graphql', gql: 'graphql', dockerfile: 'dockerfile', makefile: 'makefile', diff: 'diff', txt: 'plaintext', lock: 'yaml', prisma: 'graphql', tf: 'ini' };
 function langOf(name) { const n = String(name || '').toLowerCase(); const base = n.split('/').pop(); if (base === 'dockerfile') return 'dockerfile'; if (base === 'makefile') return 'makefile'; if (base.startsWith('.env')) return 'bash'; const ext = base.includes('.') ? base.split('.').pop() : ''; return LANG[ext] || null; }
@@ -2828,7 +2769,6 @@ function render() {
   const vt = $('#vtitle'); if (vt) vt.textContent = ({ home: 'Mission Control', code: 'Code', bots: 'Bots' })[UI.view] || '';
   renderHeader(); renderBanner(); renderTunnels(); renderRail(); announce();
   if (UI.view === 'home') { renderStats(); renderFeatHome(); renderRunning(); } else if (UI.view === 'bots') FEAT.bots?.paint();
-  if (UI.drawer) renderDrawer(false);
   if (TERM.open) { renderTermPanel(); const ck = TERM.active && chatMode(TERM.active) ? [TERM.active, chatLiveKey(TERM.active)].join(':') : ''; if (ck !== TERM.chatEv.sk) { TERM.chatEv.sk = ck; renderChatPane(false); } } else $('#term-count').textContent = sessCount();
   if (PAL.open) renderPalette();
   feat('onState');
@@ -3173,10 +3113,9 @@ async function disablePush() { const sub = await pushStatus(); if (sub) { await 
 let firstDone = false;
 function firstState() {
   if (firstDone) return; firstDone = true;
-  const q = new URLSearchParams(location.search); const t = q.get('term'); const sess = q.get('session');
+  const q = new URLSearchParams(location.search); const t = q.get('term') || (q.get('view') !== 'code' && q.get('session'));
   if (!location.search && LAYERS.boot) applyLoc(LAYERS.boot.loc);   // a reload: the page and chat this entry showed
   else if (t) { history.replaceState(history.state, '', location.pathname); openTerm(t); }
-  else if (sess && q.get('view') !== 'code') { history.replaceState(history.state, '', location.pathname); openSession(sess, q.get('tab') || 'transcript'); }
   else if (['chat', 'resume'].includes(q.get('new'))) { history.replaceState(history.state, '', location.pathname); newSessionModal(q.get('new') === 'chat' ? 'new' : 'resume', q.get('text') || '', { project: q.get('project') || null, account: q.get('account') || null, back: q.has('back') }); }
   else if (['home', 'bots'].includes(q.get('view'))) { history.replaceState(history.state, '', location.pathname); setView(q.get('view')); retop(); }
   else if (q.get('settings')) { history.replaceState(history.state, '', location.pathname); settingsModal(q.get('settings')); }
@@ -3190,13 +3129,12 @@ function firstState() {
 // Cache Storage (iOS resumes / reloads the PWA after the message was sent). Registered at load, not after first state.
 function openFromUrl(u) {
   let qq; try { qq = new URL(u, location.origin).searchParams; } catch { return; }
-  const term = qq.get('term');
+  const term = qq.get('term') || qq.get('session');
   if (term) {
     if (PAL.open) closePalette(false); if (UI.drawer) closeDrawer(); $('#modal')?.classList.add('hidden');
     if (!firstDone) { setTimeout(() => openFromUrl(u), 400); return; }   // first state not here yet (cold start)
     openTerm(term);
-  } else if (qq.get('session')) openSession(qq.get('session'), 'transcript');
-  else if (qq.get('view')) goView(qq.get('view'));
+  } else if (qq.get('view')) goView(qq.get('view'));
 }
 let takingOpen = false, lastOpenAt = 0;
 async function takePendingOpen() {

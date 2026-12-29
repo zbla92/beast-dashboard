@@ -13,7 +13,7 @@ const findAll = (n, pred, out = []) => {
 };
 const el = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids, value: '', type: attrs?.type, disabled: false, textContent: '', classList: { add() {}, remove() {} }, addEventListener() {}, focus() {} });
 const boot = (secrets, answer = async () => ({ ok: true })) => {
-  const calls = [], painted = [], timers = [], toasts = [], went = [];
+  const calls = [], painted = [], timers = [], toasts = [];
   const ctx = {
     FEAT: {}, S: { secrets }, h: el, ico: () => null,
     requestHead: (icon, text) => el('div', { class: 'who rq-h' }, text),
@@ -21,18 +21,14 @@ const boot = (secrets, answer = async () => ({ ok: true })) => {
     api: async (ep, body) => { calls.push({ ep, value: body?.value }); return answer(ep); },
     paintRequests: name => painted.push(name),
     setTimeout: (f, ms) => timers.push({ f, ms }),
-    closeDrawer: () => went.push('close'),
-    openTerm: name => went.push(name),
   };
   vm.runInNewContext(src, ctx);
-  return { secret: ctx.FEAT.secret, calls, painted, timers, toasts, went, state: ctx.S };
+  return { secret: ctx.FEAT.secret, calls, painted, timers, toasts, state: ctx.S };
 };
-const chat = { closest: () => null };
-const drawer = { closest: sel => sel === '#drawer' ? {} : null };
 const card = { id: 'abc', kind: 'secret', session: 'claude-a', name: 'STRIPE_KEY', file: '/p/.env', note: 'for tests', command: null, cwd: null, at: 5 };
 const sudo = { id: 'def', kind: 'sudo', session: 'claude-b', name: null, file: null, note: null, command: 'apt-get install jq', cwd: '/p', at: 6 };
 const gone = status => async () => { throw Object.assign(new Error('this request is no longer open'), { status }); };
-const shown = (secret, name, box = chat) => secret.requests(name).map(r => r.card(box));
+const shown = (secret, name) => secret.requests(name).map(r => r.card());
 const plain = x => JSON.parse(JSON.stringify(x));
 const button = (node, label) => findAll(node, n => n.tag === 'button' && textOf(n) === label)[0];
 
@@ -72,17 +68,6 @@ test('bug E2: the chat request list is the only place an ask shows, one entry pe
   assert.deepStrictEqual(Object.keys(secret), ['requests', 'field']);
 });
 
-test('bug E3: the session drawer gets a row that points to the chat, never a second input', () => {
-  const { secret, went } = boot([card]);
-  const [req] = secret.requests('claude-a');
-  const row = req.card(drawer);
-  assert.strictEqual(findAll(row, n => n.tag === 'input').length, 0);
-  assert.ok(textOf(row).includes('STRIPE_KEY') && textOf(row).includes('Waiting for you in the chat'));
-  button(row, 'Open chat').attrs.onclick();
-  assert.deepStrictEqual(went, ['close', 'claude-a']);
-  assert.notStrictEqual(req.card(chat), req.card(chat));
-});
-
 test('Save posts the value once, clears the input and repaints the chat with saved and without the value', async () => {
   const { secret, calls, painted } = boot([card]);
   const el0 = shown(secret, 'claude-a')[0];
@@ -96,12 +81,10 @@ test('Save posts the value once, clears the input and repaints the chat with sav
   assert.deepStrictEqual(painted, ['claude-a']);
   const [req] = secret.requests('claude-a');
   assert.strictEqual(req.sig, 'saved');
-  for (const box of [chat, drawer]) {
-    const after = req.card(box);
-    assert.strictEqual(findAll(after, n => n.tag === 'input').length, 0);
-    assert.ok(textOf(after).includes('saved'));
-    assert.ok(!JSON.stringify(after).includes('sk-123'));
-  }
+  const after = req.card();
+  assert.strictEqual(findAll(after, n => n.tag === 'input').length, 0);
+  assert.ok(textOf(after).includes('saved'));
+  assert.ok(!JSON.stringify(after).includes('sk-123'));
 });
 
 test('Decline posts to the decline route', async () => {
@@ -143,7 +126,7 @@ for (const status of [404, 409]) {
     assert.deepStrictEqual(toasts, []);
     const [req] = secret.requests('claude-a');
     assert.strictEqual(req.sig, 'Answered on another device');
-    assert.ok(textOf(req.card(chat)).includes('Answered on another device'));
+    assert.ok(textOf(req.card()).includes('Answered on another device'));
     assert.deepStrictEqual(timers.map(x => x.ms), [2000]);
     timers[0].f();
     assert.deepStrictEqual(plain(secret.requests('claude-a')), []);

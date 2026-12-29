@@ -41,7 +41,7 @@ const build = (list, sessions, phone = false, extra = {}) => {
       if (p.endsWith('/ask')) return { ok: true, tmux: 'claude-spec-writer-261111-0930' };
       return { ok: true, specialist: { ...list[0], instructions: '' }, runs: [], thread: null };
     },
-    window: {}, sessTitle: s => s.name, renderChatPane() {}, openMenu() {}, closeMenu() {}, openSession() {}, toast() {}, renderRail() {}, renderTermPanel() {}, openTerm(n) { sandbox.opened = n; }, claudeOf: () => null, PENDING: {}, uploadFile: async f => '/pasted/' + f.name, closeTermPanel() { sandbox.left = true; },
+    window: {}, sessTitle: s => s.name, renderChatPane() {}, openMenu() {}, closeMenu() {}, toast() {}, renderRail() {}, renderTermPanel() {}, openTerm(n) { sandbox.opened = n; }, claudeOf: () => null, PENDING: {}, uploadFile: async f => '/pasted/' + f.name, closeTermPanel() { sandbox.left = true; },
     document: { hidden: true, addEventListener() {}, removeEventListener() {} }, setInterval: () => 0, clearInterval() {}, setTimeout,
   };
   modal.replaceChildren = (...k) => { sandbox.shown = k[0]; };

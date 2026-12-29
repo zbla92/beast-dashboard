@@ -230,10 +230,10 @@ test('bug D: a repaint keeps one node per request and drops only the answered on
   assert.deepStrictEqual(requestTail(b, 'claude-x').kids, [b1]);
 });
 
-test('the chat pane and the session drawer each get their own card for the same request', () => {
+test('two chat boxes each get their own card for the same request', () => {
   const { requestTail } = boot({ lv: { pending: [perm('a', 10)] } });
-  const [pane] = requestTail(box(), 'claude-x').kids, [drawer] = requestTail(box(), 'claude-x').kids;
-  assert.notStrictEqual(pane, drawer);
+  const [one] = requestTail(box(), 'claude-x').kids, [other] = requestTail(box(), 'claude-x').kids;
+  assert.notStrictEqual(one, other);
 });
 
 test('while the live stream is down the global ask is shown', () => {

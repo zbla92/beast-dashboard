@@ -33,8 +33,6 @@
   #view-home { gap: 10px; padding-top: 12px; }
 }
 
-.fic-ban { flex-wrap: wrap; }
-.fic-ban > span:first-child { flex: 1 1 220px; min-width: 0; }
 .run { background: rgba(8,8,10,.28); }
 .tk-file { background: rgba(255,255,255,.08); }
 .tsempty { padding: 28px 4px; line-height: 1.6; max-width: 56ch; }
@@ -42,10 +40,6 @@
 .drawer { background: var(--glass-3); border-left-color: var(--edge-soft); }
 .dh { border-bottom: 0; padding: 20px 26px 0; }
 .dh .path { color: var(--dim); }
-.tabs { gap: 6px; margin-top: 16px; padding-bottom: 12px; }
-.tab { padding: 0 14px; height: 34px; line-height: 34px; margin-bottom: 0; border-bottom: 0; border-radius: var(--r-pill); }
-.tab:hover { background: var(--fill); color: var(--text); }
-.tab.on { background: rgba(255,255,255,.14); color: var(--text); border-bottom-color: transparent; box-shadow: var(--hl); }
 .db { padding-top: 6px; }
 .fbar, .fselbar { background: rgba(255,255,255,.035); border-bottom-color: rgba(255,255,255,.06); }
 .logbox, .fedit, .fmedia, .mcode { background: var(--code-fill); }
@@ -64,8 +58,6 @@
 @media (max-width: 900px) {
   .tk-files { padding-left: 0; }
   .dh { padding: 16px 16px 0; }
-  .tabs { padding-bottom: 10px; }
-  .tab { height: 40px; line-height: 40px; }
 }
 
 .wtx-card { border-radius: var(--r-lg); background: var(--card-fill); border-color: var(--card-edge); }

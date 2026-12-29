@@ -14,13 +14,13 @@ const boot = () => {
   const ticks = [], fetched = [], clock = { now: 1e6 }, chat = { state: 'idle', coff: false, recording: false };
   const ctx = vm.createContext({
     Date: { now: () => clock.now }, document: { hidden: false, body: { classList: { contains: () => chat.recording } } }, setInterval: (fn, ms) => { assert.strictEqual(ms, 2000); ticks.push(fn); },
-    HL: { name: 'claude-x', up: true, snap: { state: 'idle' } }, TERM: { open: true, active: 'claude-x', chatEv: {} }, UI: {}, SESS: {},
+    HL: { name: 'claude-x', up: true, snap: { state: 'idle' } }, TERM: { open: true, active: 'claude-x', chatEv: {} }, UI: {},
     $: () => ({ querySelector: () => chat.coff ? {} : null }), chatMode: () => true, claudeOf: () => ({ mode: 'chat', state: chat.state }),
-    renderChatPane: () => fetched.push(ctx.TERM.active), renderSessionDrawer: () => fetched.push('drawer:' + ctx.SESS.name),
+    renderChatPane: () => fetched.push(ctx.TERM.active),
   });
   vm.runInContext(pollSrc, ctx);
   const during = ms => { fetched.length = 0; for (let t = 0; t < ms; t += 2000) { clock.now += 2000; for (const fn of ticks) fn(); } return fetched.length; };
-  return { ctx, clock, chat, fetched, during };
+  return { ctx, clock, chat, during };
 };
 
 test('an idle chat with its live stream up is fetched about every 15 s instead of every 2 s', () => {
@@ -69,13 +69,9 @@ test('a reply held back by a voice recording is fetched on the next tick after i
   assert.strictEqual(during(2000), 1);
 });
 
-test('the chat pane and the session drawer are timed apart, and a hidden page fetches nothing', () => {
-  const { ctx, fetched, during } = boot();
+test('a hidden page fetches nothing', () => {
+  const { ctx, during } = boot();
   during(20000);
-  ctx.UI.drawer = 'session:claude-y'; Object.assign(ctx.SESS, { name: 'claude-y', tab: 'transcript' });
-  during(60000);
-  assert.strictEqual(fetched.filter(x => x === 'drawer:claude-y').length, 30);
-  assert.ok(fetched.filter(x => x === 'claude-x').length <= 4);
   ctx.document.hidden = true;
   assert.strictEqual(during(60000), 0);
 });

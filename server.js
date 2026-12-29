@@ -155,29 +155,6 @@ async function resumeLastChat(cwd, acc) {
   if (e.live) return { ok: true, name: e.live, existed: true };
   return resumeChat(cwd, acc, e.id);
 }
-const ICON_BATCH = 60;
-function iconTarget(b) {
-  if (b.kind !== 'project' && b.kind !== 'org') return { status: 400, error: 'kind must be project or org' };
-  const id = typeof b.id === 'string' ? b.id : '';
-  const key = icons.keyFor(b.kind, id);
-  if (!key) return { status: 400, error: 'bad id' };
-  const p = b.kind === 'project' ? projects.find(x => x.id === id) : projects.find(x => x.org === id);
-  if (!p) return { status: 404, error: b.kind === 'project' ? 'no project' : 'no org' };
-  return { key, p };
-}
-function iconJob(b) {
-  if (b.kind === 'batch') {
-    const ids = Array.isArray(b.ids) ? [...new Set(b.ids.filter(x => typeof x === 'string'))] : [];
-    const items = ids.map(id => projects.find(x => x.id === id)).filter(p => p && icons.keyFor('project', p.id)).slice(0, ICON_BATCH).map(p => ({ name: p.name, path: p.path, target: icons.customTarget(p.id) }));
-    if (!items.length) return { status: 400, error: 'no projects' };
-    return { cwd: settings.get().devRoot, prompt: icons.askPrompt('batch', { items }), targets: items.map(x => x.target) };
-  }
-  const t = iconTarget(b); if (t.error) return t;
-  const cwd = b.kind === 'project' ? t.p.path : targetCwd({ kind: 'org', org: b.id });
-  if (!cwd) return { status: 404, error: 'folder not found' };
-  const target = icons.customTarget(t.key);
-  return { cwd, prompt: icons.askPrompt(b.kind, { name: b.kind === 'project' ? t.p.name : b.id, target }), targets: [target] };
-}
 const ROLL = { version: null, at: 0, total: 0, done: 0, failed: 0, waiting: 0 };
 let rollQueue = [], rollTimer = null, rollGen = 0, snapshotReady = false;
 const rollOn = st => settings.get().chatAutoUpgrade !== false && !!st.using && path.isAbsolute(st.bin || '');
@@ -1658,19 +1635,6 @@ async function api(req, res, url, device) {
       const r = await headless.startChat(from.cwd, to, prompt); if (r.ok && schedule.cancelResume(String(b.session))) pushState(true); setTimeout(tick, 1500); setTimeout(tick, 4000); return json(res, r.ok ? 200 : r.status || 500, { ...r, to });
     }
     case 'guess-project': return json(res, 200, guess.guess(String(b.text || '').slice(0, 20000), { projects, history: history.entries(), context: typeof b.context === 'string' ? b.context : null, devRoot: settings.get().devRoot }));
-    case 'icon-set': case 'icon-reset': {
-      const t = iconTarget(b); if (t.error) return json(res, t.status, { ok: false, error: t.error });
-      const r = parts[0] === 'icon-set' ? icons.saveCustom(t.key, b.ext, b.data) : icons.removeCustom(t.key);
-      if (!r.ok) return json(res, 400, r);
-      icons.poll(projects, true); pushState(true);
-      return json(res, 200, r);
-    }
-    case 'icon-ask': {
-      const job = iconJob(b); if (job.error) return json(res, job.status, { ok: false, error: job.error });
-      const r = await headless.startChat(job.cwd, b.account, job.prompt);
-      setTimeout(tick, 300); setTimeout(tick, 2500);
-      return json(res, r.ok ? 200 : 500, { ...r, targets: job.targets, prompt: job.prompt });
-    }
     case 'chat-new': { const r = await chatNotify.start(b, () => secrets.caller(req), () => newChat(b)); return json(res, r.status, r.body); }
     case 'claude-settle': {
       const name = String(b.session || '');

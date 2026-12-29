@@ -107,7 +107,6 @@ test('techOf maps frameworks and stacks', () => {
 const REALPNG = n => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(n, 2)]);
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g"/></defs><rect fill="url(#g)" width="512" height="512"/><use href="#g"/></svg>';
 const touch = (f, ms) => { const t = new Date(ms); fs.utimesSync(f, t, t); };
-const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 test('custom icon wins over the auto one, newest custom wins, removal falls back', t => {
   const { dev, out, put } = setup(t);
@@ -167,36 +166,20 @@ test('org: custom wins over the org file in the icons folder', t => {
   icons.decorate(projects);
   assert.match(projects[0].orgIcon, /^\/api\/icon\/org-acme\?v=\d+$/);
   assert.strictEqual(icons.file('org-acme').type, 'image/png');
-  assert.deepStrictEqual(icons.saveCustom('org-acme', 'svg', Buffer.from(SVG)), { ok: true, name: 'org-acme.svg' });
+  const custom = path.join(out, 'custom', 'org-acme.svg');
+  fs.mkdirSync(path.dirname(custom)); fs.writeFileSync(custom, SVG);
   assert.strictEqual(icons.file('org-acme').type, 'image/svg+xml');
   icons.decorate(projects);
   assert.strictEqual(projects[0].orgIconCustom, true);
-  assert.deepStrictEqual(icons.removeCustom('org-acme'), { ok: true, removed: true });
+  fs.rmSync(custom);
   assert.strictEqual(icons.file('org-acme').type, 'image/png');
   assert.ok(fs.existsSync(path.join(out, 'org-acme.png')));
 });
 
-test('upload validation: key, extension, size, content and svg safety', t => {
-  setup(t);
-  const b64 = b => Buffer.from(b).toString('base64');
-  assert.strictEqual(icons.keyFor('project', 'a--one'), 'a--one');
-  assert.strictEqual(icons.keyFor('project', 'org-x'), null);
-  assert.strictEqual(icons.keyFor('project', '../x'), null);
-  assert.strictEqual(icons.keyFor('org', 'acme'), 'org-acme');
-  assert.strictEqual(icons.keyFor('org', '.hidden'), null);
-  assert.strictEqual(icons.keyFor('file', 'a'), null);
-
-  assert.strictEqual(icons.saveCustom('../x', 'svg', b64(SVG)).ok, false);
-  assert.match(icons.saveCustom('p', 'gif', b64('GIF89a')).error, /unsupported/);
-  assert.match(icons.saveCustom('p', 'constructor', b64(SVG)).error, /unsupported/);
-  assert.match(icons.saveCustom('p', 'png', 'not base64!').error, /base64/);
-  assert.match(icons.saveCustom('p', 'png', b64('hello')).error, /not a valid png/);
-  assert.match(icons.saveCustom('p', 'png', REALPNG(icons.MAX)).error, /too big/);
-  assert.match(icons.saveCustom('p', 'png', b64(REALPNG(icons.MAX))).error, /base64|too big/);
-  assert.strictEqual(icons.saveCustom('p', 'png', 'data:image/png;base64,' + b64(REALPNG(100))).ok, true);
-  assert.strictEqual(icons.saveCustom('p', 'JPG', b64(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]))).ok, true);
-  assert.strictEqual(icons.file('p').type, 'image/jpeg');
-
+test('an unsafe or fake file in the custom folder is never served', t => {
+  const { out } = setup(t);
+  const custom = path.join(out, 'custom', 'p.svg'), png = path.join(out, 'custom', 'q.png');
+  fs.mkdirSync(path.dirname(custom), { recursive: true });
   const bad = [
     '<svg><script>alert(1)</script></svg>',
     '<svg onload="alert(1)"></svg>',
@@ -211,35 +194,17 @@ test('upload validation: key, extension, size, content and svg safety', t => {
     '<!DOCTYPE svg [<!ENTITY x "y">]><svg/>',
     '<html><body>no svg</body></html>',
   ];
-  for (const s of bad) assert.strictEqual(icons.svgSafe(s), false, s);
-  for (const s of bad) assert.strictEqual(icons.saveCustom('p', 'svg', b64(s)).ok, false, s);
-  assert.strictEqual(icons.svgSafe(SVG), true);
+  for (const s of bad) {
+    fs.writeFileSync(custom, s);
+    assert.strictEqual(icons.svgSafe(s), false, s);
+    assert.strictEqual(icons.file('p'), null, s);
+  }
+  fs.writeFileSync(png, 'hello');
+  assert.strictEqual(icons.file('q'), null);
+  fs.writeFileSync(png, REALPNG(512 * 1024));
+  assert.strictEqual(icons.file('q'), null);
+  fs.writeFileSync(custom, SVG); fs.writeFileSync(png, REALPNG(100));
+  assert.strictEqual(icons.file('p').type, 'image/svg+xml');
+  assert.strictEqual(icons.file('q').type, 'image/png');
   assert.strictEqual(icons.svgSafe('<svg viewBox="0 0 1 1"><g font-family="x" stroke-linejoin="round"/></svg>'), true);
-});
-
-test('reset removes every custom variant and is a no-op when none exists', t => {
-  const { out } = setup(t);
-  assert.strictEqual(icons.saveCustom('p', 'svg', Buffer.from(SVG)).ok, true);
-  fs.writeFileSync(path.join(out, 'custom', 'p.png'), REALPNG(5));
-  assert.deepStrictEqual(icons.removeCustom('p'), { ok: true, removed: true });
-  assert.deepStrictEqual(fs.readdirSync(path.join(out, 'custom')), []);
-  assert.strictEqual(icons.file('p'), null);
-  assert.deepStrictEqual(icons.removeCustom('p'), { ok: true, removed: false });
-  assert.strictEqual(icons.removeCustom('../p').ok, false);
-});
-
-test('upload replaces the other extension; prompts name the absolute target', t => {
-  const { out } = setup(t);
-  icons.saveCustom('p', 'png', REALPNG(5));
-  icons.saveCustom('p', 'svg', Buffer.from(SVG));
-  assert.deepStrictEqual(fs.readdirSync(path.join(out, 'custom')), ['p.svg']);
-  const target = icons.customTarget('q');
-  assert.strictEqual(target, path.join(out, 'custom', 'q.svg'));
-  assert.ok(fs.statSync(path.dirname(target)).isDirectory());
-  assert.strictEqual(icons.customTarget('../q'), null);
-  assert.match(icons.askPrompt('project', { name: 'one', target }), new RegExp(`Write the SVG to ${reEsc(target)} and nothing else`));
-  assert.match(icons.askPrompt('org', { name: 'acme', target }), /"acme" organisation[\s\S]*across its projects/);
-  const b = icons.askPrompt('batch', { items: [{ name: 'one', path: '/d/one', target: '/s/one.svg' }, { name: 'two', path: '/d/two', target: '/s/two.svg' }] });
-  assert.match(b, /- one \(\/d\/one\) -> \/s\/one\.svg\n- two \(\/d\/two\) -> \/s\/two\.svg$/);
-  assert.match(b, /viewBox="0 0 512 512"/);
 });

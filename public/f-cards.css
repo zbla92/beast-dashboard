@@ -37,7 +37,6 @@
 .sa-row.sa-run { background: color-mix(in srgb, var(--cyan) 8%, var(--card-tint)); }
 .ban { background: color-mix(in srgb, var(--amber) 8%, var(--card-tint)); border-color: color-mix(in srgb, var(--amber) 26%, transparent); }
 .ban.err { background: color-mix(in srgb, var(--red) 9%, var(--card-tint)); }
-.ban.fic-ban { background: var(--card-fill); }
 
 
 .termbar { position: relative; z-index: 6; flex: none; box-sizing: border-box; height: var(--tb-h); min-height: 0; background: var(--bar-tint); backdrop-filter: var(--bar-blur); -webkit-backdrop-filter: var(--bar-blur); }

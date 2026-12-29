@@ -445,11 +445,6 @@ main { padding: 8px 28px 60px; }
 .dh .sicon { color: var(--accent); }
 .dh .path { margin-top: 5px; font-family: var(--mono); font-size: var(--fs-xs); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dh .close { margin-left: auto; }
-.tabs { display: flex; gap: 4px; margin-top: 14px; overflow-x: auto; scrollbar-width: none; }
-.tabs::-webkit-scrollbar { display: none; }
-.tab { flex: none; padding: 9px 12px 10px; color: var(--muted); font-weight: 500; font-size: var(--fs-md); white-space: nowrap; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
-.tab:hover { color: var(--text); }
-.tab.on { color: var(--text); border-bottom-color: var(--accent); }
 .db { flex: 1; overflow: auto; overflow-x: hidden; padding: 18px 22px; }
 .db > * { max-width: 100%; }
 .db h4 { margin: 18px 0 8px; font-size: var(--fs-md); font-weight: 600; color: var(--muted); }

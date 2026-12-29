@@ -66,12 +66,12 @@ const liveBoot = () => {
   const add = (fn, ms, every) => { timers.push({ fn, at: clock.now + (ms || 0), every }); return timers.length; };
   const S = { secrets: [], problems: [] };
   const ctx = vm.createContext({
-    EventSource: ES, Date: { now: () => clock.now }, S, PENDING: {}, TERM: { open: true, active: 'claude-x' }, UI: {}, SESS: {},
+    EventSource: ES, Date: { now: () => clock.now }, S, PENDING: {}, TERM: { open: true, active: 'claude-x' }, UI: {},
     setTimeout: (fn, ms) => add(fn, ms), clearTimeout: id => { if (id && timers[id - 1]) timers[id - 1].fn = null; }, setInterval: (fn, ms) => add(fn, ms, ms),
     document: { get hidden() { return clock.hidden; }, addEventListener: (ev, fn) => (docOn[ev] = docOn[ev] || []).push(fn) },
     window: { addEventListener: (ev, fn) => (winOn[ev] = winOn[ev] || []).push(fn) },
     claudeOf: () => ({ mode: 'chat', state: 'idle' }), stateKey: () => '', queuedKey: () => '', chatMode: () => true, isChatSess: () => true,
-    renderChatPane() {}, renderSessionDrawer() {}, paintRequests() {}, paintLive() {}, renderRail() {}, renderTermPanel() {}, feat: () => [],
+    renderChatPane() {}, paintRequests() {}, paintLive() {}, renderRail() {}, renderTermPanel() {}, feat: () => [],
     LIVE_BACKOFF: [1000, 2000, 5000, 10000], dropAsks: (name, open) => dropped.push([name, open.map(x => x.rid).join()]),
   });
   vm.runInContext(pendingSrc + liveSrc + ';this.HL = HL; this.liveStream = liveStream; this.liveOf = liveOf; this.chatLiveKey = chatLiveKey;', ctx);

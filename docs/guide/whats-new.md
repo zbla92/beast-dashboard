@@ -21,6 +21,8 @@
   that it failed, over plain http. *Triage beast-dash* is gone from Ctrl+K: it pointed to a file that never shipped.
 - **Removed:** what was left of the dev-server run menu that went away in 4.0: the restart button, the *Dev server died*
   notification and its banner. A dev server in tmux still shows under Running and can be stopped there.
+- **Removed:** the window for choosing a project icon, and the side view of a running chat. An icon you already set keeps
+  showing. An old link to that side view opens the chat.
 
 ## 4.22.1
 
@@ -693,7 +695,7 @@ Upgrading from 3.x: `git pull && ./install.sh`, then reload the page. Nothing in
   use it; a broken one is skipped (chats stay on the last good build), and you can pin a version.
   Chats move to a new version on their own, one by one.
 - **Project icons.** Found in the project (favicon, app icon, Expo icon, Android / iOS launcher
-  icons), a tech glyph otherwise; set your own or have Claude draw one.
+  icons), a tech glyph otherwise.
 - **Chat header and rail.** A context meter, a session menu (new chat, compact, rename, move to
   another folder, kill), a files panel beside the chat, rename from the rail.
 - **A new look.** One SVG icon set instead of glyphs, tonal buttons, an indigo primary action.
