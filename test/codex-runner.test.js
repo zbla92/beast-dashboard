@@ -467,6 +467,34 @@ test('a guard that asks shows the card with its reason under full access, and a 
   assert.deepStrictEqual(decisions(r), ['decline', 'accept']);
 });
 
+for (const [how, note] of [['steers it into the turn', 'use pnpm'], ['sends it as the next message when the turn takes no steer', 'Refused']]) test('a note with Deny reaches Codex after the decline: the runner ' + how, async t => {
+  const r = runner(t, null, 'new', ['--permission-mode', 'manual']); const k = await client(t, r.sock);
+  await idle(k);
+  await k.op({ op: 'send', text: "approve:/bin/bash -lc 'touch x'" });
+  const { req } = await k.until(e => e.ev === 'pending');
+  assert.strictEqual((await k.op({ op: 'answer', rid: req.rid, decision: 'deny', message: `  ${note} ` })).ev, 'ack');
+  const text = `Denied: touch x\n\n${note}`, by = note === 'Refused' ? 'turn/start' : 'turn/steer';
+  const sent = await eventually(r.sent, all => all.some(m => m.method === by && m.params.input[0].text === text));
+  const at = sent.findIndex(m => m.method === by && m.params.input[0].text === text);
+  assert.ok(at > sent.findIndex(m => m.id === 100 && !m.method) && at > 0);
+  assert.deepStrictEqual(decisions(r), ['decline']);
+  const said = () => r.transcript().filter(e => e.type === 'user' && e.message.content === text).length;
+  assert.strictEqual(await eventually(said, n => n > 0), 1);
+});
+
+test('the fixed text of a plain Deny is not sent to Codex as a message', async t => {
+  const r = runner(t, null, 'new', ['--permission-mode', 'manual']); const k = await client(t, r.sock);
+  await idle(k);
+  for (const message of ['The user denied this.', '  ', undefined]) {
+    k.clear();
+    await k.op({ op: 'send', text: "approve:/bin/bash -lc 'touch x'" });
+    const { req } = await k.until(e => e.ev === 'pending');
+    await k.op({ op: 'answer', rid: req.rid, decision: 'deny', message });
+    await k.until(e => e.ev === 'result');
+  }
+  assert.deepStrictEqual(r.sent().filter(m => m.method === 'turn/steer' || m.method === 'turn/start').map(m => m.method), ['turn/start', 'turn/start', 'turn/start']);
+});
+
 test('a command of a subagent goes through the guards with its agent id, and the main thread hears why it was blocked',async t => {
   const dir = guarded('cat > payload.json; echo no >&2; exit 2');
   const r = runner(t, null, 'new', [], dir); const k = await client(t, r.sock);

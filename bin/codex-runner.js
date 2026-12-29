@@ -494,11 +494,32 @@ function respond(rid, result) {
 }
 const declined = p => p.req.kind === 'question' ? { answers: {} } : { decision: 'decline' };
 
+async function tell(text) {
+  if (!S.turn || !run.turnId) return void send(text);
+  const { threadId } = run;
+  try {
+    await request('turn/steer', { threadId, expectedTurnId: run.turnId, input: [{ type: 'text', text }] });
+    record({ type: 'user', message: { role: 'user', content: text } });
+    line(`> ${brief(text)}`);
+  } catch (e) {
+    if (run.threadId !== threadId || run.stopping || run.restarting) return e.message;
+    send(text);
+  }
+}
+
+const NO_NOTE = ['The user denied this.', 'The user wants to keep planning.', 'The user dismissed the question without answering.'];
+function deny(p, message) {
+  const note = typeof message === 'string' ? message.trim().slice(0, 2000) : '';
+  respond(p.req.rid, declined(p));
+  if (!note || NO_NOTE.includes(note) || p.asyncQuestion) return;
+  tell(`Denied${p.main ? '' : ' for a subagent'}: ${brief(p.req.what)}\n\n${note}`).then(error => { if (error) line(dim(`[${clock()}] ${brief(error)}`)); });
+}
+
 async function answer(m) {
   const p = pending.get(m.rid);
   if (!p) return 'no such request';
   if (p.sending) return 'answer already in progress';
-  if (m.decision === 'deny') respond(m.rid, declined(p));
+  if (m.decision === 'deny') deny(p, m.message);
   else if (m.decision !== 'allow') return 'decision must be allow or deny';
   else if (p.req.kind === 'question') {
     const given = m.answers && typeof m.answers === 'object' ? m.answers : {};
@@ -507,17 +528,8 @@ async function answer(m) {
       const text = p.req.questions.map(({ question }) => question + '\n' + String(given[question] ?? '').slice(0, 2000)).join('\n\n');
       if (run.stopping || run.restarting || !run.threadId) return 'codex is not running';
       p.sending = true;
-      if (S.turn && run.turnId) {
-        const { threadId } = run;
-        try {
-          await request('turn/steer', { threadId, expectedTurnId: run.turnId, input: [{ type: 'text', text }] });
-          record({ type: 'user', message: { role: 'user', content: text } });
-          line(`> ${brief(text)}`);
-        } catch (e) {
-          if (run.threadId !== threadId || run.stopping || run.restarting) { p.sending = false; return e.message; }
-          send(text);
-        }
-      } else send(text);
+      const error = await tell(text);
+      if (error) { p.sending = false; return error; }
       if (pending.has(m.rid)) respond(m.rid);
       return null;
     }
