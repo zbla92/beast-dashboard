@@ -84,6 +84,7 @@ const claudeupdate = require('./lib/claudeupdate');
 const dashupdate = require('./lib/dashupdate');
 claudever.init({ stateDir: STATE, versionsDir: process.env.BD_CLAUDE_VERSIONS, link: process.env.BD_CLAUDE_LINK, fake: TEST && !(process.env.BD_CLAUDE_VERSIONS && process.env.BD_CLAUDE_LINK) ? (process.env.BD_FAKE_CLAUDE || 'claude') : null, onChange: (st, prev) => { pushState(false); if (st.using && st.using !== prev) setTimeout(rollChats, 0); } });
 headless.init({ port: settings.get().port, test: TEST, claudeBin: () => claudever.chatBin() });
+const autorestore = require('./lib/autorestore');
 const specialists = require('./lib/specialists');
 const accesses = require('./lib/accesses');
 const credentialRefusal = (session, texts) => { try { accesses.refuseInSession(session, texts); return null; } catch (e) { return { status: e.status || 500, error: e.message }; } };
@@ -495,7 +496,7 @@ async function tickBody() {
     if (!TEST) detachHelpers().catch(e => console.error('detach', e));
     if (!TEST) startWindows();
     pushState(false);
-    autoRestore().catch(e => console.error('auto-restore', e));
+    autoRestore(snap.sessions.length).catch(e => console.error('auto-restore', e));
     rollCodexChats().catch(e => console.error('codex chats', e));
     refreshGit(false).then(() => pushState(false)).catch(e => console.error('refresh-git:', e.message));
   } catch (e) { console.error('tick failed', e); }
@@ -639,13 +640,14 @@ function backupState() {
     const files = fs.readdirSync(dir).filter(f => f.startsWith('state-')).sort(); while (files.length > 7) { try { fs.unlinkSync(path.join(dir, files.shift())); } catch {} }
   }).catch(e => console.error('backup:', e.message));
 }
-// Auto-restore after a reboot: the first tick after start sees the remembered sessions with no tmux behind them.
-let autoRestored = false;
-async function autoRestore() {
-  if (autoRestored) return; autoRestored = true;
+// Auto-restore after a reboot, or when every session vanished at once while the dashboard runs (lib/autorestore.js).
+const restoreDue = autorestore.create({ restorable: claude.restorable });
+async function autoRestore(sessions) {
   if (TEST) return;   // a test copy / design preview never starts sessions in the real tmux
+  const { list, wait } = restoreDue(sessions);
   if (!settings.get().autoRestore) return;
-  const list = claude.restorable().filter(r => r.gone && Date.now() - r.gone < 7 * 86400e3); if (!list.length) return;
+  if (wait) setTimeout(tick, wait);
+  if (!list.length) return;
   console.log('auto-restore:', list.map(r => r.tmux).join(', '));
   for (const r of list) { const rec = claude.get(r.tmux); const res = await actions.restoreClaude(rec); console.log('  ', r.tmux, res.ok ? 'ok' : res.error); }
   setTimeout(tick, 1500); setTimeout(tick, 4000);

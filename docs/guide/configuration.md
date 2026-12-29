@@ -15,7 +15,7 @@ features that are gone (from before 4.0) stay in the file and are ignored:
 | `allowedHosts` | `[]` | extra host names the dashboard answers to (besides localhost, IPs, the machine's own short name, its own tailnet's `*.ts.net` names and `publicHost`), e.g. `["devbox.lan"]` |
 | `autoExpose` | `true` | forward loopback ports onto the tailnet with socat |
 | `idleStopHours` | `0` | stop a dev server, process or container outside tmux after this many hours (1 to 72) without traffic or CPU, with one push per sweep; `0` = off |
-| `autoRestore` | `false` | bring Claude sessions back automatically after a reboot |
+| `autoRestore` | `false` | bring Claude sessions back automatically after a reboot, or when all of them stop at once while the dashboard runs |
 | `autoResume` | `false` | a chat that hits a usage limit sends "continue" a minute after the limit resets |
 | `promptSuggestions` | `false` | on the phone a Claude chat that is done offers the next message above the box; one extra request after every turn, needs Claude Code 2.1.356 or newer |
 | `claudeAutoUpdate` | `true` | update Claude Code hourly; off shows an Update button in Mission Control instead |
