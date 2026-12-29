@@ -1,5 +1,11 @@
 # What's new
 
+## Unreleased
+
+- **A chat stays at the bottom while Claude writes.** Brushing the trackpad moved the chat by a pixel or two and quietly
+  stopped it from following the reply, so new text ran off below the screen. A move that small no longer counts; a real
+  scroll up still stops it, and scrolling back to the end picks it up again.
+
 ## 4.22.1
 
 - **`/clear` also works in a Codex chat that was already running.** Since 4.22.0 it no longer hangs on *thinking…* in new

@@ -276,19 +276,31 @@ function scrollsInside(sc, el) {
   for (; el && el !== sc; el = el.parentElement) if (el.scrollTop > 0 && el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) return true;
   return false;
 }
+const SLIP = 12, SLIP_MS = 200;
 function followChat(sc, conv) {
-  Object.assign(sc, { _follow: true, _away: false, _top: sc.scrollTop, _max: sc.scrollHeight - sc.clientHeight, _touch: null });
-  const release = el => { if (sc._follow && sc.scrollTop > 0 && !scrollsInside(sc, el)) { sc._follow = false; sc._away = false; } };
-  sc.addEventListener('wheel', e => { if (e.deltaY < 0 && !e.ctrlKey) release(e.target); }, { passive: true });
+  Object.assign(sc, { _follow: true, _away: false, _top: sc.scrollTop, _max: sc.scrollHeight - sc.clientHeight, _touch: null, _from: null });
+  const release = el => { if (sc._follow && sc.scrollTop > 0 && !scrollsInside(sc, el)) { sc._follow = false; sc._away = false; sc._from = sc.scrollTop; } };
+  let rest = 0;
+  const settle = () => {
+    clearTimeout(rest);
+    if (sc._follow || sc._from == null) return;
+    rest = setTimeout(() => {
+      if (sc._follow || sc._touch != null) return;
+      const slipped = sc._from - sc.scrollTop <= SLIP;
+      sc._from = null;
+      if (slipped) { sc._follow = true; pinBottom(sc); }
+    }, SLIP_MS);
+  };
+  sc.addEventListener('wheel', e => { if (e.deltaY < 0 && !e.ctrlKey) release(e.target); settle(); }, { passive: true });
   sc.addEventListener('touchstart', e => { sc._touch = e.touches[0].clientY; }, { passive: true });
   sc.addEventListener('touchmove', e => { const y = e.touches[0].clientY; if (y > sc._touch) release(e.target); sc._touch = y; }, { passive: true });
-  for (const ev of ['touchend', 'touchcancel']) sc.addEventListener(ev, e => { if (!e.touches.length) sc._touch = null; }, { passive: true });
+  for (const ev of ['touchend', 'touchcancel']) sc.addEventListener(ev, e => { if (!e.touches.length) { sc._touch = null; settle(); } }, { passive: true });
   sc.addEventListener('scroll', () => {
     const max = sc.scrollHeight - sc.clientHeight, left = max - sc.scrollTop;
     if (sc._follow) { if (sc.scrollTop < sc._top - 1 && max >= sc._max) { sc._follow = false; sc._away = left > 4; } }
     else if (left > 4) sc._away = true;
     else if (sc._away) sc._follow = true;
-    sc._top = sc.scrollTop; sc._max = max; markBottom(sc);
+    sc._top = sc.scrollTop; sc._max = max; markBottom(sc); settle();
   }, { passive: true });
   new ResizeObserver(() => keepBottom(sc)).observe(sc);
   new ResizeObserver(() => pinBottom(sc)).observe(conv);

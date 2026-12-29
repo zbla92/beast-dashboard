@@ -269,9 +269,11 @@ test('a selection outside the chat pane does not hold the rebuild', () => {
 });
 
 const bootFollow = () => {
-  const t = bootSelection(), on = {}, sized = [], nested = { scrollTop: 0, scrollHeight: 0, clientHeight: 0 };
+  const t = bootSelection(), on = {}, sized = [], timers = new Map(), nested = { scrollTop: 0, scrollHeight: 0, clientHeight: 0 };
   t.ResizeObserver = class { constructor(fn) { sized.push(fn); } observe() {} };
   t.getComputedStyle = () => ({ overflowY: 'auto' });
+  t.setTimeout = fn => { const id = {}; timers.set(id, fn); return id; };
+  t.clearTimeout = id => { timers.delete(id); };
   const sc = {
     scrollHeight: 2000, clientHeight: 500, y: 1500,
     get scrollTop() { return this.y; }, set scrollTop(v) { this.y = Math.max(0, Math.min(v, this.scrollHeight - this.clientHeight)); },
@@ -285,6 +287,7 @@ const bootFollow = () => {
     fire: (ev, e = {}) => on[ev](e),
     scroll: top => { sc.scrollTop = top; on.scroll(); },
     grow: by => { sc.scrollHeight += by; sized.forEach(fn => fn()); on.scroll(); },
+    rest: () => { const due = [...timers.values()]; timers.clear(); due.forEach(fn => fn()); },
   };
 };
 
@@ -311,13 +314,48 @@ test('scrolling up stops following at once, before the scroll lands, and reachin
   assert.strictEqual(f.sc.scrollTop, 1800);
 });
 
-test('a scroll up that never leaves the bottom does not resume following on its own', () => {
+test('a scroll up that never leaves the bottom does not resume following while the wheel still turns', () => {
   const f = bootFollow();
   f.fire('wheel', { deltaY: -1, target: f.sc });
   f.scroll(1499);
   assert.strictEqual(f.follows(), false);
   f.scroll(1500);
   assert.strictEqual(f.follows(), false);
+});
+
+test('a slip of a few pixels follows again once the wheel rests, also when the reply grew meanwhile', () => {
+  const f = bootFollow();
+  f.fire('wheel', { deltaY: -3, target: f.sc });
+  f.scroll(1497);
+  f.grow(200);
+  assert.strictEqual(f.sc.scrollTop, 1497);
+  f.rest();
+  assert.strictEqual(f.follows(), true);
+  assert.strictEqual(f.sc.scrollTop, 1700);
+});
+
+test('a slow scroll up made of small steps stays where the reader stopped', () => {
+  const f = bootFollow();
+  for (let top = 1498; top >= 1470; top -= 2) { f.fire('wheel', { deltaY: -2, target: f.sc }); f.scroll(top); }
+  f.rest();
+  assert.strictEqual(f.follows(), false);
+  f.scroll(1494);
+  f.grow(300);
+  f.rest();
+  assert.strictEqual(f.follows(), false);
+  assert.strictEqual(f.sc.scrollTop, 1494);
+});
+
+test('a finger that slips on the chat follows again after it lifts, not before', () => {
+  const f = bootFollow();
+  f.fire('touchstart', { touches: [{ clientY: 300 }] });
+  f.fire('touchmove', { touches: [{ clientY: 304 }], target: f.sc });
+  f.scroll(1496);
+  f.rest();
+  assert.strictEqual(f.sc._follow, false);
+  f.fire('touchend', { touches: [] });
+  f.rest();
+  assert.strictEqual(f.follows(), true);
 });
 
 test('scrolling up inside a code block keeps following, a scrollbar drag up stops it', () => {
