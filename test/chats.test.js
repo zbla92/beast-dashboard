@@ -425,10 +425,6 @@ test('opening and closing the keyboard leaves a chat you scrolled up in exactly 
   }
 });
 
-test('the composer placeholder names Codex on a Codex chat', () => {
-  assert.match(appSrc, /isCodexChat\(cl\) \? 'Message Codex…' : 'Message Claude…'/);
-});
-
 test('a selection in the composer does not hold the rebuild', () => {
   const box = { tagName: 'TEXTAREA' };
   const t = bootSelection({ ancestor: {}, active: box });

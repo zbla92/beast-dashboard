@@ -147,6 +147,26 @@ test('a new last message replaces only the text of that one row of the session l
 });
 
 test('the session list is drawn only while it shows on a narrow screen', () => {
-  assert.match(app, /const rowsKey = TERM\.showList && PHONE_MQ\.matches \? key \+ FEAT\.phonelist\.key\(S3\) : '';\n  if \(rowsKey && \(force \|\| opens \|\| rowsKey !== TERM\.rowsKey\)\) \{ TERM\.rowsKey = rowsKey; renderSessionList\(S3\); \}/);
-  assert.match(app, /PHONE_MQ\.addEventListener\('change', \(\) => render\(\)\);/);
+  const drawn = [];
+  const media = { matches: true, on: {}, addEventListener(type, f) { this.on[type] = f; } };
+  const classes = new Set();
+  const el = { classList: { toggle: (c, on) => classes[on ? 'add' : 'delete'](c), contains: c => classes.has(c) }, textContent: '' };
+  let rowsOf = 'a';
+  const ctx = vm.createContext({
+    matchMedia: () => media, $: () => el, document: { body: el }, window: {}, S: { settings: {}, claude: {}, runtime: { sessions: [] } }, CLAUDE_UPGRADING: false,
+    TERM: { open: true, showList: true, view: {}, active: null }, FEAT: { railflat: {}, phonelist: { opening() {}, key: () => rowsOf } },
+    sessCount: () => 0, markTab() {}, fitTermPanel() {}, syncPane() {}, trackVV() {}, chatMode: () => false, feat: () => [], termSessions: () => ({ all: [] }),
+    renderSessionList: () => drawn.push('list'), render: () => drawn.push('render'),
+  });
+  const panel = part('function renderTermPanel', '  if (!force && key === TERM.listKey) return;') + '}';
+  vm.runInContext([...app.match(/^(const )?PHONE_MQ\b.*$/gm), panel].join('\n'), ctx);
+  const draws = (change = () => {}) => { drawn.length = 0; change(); vm.runInContext('renderTermPanel()', ctx); return drawn.length; };
+  assert.strictEqual(draws(), 1);
+  assert.strictEqual(draws(), 0);
+  assert.strictEqual(draws(() => { rowsOf = 'b'; }), 1);
+  assert.strictEqual(draws(() => { rowsOf = 'c'; media.matches = false; }), 0);
+  assert.strictEqual(draws(() => { media.matches = true; ctx.TERM.showList = false; }), 0);
+  drawn.length = 0;
+  media.on.change();
+  assert.deepStrictEqual(drawn, ['render']);
 });

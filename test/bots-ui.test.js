@@ -3,6 +3,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { walk } = require('./helpers');
 
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
 
@@ -14,7 +15,6 @@ const node = (tag, attrs, kids) => {
   return n;
 };
 const text = n => typeof n === 'string' || typeof n === 'number' ? String(n) : n == null ? '' : (n.kids || []).map(text).join(' ');
-const walk = (n, fn) => { if (n && typeof n === 'object') { fn(n); (n.kids || []).forEach(k => walk(k, fn)); } };
 const find = (n, pred) => { const out = []; walk(n, x => { if (pred(x)) out.push(x); }); return out; };
 const cls = (n, c) => new RegExp('(^| )' + c + '( |$)').test(n.attrs.class || '');
 
@@ -139,10 +139,4 @@ test('create asks one question and then opens the bot on Knowledge', async () =>
   await go.onclick(); await settle();
   assert.deepStrictEqual(JSON.parse(JSON.stringify(sb.calls.find(c => c[0] === 'specialist'))), ['specialist', { name: 'drafts-replies-customers', template: 'blank', title: 'Drafts replies customers', description: 'Drafts replies to customers' }]);
   assert.deepStrictEqual(opened, [['drafts-replies-customers', 'knowledge', null]]);
-});
-
-test('a refused send removes its local echo from the transcript', () => {
-  const appSrc = read('app.js');
-  assert.match(appSrc, /conv\.append\(echo\)/);
-  assert.match(appSrc, /await deliver\(pm\); if \(!PENDING\[name\]\.includes\(pm\)\) echo\.remove\(\);/);
 });

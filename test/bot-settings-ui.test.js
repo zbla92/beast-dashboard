@@ -3,6 +3,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { walk } = require('./helpers');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'f-bot-settings.js'), 'utf8');
 
@@ -19,7 +20,6 @@ const node = (tag, attrs, kids) => {
   return n;
 };
 const text = n => typeof n === 'string' || typeof n === 'number' ? String(n) : n == null ? '' : (n.kids || []).map(text).join(' ');
-const walk = (n, fn) => { if (n && typeof n === 'object') { fn(n); (n.kids || []).forEach(k => walk(k, fn)); } };
 const find = (n, pred) => { const out = []; walk(n, x => { if (pred(x)) out.push(x); }); return out; };
 const section = (box, id) => find(box, n => n.attrs['data-section'] === id && /bs-sec/.test(n.attrs.class))[0];
 const buttonByText = (root, label) => find(root, n => n.tag === 'button' && text(n).trim() === label)[0];
@@ -319,9 +319,26 @@ test('a bot that runs from its agent file has no teach box', async () => {
   assert.match(text(pane), /agent file/);
 });
 
-test('a source with no secrets in storage: nothing writes values to storage or URLs', () => {
-  assert.doesNotMatch(src, /localStorage|sessionStorage|console\./);
-  assert.doesNotMatch(src, /\/\/ |\/\*/);
+test('a saved credential value goes only in the request body: not to storage, the console or a URL', async () => {
+  const writes = [];
+  const record = (...a) => writes.push(a);
+  const storage = { getItem: () => null, setItem: record, removeItem() {} };
+  const sb = await opened(profile(), 'access', {
+    localStorage: storage, sessionStorage: storage,
+    console: { log: record, info: record, warn: record, error: record, debug: record },
+    history: { pushState: record, replaceState: record },
+    location: new Proxy({}, { set: (_, k, v) => { record(k, v); return true; } }),
+  });
+  sb.window.open = record;
+  const pane = section(sb.shown, 'access');
+  const [name, value] = find(pane, n => n.tag === 'input');
+  name.value = 'API_KEY'; value.value = 's3cret/value 1';
+  press(buttonByText(pane, 'Save'));
+  await settle();
+  assert.strictEqual(posts(sb).length, 1);
+  assert.deepStrictEqual(writes, []);
+  const elsewhere = JSON.stringify([sb.calls.map(([p]) => p), find(sb.shown, () => true).map(n => n.attrs)]);
+  assert.ok(!elsewhere.includes('s3cret'), elsewhere);
 });
 
 test('Teach posts the text to the teach endpoint and shows the reply', async () => {

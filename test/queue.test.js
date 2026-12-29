@@ -20,10 +20,8 @@ test('waiting status and tooltip follow the agent in each chat', () => {
   }
 });
 
-test('the composer, the settings and the help say that Codex reads a sent message when the turn ends', () => {
-  const app = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
+test('the settings and the help say that Codex reads a sent message when the turn ends', () => {
   const help = fs.readFileSync(path.join(__dirname, '../public/f-help-topics.js'), 'utf8');
-  assert.match(app, /'send now — Codex reads it when the turn ends \(Enter\)' : 'send now — Claude reads it right away \(Enter\)'/);
-  assert.match(app, /a running command moves to the background · Codex reads it when the turn ends/);
+  assert.match(fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8'), /a running command moves to the background · Codex reads it when the turn ends/);
   assert.match(help, /In a Codex chat the message is held until the turn ends/);
 });

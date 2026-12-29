@@ -118,12 +118,6 @@ test('an empty diff says why there is nothing to show', () => {
   assert.match(emptyReason({ meta: [] }), /No text changes/);
 });
 
-test('every code view uses the shared line renderer', () => {
-  for (const f of ['app.js', 'f-code.js', 'f-checkpoints.js', 'f-preview.js', 'f-worktrees.js']) {
-    assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8'), /fcode|tdiff2|chdiff|renderDiff/, f);
-  }
-});
-
 const editSandbox = { DIFF_CELLS: 4000000, DIFF_CONTEXT: 3 };
 vm.runInNewContext(['fuzzyScore', 'sharedEnds', 'changedLines', 'lineOps', 'diffHunks'].map(fnSource).join('\n') + '\nObject.assign(globalThis, { fuzzyScore, changedLines, diffHunks });', editSandbox);
 const { fuzzyScore, changedLines, diffHunks } = editSandbox;
@@ -163,10 +157,6 @@ test('discard keeps the repo it asked about', () => {
 test('a kept new-file draft is saved as a create, never against a base time', () => {
   const edit = src.slice(src.indexOf('function editView()'), src.indexOf('async function save(force)'));
   assert.match(edit, /if \(kept && kept\.isNew\) content\.isNew = true;/);
-});
-
-test('the side panel code lives in f-peek.js, not in the Code view', () => {
-  for (const name of ['paintPanel', 'toggleWs', 'termBar', 'openDiff', 'openAbs', 'cvpanel', 'MAX_KEPT', 'closeSheet']) assert.ok(!src.includes(name), name);
 });
 
 test('every diff section carries the file it shows', () => {

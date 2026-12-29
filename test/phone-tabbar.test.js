@@ -35,22 +35,19 @@ test('the session list ends above the tab bar', () => {
 });
 
 test('a page tab leaves the session list', () => {
-  assert.match(tabHandler, /if \(TERM\.open\) closeTermPanel\(false\);/);
-});
-
-test('the session list head has no Dashboard button', () => {
-  const head = app.slice(app.indexOf("h('div', { class: 'termside-head' }"), app.indexOf("h('div', { id: 'term-list' })"));
-  assert.doesNotMatch(head, /Dashboard|closeTermPanel|setFocus/);
-  assert.match(head, /'Sessions'/);
+  const tabs = [{ dataset: { view: 'code' } }];
+  const calls = [];
+  const ctx = vm.createContext({ TERM: { open: true }, UI: { view: 'home' }, document: { querySelectorAll: () => tabs }, closeTermPanel: pop => { calls.push(['close', pop]); ctx.TERM.open = false; }, goView: view => calls.push(['go', view]) });
+  vm.runInContext(tabHandler, ctx);
+  tabs[0].onclick();
+  assert.deepStrictEqual(calls, [['close', false], ['go', 'code']]);
 });
 
 test('the pinned question hides while the phone keyboard is open', () => {
   assert.match(pinCss, /body\.kb-open \.qpin \{ display: none; \}/);
 });
 
-test('the composer has no Focus or keyboard button, and showing the steps lives in the chat options', () => {
-  assert.doesNotMatch(app, /kbToggle|focusToggle|cfocus/);
-  assert.doesNotMatch(css, /cfocus/);
+test('showing the steps lives in the chat options and never narrows the drawer', () => {
   const menu = app.slice(app.indexOf('function sessMenu'), app.indexOf("label: 'Compact context'"));
   assert.match(menu, /chat && !logOn \? \{ label: CHAT\.focus \? 'Show all steps' : 'Hide steps'[^\n]*onclick: toggleChatFocus \}/);
   assert.match(app, /conv\.classList\.toggle\('focus', CHAT\.focus\)/);

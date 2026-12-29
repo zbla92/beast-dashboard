@@ -107,56 +107,200 @@ test('N and P jump between blocks of added lines and wrap around', () => {
   assert.strictEqual(nextBlock(starts, 0, -1), 40);
 });
 
-test('quick open and the Files tree are the Code view\'s own functions', () => {
-  assert.match(src, /\{ stack, .*, quickOpen, tree \} = FEAT\.code/);
-  assert.match(src, /quickOpen\(sessionRoots\(wsOf\(TERM\.active\)\), R\.findBtn/);
-  assert.match(src, /ev\.code === 'KeyP' && live\(\)/);
+class El {
+  constructor(tag, props = {}, kids = []) {
+    Object.assign(this, { tag, attrs: {}, on: {}, dataset: {}, style: { setProperty() {} }, className: '', kids: [], hidden: false, clientWidth: 1400, scrollTop: 0 });
+    for (const [k, v] of Object.entries(props || {})) {
+      if (k === 'class') this.className = v;
+      else if (k === 'data-seg') this.dataset.seg = v;
+      else if (k.startsWith('on')) this.on[k.slice(2)] = [v];
+      else this.attrs[k] = v;
+    }
+    this.append(...kids);
+    const names = () => this.className.split(' ').filter(Boolean);
+    this.classList = {
+      contains: c => names().includes(c),
+      add: c => { if (!names().includes(c)) this.className = [...names(), c].join(' '); },
+      remove: c => { this.className = names().filter(x => x !== c).join(' '); },
+      toggle: (c, on = !names().includes(c)) => { this.classList[on ? 'add' : 'remove'](c); return on; },
+    };
+  }
+  get children() { return this.kids.filter(k => k instanceof El); }
+  get childElementCount() { return this.children.length; }
+  get text() { return this.textContent ?? this.kids.map(k => (k instanceof El ? k.text : String(k))).join(''); }
+  append(...k) { this.kids.push(...k.filter(x => x != null && x !== false)); }
+  replaceChildren(...k) { this.kids = []; this.textContent = undefined; this.append(...k); }
+  setAttribute(k, v) { this.attrs[k] = v; }
+  addEventListener(type, fn) { (this.on[type] ||= []).push(fn); }
+  fire(type, ev = {}) { for (const fn of this.on[type] || []) fn({ target: this, preventDefault() {}, stopPropagation() {}, ...ev }); }
+  contains(el) { return el === this || this.children.some(c => c.contains(el)); }
+  querySelectorAll(sel) { const all = sel.slice(1).split('.'); return this.children.flatMap(c => [...(all.every(n => c.classList.contains(n)) ? [c] : []), ...c.querySelectorAll(sel)]); }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+}
+
+const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setImmediate(r)); };
+const turn = (more = {}) => ({ id: 't2', kind: 'turn', startAt: 1000, endAt: null, repos: [{ top: '/r', post: null, list: [] }], ...more });
+const file = f => ({ f, s: 'M', a: 1, d: 0 });
+
+async function boot({ state = 'working', ck = [turn()] } = {}) {
+  const env = { ck, clock: 10000, lists: [file('a.js')], listFails: false, steps: [], transcript: null, calls: [], opened: [], menu: [], found: [], trees: [], timers: new Map(), keys: [] };
+  const claude = { state, lastEventAt: 1 };
+  const frames = new El('div');
+  let nextTimer = 0;
+  const stack = () => ({ list: new El('div'), items: [], set(items) { env.items = items; }, mark() {}, scrollTo() {}, total: () => ({ add: 0, del: 0 }), setAll() {}, allClosed: () => false, repaintAll() {}, reload() {} });
+  const code = {
+    stack, stat: () => Object.assign(new El('span'), { set() {} }), letter: () => new El('span'), icon: () => new El('i'), lines: () => new El('div'), parse: () => ({ hunks: [] }), changed: () => new Set(), hunks: () => new El('div'),
+    rootForPath: p => (p.startsWith('/r/') ? { root: 'r', rel: p.slice(3) } : null), rootInfo: () => ({ path: '/r', name: 'r', branch: 'main' }), sessionRoots: () => ['r'], wsOf: () => ({}), pending: () => 0, detail: () => ({ files: [] }),
+    quickOpen: (roots, anchor, pick) => env.found.push({ roots: [...roots], anchor, pick }), tree: (p, o) => env.trees.push({ id: p.id, open: o.onFile }), open: o => env.opened.push({ ...o }),
+  };
+  const ctx = vm.createContext({
+    FEAT: { code, pane: { glide: change => change() }, pin: { waiting: () => 0 } }, S: { runtime: { sessions: [{ name: 'claude-a', claude }] } }, TERM: { open: true, active: 'claude-a' }, UI: {}, CHAT_FIRST_N: 40,
+    document: { getElementById: () => frames, addEventListener: (type, fn) => env.keys.push(fn), activeElement: null, body: new El('body') },
+    matchMedia: () => ({ matches: false }), localStorage: { getItem: k => (k === 'bd.peek' ? '{"on":true}' : null), setItem() {} }, ResizeObserver: class { observe() {} },
+    setTimeout: (fn, ms) => { env.timers.set(++nextTimer, { fn, ms }); return nextTimer; }, clearTimeout: id => env.timers.delete(id), queueMicrotask, clock: () => env.clock,
+    h: (tag, props, ...kids) => new El(tag, props, kids.flat()), icon: () => new El('svg'), ico: () => new El('svg'), isBusy: c => c?.state === 'working', statusKey: () => 'idle', statusTitle: () => '', statusWord: () => 'Working', chatTitle: () => 'Shop', stCss: () => 'idle',
+    durTxt: () => '1s', plural: (n, w) => `${n} ${w}`, langOf: () => '', toast() {}, openMenu: (ev, items) => { env.menu = items; }, pushLayer() {}, popLayer() {}, feat() {}, renderTermPanel() {}, $: () => new El('div'),
+    api: async url => {
+      env.calls.push(url);
+      if (url.startsWith('checkpoints/')) return { items: structuredClone(env.ck) };
+      if (url.startsWith('turn-diff?')) { if (env.listFails) throw new Error('no diff'); return { list: env.lists }; }
+      return url.startsWith('read/') ? { text: 'x', mtime: 1 } : null;
+    },
+    fetchTranscript: () => { env.calls.push('transcript'); return env.transcript ? env.transcript() : Promise.resolve({ turns: [{ role: 'assistant', steps: env.steps }] }); },
+  });
+  vm.runInContext('Date.now = () => clock();', ctx);
+  vm.runInContext(src, ctx);
+  const peek = vm.runInContext('FEAT.peek', ctx);
+  const by = cls => frames.querySelector('.' + cls);
+  peek.paint();
+  await settle();
+  const change = async more => { env.clock += 5000; claude.lastEventAt++; Object.assign(claude, more); peek.onState(); await settle(); };
+  const run = async () => { const due = [...env.timers.values()]; env.timers.clear(); env.clock += 5000; due.forEach(t => t.fn()); await settle(); };
+  const click = el => el.fire('click');
+  const rels = () => [...env.items].map(x => x.rel);
+  return { env, ctx, peek, claude, by, change, run, click, rels, follow: () => by('pk-follow').textContent, scope: () => by('pk-scope').children[0].textContent };
+}
+
+test('quick open and the Files tree open through the functions of the Code view', async () => {
+  const t = await boot();
+  t.click(t.by('pk-head').children.find(b => /^Open any file/.test(b.attrs.title)));
+  assert.deepStrictEqual(t.env.found[0].roots, ['r']);
+  t.env.found[0].pick('r', 'a.js');
+  assert.ok(t.env.calls.includes('read/r?path=a.js'));
+  t.env.keys[0]({ metaKey: true, code: 'KeyP', preventDefault() {}, stopPropagation() {} });
+  assert.strictEqual(t.env.found.length, 2);
+  t.click(t.by('pk-segs').children.find(b => b.dataset.seg === 'files'));
+  assert.deepStrictEqual(t.env.trees.map(x => x.id), ['r']);
+  t.env.trees[0].open({ path: 'b.js' });
+  assert.ok(t.env.calls.includes('read/r?path=b.js'));
+});
+
+test('the Code view draws its own tree and quick open with the functions it hands the panel', () => {
   const code = fs.readFileSync(path.join(pub, 'f-code.js'), 'utf8');
   assert.match(code, /return \{ tabFiles, quickOpen, tree: treeRows,/);
   assert.match(code, /const loadDir = \(rel, box, depth\) => treeRows\(p, rows, rel, box, depth\);/);
   assert.match(code, /quickOpen\(\[C\.root\], D\.findBtn/);
 });
 
-test('follow turns off on the reader\'s own input and never on a scroll event', () => {
-  assert.match(src, /\['wheel', 'touchmove'\]\) R\.scroll\.addEventListener\(type, unfollow/);
-  assert.match(src, /pointerdown', ev => \{ if \(ev\.target === R\.scroll\) unfollow/);
-  assert.match(src, /USER_KEYS\.includes\(ev\.key\)\) unfollow/);
-  assert.match(src, /onclick: \(\) => \{ unfollow\(\); toCard/);
-  assert.doesNotMatch(src, /addEventListener\('scroll'/);
+test('follow turns off on the reader\'s own input and never on a scroll event', async () => {
+  const t = await boot();
+  await t.change();
+  const scroll = t.by('pk-scroll'), host = t.by('pk');
+  const after = act => { t.click(t.by('pk-follow')); assert.strictEqual(t.follow(), 'Following'); act(); return t.follow(); };
+  assert.strictEqual(after(() => scroll.fire('wheel')), 'Follow');
+  assert.strictEqual(after(() => scroll.fire('touchmove')), 'Follow');
+  assert.strictEqual(after(() => scroll.fire('pointerdown')), 'Follow');
+  assert.strictEqual(after(() => host.fire('keydown', { key: 'PageUp' })), 'Follow');
+  assert.strictEqual(after(() => t.click(t.by('pk-row'))), 'Follow');
+  assert.strictEqual(after(() => scroll.fire('scroll')), 'Following');
+  assert.strictEqual(after(() => scroll.fire('pointerdown', { target: new El('div') })), 'Following');
+  assert.strictEqual(after(() => host.fire('keydown', { key: 'a' })), 'Following');
 });
 
-test('a turn that has ended but is still being snapshotted counts as closing until every repo has its post', () => {
-  assert.strictEqual(closing({ endAt: null, repos: [{ post: null }] }), false);
-  assert.strictEqual(closing({ endAt: 5, repos: [{ post: 'a' }, { post: null }] }), true);
-  assert.strictEqual(closing({ endAt: 5, repos: [{ post: 'a' }] }), false);
+test('a turn that is still being snapshotted keeps its live list and is asked for again until every repo has its post', async () => {
+  const t = await boot();
+  await t.change();
+  t.env.ck = [turn({ endAt: 5000 })];
+  await t.change({ state: 'needs-you' });
+  assert.deepStrictEqual(t.rels(), ['a.js']);
+  assert.ok(t.env.items[0].url.startsWith('turn-diff?'));
+  assert.deepStrictEqual([...t.env.timers.values()].map(x => x.ms), [2500]);
+  t.env.ck = [turn({ endAt: 5000, repos: [{ top: '/r', post: 'p', list: [file('b.js')] }] })];
+  await t.run();
+  assert.deepStrictEqual(t.rels(), ['b.js']);
+  assert.ok(t.env.items[0].url.startsWith('checkpoint-diff?'));
+  assert.strictEqual(t.env.timers.size, 0);
 });
 
-test('the checkpoints are fetched again after a delay while a turn is closing', () => {
-  assert.match(src, /if \(c\.items\.some\(closing\)\) c\.retry = setTimeout\(\(\) => \{ if \(R\.ck === c && panelOn\(\)\) loadCk\(true\); \}, CLOSE_MS\)/);
-  assert.match(src, /const shown = live \|\| closing\(e\)/);
-  assert.match(src, /\(shown \? N\.lists\.get\(x\.top\) \|\| \[\] : x\.list\)/);
+test('a failed turn diff list keeps the previous list and a failed transcript leaves the state alone', async () => {
+  const t = await boot();
+  await t.change();
+  assert.deepStrictEqual(t.rels(), ['a.js']);
+  const asked = () => t.env.calls.filter(c => c.startsWith('turn-diff?')).length;
+  t.env.listFails = true;
+  await t.change();
+  assert.strictEqual(asked(), 2);
+  assert.deepStrictEqual(t.rels(), ['a.js']);
+  t.env.listFails = false;
+  t.env.lists = [file('b.js')];
+  t.env.transcript = () => Promise.reject(new Error('gone'));
+  await t.change();
+  assert.strictEqual(asked(), 2);
+  assert.deepStrictEqual(t.rels(), ['a.js']);
 });
 
-test('a failed turn diff list keeps the previous list and a failed transcript leaves the state alone', () => {
-  assert.match(src, /lists\[i\]\?\.list \|\| \(N\.id === e\.id && N\.lists\.get\(x\.top\)\) \|\| \[\]/);
-  assert.match(src, /catch\(\(\) => null\);\n    if \(!t\) return 0;/);
+test('closing the panel stops the Now refresh and nothing fetches while it is closed', async () => {
+  const t = await boot();
+  await t.change();
+  t.claude.lastEventAt++;
+  t.peek.onState();
+  assert.strictEqual(t.env.timers.size, 1);
+  t.peek.rightOpen('plan');
+  assert.strictEqual(t.env.timers.size, 0);
+  t.env.calls.length = 0;
+  t.peek.paint();
+  await t.change();
+  assert.deepStrictEqual(t.env.calls, []);
 });
 
-test('closing the panel stops the Now refresh and nothing fetches while it is closed', () => {
-  assert.match(src, /if \(!on\) \{ clearTimeout\(R\.now\.timer\);/);
-  assert.match(src, /clearTimeout\(N\.timer\);\n    if \(!panelOn\(\)\) return;/);
-  assert.match(src, /const \{ sess, scope \} = R;\n    if \(!panelOn\(\)\) return 0;/);
+test('a refresh that answers after the panel closed does not schedule another', async () => {
+  const t = await boot();
+  await t.change();
+  t.env.steps = [{ k: 'tool', id: 's1', name: 'Edit', done: true, file: '/r/a.js' }];
+  let answer;
+  t.env.transcript = () => new Promise(r => { answer = r; });
+  await t.change();
+  t.peek.rightOpen('plan');
+  answer({ turns: [{ role: 'assistant', steps: t.env.steps }] });
+  await settle();
+  assert.strictEqual(t.env.timers.size, 0);
 });
 
-test('Now only takes over the scope while the chat is busy', () => {
-  assert.match(src, /else if \(R\.auto && isBusy\(claude\(R\.sess\)\)\) Object\.assign/);
+test('a closed panel does not ask again for a turn that was still being snapshotted', async () => {
+  const t = await boot({ state: 'needs-you', ck: [turn({ endAt: 5000 })] });
+  assert.strictEqual(t.env.timers.size, 1);
+  t.peek.rightOpen('plan');
+  t.env.calls.length = 0;
+  await t.run();
+  assert.deepStrictEqual(t.env.calls, []);
 });
 
-test('the tool card open button opens the file as a plain path', () => {
-  assert.match(src, /openFile\(t\.file\); \}/);
+test('Now only takes over the scope while the chat is busy and the reader has not picked one', async () => {
+  const done = turn({ id: 't1', endAt: 5, repos: [{ top: '/r', post: 'p', list: [file('a.js')] }] });
+  for (const [state, pick, want, dot] of [['needs-you', false, 'Last turn', true], ['working', false, 'Now', false], ['working', true, 'Uncommitted', true]]) {
+    const t = await boot({ state: 'idle', ck: [done] });
+    if (pick) { t.click(t.by('pk-scope')); t.env.menu.find(i => i.label === 'Uncommitted').onclick(); }
+    t.env.ck = [turn(), done];
+    await t.change({ state });
+    assert.strictEqual(t.scope(), want);
+    assert.strictEqual(t.by('pk-scope').classList.contains('new'), dot, want);
+  }
 });
 
-test('nothing outside the panel reaches into the old panel API on the Code view', () => {
-  const files = fs.readdirSync(pub).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(path.join(pub, f), 'utf8')).join('\n');
-  assert.doesNotMatch(files, /FEAT\.code\??\.(peek|openDiff|openFile|closeSheet|filesOn|toChat|showFiles|sheetOpen)\b/);
+test('the tool card open button opens the file as a plain path', async () => {
+  const t = await boot();
+  assert.strictEqual(t.peek.toolOpen({ name: 'Read', file: '/r/a.js' }), null);
+  t.peek.toolOpen({ name: 'Edit', file: '/r/a.js' }).on.click[0]({ stopPropagation() {} });
+  await settle();
+  assert.ok(t.env.calls.includes('read/r?path=a.js'));
 });

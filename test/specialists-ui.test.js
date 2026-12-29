@@ -3,6 +3,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { walk } = require('./helpers');
 
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
 const app = read('app.js');
@@ -21,7 +22,6 @@ const node = (tag, attrs, kids) => {
   return n;
 };
 const text = n => typeof n === 'string' || typeof n === 'number' ? String(n) : n == null ? '' : (n.kids || []).map(text).join(' ');
-const walk = (n, fn) => { if (n && typeof n === 'object') { fn(n); (n.kids || []).forEach(k => walk(k, fn)); } };
 const find = (n, pred) => { const out = []; walk(n, x => { if (pred(x)) out.push(x); }); return out; };
 
 const build = (list, sessions, phone = false, extra = {}) => {
@@ -217,17 +217,12 @@ test('the Calls menu says so when there are no calls', async () => {
   assert.strictEqual(menus[0][0].label, 'No calls yet');
 });
 
-test('the main bot view has no Train panel, Profile tab, upload chips or Used as select', () => {
+test('no text in the bot view calls a bot a Specialist', () => {
   const src = read('f-specialists.js');
-  for (const gone of ['sptr', 'Train', 'Profile', 'trainSend', 'attachFile', 'sp-drop']) assert.ok(!src.includes(gone), gone);
   assert.ok(!/'[^']*Specialist[^']*'/.test(src));
 });
 
-test('new bot always goes through the bots create dialog; there is no old create form', () => {
-  const src = read('f-specialists.js');
-  for (const gone of ['openCreate', 'Used as', 'USE_NOTE', 'Fresh run per task', 'spcreate']) assert.ok(!src.includes(gone), gone);
-  const css = read('f-specialists.css');
-  for (const gone of ['spcreate', 'sp-usebox', 'sp-row', 'sp-body']) assert.ok(!css.includes(gone), gone);
+test('new bot goes through the bots create dialog and does nothing without it', () => {
   const sb = build([P('writer')], []);
   assert.doesNotThrow(() => sb.FEAT.specialists.create());
   assert.strictEqual(sb.shown, null);

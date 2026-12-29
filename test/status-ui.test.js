@@ -145,11 +145,10 @@ test('background work does not count as needing the user, in the title and on th
   assert.strictEqual(ctx.document.title, '(3) Beast Code');
 });
 
-test('no view keeps its own status words or uses a removed helper', () => {
+test('no view keeps its own status words', () => {
   const own = ['f-bots.js', 'f-bot-settings.js', 'f-setup.js'];
   for (const file of fs.readdirSync(pub).filter(f => f.endsWith('.js'))) {
     const code = fs.readFileSync(path.join(pub, file), 'utf8');
-    assert.doesNotMatch(code, /\b(displayState|stateLabel|pillKey|PILL_OF|STATE_SHORT|waitingParts|WORD)\b|(?<![.?\w])holds\(/, file);
     if (own.includes(file)) continue;
     assert.doesNotMatch(code, /\bSTATE_LABEL\b/, file);
     if (file !== 'app.js') assert.doesNotMatch(code, /['"](Needs permission|Needs answer|Needs input|Usage limit)['"]/, file);

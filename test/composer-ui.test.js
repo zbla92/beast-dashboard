@@ -54,8 +54,8 @@ class El {
   }
 }
 
-const boot = ({ phone = false } = {}) => {
-  const cl = { mode: 'chat', state: 'idle' };
+const boot = ({ phone = false, agent = 'claude', follow = 'queue' } = {}) => {
+  const cl = { mode: 'chat', state: 'idle', agent };
   const lv = { state: 'idle', pending: [], inbox: [] }, asks = [], focused = [];
   const calls = [], uploads = [], files = [], sends = [], drafts = {}, toasts = [];
   const document = { createElement: tag => new El(tag), createTextNode: t => t, activeElement: null, body: new El('body'), querySelectorAll: sel => sel === '[data-chat]' ? [box] : box.walk().filter(el => el.classList.contains('cbox2')) };
@@ -63,7 +63,7 @@ const boot = ({ phone = false } = {}) => {
     document, window: {}, setTimeout: () => 0, ResizeObserver: class { observe() {} }, IS_PHONE: phone, CHAT: { focus: false }, PENDING: {}, READ_AT: new Map(), HL: { seen: new Set() }, navigator: { onLine: true }, S: { claude: { schedule: [] }, settings: { promptSuggestions: true } }, requests: () => asks,
     FEAT: { past: { merge: (box, name, t) => ({ turns: t.turns, el: null, count: 0, more: false }), watch() {}, check() {}, measure() {} } },
     feat: (hook, ...a) => { ctx.FEAT.suggest?.[hook]?.(...a); return []; }, claudeOf: () => cl, liveOf: () => phone ? lv : null, loadDraft: n => ctx.FEAT.keys.back(n, drafts[n] || ''), saveDraft(n, v) { drafts[n] = ctx.FEAT.keys.keep(n, v); }, takeRefocus: () => false, chatSelected: () => false, following: () => true, pinBottom() {}, followChat() {}, fillCtx() {},
-    turnAt: () => 0, waitingIn: () => [], inBackground: () => false, statusTitle: () => '', followUp: () => 'queue', isBusy: c => c.state === 'working', isCodexChat: () => false, isCodexLogin: () => false, canSwitchModel: () => true, multiAcct: () => false, modelName: m => m,
+    turnAt: () => 0, waitingIn: () => [], inBackground: () => false, statusTitle: () => '', followUp: () => follow, isBusy: c => c.state === 'working', isCodexChat: c => c.agent === 'codex', isCodexLogin: () => false, canSwitchModel: () => true, multiAcct: () => false, modelName: m => m,
     modelPicker: () => new El('span'), voiceButton: () => new El('button'), requestTail: () => new El('div'), gl: s => [s], ico: () => null, mdLite: s => s, userBody: () => new El('div'), hhmm: () => null, elapsedTxt: () => '1s', toast: m => toasts.push(m), PASTE_AS_FILE: 32768, File: class { constructor([text], name) { Object.assign(this, { text, name, size: text.length, type: 'text/plain' }); } },
     api: (ep, body) => { calls.push({ ep, body }); return new Promise((ok, fail) => sends.push({ ok: (v = { ok: true }) => ok(v), fail: () => fail(Object.assign(new Error('no connection'), { status: 409 })), lose: () => fail(new Error('failed to fetch')) })); },
     uploadFile: f => { files.push(f); return new Promise(res => uploads.push(res)); },
@@ -160,6 +160,27 @@ for (const [what, state] of [['sent', 'idle'], ['queued', 'working']]) test('a m
   sends[0].fail();
   await settle();
   assert.strictEqual(ta().value, 'first\nsecond');
+});
+
+test('a refused send takes its echo out even while a selection holds the chat repaint', async () => {
+  const { box, ta, sends, ctx } = boot();
+  ctx.chatSelected = () => true;
+  const echoes = () => box.walk().filter(el => el.classList.contains('pending'));
+  type(ta(), 'hello');
+  enter(ta());
+  assert.strictEqual(echoes().length, 1);
+  sends[0].fail();
+  await settle();
+  assert.strictEqual(echoes().length, 0);
+});
+
+test('the placeholder and the send button name the agent of the chat', () => {
+  for (const [agent, name, reads] of [['claude', 'Claude', 'right away'], ['codex', 'Codex', 'when the turn ends']]) {
+    const { box, paint, ta } = boot({ agent, follow: 'steer' });
+    assert.strictEqual(ta().placeholder, `Message ${name}…`);
+    paint({ state: 'working' });
+    assert.strictEqual(box.walk().find(el => el.classList.contains('csend') && !el.classList.contains('cstop')).title, `send now — ${name} reads it ${reads} (Enter)`);
+  }
 });
 
 test('a message that could not be sent comes back to its own chat, on screen or not', async () => {

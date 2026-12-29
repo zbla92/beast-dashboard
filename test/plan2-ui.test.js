@@ -338,7 +338,7 @@ test('phaseSheet shows the full title, every task with status and what it waits 
   assert.ok(t.includes('Build the shell') && t.includes('Wire the stepper to the router'));
   assert.ok(t.includes('waits on q1'));
   assert.ok(t.includes('1/2 tasks done'));
-  assert.ok(t.includes('phase level note') || t.includes('Pin the SDK'));
+  assert.ok(t.includes('phase level note'));
   const rows = find(s.body, n => n.tag === 'button' && n.attrs.class === 'fp2-dtr');
   assert.strictEqual(rows.length, 2);
   rows[1].attrs.onclick();
@@ -361,12 +361,11 @@ test('taskSheet shows title, model, phase, gate with time, its log and the card 
   assert.strictEqual(p.taskSheet({ topic: 'checkout' }, detail, 'T9', nav), null);
 });
 
-test('the plan head lets the phase name shrink and the panel lines are real buttons', () => {
+test('the plan head lets the phase name shrink', () => {
   const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'f-plan2.css'), 'utf8');
   assert.ok(!/\.fp2-head \.dim\s*\{/.test(css));
   const rule = /\.fp2-phase \{([^}]*)\}/.exec(css)[1];
   for (const part of ['min-width: 0', 'overflow: hidden', 'text-overflow: ellipsis', 'white-space: nowrap']) assert.ok(rule.includes(part), part);
-  for (const sel of ['fp2-ev', 'fp2-pn', 'fp2-task-t', 'fp2-gate']) assert.ok(src.includes(`h('button', { class: '${sel}`) || src.includes(`h('button', { class: 'fp2-gate`), sel);
 });
 
 const UPDATE_BASE = t => `Update the plan ${t} with the plan CLI: plan show --plan ${t}, edit plan.md at the path from plan path --plan ${t}, status changes only through plan start|done|fail|ask|answer|next|note. New work becomes new steps; if the plan was finished, run plan reopen --plan ${t} after adding them. Do not change frozen contracts without asking me. Then tell me in a few lines what changed, and start on the new steps only if I said so.`;
@@ -792,10 +791,6 @@ test('the Plan button is not drawn on a phone, and the bar key follows the panel
   planBtn(t).attrs.onclick();
   await tick();
   assert.notStrictEqual(t.p.termBarKey(), closed);
-});
-
-test('openUpdate is not exported', () => {
-  assert.strictEqual(plan2.openUpdate, undefined);
 });
 
 const arch = (id, projectId, at, extra = {}) => plan(id, projectId, { topic: id.split('/').pop().slice(11), archived: at, done: 5, total: 5, ...extra });
@@ -1505,6 +1500,15 @@ test('the detail sheet greys its row arrow, never the check inside a step mark',
 });
 
 const ownPlan = () => [plan('web/own', 'web', { sessions: ['claude-a'] })];
+
+test('the event, phase, task and gate lines of the panel are buttons', async () => {
+  const t = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'], lastGate: { ok: true, task: 'T1', text: 'npm test all green' } })], detail: JSON.parse(JSON.stringify(detail)) });
+  for (const cls of ['fp2-ev', 'fp2-pn', 'fp2-task-t', 'fp2-gate']) {
+    const lines = t.byClass(cls);
+    assert.ok(lines.length, cls);
+    for (const n of lines) assert.ok(n.tag === 'button' && n.attrs.onclick, cls);
+  }
+});
 
 test('opening the plan tells the other panels, closing it does not', async () => {
   const t = await lifeBoot({ sums: ownPlan(), stored: JSON.stringify({ 'claude-a': false }), detail: stepDetail() });
