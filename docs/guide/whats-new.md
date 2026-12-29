@@ -1,6 +1,6 @@
 # What's new
 
-## Unreleased
+## 4.24.0
 
 - **Glass buttons and message box, on the phone too.** The chat now scrolls behind the message box and the top buttons,
   and shows through them blurred. The tab bar on the phone does the same with the page under it.
