@@ -525,21 +525,21 @@ const planBtnText = t => t.dom.text(planBtn(t));
 const clockOf = iso => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 const dateOf = ts => new Date(ts).toLocaleDateString([], { day: 'numeric', month: 'short' });
 
-test('the actions menu has New plan, Leave this plan and Complete anyway, nothing else', async () => {
+test('the actions menu has Edit plan, New plan, Leave this plan and Complete anyway, nothing else', async () => {
   const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'], done: 3, total: 7 })] });
   t.openActions();
-  assert.deepStrictEqual(t.menuItems().map(n => t.dom.text(n)), ['New plan…Ask Claude to make a plan', 'Leave this planThis chat stops working on it; the plan stays', 'Complete anyway4 steps still open']);
-  assert.deepStrictEqual(t.byClass('fp2-actm')[0].kids.map(k => k.attrs.class), ['mi', 'mi', 'sep', 'mi']);
+  assert.deepStrictEqual(t.menuItems().map(n => t.dom.text(n)), ['Edit plan…Tell Claude what to change', 'New plan…Ask Claude to make a plan', 'Leave this planThis chat stops working on it; the plan stays', 'Complete anyway4 steps still open']);
+  assert.deepStrictEqual(t.byClass('fp2-actm')[0].kids.map(k => k.attrs.class), ['mi', 'mi', 'mi', 'sep', 'mi']);
 });
 
 test('Complete anyway says one step in the singular and is gone with nothing open', async () => {
   const one = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'], done: 1, total: 2 })] });
   one.openActions();
-  assert.strictEqual(one.dom.text(one.menuItems()[2]), 'Complete anyway1 step still open');
+  assert.strictEqual(one.dom.text(one.menuItems()[3]), 'Complete anyway1 step still open');
   const done = await lifeBoot({ sums: [finishedPlan('web/one', 'web', { sessions: ['claude-a'] })] });
   done.openActions();
-  assert.deepStrictEqual(done.menuItems().map(n => done.dom.text(n)), ['New plan…Ask Claude to make a plan', 'Leave this planThis chat stops working on it; the plan stays']);
-  assert.deepStrictEqual(done.byClass('fp2-actm')[0].kids.map(k => k.attrs.class), ['mi', 'mi']);
+  assert.deepStrictEqual(done.menuItems().map(n => done.dom.text(n)), ['Edit plan…Tell Claude what to change', 'New plan…Ask Claude to make a plan', 'Leave this planThis chat stops working on it; the plan stays']);
+  assert.deepStrictEqual(done.byClass('fp2-actm')[0].kids.map(k => k.attrs.class), ['mi', 'mi', 'mi']);
 });
 
 test('a finished plan shows a green bar and All done, without a badge or a finished footer', async () => {
@@ -642,7 +642,7 @@ test('closing the panel slides it out before removing it, and reopening in time 
 test('Complete on the only plan of the org closes the panel and leaves the no-plan row', async () => {
   const t = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'] })], post: archivePost });
   t.openActions();
-  t.menuItems()[2].attrs.onclick();
+  t.menuItems()[3].attrs.onclick();
   t.dialogButton('Complete').attrs.onclick();
   await tick();
   assert.strictEqual(t.panel(), null);
@@ -664,7 +664,7 @@ test('phone: Complete on the session plan closes the panel', async () => {
 test('Complete refused by the server keeps the plan and shows the error as it is', async () => {
   const t = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'] })], fail: 'no such plan' });
   t.openActions();
-  t.menuItems()[2].attrs.onclick();
+  t.menuItems()[3].attrs.onclick();
   t.dialogButton('Complete').attrs.onclick();
   await tick();
   assert.deepStrictEqual(t.calls.toast, [['no such plan', 'err']]);
@@ -686,7 +686,7 @@ const posted = t => t.paths().filter(x => POSTS.includes(x));
 const ENTRIES = {
   'bottom button': { sums: () => [finishedPlan('web/one', 'web', { sessions: ['claude-a'] })], open: t => t.footButton().attrs.onclick() },
   'list row': { sums: () => [plan('web/own', 'web', { sessions: ['claude-a'] }), finishedPlan('web/one', 'web')], open: t => { if (!t.byClass('fp2-drop').length) t.openList(); t.byClass('fp2-mini')[0].attrs.onclick(); } },
-  'Complete anyway': { sums: () => [plan('web/one', 'web', { sessions: ['claude-a'] })], open: t => { t.openActions(); t.menuItems()[2].attrs.onclick(); } },
+  'Complete anyway': { sums: () => [plan('web/one', 'web', { sessions: ['claude-a'] })], open: t => { t.openActions(); t.menuItems()[3].attrs.onclick(); } },
 };
 const okPost = (store, path, body) => ({ ok: true, id: body.id });
 
@@ -894,7 +894,7 @@ test('Restore in the preview posts the archived id with no question and shows th
   assert.deepStrictEqual(t.calls.toast, []);
   assert.strictEqual(t.topic(), 'old-web');
   assert.strictEqual(t.byClass('fp2-tag').length, 0);
-  assert.strictEqual(t.byClass('fp2-edit').length, 1);
+  assert.strictEqual(t.byClass('fp2-act-b').length, 1);
 });
 
 test('Restore refused by the server keeps the preview and shows the error as it is', async () => {
@@ -1265,28 +1265,25 @@ test('phone: turning plans off closes an open panel', async () => {
   assert.strictEqual(t.p.sessMenu('claude-a', {}, { state: 'idle' }), null);
 });
 
-const editOf = t => t.byClass('fp2-edit')[0];
+const editOf = t => { t.openActions(); return t.menuItems()[0]; };
 
 test('Edit plan opens the Edit sheet with Cancel and Send to Claude and sends the update message', async () => {
   const t = await lifeBoot({ post: () => ({ ok: true }), sums: [plan('web/one', 'web', { sessions: ['claude-a'] })] });
-  assert.strictEqual(editOf(t).attrs.class, 'btn fp2-edit');
-  assert.ok(!editOf(t).attrs['aria-disabled']);
-  assert.strictEqual(t.dom.text(editOf(t)), 'Edit plan');
-  editOf(t).attrs.onclick();
+  const edit = editOf(t);
+  assert.strictEqual(edit.attrs.class, 'mi');
+  assert.strictEqual(t.dom.text(edit), 'Edit plan…Tell Claude what to change');
+  edit.attrs.onclick();
   assert.strictEqual(t.dom.text(find(t.dialog(), n => n.attrs.class === 'fp2-sh-top')[0]), 'Edit one');
   assert.ok(t.dialogButton('Cancel'));
   await t.dialogButton('Send to Claude').onclick();
   assert.deepStrictEqual(t.calls.api.filter(c => c[0] === 'send'), [['send', { session: 'claude-a', text: UPDATE_BASE('one') }]]);
 });
 
-test('Edit plan with no live session stays visible, disabled with the hint, and opens nothing', async () => {
+test('Edit plan with no live session stays in the menu, disabled with the hint', async () => {
   const t = await lifeBoot({ claude: { state: 'ended' }, sums: [plan('web/one', 'web', { sessions: ['claude-a'] })] });
-  assert.strictEqual(editOf(t).attrs.class, 'btn fp2-edit off');
-  assert.strictEqual(editOf(t).attrs['aria-disabled'], 'true');
-  assert.strictEqual(editOf(t).attrs.title, 'No live session runs this plan');
-  editOf(t).attrs.onclick();
-  assert.strictEqual(t.dialog(), null);
-  assert.deepStrictEqual(t.calls.toast, [['No live session runs this plan', 'err']]);
+  const edit = editOf(t);
+  assert.strictEqual(edit.attrs.class, 'mi dis');
+  assert.strictEqual(t.dom.text(edit), 'Edit plan…No live session runs this plan');
 });
 
 test('the header shows the plan name with the number of other plans', async () => {
@@ -1438,7 +1435,6 @@ const expectReadOnly = (t, date) => {
   assert.ok(t.dom.text(t.byClass('fp2-pmeta')[0]).startsWith('5/5 steps'));
   assert.ok(t.dom.text(t.byClass('fp2-pstate')[0]) === `Archived ${date}`);
   assert.strictEqual(ticks(t).length, 0);
-  assert.strictEqual(t.byClass('fp2-edit').length, 0);
   assert.strictEqual(t.byClass('fp2-act-b').length, 0);
   assert.strictEqual(t.byClass('fp2-si').length, 2);
   assert.strictEqual(t.byClass('fp2-si').filter(n => n.attrs.class.includes('done')).length, 1);
@@ -1455,7 +1451,7 @@ test('desktop list: an archived row opens the read-only preview; the back link r
   t.byClass('fp2-pname')[0].attrs.onclick();
   assert.ok(t.dialog());
   assert.strictEqual(t.topic(), 'own');
-  assert.strictEqual(t.byClass('fp2-edit').length, 1);
+  assert.strictEqual(t.byClass('fp2-act-b').length, 1);
 });
 
 test('phone Options: Archived plans opens the preview with no plan, Restore needs no question and closing ends it', async () => {
@@ -1483,7 +1479,7 @@ test('phone Options: Archived plans opens the preview with no plan, Restore need
   assert.deepStrictEqual(t.calls.toast, []);
   assert.strictEqual(t.dialog(), null);
   assert.strictEqual(t.topic(), 'old-web');
-  assert.strictEqual(t.byClass('fp2-edit').length, 1);
+  assert.strictEqual(t.byClass('fp2-act-b').length, 1);
 });
 
 test('closing a preview closes the panel, and a plan that leaves Archived while previewed ends the preview', async () => {
@@ -1506,7 +1502,6 @@ test('long plan names shrink with an ellipsis and never push the header buttons 
   assert.ok(rule('\\.fp2-pname').includes('min-width: 0'));
   assert.ok(rule('\\.fp2-pname').includes('flex: 0 1 auto'));
   assert.ok(rule('\\.fp2-ptopic').includes('text-overflow: ellipsis'));
-  assert.ok(rule('\\.btn\\.fp2-edit').includes('flex: none'));
   assert.ok(rule('\\.fp2-top \\.fp2-x').includes('flex: none'));
 });
 
@@ -1817,18 +1812,23 @@ test('closing counts finished plans waiting for a decision and loose ends, and i
 const restorePost = (store, path) => ({ ok: true, id: path === 'plan-restore' ? 'web/one' : 'web/_archive/2026-12-10-one' });
 const request = (id, extra = {}) => ({ kind: 'plan-finished', id, topic: id.split('/').pop(), title: 'One', repoDir: 'web', projectId: 'web', done: 2, total: 2, since: FIN_AT, ...extra });
 
-test('a finished plan shows the plan-finished card with Archive and Keep open, and nothing archives on its own', async () => {
+test('a finished plan asks once, in the footer, and the card with Archive and Keep open stays in the list', async () => {
   const sums = [finishedPlan('web/one', 'web', { sessions: ['claude-a'], loose: { reason: 'finished', since: FIN_AT } })];
   const t = await lifeBoot({ sums, requests: [request('web/one')], post: restorePost });
+  assert.strictEqual(t.byClass('fp2-fc').length, 0);
+  assert.deepStrictEqual(find(t.byClass('fp2-foot')[0], n => n.tag === 'button').map(n => t.dom.text(n)), ['Keep open', '✓ Complete plan']);
+  assert.ok(t.dom.text(t.byClass('fp2-pstate')[0]).startsWith('Finished '));
+  t.openList();
   const card = t.byClass('fp2-fc')[0];
   assert.ok(t.dom.text(card).startsWith('Plan finished'));
   assert.deepStrictEqual(find(card, n => n.tag === 'button').map(n => t.dom.text(n)), ['Archive', 'Keep open']);
-  assert.deepStrictEqual(t.paths().filter(x => x !== 'plans?v=2' && !x.startsWith('plan/')), []);
+  assert.deepStrictEqual(t.paths().filter(x => !x.startsWith('plans?') && !x.startsWith('plan/')), []);
 });
 
 test('Archive on the card posts plan-archive and offers an undo that restores the plan', async () => {
   const sums = [finishedPlan('web/one', 'web', { sessions: ['claude-a'], loose: { reason: 'finished', since: FIN_AT } })];
   const t = await lifeBoot({ sums, requests: [request('web/one')], post: restorePost });
+  t.openList();
   find(t.byClass('fp2-fc')[0], n => n.tag === 'button' && t.dom.text(n) === 'Archive')[0].attrs.onclick();
   await tick();
   assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-archive'), ['plan-archive', { id: 'web/one' }]);
@@ -1842,9 +1842,17 @@ test('Archive on the card posts plan-archive and offers an undo that restores th
 test('Keep open posts plan-keep', async () => {
   const sums = [finishedPlan('web/one', 'web', { sessions: ['claude-a'], loose: { reason: 'finished', since: FIN_AT } })];
   const t = await lifeBoot({ sums, requests: [request('web/one')], post: restorePost });
-  find(t.byClass('fp2-fc')[0], n => n.tag === 'button' && t.dom.text(n) === 'Keep open')[0].attrs.onclick();
+  find(t.byClass('fp2-foot')[0], n => n.tag === 'button' && t.dom.text(n) === 'Keep open')[0].attrs.onclick();
   await tick();
   assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-keep'), ['plan-keep', { id: 'web/one' }]);
+});
+
+test('open questions show in their own row, not again in the header, and the last gate has its own line', async () => {
+  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'], waiting: [{ id: 'q1', q: 'x', blocks: [] }], lastGate: { ok: true, text: 'review: 0 high, 3 medium' } })] });
+  assert.ok(!t.panelText().includes('waiting on you'));
+  assert.strictEqual(t.byClass('fp2-qrow').length, 1);
+  assert.ok(!t.dom.text(t.byClass('fp2-pmeta')[0]).includes('review'));
+  assert.strictEqual(t.dom.text(t.byClass('fp2-gate')[0]), '✓ review: 0 high, 3 medium');
 });
 
 test('the plan list opens with a Loose ends block: Continue, Drop as dropped, Keep', async () => {
