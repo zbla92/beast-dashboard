@@ -16,7 +16,8 @@
   --pill: 36px;
   --liquid: rgba(38,41,50,.5);
   --liquid-blur: blur(14px) saturate(170%);
-  --liquid-field-blur: blur(6px) saturate(180%);
+  --liquid-field: linear-gradient(rgba(16,18,22,.82) 30%, rgba(16,18,22,.96));
+  --liquid-field-blur: blur(32px) saturate(170%);
   --liquid-edge: inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(255,255,255,.04), 0 2px 10px rgba(0,0,0,.35);
 }
 
@@ -149,10 +150,10 @@
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root { --card-tint: #1f2229; --card-tint-hover: #292d35; --bar-tint: #191b20; --chat-bubble: #24262e; --liquid: #22252d; }
+  :root { --card-tint: #1f2229; --card-tint-hover: #292d35; --bar-tint: #191b20; --chat-bubble: #24262e; --liquid: #22252d; --liquid-field: #191b20; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  :root { --card-tint: #1f2229; --card-tint-hover: #292d35; --card-blur: none; --bar-tint: #191b20; --bar-blur: none; --liquid: #22252d; --liquid-blur: none; --liquid-field-blur: none; }
+  :root { --card-tint: #1f2229; --card-tint-hover: #292d35; --card-blur: none; --bar-tint: #191b20; --bar-blur: none; --liquid: #22252d; --liquid-blur: none; --liquid-field: #191b20; --liquid-field-blur: none; }
 }
 
 .rm i b { background: var(--accent); }

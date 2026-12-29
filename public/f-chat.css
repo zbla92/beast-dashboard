@@ -174,7 +174,7 @@ body.unseen :is(.lmark, .swp-x, .swp-c) { animation-play-state: paused; }
 
 .cbox2 { position: relative; gap: 0; padding: 4px max(20px, 3vw) calc(14px + env(safe-area-inset-bottom)); background: none; }
 .cbox2 > * { max-width: var(--chat-col); }
-.cbox2 > .cfield { position: relative; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 22px; background: var(--liquid); box-shadow: var(--liquid-edge), 0 14px 40px -14px rgba(0,0,0,.75); backdrop-filter: var(--liquid-field-blur); -webkit-backdrop-filter: var(--liquid-field-blur); }
+.cbox2 > .cfield { position: relative; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 22px; background: var(--liquid-field); box-shadow: var(--liquid-edge), 0 14px 40px -14px rgba(0,0,0,.75); backdrop-filter: var(--liquid-field-blur); -webkit-backdrop-filter: var(--liquid-field-blur); }
 .cbox2:not(.shellmode) > .cfield:focus-within { border-color: rgba(255,255,255,.2); }
 .cline { display: flex; align-items: flex-start; gap: 10px; cursor: text; }
 .ckeys { flex: none; display: flex; gap: 4px; padding-top: 6px; }
