@@ -377,8 +377,6 @@
     "GET events ping": "comes every 20 seconds, longer than the test runs",
     "TurnTool.error": "the server never sends it in a snapshot, only in tool-done",
     "Request.grant": "the runner of the test skips permissions, where the server leaves this offer out",
-    "TextStep.end": "the transcript of the test has no reply that ended its turn",
-    "AssistantTurn.answered": "the transcript of the test has no reply that ended its turn",
     "Voice.loaded": "needs Whisper installed",
     "POST transcribe": "needs Whisper installed; the test checks the refusal without it"
   },

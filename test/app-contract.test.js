@@ -157,14 +157,14 @@ const TOOLS = [
   ['AskUserQuestion', { questions: [{ question: 'Which one?', header: 'Pick', options: [{ label: 'A', description: 'a' }, { label: 'B', description: 'b' }] }] }, 'A', { answers: { 'Which one?': 'A' } }],
 ];
 const user = (content, extra) => ({ type: 'user', message: { role: 'user', content }, ...extra });
-const says = (content, extra) => ({ type: 'assistant', message: { role: 'assistant', model: 'claude-fake-1', content }, ...extra });
+const says = (content, extra, stop_reason) => ({ type: 'assistant', message: { role: 'assistant', model: 'claude-fake-1', content, stop_reason }, ...extra });
 const text = t => [{ type: 'text', text: t }];
 const uses = ([name, input], i) => says([{ type: 'tool_use', id: `toolu_demo_${i}`, name, input }], { effort: 'high' });
 const gives = ([, , content, toolUseResult], i) => user([{ type: 'tool_result', tool_use_id: `toolu_demo_${i}`, content, is_error: i === 0 }], { toolUseResult });
 const CHAT = [
   user('Do some work'),
   ...TOOLS.flatMap((t, i) => [uses(t, i), gives(t, i)]),
-  says(text('All done')),
+  says(text('All done'), {}, 'end_turn'),
   { type: 'system', subtype: 'turn_duration', durationMs: 4000 },
   { type: 'attachment', attachment: { type: 'queued_command', commandMode: 'prompt', prompt: 'And one more thing' } },
   uses(['Bash', { command: 'sleep 9' }], 'left'),
