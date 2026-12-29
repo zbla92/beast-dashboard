@@ -211,10 +211,15 @@ body:not(.term-open) .fp2-scrim, body:not(.term-open) .fp2-panel.sheet { display
 .btn.fp2-wide { width: 100%; height: 38px; font-size: var(--fs-md); }
 .fp2-foot-b { display: flex; gap: 8px; }
 .fp2-foot-b .btn { flex: 1; width: auto; height: 38px; font-size: var(--fs-md); }
-.btn.fp2-wide.off, .btn.fp2-wide.off:disabled { background: var(--fill); border-color: var(--line); box-shadow: none; color: var(--dim); opacity: 1; filter: none; }
+.fp2-foot:empty { display: none; }
+.fp2-run { display: flex; align-items: center; gap: 12px; min-height: 38px; }
+.fp2-run-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fp2-run-t b { color: var(--text); font-size: var(--fs-md); font-weight: 600; }
+.fp2-run-t span { color: var(--muted); font-size: var(--fs-sm); line-height: 1.35; }
+.fp2-run.on .fp2-run-t span { color: var(--green); }
+.fp2-run.stuck .fp2-run-t span { color: var(--amber); }
 .btn.grn { background: var(--green); border-color: var(--green); box-shadow: none; color: var(--on-primary); font-weight: 600; }
 .btn.grn:hover { background: color-mix(in srgb, var(--green) 88%, #fff); border-color: var(--green); }
-.fp2-fnote { margin-top: 6px; color: var(--dim); font-size: var(--fs-xs); text-align: center; }
 
 .fp2-drop { position: absolute; left: 10px; right: 10px; top: 48px; z-index: 5; max-height: calc(100% - 58px); overflow-y: auto; padding: 6px; border: 1px solid var(--line2); border-radius: var(--r); background: var(--panel2); box-shadow: var(--shadow); }
 .fp2-panel.sheet .fp2-drop { top: 60px; max-height: calc(100% - 70px); }
@@ -291,8 +296,8 @@ body:not(.term-open) .fp2-scrim, body:not(.term-open) .fp2-panel.sheet { display
 @media (max-width: 900px) {
   .fp2-lr-b { display: grid; grid-template-columns: repeat(3, 1fr); }
   .fp2-lr-b .btn { height: 44px; }
-  .fp2-lr-b.fp2-fc-b { grid-template-columns: 1fr 1fr; }
-  .fp2-auto .btn { height: 36px; }
+  .fp2-run { min-height: 44px; }
+  .fp2-auto .btn, .fp2-run .btn { height: 36px; }
 }
 .toast .fp2-undo { margin-left: 4px; padding: 2px 6px; border: 0; background: none; color: var(--accent2); font: inherit; font-weight: 600; cursor: pointer; }
 .toast .fp2-undo:hover { text-decoration: underline; }

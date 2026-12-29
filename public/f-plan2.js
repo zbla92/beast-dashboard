@@ -160,7 +160,7 @@
     return n ? `${base} Note: ${n}` : base;
   };
 
-  const updateMsg = (topic, note) => withNote(`Update the plan ${topic} with the plan CLI: plan show --plan ${topic}, edit plan.md at the path from plan path --plan ${topic}, status changes only through plan start|done|fail|ask|answer|next|note. Do not change frozen contracts without asking me.`, note);
+  const updateMsg = (topic, note) => withNote(`Update the plan ${topic} with the plan CLI: plan show --plan ${topic}, edit plan.md at the path from plan path --plan ${topic}, status changes only through plan start|done|fail|ask|answer|next|note. New work becomes new steps; if the plan was finished, run plan reopen --plan ${topic} after adding them. Do not change frozen contracts without asking me. Then tell me in a few lines what changed, and start on the new steps only if I said so.`, note);
 
   const makeMsg = note => withNote('Make a plan for this session with the plan CLI (plan new <topic> --title "<title>", then phases and task cards as in plan help, contracts first). Show me the plan and wait for my go before starting work.', note);
 
@@ -208,32 +208,6 @@
   }
 
   const clearJob = name => ((S.claude && S.claude.schedule) || []).find(j => j.session === name && j.prompts[0] === '/clear' && j.state !== 'done' && j.state !== 'failed');
-  const lastWords = t => { const last = t && t.turns[t.turns.length - 1]; return last && last.role === 'assistant' ? (last.steps || []).filter(st => st.k === 'text').map(st => st.text).join('\n') : ''; };
-  const PLAN_MOVE = /(^|[\s;&|(/])plan\s+(done|fail|next|ask)\b/;
-  const PLAN_DONE = /(^|[\s;&|(/])plan\s+done\s+([\w.-]+)/g;
-  const turnCmds = t => {
-    const turns = (t && t.turns) || [];
-    return turns.slice(turns.map(x => x.role).lastIndexOf('user') + 1).filter(x => x.role === 'assistant').flatMap(x => (x.steps || []).filter(st => st.k === 'tool').map(st => st.cmd || ''));
-  };
-  const movedPlan = t => turnCmds(t).some(cmd => PLAN_MOVE.test(cmd));
-  const doneIds = t => turnCmds(t).flatMap(cmd => [...cmd.matchAll(PLAN_DONE)].map(m => m[2]));
-  const freshDetail = p => { const d = DET[p.id]; return d && d.phases && d.mtime === p.mtime && !STALE.has(p.id) ? d : null; };
-  const finishedPhase = (p, t) => {
-    const ids = doneIds(t);
-    if (!ids.length) return false;
-    const d = freshDetail(p);
-    if (!d) {
-      if (!FETCHING.has(p.id)) ensureDetail(p).then(() => { if (freshDetail(p)) renderChatPane(true); });
-      return false;
-    }
-    return d.phases.some(ph => ph.total && ph.done === ph.total && ph.tasks.some(x => ids.includes(x.id)));
-  };
-  const clearDue = (p, t) => {
-    const mode = (S.settings && S.settings.prefs && S.settings.prefs.clearAfter) || 'step';
-    if (/\/clear\b/.test(lastWords(t))) return true;
-    if (mode === 'phase') return finishedPhase(p, t);
-    return mode !== 'off' && movedPlan(t);
-  };
 
   async function clearAndContinue(name, p) {
     const key = name + '|/clear';
@@ -250,31 +224,54 @@
   }
 
   async function stopAuto(name) {
-    try { await api('plan-auto', { session: name, on: false }); toast('The plan no longer runs by itself', 'ok'); } catch (e) { toast(e.message, 'err'); }
+    try {
+      const r = await api('plan-auto', { session: name, on: false });
+      if (r.told === false) toast('Claude could not be told; the plan stops when this turn ends', 'err');
+      else toast(r.auto ? 'Claude finishes this step, then stops' : 'The plan no longer runs by itself', 'ok');
+    } catch (e) { toast(e.message, 'err'); }
   }
 
   const AUTO_TRIES = 5;
   const autoOf = name => ((S.claude && S.claude.planAuto) || {})[name] || null;
   const autoStuck = (name, lv, auto) => auto.tries >= AUTO_TRIES && !(lv && lv.turn) && restingState(claudeOf(name) || {}) && !clearJob(name);
 
-  function clearCard(name, lv, t, auto) {
-    const p = planFor(ST.sums, name); const cl = claudeOf(name);
-    if (!p || allDone(p) || !cl || cl.mode !== 'chat' || !restingState(cl) || (lv && lv.turn) || clearJob(name)) return [];
-    if (auto ? !autoStuck(name, lv, auto) : !clearDue(p, t)) return [];
-    return [h('div', { class: 'fp2-fc' },
-      h('div', { class: 'fp2-fc-h' }, ico('play', 14), h('b', null, 'Fresh context, same plan')),
-      h('div', { class: 'fp2-fc-t' }, h('span', { class: 'fp2-cn' }, p.topic), p.title && p.title !== p.topic ? h('span', { class: 'fp2-fc-n' }, p.title) : null),
-      h('div', { class: 'fp2-fc-m' }, 'Once: clears this chat and does the next step. To the end: keeps clearing and continuing by itself, with no stops and no questions, and tells you at the end what it did and decided.'),
-      h('div', { class: 'fp2-lr-b fp2-fc-b' }, h('button', { class: 'btn primary', onclick: () => clearAndContinue(name, p) }, 'Continue once'),
-        h('button', { class: 'btn', onclick: () => runToEnd(name, p) }, 'Run plan to the end')))];
+  const stopsAfter = p => `Stops after ${p && p.now ? p.now.id : 'this step'}`;
+  const runsHere = (name, p) => p.sessions.includes(name) && !allDone(p) && !!stepsOpen(p) && isLive(name) && claudeOf(name).mode === 'chat';
+
+  function convTail(name, lv) {
+    const auto = enabled() ? autoOf(name) : null;
+    if (!auto) return [];
+    const p = planFor(ST.sums, name);
+    const stuck = !auto.stopping && autoStuck(name, lv, auto);
+    const text = auto.stopping ? stopsAfter(p) : stuck ? `Stuck after ${AUTO_TRIES} tries` : 'Running to the end';
+    return [h('div', { class: 'fp2-auto' }, ico('play', 12), h('span', { class: 'fp2-auto-t' }, text + ' · ', h('b', null, auto.topic)),
+      stuck && p ? h('button', { class: 'btn sm', onclick: () => runToEnd(name, p) }, 'Try again') : null,
+      auto.stopping ? null : h('button', { class: 'btn sm', onclick: () => stopAuto(name) }, 'Turn off'))];
   }
 
-  const autoLine = (name, lv, auto) => auto ? [h('div', { class: 'fp2-auto' }, ico('play', 12), h('span', { class: 'fp2-auto-t' }, autoStuck(name, lv, auto) ? `Stuck after ${AUTO_TRIES} tries · ` : 'Running to the end · ', h('b', null, auto.topic)), h('button', { class: 'btn sm', onclick: () => stopAuto(name) }, 'Turn off'))] : [];
-
-  function convTail(name, lv, t) {
-    if (!enabled()) return [];
+  function autoInfo(name, p) {
+    if (!runsHere(name, p)) return null;
     const auto = autoOf(name);
-    return [...clearCard(name, lv, t, auto), ...autoLine(name, lv, auto)];
+    const left = p.total - p.done;
+    const steps = `${left} step${left > 1 ? 's' : ''} left`;
+    if (!auto) return { on: false, text: 'Clears and continues by itself, no questions' };
+    if (auto.stopping) return { on: false, text: stopsAfter(p) };
+    if (autoStuck(name, null, auto)) return { on: true, stuck: true, text: `Stuck after ${AUTO_TRIES} tries` };
+    if (clearJob(name)?.state === 'waiting' && !restingState(claudeOf(name))) return { on: true, text: 'Starts when Claude is free · ' + steps };
+    return { on: true, text: p.now ? `Working on ${p.now.id} · ${steps}` : steps };
+  }
+
+  function autoSwitch(name, p, info) {
+    const flip = async ev => {
+      const on = ev.target.checked;
+      ev.target.disabled = true;
+      await (on ? runToEnd(name, p) : stopAuto(name));
+      sync(true);
+    };
+    return h('div', { class: 'fp2-run' + (info.stuck ? ' stuck' : info.on ? ' on' : '') },
+      h('div', { class: 'fp2-run-t' }, h('b', null, 'Run to the end'), h('span', null, info.text)),
+      info.stuck ? h('button', { class: 'btn sm', onclick: () => runToEnd(name, p) }, 'Try again') : null,
+      h('label', { class: 'sw' }, h('input', { type: 'checkbox', role: 'switch', checked: info.on, 'aria-label': 'Run the plan to the end', onchange: flip }), h('i')));
   }
 
   async function saveAnswer(id, q, text) {
@@ -333,7 +330,7 @@
 
   function pruneAnswers() {
     if (!FEAT.quotes) return;
-    const open = c => ST.sums.some(p => p.id === c.plan.id && p.waiting.some(w => w.id === c.plan.q));
+    const open = c => c.update ? ST.sums.some(p => p.id === c.update.id) : ST.sums.some(p => p.id === c.plan.id && p.waiting.some(w => w.id === c.plan.q));
     for (const s of (S.runtime && S.runtime.sessions) || []) FEAT.quotes.keepAnswers(s.name, open);
   }
 
@@ -379,13 +376,24 @@
     return [...open.slice(at + 1), ...open.slice(0, at)][0] || null;
   }
 
-  function reviewInChat(name) {
-    if (!stagePicked()) { toast(`An answer is over ${TEXT_MAX} characters — shorten it first`, 'err'); return; }
-    if (QS.close) QS.close();
+  function showChat(name) {
     if (isPhone() && PH.name) { PH.name = null; panelChanged(); }
     if (TERM.active !== name || !TERM.open || TERM.showList) openTerm(name);
     if (TERM.view[name] === 'term') setMode('chat');
+  }
+
+  function reviewInChat(name) {
+    if (!stagePicked()) { toast(`An answer is over ${TEXT_MAX} characters — shorten it first`, 'err'); return; }
+    if (QS.close) QS.close();
+    showChat(name);
     FEAT.quotes.reveal(name);
+  }
+
+  function updateInChat(name, p) {
+    if (SH.close) SH.close();
+    showChat(name);
+    FEAT.quotes.addUpdate(name, { id: p.id, topic: p.topic, line: updateMsg(p.topic, '') });
+    FEAT.quotes.focusBox(name);
   }
 
   function questionsRow(p) {
@@ -558,7 +566,7 @@
     return close;
   }
 
-  const openUpdate = p => noteSheet({ key: 'upd|' + p.id, title: 'Edit ' + p.topic, topic: '', p, build: note => updateMsg(p.topic, note), placeholder: 'What should change? (optional)', intro: 'Claude changes the plan in this chat and shows you what changed.', goLabel: 'Send to Claude' });
+  const openUpdate = p => stacksAnswers(targetOf(p)) ? updateInChat(targetOf(p), p) : noteSheet({ key: 'upd|' + p.id, title: 'Edit ' + p.topic, topic: '', p, build: note => updateMsg(p.topic, note), placeholder: 'What should change? (optional)', intro: 'Claude changes the plan in this chat and shows you what changed.', goLabel: 'Send to Claude' });
 
   const openMake = name => noteSheet({ key: 'make|' + name, title: 'Make a plan', topic: '', p: { sessions: [name] }, build: makeMsg, placeholder: 'What is this plan for? (optional)', intro: 'Claude drafts a plan for this session and waits for your go before starting.' });
 
@@ -637,12 +645,14 @@
   };
 
   function finishedCard(req) {
+    const p = ST.sums.find(x => x.id === req.id);
     return h('div', { class: 'fp2-fc', 'data-id': req.id },
       h('div', { class: 'fp2-fc-h' }, ico('check', 14), h('b', null, 'Plan finished'), h('span', { class: 'fp2-sp' }), h('span', { class: 'fp2-cc' }, finishedWhen(req.since))),
       h('div', { class: 'fp2-fc-t' }, h('span', { class: 'fp2-cn' }, req.topic), req.title && req.title !== req.topic ? h('span', { class: 'fp2-fc-n' }, req.title) : null),
-      h('div', { class: 'fp2-fc-m' }, `${req.done}/${req.total} steps. Archive it, or keep it open?`),
+      h('div', { class: 'fp2-fc-m' }, `${req.done}/${req.total} steps. Archive it, add to it, or keep it open?`),
       h('div', { class: 'fp2-lr-b' },
         h('button', { class: 'btn primary', onclick: () => archivePlan(req) }, 'Archive'),
+        p && isLive(targetOf(p)) ? h('button', { class: 'btn', onclick: () => openUpdate(p) }, 'Update plan') : null,
         h('button', { class: 'btn', onclick: () => keepPlan(req) }, 'Keep open')));
   }
 
@@ -743,7 +753,9 @@
     const open = stepsOpen(p);
     const item = (label, small, on, dis) => h('div', { class: 'mi' + (dis ? ' dis' : ''), role: 'menuitem', onclick: () => { EXP.act = false; rerender(); on(); } }, h('span', { class: 'fp2-mi-t' }, label, small ? h('small', null, small) : null));
     const btn = h('button', { class: 'fp2-x fp2-act-b' + (EXP.act ? ' on' : ''), 'aria-label': 'plan actions', 'aria-expanded': EXP.act ? 'true' : 'false', onclick: () => { EXP.act = !EXP.act; EXP.menu = false; rerender(); } }, ico('dots', 16));
+    const canClear = runsHere(TERM.active, p) && !autoOf(TERM.active) && !clearJob(TERM.active);
     const menu = EXP.act ? h('div', { class: 'menu fp2-actm', role: 'menu' },
+      canClear ? item('Clear and continue', 'A clean chat goes on with this plan', () => clearAndContinue(TERM.active, p)) : null,
       item('Edit plan…', canEdit ? 'Tell Claude what to change' : NOT_LIVE, () => openUpdate(p), !canEdit),
       item('New plan…', canMake ? 'Ask Claude to make a plan' : NOT_LIVE, () => openMake(TERM.active), !canMake),
       p.sessions.includes(TERM.active) ? item('Leave this plan', canMake ? 'This chat stops working on it; the plan stays' : NOT_LIVE, () => sendOnce(TERM.active, leaveMsg(p.topic)), !canMake) : null,
@@ -1069,8 +1081,9 @@
   }
 
   function planFoot(p) {
-    const open = stepsOpen(p);
-    if (open && !allDone(p)) return [h('button', { class: 'btn fp2-wide off', disabled: true }, 'Complete plan'), h('div', { class: 'fp2-fnote' }, open)];
+    const info = autoInfo(TERM.active, p);
+    if (info) return [autoSwitch(TERM.active, p, info)];
+    if (!allDone(p) && stepsOpen(p)) return [];
     const complete = h('button', { class: 'btn fp2-wide grn', onclick: () => confirmComplete(p) }, gl('✓ Complete plan'));
     const req = ST.requests.find(r => r.id === p.id);
     return req ? [h('div', { class: 'fp2-foot-b' }, h('button', { class: 'btn', onclick: () => keepPlan(req) }, 'Keep open'), complete)] : [complete];
@@ -1175,7 +1188,7 @@
     const open = panelOpen(name, own, list, phone);
     const current = preview || shown;
     const dm = current && DET[current.id] ? DET[current.id].mtime : 0;
-    const sig = JSON.stringify([name, own, list, names, shown && shown.id, preview && preview.id, APV.restored, dm, current && STALE.has(current.id), open, phone, EXP, current && isLive(targetOf(current))]);
+    const sig = JSON.stringify([name, own, list, names, shown && shown.id, preview && preview.id, APV.restored, dm, current && STALE.has(current.id), open, phone, EXP, current && isLive(targetOf(current)), current && autoInfo(name, current), !!clearJob(name)]);
     if (sig === ST.sig && !force) return;
     ST.sig = sig;
     if (main.classList.contains('fp2-open') !== (open && !phone)) FEAT.pane.glide(() => main.classList.toggle('fp2-open'));

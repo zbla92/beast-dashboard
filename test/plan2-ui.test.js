@@ -126,7 +126,7 @@ test('a finished plan is a request only in the chat that holds the plan', async 
   const painted = [];
   const finished = { kind: 'plan-finished', id: 'r/done', topic: 'done', title: 'Done', since: '2026-12-01T10:00:00.000Z', done: 3, total: 3 };
   const S = { settings: { plans: true }, runtime: { sessions: [] } };
-  const p = boot({ S, h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids, classList: { add(...c) { this.added = c; } } }), ico: () => null, ago: () => '', paintRequests: () => painted.push(1), api: async () => ({ plans: [{ id: 'r/done', archived: null, sessions: ['claude-a'], offered: [] }, { id: 'r/other', archived: null, sessions: ['claude-b'], offered: [] }], requests: [finished] }) });
+  const p = boot({ S, claudeOf: () => null, h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids, classList: { add(...c) { this.added = c; } } }), ico: () => null, ago: () => '', paintRequests: () => painted.push(1), api: async () => ({ plans: [{ id: 'r/done', archived: null, sessions: ['claude-a'], offered: [] }, { id: 'r/other', archived: null, sessions: ['claude-b'], offered: [] }], requests: [finished] }) });
   p.onState();
   await new Promise(r => setImmediate(r));
   assert.strictEqual(painted.length, 1);
@@ -369,7 +369,7 @@ test('the plan head lets the phase name shrink and the panel lines are real butt
   for (const sel of ['fp2-ev', 'fp2-pn', 'fp2-task-t', 'fp2-gate']) assert.ok(src.includes(`h('button', { class: '${sel}`) || src.includes(`h('button', { class: 'fp2-gate`), sel);
 });
 
-const UPDATE_BASE = t => `Update the plan ${t} with the plan CLI: plan show --plan ${t}, edit plan.md at the path from plan path --plan ${t}, status changes only through plan start|done|fail|ask|answer|next|note. Do not change frozen contracts without asking me.`;
+const UPDATE_BASE = t => `Update the plan ${t} with the plan CLI: plan show --plan ${t}, edit plan.md at the path from plan path --plan ${t}, status changes only through plan start|done|fail|ask|answer|next|note. New work becomes new steps; if the plan was finished, run plan reopen --plan ${t} after adding them. Do not change frozen contracts without asking me. Then tell me in a few lines what changed, and start on the new steps only if I said so.`;
 const MAKE_BASE = 'Make a plan for this session with the plan CLI (plan new <topic> --title "<title>", then phases and task cards as in plan help, contracts first). Show me the plan and wait for my go before starting work.';
 
 test('updateMsg and makeMsg build the exact one-line messages, with or without a note', () => {
@@ -562,22 +562,15 @@ test('an open plan shows its steps and phase, and no All done', async () => {
   assert.strictEqual(t.byClass('fp2-pstate').length, 0);
 });
 
-test('the bottom button is grey with the open steps under it, and green once every step is done', async () => {
+test('an open plan has no Complete button at the bottom, a done one has it in green', async () => {
   const many = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'], done: 3, total: 7 })] });
-  assert.strictEqual(many.footButton().attrs.disabled, true);
-  assert.ok(many.footButton().attrs.class.includes('off'));
-  assert.strictEqual(many.dom.text(many.footButton()), 'Complete plan');
-  assert.strictEqual(many.dom.text(many.byClass('fp2-fnote')[0]), '4 steps still open');
-  const one = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'], done: 1, total: 2 })] });
-  assert.strictEqual(one.dom.text(one.byClass('fp2-fnote')[0]), '1 step still open');
+  assert.strictEqual(many.footButton(), undefined);
   const done = await lifeBoot({ sums: [finishedPlan('web/one', 'web', { sessions: ['claude-a'] })] });
   assert.ok(!done.footButton().attrs.disabled);
   assert.ok(done.footButton().attrs.class.includes('grn'));
   assert.strictEqual(done.dom.text(done.footButton()), '✓ Complete plan');
-  assert.strictEqual(done.byClass('fp2-fnote').length, 0);
   const early = await lifeBoot({ sums: [finishedPlan('web/one', 'web', { sessions: ['claude-a'], done: 1, total: 2, pct: 50, complete: false })] });
   assert.ok(early.footButton().attrs.class.includes('grn'));
-  assert.strictEqual(early.byClass('fp2-fnote').length, 0);
   const empty = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'], done: 0, total: 0, pct: 0 })] });
   assert.ok(empty.footButton().attrs.class.includes('grn'));
 });
@@ -1565,9 +1558,11 @@ test('a phone ignores the right-panel hook', async () => {
 });
 
 const fakeQuotes = () => {
-  const chips = [], revealed = [];
+  const chips = [], revealed = [], updates = [], focused = [];
   return {
-    chips, revealed,
+    chips, revealed, updates, focused,
+    addUpdate: (name, update) => { updates.push({ name, ...update }); },
+    focusBox: name => { focused.push(name); },
     answerOf: (name, id, q) => chips.find(c => c.name === name && c.plan.id === id && c.plan.q === q) || null,
     addAnswer: (name, chip) => { chips.push({ ...chip, name, id: 'c' + chips.length }); },
     setAsk: (name, id, ask) => { chips.find(c => c.id === id).ask = ask; },
@@ -1812,7 +1807,7 @@ test('closing counts finished plans waiting for a decision and loose ends, and i
 const restorePost = (store, path) => ({ ok: true, id: path === 'plan-restore' ? 'web/one' : 'web/_archive/2026-12-10-one' });
 const request = (id, extra = {}) => ({ kind: 'plan-finished', id, topic: id.split('/').pop(), title: 'One', repoDir: 'web', projectId: 'web', done: 2, total: 2, since: FIN_AT, ...extra });
 
-test('a finished plan asks once, in the footer, and the card with Archive and Keep open stays in the list', async () => {
+test('a finished plan asks once, in the footer, and the card with its three buttons stays in the list', async () => {
   const sums = [finishedPlan('web/one', 'web', { sessions: ['claude-a'], loose: { reason: 'finished', since: FIN_AT } })];
   const t = await lifeBoot({ sums, requests: [request('web/one')], post: restorePost });
   assert.strictEqual(t.byClass('fp2-fc').length, 0);
@@ -1821,7 +1816,7 @@ test('a finished plan asks once, in the footer, and the card with Archive and Ke
   t.openList();
   const card = t.byClass('fp2-fc')[0];
   assert.ok(t.dom.text(card).startsWith('Plan finished'));
-  assert.deepStrictEqual(find(card, n => n.tag === 'button').map(n => t.dom.text(n)), ['Archive', 'Keep open']);
+  assert.deepStrictEqual(find(card, n => n.tag === 'button').map(n => t.dom.text(n)), ['Archive', 'Update plan', 'Keep open']);
   assert.deepStrictEqual(t.paths().filter(x => !x.startsWith('plans?') && !x.startsWith('plan/')), []);
 });
 
@@ -1879,131 +1874,136 @@ test('a waiting loose end answers inline through plan-answer', async () => {
   assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-answer'), ['plan-answer', { id: 'web/ask', q: 'q1', text: 'copy them' }]);
 });
 
-const says = text => ({ k: 'text', text });
-const runs = cmd => ({ k: 'tool', name: 'Bash', cmd, done: true });
-const conv = (...steps) => ({ turns: [{ role: 'user', text: 'go' }, { role: 'assistant', steps }] });
-const freshCard = (t, tr, lv = null) => t.p.convTail('claude-a', lv, tr).map(n => t.dom.text(n)).join('');
-
-test('the Clear and continue card shows when the chat moved its plan in the turn, without the word /clear', async () => {
-  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'idle', mode: 'chat' } });
-  const moved = ['plan done T10 --gate "green"', 'cd /x/web && plan fail T3 --gate "red"', 'git diff | wc -l; plan next "T11 to T13"', '~/bd/bin/plan ask "Keep it?" --blocks T5'];
-  for (const cmd of moved) assert.ok(freshCard(t, conv(runs(cmd), says('Say nastavi and I will run T11 to T13'))).startsWith('Fresh context, same plan'), cmd);
-  const later = { turns: [...conv(runs('plan done T10')).turns, { role: 'event', text: 'agent finished' }, { role: 'assistant', steps: [says('Noted')] }] };
-  assert.ok(freshCard(t, later).startsWith('Fresh context'));
-  assert.ok(freshCard(t, conv(says('Done. Run /clear and continue'))).startsWith('Fresh context'));
-});
-
-test('no Clear and continue card for a turn that did not move the plan, or while a turn or a /clear job is on', async () => {
-  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'idle', mode: 'chat' } });
-  for (const cmd of ['plan start T11', 'plan show', 'plan use one', 'npm test', 'echo explain done']) assert.strictEqual(freshCard(t, conv(runs(cmd), says('Here it is'))), '', cmd);
-  assert.strictEqual(freshCard(t, { turns: [...conv(runs('plan done T10')).turns, { role: 'user', text: 'and now?' }, { role: 'assistant', steps: [says('Like this')] }] }), '');
-  assert.strictEqual(freshCard(t, conv(runs('plan done T10')), { turn: true }), '');
-  t.S.claude = { schedule: [{ id: 'j1', session: 'claude-a', state: 'waiting', prompts: ['/clear', 'Continue'] }] };
-  assert.strictEqual(freshCard(t, conv(runs('plan done T10'))), '');
-  const busy = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'working', mode: 'chat' } });
-  assert.strictEqual(freshCard(busy, conv(runs('plan done T10'))), '');
-  const term = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'idle' } });
-  assert.strictEqual(freshCard(term, conv(runs('plan done T10'))), '');
-  const loose = await lifeBoot({ sums: [plan('web/one', 'web')], claude: { state: 'idle', mode: 'chat' } });
-  assert.strictEqual(freshCard(loose, conv(runs('plan done T10'))), '');
-});
-
-test('no Clear and continue card once every step of the plan is done', async () => {
-  for (const over of [{ complete: true }, { finished: true }]) {
-    const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'], ...over })], claude: { state: 'idle', mode: 'chat' } });
-    assert.strictEqual(freshCard(t, conv(runs('plan done T18'), says('All done. Run /clear'))), '');
-  }
-});
-
-const task = (id, status) => ({ id, title: id, status, model: 'Sonnet' });
-const twoPhases = (mtime = 1) => ({
-  phases: [
-    { n: 1, name: 'Server', done: 2, total: 2, tasks: [task('T1', 'done'), task('T2', 'done')] },
-    { n: 2, name: 'Pages', done: 1, total: 2, tasks: [task('T3', 'done'), task('T4', 'todo')] },
-  ],
-  timeline: [], waiting: [], mtime,
-});
-const clearAfter = (t, mode) => { t.S.settings.prefs = { clearAfter: mode }; };
-
-test('with Clear after each phase the card shows only for a turn that finished a phase, or when Claude writes /clear', async () => {
-  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'idle', mode: 'chat' }, detail: twoPhases() });
-  clearAfter(t, 'phase');
-  t.p.convTail('claude-a', null, conv(runs('plan done T2')));
-  await tick();
-  assert.ok(freshCard(t, conv(runs('plan done T2 --gate "green"'), says('Phase 1 is done'))).startsWith('Fresh context, same plan'));
-  assert.ok(freshCard(t, conv(runs('cd /x/web && plan done T3; plan done T1'))).startsWith('Fresh context'));
-  for (const cmd of ['plan done T3', 'plan next "T4 next"', 'plan fail T4 --gate "red"', 'plan ask "Keep it?"', 'plan done T9']) assert.strictEqual(freshCard(t, conv(runs(cmd))), '', cmd);
-  assert.ok(freshCard(t, conv(says('Done. Run /clear and continue'))).startsWith('Fresh context'));
-});
-
-test('with Clear after each phase the card waits for the plan detail and redraws the chat once it is in', async () => {
-  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'], mtime: 2 })], claude: { state: 'idle', mode: 'chat' }, detail: twoPhases(1) });
-  clearAfter(t, 'phase');
-  assert.strictEqual(freshCard(t, conv(runs('plan done T2'))), '');
-  await tick();
-  assert.deepStrictEqual(t.calls.chat, []);
-  t.store.sums[0].mtime = 1;
-  t.p.plan({ id: 'web/one' });
-  assert.strictEqual(freshCard(t, conv(runs('plan done T2'))), '');
-  await tick();
-  assert.deepStrictEqual(t.calls.chat, [true]);
-  assert.ok(freshCard(t, conv(runs('plan done T2'))).startsWith('Fresh context'));
-});
-
-test('with Clear never the card shows only when Claude writes /clear', async () => {
-  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'idle', mode: 'chat' } });
-  clearAfter(t, 'off');
-  for (const cmd of ['plan done T10', 'plan next "T11"', 'plan fail T3', 'plan ask "Keep it?"']) assert.strictEqual(freshCard(t, conv(runs(cmd))), '', cmd);
-  assert.ok(freshCard(t, conv(runs('plan done T10'), says('Run /clear, then nastavi'))).startsWith('Fresh context'));
-  clearAfter(t, 'step');
-  assert.ok(freshCard(t, conv(runs('plan done T10'))).startsWith('Fresh context'));
-});
-
 const buttonsOf = (t, node) => find(node, n => n.tag === 'button').map(n => t.dom.text(n));
-
 const press = (t, node, label) => find(node, n => n.tag === 'button' && t.dom.text(n) === label)[0].attrs.onclick();
+const chatPlan = (over = {}) => [plan('web/one', 'web', { sessions: ['claude-a'], done: 2, total: 5, now: { id: 'T3', title: 'Build' }, ...over })];
+const chatBoot = (extra = {}) => lifeBoot({ sums: chatPlan(), claude: { state: 'idle', mode: 'chat' }, post: async () => ({ ok: true }), ...extra });
+const autoOn = (over = {}) => ({ planAuto: { 'claude-a': { session: 'claude-a', id: 'web/one', topic: 'one', tries: 0, ...over } } });
+const runBox = t => t.byClass('fp2-run')[0];
+const runInput = t => find(runBox(t), n => n.tag === 'input')[0];
+const runNote = t => t.dom.text(find(runBox(t), n => n.attrs.class === 'fp2-run-t')[0]).replace('Run to the end', '');
+const flip = async (t, checked) => { runInput(t).attrs.onchange({ target: { checked } }); await tick(); };
+const autoCalls = t => t.calls.api.filter(c => c[0] === 'plan-auto').map(c => c[1]);
 
-test('Continue once clears and continues a single time', async () => {
-  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'idle', mode: 'chat' }, post: async () => ({ ok: true }) });
-  press(t, t.p.convTail('claude-a', null, conv(runs('plan done T10')))[0], 'Continue once');
+test('the chat stays quiet about an open plan: no card, whatever the turn did', async () => {
+  const t = await chatBoot();
+  assert.strictEqual(t.p.convTail('claude-a', null).length, 0);
+  assert.strictEqual(t.p.requests('claude-a').length, 0);
+});
+
+test('the switch at the bottom of the panel turns the run on and off, and says what is going on', async () => {
+  const t = await chatBoot();
+  assert.strictEqual(runInput(t).attrs.checked, false);
+  assert.strictEqual(runNote(t), 'Clears and continues by itself, no questions');
+  await flip(t, true);
+  assert.deepStrictEqual(autoCalls(t), [{ session: 'claude-a', topic: 'one', on: true }]);
+  assert.ok(!t.calls.api.some(c => c[0] === 'schedule'));
+  t.S.claude = autoOn();
+  t.p.onState();
+  assert.strictEqual(runInput(t).attrs.checked, true);
+  assert.strictEqual(runNote(t), 'Working on T3 · 3 steps left');
+  await flip(t, false);
+  assert.deepStrictEqual(autoCalls(t).pop(), { session: 'claude-a', on: false });
+  t.S.claude = autoOn({ stopping: true });
+  t.p.onState();
+  assert.strictEqual(runInput(t).attrs.checked, false);
+  assert.strictEqual(runNote(t), 'Stops after T3');
+});
+
+test('the switch waits for Claude to be free, and a run stuck after five tries offers Try again', async () => {
+  const t = await chatBoot({ claude: { state: 'working', mode: 'chat' } });
+  t.S.claude = { ...autoOn(), schedule: [{ id: 'j1', session: 'claude-a', state: 'waiting', prompts: ['/clear', 'Continue'] }] };
+  t.p.onState();
+  assert.strictEqual(runNote(t), 'Starts when Claude is free · 3 steps left');
+  t.S.claude.schedule[0].state = 'sent';
+  t.p.onState();
+  assert.strictEqual(runNote(t), 'Working on T3 · 3 steps left');
+  t.S.runtime.sessions[0].claude.state = 'idle';
+  t.S.claude = autoOn({ tries: 5 });
+  t.p.onState();
+  assert.strictEqual(runNote(t), 'Stuck after 5 tries');
+  press(t, runBox(t), 'Try again');
+  await tick();
+  assert.deepStrictEqual(autoCalls(t), [{ session: 'claude-a', topic: 'one', on: true }]);
+});
+
+test('a refused switch goes back and shows why', async () => {
+  const t = await chatBoot({ post: async () => { throw new Error('no live chat'); } });
+  await flip(t, true);
+  assert.deepStrictEqual(t.calls.toast.pop(), ['no live chat', 'err']);
+  assert.strictEqual(runInput(t).attrs.checked, false);
+  assert.ok(!runInput(t).attrs.disabled);
+});
+
+test('the switch is only on an open plan of a live chat that works on it', async () => {
+  const cases = [
+    { sums: chatPlan({ sessions: ['claude-b'] }) },
+    { sums: chatPlan({ finished: true }) },
+    { sums: chatPlan({ done: 0, total: 0 }) },
+    { claude: { state: 'idle' } },
+    { claude: { state: 'ended', mode: 'chat' } },
+  ];
+  for (const extra of cases) assert.strictEqual((await chatBoot(extra)).byClass('fp2-run').length, 0, JSON.stringify(extra));
+});
+
+test('the line under the chat follows the run: running, stopping, stuck', async () => {
+  const t = await chatBoot();
+  const line = (lv = null) => t.p.convTail('claude-a', lv)[0];
+  t.S.claude = autoOn();
+  t.p.onState();
+  assert.deepStrictEqual(t.calls.chat, [true]);
+  assert.ok(t.dom.text(line()).startsWith('Running to the end · one'));
+  press(t, line(), 'Turn off');
+  await tick();
+  assert.deepStrictEqual(autoCalls(t), [{ session: 'claude-a', on: false }]);
+  t.S.claude = autoOn({ stopping: true });
+  assert.strictEqual(t.dom.text(line()), 'Stops after T3 · one');
+  t.S.claude = autoOn({ tries: 5 });
+  assert.deepStrictEqual(buttonsOf(t, line()), ['Try again', 'Turn off']);
+  assert.ok(t.dom.text(line()).startsWith('Stuck after 5 tries · one'));
+  assert.ok(t.dom.text(line({ turn: true })).startsWith('Running to the end · one'));
+});
+
+test('turning off says so when Claude could not be told', async () => {
+  const t = await chatBoot({ post: async () => ({ ok: true, auto: { stopping: true }, told: false }) });
+  t.S.claude = autoOn();
+  t.p.onState();
+  await flip(t, false);
+  assert.deepStrictEqual(t.calls.toast.pop(), ['Claude could not be told; the plan stops when this turn ends', 'err']);
+});
+
+test('Clear and continue sits in the menu, clears and continues a single time, and is gone during a run', async () => {
+  const t = await chatBoot();
+  t.openActions();
+  const item = t.menuItems()[0];
+  assert.strictEqual(t.dom.text(item), 'Clear and continueA clean chat goes on with this plan');
+  item.attrs.onclick();
   await tick();
   const sent = t.calls.api.filter(c => c[0] === 'plan-auto' || c[0] === 'schedule');
   assert.deepStrictEqual(sent.map(c => c[0]), ['schedule']);
   assert.deepStrictEqual(sent[0][1].prompts, ['/clear', 'Continue the plan one: run plan use one, then plan show, and carry on with it.']);
-});
-
-test('Run plan to the end turns auto on in one call; the card goes and the line under the chat turns it off', async () => {
-  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'idle', mode: 'chat' }, post: async () => ({ ok: true }) });
-  const tail = (lv = null) => t.p.convTail('claude-a', lv, conv(runs('plan done T10')));
-  assert.deepStrictEqual(buttonsOf(t, tail()[0]), ['Continue once', 'Run plan to the end']);
-  press(t, tail()[0], 'Run plan to the end');
-  await tick();
-  assert.deepStrictEqual(t.calls.api.filter(c => c[0] === 'plan-auto' || c[0] === 'schedule').map(c => c.slice(0, 2)), [['plan-auto', { session: 'claude-a', topic: 'one', on: true }]]);
-  t.S.claude = { planAuto: { 'claude-a': { session: 'claude-a', id: 'web/one', topic: 'one', tries: 0 } } };
+  t.S.claude = autoOn();
   t.p.onState();
-  assert.deepStrictEqual(t.calls.chat, [true]);
-  for (const lv of [null, { turn: true }]) {
-    assert.strictEqual(tail(lv).length, 1);
-    assert.ok(t.dom.text(tail(lv)[0]).includes('Running to the end · one'));
-  }
-  press(t, tail()[0], 'Turn off');
-  await tick();
-  assert.deepStrictEqual(t.calls.api.filter(c => c[0] === 'plan-auto').pop()[1], { session: 'claude-a', on: false });
+  t.openActions();
+  assert.ok(!t.menuItems().some(n => t.dom.text(n).startsWith('Clear and continue')));
 });
 
-test('a plan stuck after five tries says so and offers both buttons again', async () => {
-  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'idle', mode: 'chat' } });
-  t.S.claude = { planAuto: { 'claude-a': { session: 'claude-a', id: 'web/one', topic: 'one', tries: 5 } } };
-  const [card, line] = t.p.convTail('claude-a', null, conv(says('Still red')));
-  assert.deepStrictEqual(buttonsOf(t, card), ['Continue once', 'Run plan to the end']);
-  assert.ok(t.dom.text(line).includes('Stuck after 5 tries · one'));
-  assert.ok(t.dom.text(t.p.convTail('claude-a', { turn: true }, conv(says('Trying')))[0]).includes('Running to the end · one'));
+test('Update plan on a finished plan and Edit plan put the plan in the message box and send nothing', async () => {
+  const t = await chatBoot({ sums: chatPlan({ done: 5, complete: true, finished: true, finishedAt: FIN_AT }), requests: [request('web/one')] });
+  t.FEAT.quotes = fakeQuotes();
+  const card = t.p.requests('claude-a')[0].card();
+  assert.deepStrictEqual(buttonsOf(t, card), ['Archive', 'Update plan', 'Keep open']);
+  press(t, card, 'Update plan');
+  const want = { name: 'claude-a', id: 'web/one', topic: 'one', line: UPDATE_BASE('one') };
+  assert.deepStrictEqual(t.FEAT.quotes.updates.map(u => ({ ...u })), [want]);
+  assert.deepStrictEqual(t.FEAT.quotes.focused, ['claude-a']);
+  editOf(t).attrs.onclick();
+  assert.strictEqual(t.FEAT.quotes.updates.length, 2);
+  assert.strictEqual(t.dialog(), null);
+  assert.ok(!t.calls.api.some(c => c[0] === 'send'));
 });
 
-test('a refused Run plan to the end shows why and queues nothing', async () => {
-  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'] })], claude: { state: 'idle', mode: 'chat' }, post: async () => { throw new Error('no live chat'); } });
-  press(t, t.p.convTail('claude-a', null, conv(runs('plan done T10')))[0], 'Run plan to the end');
-  await tick();
-  assert.ok(!t.calls.api.some(c => c[0] === 'schedule'));
-  assert.deepStrictEqual(t.calls.toast.pop(), ['no live chat', 'err']);
+test('a finished plan with no live chat offers no Update plan', async () => {
+  const t = await chatBoot({ sums: chatPlan({ finished: true, finishedAt: FIN_AT }), claude: { state: 'ended', mode: 'chat' }, requests: [request('web/one')] });
+  assert.deepStrictEqual(buttonsOf(t, t.p.requests('claude-a')[0].card()), ['Archive', 'Keep open']);
 });

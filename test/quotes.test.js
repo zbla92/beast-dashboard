@@ -434,3 +434,34 @@ test('a NUL in a message cannot stand in for a piece of the page', () => {
   const html = mdLite('a \u00000\u0000 [x](https://a.example) b');
   assert.ok(!html.includes('\0') && html.split('<a ').length === 2, html);
 });
+
+const planUpdate = (topic = 'one') => ({ id: 'web/' + topic, topic, line: `Update ${topic} with the CLI.` });
+
+test('a plan update goes out as its title, the typed text, then the line telling Claude how', () => {
+  const { Q } = boot();
+  Q.addUpdate('s', planUpdate());
+  Q.add('s', 'a quote');
+  assert.strictEqual(Q.message('s', ' add dark mode '), '> a quote\n\n> Update plan one\n\nadd dark mode\n\nUpdate one with the CLI.');
+});
+
+test('a plan update stands once per plan, survives a reload and goes with the plan', () => {
+  const store = fakeStorage();
+  const first = boot(store).Q;
+  first.addUpdate('s', planUpdate());
+  first.addUpdate('s', planUpdate());
+  const { Q } = boot(store);
+  assert.deepStrictEqual(plain(Q.load('s').map(c => c.update)), [planUpdate()]);
+  assert.strictEqual(Q.trayLabel(Q.load('s')), 'Update plan');
+  Q.addUpdate('s', planUpdate('two'));
+  Q.add('s', 'a quote');
+  assert.strictEqual(Q.trayLabel(Q.load('s')), '2 plan updates · 1 quote');
+  Q.keepAnswers('s', c => c.update.id === 'web/two');
+  assert.deepStrictEqual(plain(Q.load('s').map(c => c.update ? c.update.topic : c.quote)), ['two', 'a quote']);
+});
+
+test('a plan update chip has a title and a remove button, and no field of its own', () => {
+  const { Q } = boot();
+  const el = Q.chipEl('s', Q.addUpdate('s', planUpdate()));
+  assert.strictEqual(textOf(el), 'Update plan one');
+  assert.strictEqual(el._input, undefined);
+});

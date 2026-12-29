@@ -2,7 +2,7 @@
 FEAT.quotes = (() => {
   const CAP = 4000, KEY = 'bd.quotes.', MARK = 'bd-quote', GAP = 8, DOCK_ROOM = 80, SETTLE_MS = 120, CLICK_WAIT_MS = 300, LONG_QUOTE = 60;
   const store = new Map();
-  const ui = { cur: null, pressing: false, dragging: false, timer: 0, frame: 0, marks: 0, pill: null, down: false, afterUp: null, reveal: null };
+  const ui = { cur: null, pressing: false, dragging: false, timer: 0, frame: 0, marks: 0, pill: null, down: false, afterUp: null, reveal: null, focus: null };
 
   const clean = s => String(s ?? '').replace(/\r\n?/g, '\n').replace(/ /g, ' ').replace(/\n{3,}/g, '\n\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd();
   const capQuote = s => {
@@ -15,12 +15,17 @@ FEAT.quotes = (() => {
   const answerMark = plan => `> Plan ${plan.topic}, ${plan.q}: `;
   const RECORD_LINE = 'Record each answer above with plan answer <qN> "<that answer>" --plan <its plan>, then carry on with the plan.';
   const chipQuote = c => c.plan ? `${answerMark(c.plan)}${c.quote.slice(c.plan.q.length + 2)}` : blockquote(c.quote);
-  const compose = (chips, text) => [...chips.flatMap(c => [chipQuote(c), String(c.ask ?? '').trim()]), chips.some(c => c.plan && String(c.ask ?? '').trim()) ? RECORD_LINE : '', String(text ?? '').trim()].filter(Boolean).join('\n\n');
+  const updateTitle = c => 'Update plan ' + c.update.topic;
+  const compose = (chips, text) => {
+    const updates = chips.filter(c => c.update);
+    return [...chips.filter(c => !c.update).flatMap(c => [chipQuote(c), String(c.ask ?? '').trim()]), chips.some(c => c.plan && String(c.ask ?? '').trim()) ? RECORD_LINE : '', ...updates.map(c => blockquote(updateTitle(c))), String(text ?? '').trim(), ...updates.map(c => c.update.line)].filter(Boolean).join('\n\n');
+  };
   const planOf = c => c.plan && typeof c.plan.id === 'string' && typeof c.plan.topic === 'string' && typeof c.plan.q === 'string' ? { plan: { id: c.plan.id, topic: c.plan.topic, q: c.plan.q } } : {};
+  const updateOf = c => c.update && typeof c.update.id === 'string' && typeof c.update.topic === 'string' && typeof c.update.line === 'string' ? { update: { id: c.update.id, topic: c.update.topic, line: c.update.line } } : {};
   const parse = raw => {
     try {
       const v = JSON.parse(raw);
-      return Array.isArray(v) ? v.filter(c => c && typeof c.id === 'string' && typeof c.quote === 'string' && c.quote).map(c => ({ id: c.id, quote: c.quote, ask: typeof c.ask === 'string' ? c.ask : '', ...(Number.isFinite(c.at) ? { at: c.at } : {}), ...planOf(c) })) : [];
+      return Array.isArray(v) ? v.filter(c => c && typeof c.id === 'string' && typeof c.quote === 'string' && c.quote).map(c => ({ id: c.id, quote: c.quote, ask: typeof c.ask === 'string' ? c.ask : '', ...(Number.isFinite(c.at) ? { at: c.at } : {}), ...planOf(c), ...updateOf(c) })) : [];
     } catch { return []; }
   };
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
@@ -46,9 +51,10 @@ FEAT.quotes = (() => {
 
   const quotesLabel = n => n === 1 ? '1 quote' : n + ' quotes';
   const answersLabel = n => n === 1 ? '1 answer' : n + ' answers';
+  const updatesLabel = n => n === 1 ? 'Update plan' : n + ' plan updates';
   const trayLabel = list => {
-    const answers = list.filter(c => c.plan).length, quotes = list.length - answers;
-    return [answers ? answersLabel(answers) : '', quotes ? quotesLabel(quotes) : ''].filter(Boolean).join(' · ');
+    const answers = list.filter(c => c.plan).length, updates = list.filter(c => c.update).length, quotes = list.length - answers - updates;
+    return [updates ? updatesLabel(updates) : '', answers ? answersLabel(answers) : '', quotes ? quotesLabel(quotes) : ''].filter(Boolean).join(' · ');
   };
   const squeeze = s => String(s ?? '').replace(/\s+/g, '');
   const needleOf = quote => squeeze(String(quote ?? '').replace(/…$/, ''));
@@ -84,9 +90,15 @@ FEAT.quotes = (() => {
     paint(name);
     return chip;
   };
+  const addUpdate = (name, update) => {
+    const chip = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), quote: update.topic, ask: '', update };
+    save(name, [...load(name).filter(c => !c.update || c.update.id !== update.id), chip]);
+    paint(name);
+    return chip;
+  };
   const answerOf = (name, id, q) => load(name).find(c => c.plan && c.plan.id === id && c.plan.q === q) || null;
   const keepAnswers = (name, keep) => {
-    const list = load(name), kept = list.filter(c => !c.plan || keep(c));
+    const list = load(name), kept = list.filter(c => !(c.plan || c.update) || keep(c));
     if (kept.length !== list.length) { save(name, kept); paint(name); }
   };
   const setAsk = (name, id, ask) => { save(name, load(name).map(c => c.id === id ? { ...c, ask } : c)); boxesOf(name).forEach(mount); };
@@ -127,7 +139,7 @@ FEAT.quotes = (() => {
       const chips = load(box.dataset.chat), conv = chips.length && box.querySelector(':scope > .cscroll > .conv');
       if (!conv) return [];
       const index = indexConv(conv);
-      return chips.map(chip => rangeOf(index, chip)).filter(Boolean);
+      return chips.filter(chip => !chip.update).map(chip => rangeOf(index, chip)).filter(Boolean);
     });
     if (ranges.length) CSS.highlights.set(MARK, new Highlight(...ranges)); else CSS.highlights.delete(MARK);
   };
@@ -143,7 +155,15 @@ FEAT.quotes = (() => {
     return squeeze(before.toString()).length;
   };
 
+  function updateEl(name, chip) {
+    const el = h('div', { class: 'qchip' }, h('div', { class: 'qchip-top' }, h('div', { class: 'qchip-q' }, updateTitle(chip)),
+      h('button', { class: 'qchip-btn', type: 'button', title: 'remove', 'aria-label': 'Remove the plan update', onmousedown: ev => ev.preventDefault(), onclick: () => remove(name, chip.id) }, ico('x', 13))));
+    el._id = chip.id;
+    return el;
+  }
+
   function chipEl(name, chip) {
+    if (chip.update) return updateEl(name, chip);
     const box = () => input.closest('[data-chat]');
     const input = h('input', {
       class: 'qchip-ask', type: 'text', placeholder: chip.plan ? 'Your answer…' : 'Ask about this…', 'aria-label': chip.plan ? 'Answer to this question' : 'Question about this quote', enterkeyhint: 'send', autocomplete: 'off', autocapitalize: 'sentences', spellcheck: 'true',
@@ -203,7 +223,7 @@ FEAT.quotes = (() => {
     host._close = () => reshape(name, host, () => { host._active = null; host.classList.remove('open'); });
     const count = h('span', { class: 'qchips-n' }), peek = h('span', { class: 'qchips-peek' });
     const toggle = h('button', { class: 'qchips-toggle', type: 'button', onmousedown: ev => ev.preventDefault(), onclick: () => reshape(name, host, () => { host.classList.toggle('open'); showActive(host); }) }, count, peek, ico('chevronDown', 13));
-    const drop = h('button', { class: 'qchip-btn qchips-drop', type: 'button', title: 'remove this quote', 'aria-label': 'Remove this quote', onmousedown: ev => ev.preventDefault(), onclick: () => { const chip = shownChip(host, load(name)); if (chip) remove(name, chip.id); } }, ico('x', 13));
+    const drop = h('button', { class: 'qchip-btn qchips-drop', type: 'button', title: 'remove', 'aria-label': 'Remove', onmousedown: ev => ev.preventDefault(), onclick: () => { const chip = shownChip(host, load(name)); if (chip) remove(name, chip.id); } }, ico('x', 13));
     host._rows = h('div', { class: 'qchip-rows' });
     host._els = new Map();
     host._head = { count, peek, toggle, drop };
@@ -223,7 +243,7 @@ FEAT.quotes = (() => {
       for (const chip of list) {
         if (!els.has(chip.id)) els.set(chip.id, chipEl(name, chip));
         const input = els.get(chip.id)._input;
-        if (input !== document.activeElement && input.value !== chip.ask) input.value = chip.ask;
+        if (input && input !== document.activeElement && input.value !== chip.ask) input.value = chip.ask;
       }
       syncChildren(host._rows, list.map(chip => els.get(chip.id)));
       paintHead(host, list);
@@ -241,6 +261,12 @@ FEAT.quotes = (() => {
     const host = boxesOf(name).map(box => box.querySelector(':scope > .qchips')).find(Boolean);
     ui.reveal = host ? null : name;
     if (host) reshape(name, host, () => host.classList.add('open'));
+  };
+
+  const focusBox = name => {
+    const c = boxesOf(name).map(composerOf).find(Boolean);
+    ui.focus = c ? null : name;
+    if (c) c.ta.focus({ preventScroll: true });
   };
 
   const selected = () => {
@@ -335,5 +361,5 @@ FEAT.quotes = (() => {
     paint(name);
   });
 
-  return { capQuote, blockquote, compose, parse, pillPos, dockPos, quotesLabel, trayLabel, needleOf, nearestMatch, pointAt, chipEl, load, has, message, add, addAnswer, answerOf, answerMark, keepAnswers, setAsk, remove, take, restore, reveal, messageMenu, composerShown(box) { mount(box); if (ui.reveal === box.dataset.chat) reveal(ui.reveal); schedule(); marksSoon(); } };
+  return { capQuote, blockquote, compose, parse, pillPos, dockPos, quotesLabel, trayLabel, needleOf, nearestMatch, pointAt, chipEl, load, has, message, add, addAnswer, addUpdate, answerOf, answerMark, keepAnswers, setAsk, remove, take, restore, reveal, focusBox, messageMenu, composerShown(box) { mount(box); if (ui.reveal === box.dataset.chat) reveal(ui.reveal); if (ui.focus === box.dataset.chat) focusBox(ui.focus); schedule(); marksSoon(); } };
 })();
