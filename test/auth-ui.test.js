@@ -89,6 +89,19 @@ test('the sheet for a waiting login has the link, copy, code field and submit, a
   assert.strictEqual(byClass(box, 'au-submit').disabled, false);
 });
 
+test('copy puts the sign-in link through the shared copy and says when it failed', async () => {
+  const copied = [];
+  let works = true;
+  const sb = build({ company: rec({ login: login() }) }, { FEAT: { preview: { copyText: async t => { copied.push(t); return works; } } } });
+  sb.FEAT.auth.open('company');
+  const press = async () => { byClass(sb.modal.firstChild, 'au-copy').attrs.onclick(); await new Promise(r => setImmediate(r)); };
+  await press();
+  works = false;
+  await press();
+  assert.deepStrictEqual(copied, ['https://claude.ai/oauth/authorize?x=1', 'https://claude.ai/oauth/authorize?x=1']);
+  assert.deepStrictEqual(plain(sb.toasts), [['Link copied', 'ok'], ['Copy failed, use Open sign-in page', 'err']]);
+});
+
 test('the paste button is left out where the clipboard cannot be read', () => {
   const sb = build({ company: rec({ login: login() }) }, { navigator: {} });
   sb.FEAT.auth.open('company');

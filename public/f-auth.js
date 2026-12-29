@@ -123,11 +123,7 @@ FEAT.auth = (() => {
   async function copy() {
     const lg = ui.cur && loginOf(), url = lg && safeUrl(lg.url, ui.cur.codex);
     if (!url) return;
-    try { await navigator.clipboard.writeText(url); toast('Link copied', 'ok'); return; } catch {}
-    const ta = h('textarea', { class: 'au-clip', readonly: true }); ta.value = url;
-    document.body.append(ta); ta.select();
-    const done = (() => { try { return document.execCommand('copy'); } catch { return false; } })();
-    ta.remove();
+    const done = await FEAT.preview.copyText(url);
     toast(done ? 'Link copied' : 'Copy failed, use Open sign-in page', done ? 'ok' : 'err');
   }
 
