@@ -255,6 +255,7 @@ logs `claim cleared`.
 | `next "<text>"` | replaces the `## Next` text (`""` empties it) | |
 | `note "<text>" [--task T]` | logs a note only, and prints the open tasks: a note changes no status | note |
 | `finish` | active → finished, also with open tasks, and prints `<topic> · plan finished. The user decides in the dashboard whether to archive it; archive only when the user says so.` Already finished: exit 0, `already finished`, nothing written | finish |
+| `reopen` | finished → active, for steps added by hand. Every step done: exit 1. Not finished: exit 0, `already open`, nothing written | reopen |
 | `keep [--days N]` | sets `keep_until` N days ahead (default 7, 1–365), prints `<topic> kept until <ISO>` | keep |
 | `archive [--outcome done\|partial\|dropped\|superseded] [--by <topic>]` | archives the plan, active or finished, and clears its claims (see §3). Prints `archived <topic> -> <repoDir>/_archive/<folder>` | archive |
 | `restore <folder>` | brings an archived plan of this repo back (see §3). Topic taken: exit 1, `plan <topic> already exists for <repo>` | restore |
@@ -267,8 +268,8 @@ logs `claim cleared`.
 - **Finish and reopen** happen inside the lock of the command that causes them:
   - `done` leaving every task done on an `active` plan → `finished`, event `finish` with text
     `all tasks done`. `plan finish` writes the text `marked finished`.
-  - `start`, `fail`, `ask --blocks`, `undo`, or a `done` that leaves a task open, on a `finished` plan →
-    `active`, event `reopen`. A task added by hand does not reopen the plan; its `start` does.
+  - `reopen`, `start`, `fail`, `ask --blocks`, `undo`, or a `done` that leaves a task open, on a `finished` plan →
+    `active`, event `reopen`. A task added by hand does not reopen the plan; `reopen` or its `start` does.
     `ask` without `--blocks`, `answer`, `next` and `note` leave the status alone.
 - **Archiving is never automatic.** A finished plan waits for the user's decision in the
   dashboard: the output of `plan done` and `plan finish` says so, and so does `plan context`. An
@@ -484,7 +485,7 @@ back the plan stays unasked. The asked mark is kept in the dashboard's state (`p
 for as long as the plan stays finished: reopening it with an open task, archiving it or restoring it
 resets it, so the next finish asks again and one finish never asks twice.
 
-**Run plan to the end**: `POST /api/plan-auto` `{ session, topic, on }` turns it on (`on: true`) for a live
+**Run to the end**: `POST /api/plan-auto` `{ session, topic, on }` turns it on (`on: true`) for a live
 chat and the plan it claims (`404` for no live chat or no such plan of that chat) and queues `/clear` and
 the continue message, or turns it off. It is kept per chat in the dashboard's state (`plan-auto.json`) and
 pushed with the rest as `claude.planAuto`. The continue message tells Claude not to stop and not to ask: it
@@ -501,8 +502,12 @@ other people are prepared, not run. Every 5 seconds the server looks at each suc
 - A question card is sent back for Claude to decide. A permission card waits 10 minutes for you, then it is
   declined and the step is left for you.
 - Five rounds in a row without a `done`, with a longer pause before each: it stops and the line under the
-  chat says it is stuck. The card's button starts it again.
-- A finished or archived plan or a closed chat turns it off; so does **Turn off** under the chat.
+  chat says it is stuck. **Try again** starts it again.
+- A finished or archived plan or a closed chat turns it off; so do the switch and **Turn off** under the chat
+  (`on: false`). A queued `/clear` and continue message of the run are dropped. While Claude works it also gets a
+  message to finish the step it is on and stop; until the chat rests the entry stays with `stopping: true`, no card is
+  answered for you, and turning it on again starts a new run. `told: false` in the answer: the message did not get
+  through, so Claude stops at the end of the turn.
 
 While it goes on by itself, the end of a round, a question it answers for you and an error it retries send no push.
 One comes when the plan is finished, when it is stuck, and when Claude needs a permission, a secret or a login.

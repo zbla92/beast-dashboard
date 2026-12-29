@@ -218,6 +218,17 @@ test('cancelling a resume job that is already being sent changes nothing and say
   assert.strictEqual(j.state, 'sent');
 });
 
+test('a plan run turned off during a usage limit does not come back when the limit resets', () => {
+  const opts = { key: 'resume:claude-chat-run:7', resume: { limitAt: 1, resetsAt: 7 } };
+  const resume = schedule.add('claude-chat-run', Date.now() + H, [ar.PROMPT], opts).job;
+  const own = schedule.add('claude-chat-run', Date.now() + H, ['plain']).job;
+  schedule.add('claude-chat-run', Date.now() + H, ['/clear', 'go on'], { auto: true });
+  schedule.stopRun('claude-chat-run');
+  const left = schedule.all().filter(j => j.session === 'claude-chat-run');
+  assert.deepStrictEqual(left.map(j => [j.id, j.state]), [[resume.id, 'failed'], [own.id, 'waiting']]);
+  left.forEach(j => schedule.remove(j.id));
+});
+
 test('a handoff cancels only the waiting resume jobs of that session', () => {
   const opts = n => ({ key: `resume:${n}:7`, resume: { limitAt: 1, resetsAt: 7 } });
   const a = schedule.add('claude-chat-x', Date.now() + H, [ar.PROMPT], opts('claude-chat-x')).job;

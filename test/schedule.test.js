@@ -81,6 +81,22 @@ test('a chat has one clear of its own waiting: a second one replaces it, Stop dr
   for (const j of schedule.all().slice()) schedule.remove(j.id);
 });
 
+test('turning a plan run off drops its queued clear, also one whose continue message is still to go, and nothing else', async () => {
+  const mine = () => schedule.all().filter(j => j.session === 'claude-auto').map(j => j.prompts);
+  schedule.add('claude-auto', Date.now(), ['a message'], { whenFree: true });
+  schedule.add('claude-auto', Date.now(), ['/clear', 'continue'], { whenFree: true, auto: true });
+  schedule.dropAuto('claude-other');
+  assert.strictEqual(mine().length, 2);
+  schedule.dropAuto('claude-auto');
+  assert.deepStrictEqual(mine(), [['a message']]);
+  for (const j of schedule.all().slice()) schedule.remove(j.id);
+  const { job } = schedule.add('claude-auto', Date.now() - 1000, ['/clear', 'continue'], { whenFree: true, auto: true });
+  await schedule.runOnce(idle, record, exists);
+  assert.strictEqual(job.state, 'running');
+  schedule.dropAuto('claude-auto');
+  assert.deepStrictEqual(mine(), []);
+});
+
 test('send now refuses a clear that has a message behind it, so the message is not lost with it', () => {
   const { job } = schedule.add('claude-own-take', Date.now(), ['/clear', 'the note'], { whenFree: true, own: true });
   assert.strictEqual(schedule.take(job.id).status, 409);

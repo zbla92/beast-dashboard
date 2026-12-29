@@ -116,6 +116,33 @@ test('remove drops only a chat that has it on', () => {
   assert.ok(!('claude-chat-r' in planAuto.all()));
 });
 
+test('turned off while the chat works it stays as stopping, on disk too; a resting chat is off at once', () => {
+  for (const state of ['working', 'background', 'permission']) {
+    planAuto.set('claude-chat-s', { id: 'web/one', topic: 'one' }, NOW);
+    assert.strictEqual(planAuto.stop('claude-chat-s', state).stopping, true, state);
+    planAuto.useFile(FILE);
+    assert.strictEqual(planAuto.all()['claude-chat-s'].stopping, true, state);
+  }
+  assert.strictEqual(planAuto.set('claude-chat-s', { id: 'web/one', topic: 'one' }, NOW).auto.stopping, undefined);
+  assert.strictEqual(planAuto.stop('claude-chat-s', 'idle'), null);
+  assert.ok(!('claude-chat-s' in planAuto.all()));
+  assert.strictEqual(planAuto.stop('claude-chat-s', 'working'), null);
+});
+
+test('while stopping nothing is answered, cleared or continued, and it is off once the chat rests or is gone', () => {
+  const stopping = auto({ stopping: true });
+  const ask = kind => info({ state: 'permission', ask: { rid: 'r1', kind, at: NOW - 3600e3 } });
+  for (const i of [ask('question'), ask('permission'), info({ state: 'working' }), info({ state: 'background' })]) assert.strictEqual(check({ auto: stopping, info: i, plan: done }), 'wait');
+  assert.strictEqual(check({ auto: stopping, plan: done }), 'off');
+  assert.strictEqual(check({ auto: stopping, plan: done, rec: null }), 'off');
+  assert.strictEqual(check({ auto: stopping, info: info({ state: 'working' }), rec: { mode: 'chat', gone: NOW } }), 'off');
+});
+
+test('the stop message names the plan and asks to finish the step and end the turn', () => {
+  const msg = planAuto.stopMsg('one');
+  for (const part of ['the plan one', 'Finish the step you are on', 'end the turn', 'do not clear the chat']) assert.ok(msg.includes(part), part);
+});
+
 test('the continue message names the plan, forbids stopping and asks for the list at the end', () => {
   const msg = planAuto.continueMsg('one');
   assert.ok(msg.startsWith('Continue the plan one: run plan use one, then plan show'));

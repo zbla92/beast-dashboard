@@ -33,6 +33,7 @@ const COMMANDS = {
   next: { min: 1, max: 1, flags: [] },
   note: { min: 1, max: 1, flags: ['task'] },
   finish: { min: 0, max: 0, flags: [] },
+  reopen: { min: 0, max: 0, flags: [] },
   keep: { min: 0, max: 0, flags: ['days'] },
   archive: { min: 0, max: 0, flags: ['outcome', 'by'] },
   restore: { min: 1, max: 1, flags: [] },
@@ -58,6 +59,7 @@ const USAGE = `usage: plan <command> [args] [flags]
   next "<text>"                              replace the ## Next text
   note "<text>" [--task T]                   log a note
   finish                                     mark the plan finished
+  reopen                                     mark a finished plan active again, after adding steps to it
   keep [--days 7]                            leave it out of the loose ends for N days
   archive [--outcome done|partial|dropped|superseded] [--by <topic>]
                                              archive the plan (outcome default: by task count)
@@ -387,6 +389,16 @@ const commands = {
     const plan = locate(ctx);
     const r = mutate(ctx, plan, doc => (doc.meta.status === 'finished' ? { events: [], unchanged: true } : { events: pf.markFinished(doc) }));
     return r.unchanged ? 'already finished' : `${plan.topic} · plan finished. ${ARCHIVE_DECISION}`;
+  },
+
+  reopen(ctx) {
+    const plan = locate(ctx);
+    const r = mutate(ctx, plan, doc => {
+      if (pf.tasks(doc).every(t => t.status === 'done')) throw new PlanError('every step is done: add a step first');
+      const events = pf.reopen(doc);
+      return { events, unchanged: !events.length };
+    });
+    return r.unchanged ? 'already open' : `${plan.topic} · plan open again`;
   },
 
   keep(ctx) {

@@ -887,6 +887,21 @@ test('a refused command does not reopen; ask without blocks, answer, note, next 
   assert.deepStrictEqual(lifecycleEvents(e).map(x => x.type), ['finish', 'reopen']);
 });
 
+test('reopen makes a finished plan active once a step was added, and refuses while every step is done', t => {
+  const e = env(t);
+  seed(e);
+  assert.equal(e.run(['reopen']).out, 'already open\n');
+  finishAll(e);
+  const refused = e.run(['reopen']);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /every step is done/);
+  assert.equal(statusOf(e), 'finished');
+  fs.appendFileSync(path.join(e.planDir('search-v2'), 'plan.md'), '- [ ] T6 Added by hand\n');
+  assert.equal(e.run(['reopen']).out, 'search-v2 · plan open again\n');
+  assert.equal(statusOf(e), 'active');
+  assert.deepStrictEqual(lifecycleEvents(e).map(x => x.type), ['finish', 'reopen']);
+});
+
 test('finish marks an active plan with open tasks; a second finish writes nothing', t => {
   const e = env(t);
   seed(e);

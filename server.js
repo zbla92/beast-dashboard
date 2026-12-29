@@ -583,7 +583,7 @@ function planVerdict(a) {
 }
 function planGoesOn(name) {
   const a = planAuto.all()[name];
-  if (!a || !settings.get().plans) return false;
+  if (!a || a.stopping || !settings.get().plans) return false;
   const v = planVerdict(a);
   return v.act !== 'off' && !v.stuck;
 }
@@ -593,7 +593,7 @@ function autoClear() {
     const v = planVerdict(a);
     if (v.act === 'off') planAuto.remove(a.session);
     if (v.act === 'answer') headless.answer(a.session, v.rid, 'deny', null, v.message).catch(e => console.error('plan auto', e));
-    if (v.act === 'clear' || v.act === 'go') { planAuto.fired(a.session, v.progressed); schedule.add(a.session, Date.now(), [...(v.act === 'clear' ? ['/clear'] : []), planAuto.continueMsg(a.topic)], { whenFree: true }); }
+    if (v.act === 'clear' || v.act === 'go') { planAuto.fired(a.session, v.progressed); schedule.add(a.session, Date.now(), [...(v.act === 'clear' ? ['/clear'] : []), planAuto.continueMsg(a.topic)], { whenFree: true, auto: true }); }
     return v.act;
   });
   if (acted.some(act => act !== 'wait')) pushState(true);
@@ -1644,13 +1644,20 @@ async function api(req, res, url, device) {
     }
     case 'plan-auto': {
       const name = String(b.session || '');
-      if (!b.on) { planAuto.remove(name); pushState(true); return json(res, 200, { ok: true, auto: null }); }
+      if (!b.on) {
+        const was = planAuto.all()[name];
+        if (!was || was.stopping) return json(res, 200, { ok: true, auto: was || null });
+        const auto = planAuto.stop(name, claude.info(name).state);
+        schedule.stopRun(name); pushState(true);
+        const told = auto ? await sessionSend(name, planAuto.stopMsg(auto.topic)) : null;
+        return json(res, 200, { ok: true, auto, told: !told || told.ok });
+      }
       const r = claude.get(name); if (!r || r.gone || r.mode !== 'chat') return json(res, 404, { error: 'no live chat' });
       const p = planStore.summaries({ projects, sessions: planSessions() }).find(x => !x.archived && x.topic === b.topic && x.sessions.includes(name));
       if (!p) return json(res, 404, { error: 'this chat has no such plan' });
       const prompts = ['/clear', planAuto.continueMsg(p.topic)];
       const held = credentialRefusal(name, prompts); if (held) return json(res, held.status, { ok: false, error: held.error });
-      const out = planAuto.set(name, p); schedule.add(name, Date.now(), prompts, { whenFree: true }); pushState(true); setTimeout(() => runSchedule().catch(() => {}), 300); return json(res, 200, out);
+      const out = planAuto.set(name, p); schedule.dropAuto(name); schedule.add(name, Date.now(), prompts, { whenFree: true, auto: true }); pushState(true); setTimeout(() => runSchedule().catch(() => {}), 300); return json(res, 200, out);
     }
     case 'handoff': { // usage limit on one account: start the other account in the same folder with a summary of where this one stopped
       const from = claude.get(String(b.session || '')); if (!from || !from.cwd) return json(res, 404, { error: 'unknown session' });
