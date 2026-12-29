@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { toolLook, modelName, applyOps, visibleText, commandOf } = require('../public/shared-chat');
+const { toolLook, modelName, applyOps, visibleText, commandOf, eventText } = require('../public/shared-chat');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const between = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to));
@@ -172,4 +172,10 @@ test("commandOf shows what a tool call would do, with nothing hidden in it", () 
   assert.strictEqual(commandOf("mcp__x__y", { n: 1 }), "mcp__x__y {\n \"n\": 1\n}");
   assert.strictEqual(commandOf("Bash", { command: "a\n\n\n\n\nb" }), "a\n[4 empty lines]\nb");
   assert.strictEqual(visibleText("\ttab\nline \u{e0001}"), "\ttab\nline \\ue0001");
+});
+
+test("eventText shortens a finished background command and leaves every other event alone", () => {
+  assert.strictEqual(eventText("Background command \"Wait for the \"big\" upload\" completed (exit code 0)"), "Wait for the \"big\" upload · done");
+  assert.strictEqual(eventText("Background command \"Build\" completed"), "Build · done");
+  for (const text of ["Background command \"Build\" failed with exit code 1", "Background command \"Build\" completed (exit code 2)", "interrupted", ""]) assert.strictEqual(eventText(text), text);
 });

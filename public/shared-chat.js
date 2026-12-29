@@ -147,6 +147,11 @@ const SHARED_CHAT = (() => {
     }
   }
 
-  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf };
+  function eventText(text) {
+    const done = /^Background command "([^]+)" completed(?: \(exit code 0\))?$/.exec(text);
+    return done ? `${done[1]} · done` : text;
+  }
+
+  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, eventText };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;

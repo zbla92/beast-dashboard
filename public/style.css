@@ -697,9 +697,12 @@ body.term-open { overflow: hidden; }
 .mtbl th, .mtbl td { border: 1px solid var(--line2); padding: 5px 9px; text-align: left; vertical-align: top; word-break: normal; }
 .mtbl th { background: var(--fill); font-weight: 600; }
 .mnum { color: var(--muted); font-family: var(--mono); }
-.tevent { display: flex; align-items: center; gap: 8px; align-self: center; max-width: 92%; padding: 4px 12px; border-radius: 999px; background: var(--fill); font-size: var(--fs-sm); color: var(--muted); }
-.tevent .ic { color: var(--green); flex: none; } .tevent.bad .ic { color: var(--red); }
-.tevent .tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tevent { display: flex; align-items: center; gap: 8px; align-self: flex-start; max-width: 100%; min-width: 0; padding: 0 2px; font-size: var(--fs-xs); color: var(--muted); }
+.tevent .ic { flex: none; display: inline-flex; color: var(--dim); } .tevent.bad, .tevent.bad .ic { color: var(--red); }
+.tevent .tx { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tevent.bad { align-items: flex-start; } .tevent.bad .ic { margin-top: 3px; }
+.tevent.bad .tx { white-space: normal; overflow-wrap: anywhere; }
+.tevent .mono { flex: none; font-family: inherit; font-variant-numeric: tabular-nums; }
 /* Claude's tool calls: quiet rows that fold */
 .ttools { margin-top: 8px; font-size: var(--fs-sm); }
 .ttools summary { cursor: pointer; color: var(--muted); user-select: none; }

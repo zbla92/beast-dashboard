@@ -1,6 +1,6 @@
 /* Beast Dash — frontend (vanilla JS, no deps) */
 'use strict';
-const { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, wantOf } = SHARED_CHAT;
+const { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, wantOf, eventText } = SHARED_CHAT;
 const $ = (s, el = document) => el.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
   const el = document.createElement(tag);
@@ -424,12 +424,13 @@ function fillLive(el, turn) {
   if (tl._k !== tk) {
     tl._k = tk; const shown = tools.slice(-6);
     tl.replaceChildren(...(tools.length > shown.length ? [h('div', { class: 'ltool dim' }, `+${tools.length - shown.length} earlier`)] : []),
-      ...shown.map(t => h('div', { class: 'ltool' + (t.done ? ' done' : '') + (t.error ? ' bad' : '') }, t.done ? h('span', { class: 'ic' }, ico(t.error ? 'x' : 'check', 12)) : h('span', { class: 'spin' }), h('span', { class: 'mono' }, t.what || t.name))));
+      ...shown.map(t => h('div', { class: 'ltool' + (t.done ? ' done' : '') + (t.error ? ' bad' : '') }, h('span', { class: 'ic' }, t.done ? ico(t.error ? 'x' : 'check', 12) : workIcon(t)), h('span', { class: t.done ? 'mono' : 'mono swp' }, t.done ? t.what || t.name : sweepParts(t.what || t.name)))));
   }
   if (now) {
     const running = tools.filter(t => !t.done); const cur = running[running.length - 1];
     const label = cur ? (cur.what || cur.name) + (running.length > 1 ? `  +${running.length - 1} more` : '') : text ? 'writing…' : 'thinking…';
-    if (now.textContent !== label) now.textContent = label;
+    const key = (cur ? cur.name : '') + ':' + label;
+    if (now._k !== key) { now._k = key; now.replaceChildren(...sweepParts(label)); now.previousElementSibling.replaceChildren(workIcon(cur)); }
     let tm = now.parentElement.querySelector('.ag-t'); if (!tm) now.parentElement.append(tm = h('span', { class: 'dim mono ag-t' }));
     if (cur && cur.at) { if (tm.dataset.since !== String(cur.at)) { tm.dataset.since = cur.at; tm.classList.add('wtimer'); tm.textContent = elapsedTxt(cur.at); } }
     else if (tm.dataset.since || tm.textContent) { delete tm.dataset.since; tm.classList.remove('wtimer'); tm.textContent = ''; }
@@ -1654,7 +1655,7 @@ const modelMark = (from, to) => h('div', { class: 'tmodel' }, h('span', null, mo
 const userBody = text => FEAT.problems.userBody(text) || h('div', { class: 'ttext', html: mdLite(text) });
 function convTurn(turn, name, ctx = { session: name }) {
     // not something you typed: a background agent finished, you interrupted, … -> one quiet line between the turns
-    if (turn.role === 'event') return h('div', { class: 'tevent' + (turn.status === 'failed' || turn.status === 'killed' ? ' bad' : '') }, h('span', { class: 'ic' }, ico(turn.status === 'interrupted' ? 'stop' : turn.status === 'compacted' ? 'shrink' : turn.status === 'completed' ? 'check' : turn.status === 'failed' || turn.status === 'killed' ? 'x' : 'gear', 13)), h('span', { class: 'tx' }, turn.status === 'interrupted' ? 'interrupted' : turn.text), turn.ts ? h('span', { class: 'dim mono' }, new Date(turn.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : null);
+    if (turn.role === 'event') return h('div', { class: 'tevent' + (turn.status === 'failed' || turn.status === 'killed' ? ' bad' : '') }, h('span', { class: 'ic' }, ico(turn.status === 'interrupted' ? 'stop' : turn.status === 'compacted' ? 'shrink' : turn.status === 'completed' ? 'check' : turn.status === 'failed' || turn.status === 'killed' ? 'x' : 'gear', 13)), h('span', { class: 'tx' }, turn.status === 'interrupted' ? 'interrupted' : eventText(turn.text)), turn.ts ? h('span', { class: 'dim mono' }, new Date(turn.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : null);
     if (turn.role === 'shell') return h('div', { class: 'turn user shell' }, h('div', { class: 'who' }, gl('❯ you · shell'), hhmm(turn.ts)), h('pre', { class: 'mcode small' }, '! ' + turn.text), turn.out ? h('details', { class: 'ttools' }, h('summary', null, 'output'), h('pre', { class: 'mcode small' }, turn.out)) : null);
     if (turn.role === 'assistant') return assistantTurn(turn, ctx);
     return h('div', { class: 'turn ' + turn.role + (turn.queued ? ' midturn' : '') }, h('div', { class: 'who' }, gl('❯ you'), turn.queued ? h('span', { class: 'steer', title: 'Sent while Claude was working — it read this mid-turn and kept going, so the answer may come later in the turn' }, 'sent while working ·') : null, hhmm(turn.ts)),
@@ -1685,8 +1686,11 @@ function keepRows(box, rows) {
     return el;
   }));
 }
+const workIcon = t => t ? gico(toolLook(t).icon, 13) : ico('sparkle', 13);
+const sweepParts = text => [h('span', { class: 'swp-t' }, text), h('span', { class: 'swp-x', 'aria-hidden': 'true' }, h('span', { class: 'swp-c', 'data-t': text }))];
 const elapsedTxt = since => durTxt(Math.max(0, Date.now() - since));
 setInterval(() => { if (!document.hidden) for (const el of document.querySelectorAll('.wtimer[data-since]')) el.textContent = elapsedTxt(+el.dataset.since); }, 1000);
+document.addEventListener('visibilitychange', () => document.body.classList.toggle('unseen', document.hidden));
 function renderConversation(box, name, t, o) {
   const same = box.dataset.chat === name && box.querySelector('.cscroll > .conv');
   // same chat re-rendering: the live box wins; another chat was shown here before: this chat's saved draft
@@ -1730,7 +1734,8 @@ function renderConversation(box, name, t, o) {
   // interrupts Claude and puts your text back in the box. Esc in the box does the same.
   const since = (lv && ((lv.turn && lv.turn.startedAt) || (lv.state === 'working' && lv.since))) || t.since || (justSent ? going.at : null);
   let liveEl = null;
-  if (busy || justSent) items.push(liveEl = h('div', { class: 'turn assistant live' }, h('div', { class: 'who' }, gl('✦ claude'), h('span', { class: 'dim' }, inBackground(cl) ? ' ' + statusTitle(cl) : busy ? ' working' : ' starting'), since ? h('span', { class: 'dim mono' }, h('span', { class: 'wtimer', 'data-since': since }, elapsedTxt(since))) : h('span', { class: 'dim mono' }, '…'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost stopb', title: cl.mode === 'chat' ? 'interrupt (Esc) — messages already sent stay with Claude and run next' : 'interrupt (Esc) — your message goes back into the box', onclick: C.stop }, gl('■ Stop'))), h('div', { class: 'ag-now' }, h('span', { class: 'spin' }), h('span', { class: 'mono' }, inBackground(cl) ? 'waiting on a background task' : busy ? (cl.state === 'working' ? cl.lastTool || t.pending || 'thinking…' : t.pending || cl.lastTool || 'working…') : 'sending to Claude…'))));
+  const mark = cl.apiProvider ? ['sparkle', 'assistant'] : isCodexChat(cl) ? ['gpt', 'Codex'] : ['claude', 'Claude'];
+  if (busy || justSent) items.push(liveEl = h('div', { class: 'turn assistant live' }, h('div', { class: 'who' }, h('span', { class: 'lmark ' + mark[0], role: 'img', 'aria-label': mark[1] }, ico(mark[0], 15)), h('span', { class: 'lwork' }, inBackground(cl) ? statusTitle(cl) + ' · ' : (busy ? 'Working' : 'Starting') + (since ? ' for ' : ''), since ? h('span', { class: 'wtimer', 'data-since': since }, elapsedTxt(since)) : '…'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost stopb', title: cl.mode === 'chat' ? 'interrupt (Esc) — messages already sent stay with Claude and run next' : 'interrupt (Esc) — your message goes back into the box', onclick: C.stop }, gl('■ Stop'))), h('div', { class: 'ag-now' }, h('span', { class: 'ic' }, workIcon()), h('span', { class: 'mono swp' }, sweepParts(inBackground(cl) ? 'waiting on a background task' : busy ? (cl.state === 'working' ? cl.lastTool || t.pending || 'thinking…' : t.pending || cl.lastTool || 'working…') : 'sending to Claude…')))));
   if (liveEl && lv) { liveEl.insertBefore(h('div', { class: 'ltools' }), liveEl.children[1]); liveEl.insertBefore(h('div', { class: 'ttext ltext hidden' }), liveEl.children[2]); fillLive(liveEl, lv.turn); }
   if (lv && lv.error && !busy) items.push(h('div', { class: 'turn assistant' }, h('div', { class: 'who' }, gl('⚠ chat runner')), h('div', { class: 'mono dim' }, lv.error)));
   items.push(requestTail(box, name, o.refresh), ...feat('convTail', name, lv, t));
@@ -1935,10 +1940,11 @@ function assistantTurn(turn, ctx) {
     if (tools.length === 1 && !failed) { el.append(toolRow(tools[0], ctx)); return; }
     const key = 'g:' + tools[0].id; const live = tools.some(t => !t.done && !t.stale); if (tools.some(t => CHAT.open.has(t.id))) CHAT.open.add(key); const open = CHAT.open.has(key);
     const g = h('div', { class: 'tgroup' + (open ? ' open' : '') + (live ? ' trun' : '') });
+    const kind = new Set(tools.map(t => toolLook(t).cat)).size === 1 ? gico(toolLook(tools[0]).icon, 14) : ico('layers', 14);
     const body = h('div', { class: 'tg-body' }, tools.map(t => toolRow(t, ctx)));
     const cur = live ? tools.filter(t => !t.done && !t.stale).pop() : null;
     g.append(h('button', { class: 'tg-sum', onclick: () => { const o = !g.classList.contains('open'); g.classList.toggle('open', o); o ? CHAT.open.add(key) : CHAT.open.delete(key); } },
-      h('span', { class: 'ti' }, ico('layers', 14)), h('span', { class: 'tl2' }, h('span', { class: 'tlab' }, groupSummary(tools)), cur ? h('span', { class: 'tsub' }, toolLook(cur).label) : null),
+      h('span', { class: 'ti' }, kind), h('span', { class: 'tl2' }, h('span', { class: 'tlab' }, groupSummary(tools)), cur ? h('span', { class: 'tsub' }, toolLook(cur).label) : null),
       h('span', { class: 'tmeta' + (tools.length === ran.length ? ' tall' : '') }, plural(tools.length, 'step')), tools.some(t => t.error) ? h('span', { class: 'terrx' }, ico('x', 13)) : null, live ? h('span', { class: 'spin' }) : null, h('span', { class: 'tcar' }, '›')), body);
     el.append(g);
   };
@@ -2328,7 +2334,7 @@ function liveCut(t, from) {
 
 function pastTurn(turn, file) {
   const el = turn.role === 'assistant' ? assistantTurn(turn, { file })
-    : turn.role === 'event' ? h('div', { class: 'tevent' }, h('span', { class: 'ic' }, ico(turn.status === 'compacted' ? 'shrink' : 'gear', 13)), h('span', { class: 'tx' }, turn.text))
+    : turn.role === 'event' ? h('div', { class: 'tevent' }, h('span', { class: 'ic' }, ico(turn.status === 'compacted' ? 'shrink' : 'gear', 13)), h('span', { class: 'tx' }, eventText(turn.text)))
     : h('div', { class: 'turn user' + (turn.role === 'shell' ? ' shell' : '') }, h('div', { class: 'who' }, turn.role === 'shell' ? gl('❯ you · shell') : gl('❯ you'), turn.ts ? h('span', { class: 'dim mono' }, ' ' + new Date(turn.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })) : null), turn.role === 'shell' ? h('pre', { class: 'mcode small' }, '! ' + turn.text) : h('div', { class: 'ttext', html: mdLite(turn.text) }));
   el.dataset.turn = turn.id;
   return el;
