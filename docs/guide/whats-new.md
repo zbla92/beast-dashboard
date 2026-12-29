@@ -4,7 +4,8 @@
 
 - **A chat stays at the bottom while Claude writes.** Brushing the trackpad moved the chat by a pixel or two and quietly
   stopped it from following the reply, so new text ran off below the screen. A move that small no longer counts; a real
-  scroll up still stops it, and scrolling back to the end picks it up again.
+  scroll up still stops it, and scrolling back to the end picks it up again. In Safari the bounce at the end of the chat
+  no longer counts as a scroll up either.
 - **A plan runs from a switch, and the chat no longer asks.** The card *Fresh context, same plan* is gone. The plan panel
   has **Run to the end** at the bottom: on, Claude clears and continues by itself; off, it finishes the step it is on and
   stops. Turning it off used to let Claude go on to the end of its turn. *Continue once* is now **Clear and continue** in

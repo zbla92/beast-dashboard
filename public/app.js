@@ -279,7 +279,7 @@ function scrollsInside(sc, el) {
 const SLIP = 12, SLIP_MS = 200;
 function followChat(sc, conv) {
   Object.assign(sc, { _follow: true, _away: false, _top: sc.scrollTop, _max: sc.scrollHeight - sc.clientHeight, _touch: null, _from: null });
-  const release = el => { if (sc._follow && sc.scrollTop > 0 && !scrollsInside(sc, el)) { sc._follow = false; sc._away = false; sc._from = sc.scrollTop; } };
+  const release = el => { if (sc._follow && sc.scrollTop > 0 && !scrollsInside(sc, el)) { sc._follow = false; sc._away = false; sc._from = Math.min(sc.scrollTop, sc.scrollHeight - sc.clientHeight); } };
   let rest = 0;
   const settle = () => {
     clearTimeout(rest);
@@ -296,11 +296,11 @@ function followChat(sc, conv) {
   sc.addEventListener('touchmove', e => { const y = e.touches[0].clientY; if (y > sc._touch) release(e.target); sc._touch = y; }, { passive: true });
   for (const ev of ['touchend', 'touchcancel']) sc.addEventListener(ev, e => { if (!e.touches.length) { sc._touch = null; settle(); } }, { passive: true });
   sc.addEventListener('scroll', () => {
-    const max = sc.scrollHeight - sc.clientHeight, left = max - sc.scrollTop;
-    if (sc._follow) { if (sc.scrollTop < sc._top - 1 && max >= sc._max) { sc._follow = false; sc._away = left > 4; } }
+    const max = sc.scrollHeight - sc.clientHeight, top = Math.min(sc.scrollTop, max), left = max - top;   // Safari scrolls past the end and bounces back
+    if (sc._follow) { if (top < sc._top - 1 && max >= sc._max) { sc._follow = false; sc._away = left > 4; } }
     else if (left > 4) sc._away = true;
     else if (sc._away) sc._follow = true;
-    sc._top = sc.scrollTop; sc._max = max; markBottom(sc); settle();
+    sc._top = top; sc._max = max; markBottom(sc); settle();
   }, { passive: true });
   new ResizeObserver(() => keepBottom(sc)).observe(sc);
   new ResizeObserver(() => pinBottom(sc)).observe(conv);

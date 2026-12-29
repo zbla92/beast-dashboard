@@ -334,6 +334,20 @@ test('a slip of a few pixels follows again once the wheel rests, also when the r
   assert.strictEqual(f.sc.scrollTop, 1700);
 });
 
+test('the bounce past the end in Safari does not stop following, also when the finger moves back during it', () => {
+  const f = bootFollow();
+  const bounce = top => { f.sc.y = top; f.fire('scroll'); };
+  for (const top of [1520, 1537, 1524, 1506, 1500]) bounce(top);
+  assert.strictEqual(f.follows(), true);
+  f.grow(200);
+  assert.strictEqual(f.sc.scrollTop, 1700);
+  bounce(1730);
+  f.fire('wheel', { deltaY: -3, target: f.sc });
+  bounce(1700);
+  f.rest();
+  assert.strictEqual(f.follows(), true);
+});
+
 test('a slow scroll up made of small steps stays where the reader stopped', () => {
   const f = bootFollow();
   for (let top = 1498; top >= 1470; top -= 2) { f.fire('wheel', { deltaY: -2, target: f.sc }); f.scroll(top); }
