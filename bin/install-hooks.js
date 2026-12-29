@@ -110,16 +110,6 @@ function run(opts = {}) {
   const planOnly = !!opts.planOnly;
   const script = path.join(root, 'bin', 'claude-hook.sh');
   const planBin = path.join(root, 'bin', 'plan');
-  const chatBin = path.join(root, 'bin', 'bd-chat');
-  const askBin = path.join(root, 'bin', 'bd-ask');
-  const botBin = path.join(root, 'bin', 'bd-bot');
-  const waitBin = path.join(root, 'bin', 'bd-wait');
-  const clearBin = path.join(root, 'bin', 'bd-clear');
-  const secretBin = path.join(root, 'bin', 'bd-secret');
-  const sudoBin = path.join(root, 'bin', 'bd-sudo');
-  const reportBin = path.join(root, 'bin', 'bd-report');
-  const recallBin = path.join(root, 'bin', 'bd-recall');
-  const macBin = path.join(root, 'bin', 'bd-mac');
   const planCmd = /\s/.test(planBin) ? `"${planBin}" context` : `${planBin} context`;
   const checkBin = path.join(root, 'bin', 'plan-check.sh');
   const checkCmd = /\s/.test(checkBin) ? `"${checkBin}"` : checkBin;
@@ -162,16 +152,9 @@ function run(opts = {}) {
   }
   const binDir = opts.binDir || path.join(home, '.local', 'bin');
   try { linkBin(binDir, 'plan', planBin, plans, log); } catch (e) { log(`warning: could not update the plan command link: ${e.message}`); }
-  if (!planOnly) try { linkBin(binDir, 'bd-chat', chatBin, !remove, log); } catch (e) { log(`warning: could not update the bd-chat command link: ${e.message}`); }
-  if (!planOnly) try { linkBin(binDir, 'bd-ask', askBin, !remove, log); } catch (e) { log(`warning: could not update the bd-ask command link: ${e.message}`); }
-  if (!planOnly) try { linkBin(binDir, 'bd-bot', botBin, !remove, log); } catch (e) { log(`warning: could not update the bd-bot command link: ${e.message}`); }
-  if (!planOnly) try { linkBin(binDir, 'bd-wait', waitBin, !remove, log); } catch (e) { log(`warning: could not update the bd-wait command link: ${e.message}`); }
-  if (!planOnly) try { linkBin(binDir, 'bd-clear', clearBin, !remove, log); } catch (e) { log(`warning: could not update the bd-clear command link: ${e.message}`); }
-  if (!planOnly) try { linkBin(binDir, 'bd-secret', secretBin, !remove, log); } catch (e) { log(`warning: could not update the bd-secret command link: ${e.message}`); }
-  if (!planOnly) try { linkBin(binDir, 'bd-sudo', sudoBin, !remove, log); } catch (e) { log(`warning: could not update the bd-sudo command link: ${e.message}`); }
-  if (!planOnly) try { linkBin(binDir, 'bd-report', reportBin, !remove, log); } catch (e) { log(`warning: could not update the bd-report command link: ${e.message}`); }
-  if (!planOnly) try { linkBin(binDir, 'bd-recall', recallBin, !remove, log); } catch (e) { log(`warning: could not update the bd-recall command link: ${e.message}`); }
-  if (!planOnly) try { linkBin(binDir, 'bd-mac', macBin, !remove, log); } catch (e) { log(`warning: could not update the bd-mac command link: ${e.message}`); }
+  if (!planOnly) for (const name of ['bd-chat', 'bd-ask', 'bd-bot', 'bd-wait', 'bd-clear', 'bd-secret', 'bd-sudo', 'bd-report', 'bd-recall', 'bd-mac']) {
+    try { linkBin(binDir, name, path.join(root, 'bin', name), !remove, log); } catch (e) { log(`warning: could not update the ${name} command link: ${e.message}`); }
+  }
 }
 
 function syncPlans(before, after, opts = {}) {
