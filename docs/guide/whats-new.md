@@ -1,5 +1,11 @@
 # What's new
 
+## 4.24.1
+
+- **A killed session leaves the sidebar at once.** It used to stay there for a few seconds until the process ended. If it
+  survives, it comes back with an error.
+- **The installer says to choose Yes on Claude Code's trust question.** Enter alone picks No and exits.
+
 ## 4.24.0
 
 - **Glass buttons and message box, on the phone too.** The chat now scrolls behind the message box and the top buttons,
