@@ -11,8 +11,10 @@ or it gets a row here that says why not.** Change the row in the same change as 
 |---|---|---|---|
 | Send a message, also while Claude works (now or queued) | yes | yes | |
 | Attach photos and files | yes | yes | |
-| Drop or paste a file, long paste as a file, draw on an image | yes | no | not built yet |
+| Paste a picture or a file | yes | yes | |
+| Drop a file, long paste as a file, draw on an image | yes | no | not built yet |
 | Dictation, with retry and redo | yes | yes | |
+| Dictation: sound when the microphone is ready, stop after silence, send by itself | no | yes | not built yet |
 | Draft kept per chat | yes | yes | |
 | Queued messages: send now, edit, remove | yes | yes | |
 | Queued messages: change the order | yes | no | not built yet |

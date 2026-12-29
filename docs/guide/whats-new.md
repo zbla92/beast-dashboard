@@ -1,5 +1,10 @@
 # What's new
 
+## 4.25.0
+
+- **The back arrow in Code returns to the chat you came from.**
+- **Ctrl+Alt+G (Cmd+Option+G on a Mac) opens the chat's repo in Code**, and again goes back to the chat.
+
 ## 4.24.1
 
 - **A killed session leaves the sidebar at once.** It used to stay there for a few seconds until the process ended. If it
