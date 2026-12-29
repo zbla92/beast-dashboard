@@ -6,7 +6,6 @@ const { execFileSync } = require('child_process');
 const pf = require('../lib/planfile');
 
 const { PlanError } = pf;
-const MARK = { todo: ' ', doing: '~', done: 'x', blocked: '?', failed: '!', skipped: '-' };
 const CONTEXT_MAX = 1600;
 const NEXT_MAX = 600;
 const ANSWERED_MAX = 3;
@@ -96,10 +95,6 @@ function statOrNull(file) {
   try { return fs.statSync(file); } catch { return null; }
 }
 
-function lstatOrNull(file) {
-  try { return fs.lstatSync(file); } catch { return null; }
-}
-
 function parseArgs(argv) {
   const [cmd, ...rest] = argv;
   const flags = {};
@@ -136,8 +131,6 @@ function checkArgs(cmd, flags, pos) {
   }
 }
 
-function realpath(p) { try { return fs.realpathSync(p); } catch { return p; } }
-
 function tmuxSession(env) {
   if (!env.TMUX_PANE) return null;
   try {
@@ -149,7 +142,7 @@ function tmuxSession(env) {
 function repoArg(flags) {
   if (!flags.repo) return null;
   const p = path.resolve(flags.repo);
-  return pf.mainWorktree(p) || realpath(p);
+  return pf.mainWorktree(p) || pf.real(p);
 }
 
 function locate(ctx) {
@@ -171,13 +164,9 @@ function loadValid(dir) {
   return r;
 }
 
-function textOrNull(file) {
-  try { return fs.readFileSync(file, 'utf8'); } catch { return null; }
-}
-
 function putBack(file, text) {
   if (text === null) fs.rmSync(file, { force: true });
-  else if (textOrNull(file) !== text) pf.writeAtomic(file, text);
+  else if (pf.readText(file) !== text) pf.writeAtomic(file, text);
 }
 
 function stamp(ctx, events) {
@@ -283,7 +272,7 @@ const commands = {
     if (s.lastGate) lines.push(`Last gate: ${s.lastGate.ok ? '✓' : '✗'} ${s.lastGate.text}`);
     for (const p of pf.phases(doc)) {
       lines.push('', `Phase ${p.n} — ${p.name} (${p.tasks.filter(t => t.status === 'done').length}/${p.tasks.length})`);
-      for (const t of p.tasks) lines.push(`  [${MARK[t.status]}] ${t.id} ${t.title}`);
+      for (const t of p.tasks) lines.push(`  [${pf.MARKER[t.status]}] ${t.id} ${t.title}`);
     }
     return lines.join('\n');
   },
@@ -415,7 +404,7 @@ const commands = {
     const target = pf.withLock(plan.dir, moveTo => {
       const { doc, text } = loadValid(plan.dir);
       const files = pf.planFiles(plan.dir);
-      const eventsBefore = textOrNull(files.events);
+      const eventsBefore = pf.readText(files.events);
       const events = pf.archive(doc, now, { outcome, by });
       const to = pf.archiveTarget(ctx.root, plan.repoDir, plan.topic, now);
       try {
@@ -439,7 +428,7 @@ const commands = {
     if (!main) throw noPlan('not inside a git repository (pass --repo <path>)');
     const repoDir = pf.repoDirFor(ctx.root, main);
     const dir = repoDir && path.join(ctx.root, repoDir, '_archive', folder);
-    const st = dir && lstatOrNull(dir);
+    const st = dir && pf.lstatOrNull(dir);
     if (!st || !st.isDirectory()) throw noPlan(`no archived plan "${folder}" for ${main}`);
     const topic = pf.withLock(dir, moveTo => {
       const { doc, text } = load(dir);
@@ -447,7 +436,7 @@ const commands = {
       const target = pf.planDir(ctx.root, repoDir, doc.meta.topic);
       if (fs.existsSync(target)) throw new PlanError(`plan ${doc.meta.topic} already exists for ${main}`);
       const files = pf.planFiles(dir);
-      const eventsBefore = textOrNull(files.events);
+      const eventsBefore = pf.readText(files.events);
       const events = pf.restore(doc, pf.readEvents(dir).events);
       const restored = pf.checkedPlanText(doc);
       moveTo(target);
@@ -472,9 +461,8 @@ const commands = {
     if (!st.isDirectory()) throw new PlanError(`${dirArg} is not a directory`);
     const topic = ctx.flags.topic || path.basename(src);
     if (!pf.isTopic(topic)) throw usage(`bad topic "${topic}" (pass --topic <name>)`);
-    const read = name => { try { return fs.readFileSync(path.join(src, name), 'utf8'); } catch { return null; } };
-    const planText = read('PLAN.md');
-    const progressText = read('PROGRESS.md');
+    const planText = pf.readText(path.join(src, 'PLAN.md'));
+    const progressText = pf.readText(path.join(src, 'PROGRESS.md'));
     if (planText === null && progressText === null) throw new PlanError(`no PLAN.md or PROGRESS.md in ${dirArg}`);
     const main = ctx.repo || pf.mainWorktree(ctx.cwd) || pf.mainWorktree(src);
     if (!main) throw noPlan('not inside a git repository (pass --repo <path>)');
