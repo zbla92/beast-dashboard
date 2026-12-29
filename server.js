@@ -1210,11 +1210,7 @@ async function api(req, res, url, device) {
   if (m === 'GET' && parts[0] === 'git' && parts[1] && parts[2] === 'branches') {
     const p = await roots.rootOf(parts[1]); if (!p) return json(res, 404, { error: 'no project' });
     const dir = await gitops.rootDir(parts[1]);
-    return json(res, 200, { ...await git.branches(p.path), ...(dir ? await gitops.branches(dir) : {}) });
-  }
-  if (m === 'GET' && parts[0] === 'git' && parts[1] && parts[2] === 'changes') {
-    const p = await roots.rootOf(parts[1]); if (!p) return json(res, 404, { error: 'no project' });
-    return json(res, 200, await git.changes(p.path));
+    return json(res, 200, dir ? await gitops.branches(dir) : {});
   }
   if (m === 'GET' && parts[0] === 'git' && parts[1] && parts[2] === 'diff') {
     const p = await roots.rootOf(parts[1]); if (!p) return json(res, 404, { error: 'no project' });

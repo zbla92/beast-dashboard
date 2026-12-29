@@ -8,6 +8,7 @@ const { execFileSync } = require('node:child_process');
 const gitinfo = require('../lib/gitinfo');
 const files = require('../lib/files');
 const wip = require('../lib/wip');
+const gitops = require('../lib/gitops');
 const ck = require('../lib/checkpoints');
 
 const { gitRead } = require('../lib/gitread');
@@ -58,11 +59,12 @@ test('looking at a repo runs nothing its config or hooks name', async t => {
   const head = git(repo, 'rev-parse', 'HEAD').trim();
   fs.readdirSync(path.join(repo, '..', 'ran')).forEach(f => fs.rmSync(path.join(repo, '..', 'ran', f)));
   const root = { path: repo, isGit: true };
-  await gitinfo.status(repo); await gitinfo.branches(repo); await gitinfo.changes(repo);
+  await gitops.branches(repo);
   for (const f of ['a.flt', 'b.ext', 'c.txt', 'd.cnv', 'sub']) { await gitinfo.fileDiff(repo, f); await gitinfo.commitFileDiff(repo, head, f); }
   await gitinfo.commit(repo, head); await gitinfo.headDiff(repo); await gitinfo.changedPaths(repo); await gitinfo.author(repo);
   await files.paths(root.path);
   wip.init({ projects: () => [{ id: 'p', name: 'r', path: repo, isGit: true }], sessions: () => [] }); await wip.sweep();
+  assert.strictEqual(wip.gitStatus().p.branch, 'main');
   for (const args of [['status', '--porcelain'], ['diff'], ['diff', 'HEAD'], ['show', head], ['log', '-1', '-p']]) await gitRead(repo, args);
   assert.deepStrictEqual(ran(), []);
 });

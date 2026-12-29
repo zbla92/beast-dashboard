@@ -318,7 +318,7 @@ r="$(curl -s -m 15 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: appl
 [ "$r" = 413 ] && ok "POST git op over 1 MB -> 413" || fail "POST git op over 1 MB -> $r"
 if [ -n "$GITP" ]; then
   json "/api/git/$GITP/branches"
-  [ "$(jq_ 'Array.isArray(d.local)&&Array.isArray(d.remote)&&"default" in d&&"current" in d&&Array.isArray(d.branches)&&d.branches.every(b=>typeof b.name==="string"&&typeof b.remote==="boolean"&&typeof b.current==="boolean"&&"worktree" in b&&"upstream" in b&&typeof b.ahead==="number"&&typeof b.behind==="number"&&typeof b.at==="number")&&d.branches.length<=600')" = true ] && ok "git branches shape" || fail "git branches shape $(head -c 200 /tmp/gate-$$.body)"
+  [ "$(jq_ '"default" in d&&"current" in d&&Array.isArray(d.branches)&&d.branches.every(b=>typeof b.name==="string"&&typeof b.remote==="boolean"&&typeof b.current==="boolean"&&"worktree" in b&&"upstream" in b&&typeof b.ahead==="number"&&typeof b.behind==="number"&&typeof b.at==="number")&&d.branches.length<=600')" = true ] && ok "git branches shape" || fail "git branches shape $(head -c 200 /tmp/gate-$$.body)"
   json "/api/git/$GITP/log?skip=0&limit=5"
   [ "$(jq_ 'Array.isArray(d.commits)&&d.commits.length<=5&&typeof d.more==="boolean"&&d.commits.every(c=>typeof c.hash==="string"&&typeof c.subject==="string"&&typeof c.author==="string"&&typeof c.at==="number"&&typeof c.unpushed==="boolean"&&Array.isArray(c.parents))')" = true ] && ok "git log shape" || fail "git log shape $(head -c 200 /tmp/gate-$$.body)"
   json "/api/git/$GITP/log?limit=100000"
