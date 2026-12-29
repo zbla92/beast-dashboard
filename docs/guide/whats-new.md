@@ -1,5 +1,10 @@
 # What's new
 
+## 4.22.1
+
+- **`/clear` also works in a Codex chat that was already running.** Since 4.22.0 it no longer hangs on *thinking…* in new
+  Codex chats; now it does not in older ones either. Reload the page once after the update.
+
 ## 4.22.0
 
 - **A message you send is never lost and never sent twice.** When the connection drops while you press send, the message
