@@ -350,5 +350,19 @@ test('text said while working is told apart from the final answer', () => {
   ]));
   const work = t.turns.filter(x => x.role === 'assistant');
   assert.deepStrictEqual(work.map(x => !!x.answered), [true, true, false]);
+  assert.deepStrictEqual(work.map(x => x.took), [2000, 5000, undefined]);
   assert.deepStrictEqual(work.flatMap(x => x.steps).filter(x => x.end).map(x => x.text), ['all done']);
+  assert.deepStrictEqual(work.flatMap(x => x.steps).filter(x => x.fold).map(x => x.text), ['looking', 'found it']);
+});
+
+test('a long or structured text said while working stays, and so does the answer before a short sign-off', () => {
+  const folded = (mid, end) => tail(file([
+    user('u1', null, 'go', 0), said('a1', 'u1', mid, 1), toolUse('a2', 'a1', 't1', 2), toolResult('r1', 'a2', 't1', 3), ended('a3', 'r1', end, 4),
+  ])).turns.find(x => x.role === 'assistant').steps[0].fold === true;
+  const answer = 'The final answer. '.repeat(20);
+  assert.strictEqual(folded('x'.repeat(200), answer), true);
+  assert.strictEqual(folded('x'.repeat(400), answer), false);
+  assert.strictEqual(folded('| a | b |\n|---|---|', answer), false);
+  assert.strictEqual(folded('x'.repeat(200), 'Done.'), false);
+  assert.strictEqual(folded('looking', 'Done.'), true);
 });

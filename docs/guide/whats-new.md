@@ -10,7 +10,8 @@
   moved. With **Deny** or **Keep planning** you can add a note, which Claude or Codex gets right after the refusal.
 - **Chats come back after a crash without a restart.** When all chats stop at once while the dashboard is running, they
   come back by themselves, if **Settings → Sessions → Bring chats back after a reboot** is on.
-- **Texts written while working are dimmed once the answer is in,** so the answer stands out.
+- **Only the answer stays when Claude is done.** Short texts written while working and the steps fold into one line above
+  it, such as *Worked for 2m 14s · 12 steps*. Click it to see them. Longer texts stay.
 - **The web page and the phone app stay in step.** A new list shows what each of them has and what is still missing
   ([Web and phone app](web-and-app.md)).
 - **Faster first start with a long history.** Reading old usage takes about a third of the processor time it did.
