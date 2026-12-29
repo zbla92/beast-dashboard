@@ -2,8 +2,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const http = require('http');
-const localtoken = require('../lib/localtoken');
+const { dashPort, call } = require('./bd-ask');
 
 const USAGE = `usage: bd-chat new [--cwd <folder>] [--account personal|company|<id>] [--notify] [--json] (<message> | - | --empty)
 
@@ -38,34 +37,10 @@ function parse(argv) {
   return o;
 }
 
-function dashPort(env) {
-  if (/^\d+$/.test(env.BEAST_DASH_PORT || '')) return +env.BEAST_DASH_PORT;
-  try {
-    const p = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'state', 'settings.json'), 'utf8')).port;
-    if (Number.isInteger(p)) return p;
-  } catch {}
-  return 8787;
-}
-
 const savedSettings = () => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'state', 'settings.json'), 'utf8')); } catch { return {}; } };
 const currentAccount = env => require('../lib/accounts').accountOf(env.CLAUDE_CONFIG_DIR, savedSettings(), env);
 
-function post(port, route, body) {
-  return new Promise((resolve, reject) => {
-    const data = Buffer.from(JSON.stringify(body));
-    const req = http.request({ host: '127.0.0.1', port, path: route, method: 'POST', timeout: 60000, headers: { ...localtoken.headers(port), 'content-type': 'application/json', 'content-length': data.length } }, res => {
-      const chunks = [];
-      res.on('data', c => chunks.push(c));
-      res.on('end', () => {
-        const text = Buffer.concat(chunks).toString('utf8');
-        try { resolve({ status: res.statusCode, body: JSON.parse(text) }); } catch { resolve({ status: res.statusCode, body: { ok: false, error: text.trim() || `HTTP ${res.statusCode}` } }); }
-      });
-    });
-    req.on('timeout', () => req.destroy(Object.assign(new Error('the dashboard did not answer in 60 s'), { late: true })));
-    req.on('error', reject);
-    req.end(data);
-  });
-}
+const post = (port, route, body) => call(port, 'POST', route, body, 60000);
 
 async function main(argv, env, io) {
   const parsed = (() => { try { return parse(argv); } catch (e) { return e; } })();
