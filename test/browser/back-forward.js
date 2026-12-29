@@ -195,7 +195,25 @@ T['desktop code from a chat'] = async b => {
   check('code open, panel closed', await where(page), { view: 'code', term: null });
   await back(page); check('back -> the chat', await where(page), { view: 'home', term: A });
   await fwd(page); check('fwd -> code', await where(page), { view: 'code', term: null });
-  await back(page); await back(page); check('back -> home', await where(page), { view: 'home', term: null });
+  await back(page);
+  await page.evaluate(() => FEAT.code.open({ overview: true })); await settle(page);
+  await page.click('.cv-backchat'); await settle(page);
+  check('button -> the chat', await where(page), { view: 'home', term: A, depth: 1 });
+  await back(page); check('back -> home', await where(page), { view: 'home', term: null });
+  if (errors.length) results.push('  errors: ' + errors.join(' | '));
+  await ctx.close();
+};
+T['desktop Ctrl+Alt+G between a chat and Code'] = async b => {
+  const { page, ctx, errors } = await setup(b, false);
+  await page.keyboard.press('Control+Alt+KeyG'); await settle(page);
+  check('no chat open: nothing happens', await where(page), { view: 'home', term: null });
+  await page.click(`#rail .rrow >> nth=1`); await settle(page);
+  const A = (await where(page)).term, project = await page.evaluate(() => S.runtime.sessions.find(s => s.name === TERM.active).project);
+  await page.keyboard.press('Control+Alt+KeyG'); await settle(page);
+  check('chat -> code', await where(page), { view: 'code', term: null });
+  check('on the repo of the chat', { root: await page.evaluate(() => FEAT.code.state.root) }, { root: project });
+  await page.keyboard.press('Meta+Alt+KeyG'); await settle(page);
+  check('Cmd on a Mac: code -> the chat', await where(page), { view: 'home', term: A, depth: 1 });
   if (errors.length) results.push('  errors: ' + errors.join(' | '));
   await ctx.close();
 };
@@ -291,6 +309,9 @@ T['phone code from a chat'] = async b => {
   check('code list', await where(page), { view: 'code', term: null });
   results.push(`  step: ${await page.evaluate(() => FEAT.code.state.step + ' layers ' + FEAT.code.state.layers)}`);
   await back(page); check('back -> the chat', await where(page), { term: A });
+  await page.evaluate(() => FEAT.code.open({ overview: true })); await settle(page);
+  await page.tap('.cv-backchat'); await settle(page);
+  check('button -> the chat', await where(page), { view: 'home', term: A });
   await back(page); check('back -> home', await where(page), { view: 'home', term: null });
   if (errors.length) results.push('  errors: ' + errors.join(' | '));
   await ctx.close();

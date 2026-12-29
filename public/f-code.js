@@ -1575,7 +1575,7 @@ FEAT.code = (() => {
     }
 
     function leftHead() {
-      D.backChat = h('button', { class: 'cv-ib cv-backchat', title: 'Back to the chat', 'aria-label': 'Back to the chat', hidden: true, onclick: () => { const n = 1 + C.layers; C.fromTerm = null; C.layers = 0; closeView(); goBack(n); } }, ic('back', 16));
+      D.backChat = h('button', { class: 'cv-ib cv-backchat', title: `Back to the chat (${codeKey()})`, 'aria-label': 'Back to the chat', hidden: true, onclick: toChat }, ic('back', 16));
       D.repoAv = h('span', { class: 'cv-repoav' });
       D.repoName = h('span', { class: 'cv-reponame' });
       D.repoChev = h('span', { class: 'cv-chev' }, ic('chevronDown', 15));
@@ -1738,6 +1738,15 @@ FEAT.code = (() => {
       return true;
     }
 
+    // goBack() only moves the history, so the chat is put back here
+    function toChat() {
+      const name = C.fromTerm, n = 1 + C.layers, below = LAYERS.hist[LAYERS.depth - n];
+      closePop();
+      C.fromTerm = null; C.layers = 0;
+      closeView();
+      if (!busy() && below?.loc?.t === name) { applyLoc(below.loc); goBack(n); } else openTerm(name);
+    }
+
     async function open(o = {}) {
       closePop();
       const fromTerm = TERM.open ? TERM.active : null;
@@ -1774,7 +1783,7 @@ FEAT.code = (() => {
       if (ensure() && target) select(target); else paint();
     }
 
-    return { C, paint, back, open, leave };
+    return { C, paint, back, open, leave, toChat };
   }
 
   const V = make();
@@ -1785,6 +1794,16 @@ FEAT.code = (() => {
     if (UI.view !== 'code' && (V.C.layers || V.C.step !== 'list' || V.C.fromTerm)) V.leave();
     V.paint();
   }
+
+  const codeKey = () => IS_MAC ? '⌘⌥G' : 'Ctrl+Alt+G';
+  document.addEventListener('keydown', ev => {
+    if (ev.code !== 'KeyG' || !ev.altKey || !(ev.ctrlKey || ev.metaKey) || ev.shiftKey || ev.repeat || ev.isComposing) return;
+    if (ev.getModifierState('AltGraph') || modalOpen() || PAL.open || UI.menuOpen || UI.drawer) return;   // AltGr+G types a character on some layouts
+    const name = TERM.open && !TERM.draft && TERM.active;
+    if (!name && !(UI.view === 'code' && !TERM.open && V.C.fromTerm)) return;
+    ev.preventDefault(); ev.stopPropagation();
+    if (name) V.open({ session: name, root: sessOf(name)?.claude ? null : sessOf(name)?.project }); else V.toChat();
+  }, true);
 
   function deepLink(q) {
     if (q.get('view') !== 'code') return false;
@@ -1982,5 +2001,5 @@ FEAT.code = (() => {
     loadDir('', tree, 0).then(() => { if (st.sel) { const row = tree.querySelector(`.frow.file[data-path="${CSS.escape(st.sel)}"]`); if (row) row.click(); else if (DRAFTS.get(fileKey(p.id, st.sel))?.isNew) showFile({ name: st.sel.split('/').pop(), path: st.sel, size: 0, isNew: true }); else { const parts = st.sel.split('/'); if (parts.length > 1) { for (let i = 1; i < parts.length; i++) st.open.add(parts.slice(0, i).join('/')); loadDir('', tree, 0).then(() => setTimeout(() => { const r2 = tree.querySelector(`.frow.file[data-path="${CSS.escape(st.sel)}"]`); if (r2) r2.click(); }, 400)); } } } else if (o.newest && !IS_PHONE) tree.querySelector('.frow.file')?.click(); });
   }
 
-  return { tabFiles, quickOpen, tree: treeRows, diff: diffEl, hunks: hunksEl, lines: codeEl, open: V.open, back: V.back, onState, deepLink, state: V.C, stack: makeStack, parse: parseDiff, stat: statEl, letter: letterEl, icon: ic, changed: changedLines, rootInfo, rootForPath, sessionRoots, wsOf, pending: id => pending(wipRoot(id)), detail: id => { loadDetail(id); return det.get(id)?.data || null; } };
+  return { tabFiles, quickOpen, tree: treeRows, diff: diffEl, hunks: hunksEl, lines: codeEl, open: V.open, back: V.back, onState, deepLink, state: V.C, stack: makeStack, parse: parseDiff, stat: statEl, letter: letterEl, icon: ic, changed: changedLines, rootInfo, rootForPath, sessionRoots, wsOf, pending: id => pending(wipRoot(id)), detail: id => { loadDetail(id); return det.get(id)?.data || null; }, codeKey };
 })();

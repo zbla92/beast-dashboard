@@ -167,7 +167,8 @@ sheet on a phone, and **Focus** fills the window. Every file named in the chat o
 While Claude works, Peek opens on **Now**: the tool it is running, and each edited file reloading as the edit lands
 with the changed lines flashed; **Follow** stops when you scroll and counts what landed out of view. The rail has
 **Changed** and **Files** (a repo tree with a filter), **Cmd/Ctrl+P** opens any file of the chat's repos, **N** and
-**P** jump between changed blocks, and **S** shows a diff side by side once the panel is wide enough. Diffs mark the
+**P** jump between changed blocks, and **S** shows a diff side by side once the panel is wide enough.
+**Ctrl+Alt+G** (Cmd+Option+G on a Mac) opens the Code view on the chat's repo, and again goes back to the chat. Diffs mark the
 changed words inside a line, and a fold between hunks expands in place. **± WIP** adds a brief of the pending
 work to the message you are writing. On the diffs, a click on a line opens a comment box; the
 comments go to the **review tray** (a pill at the bottom, also in the palette), from which they are
