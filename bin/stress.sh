@@ -21,7 +21,8 @@ cleanup() {
     for _ in $(seq 1 30); do kill -0 "$PID" 2>/dev/null || break; sleep 0.1; done
     kill -9 "$PID" 2>/dev/null
   fi
-  env -u TMUX TMUX_TMPDIR="$TMP/run" tmux kill-server 2>/dev/null
+  local sock="$TMP/run/tmux-$(id -u)/default"
+  [ -S "$sock" ] && env -u TMUX tmux -S "$sock" kill-server 2>/dev/null
   rm -rf "$TMP"
 }
 trap cleanup EXIT
