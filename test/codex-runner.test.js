@@ -5,6 +5,7 @@ const os = require('node:os');
 const net = require('node:net');
 const path = require('node:path');
 const { spawn, execFileSync } = require('node:child_process');
+const { tail } = require('../lib/transcript');
 
 const RUNNER = path.join(__dirname, '..', 'bin', 'codex-runner.js');
 const FAKE = path.join(__dirname, 'fixtures', 'fake-codex.js');
@@ -309,6 +310,17 @@ test('/clear moves to the new session id once its thread has started', async t =
   await k.op({ op: 'send', text: '/clear' });
   const snap = await k.until(e => e.ev === 'snapshot' && e.sessionId !== SID);
   assert.ok(fs.existsSync(path.join(r.dir, '.bd', 'conversations', snap.sessionId + '.jsonl')));
+});
+
+test('/clear shows as the first message of the new conversation, and Codex does not get it', async t => {
+  const r = runner(t, null); const k = await client(t, r.sock);
+  await idle(k);
+  k.clear();
+  await k.op({ op: 'send', text: '/clear' });
+  const { sessionId } = await k.until(e => e.ev === 'snapshot' && e.sessionId !== SID);
+  const shown = tail(path.join(r.dir, '.bd', 'conversations', sessionId + '.jsonl'), 10).turns;
+  assert.deepStrictEqual(shown.map(x => [x.role, x.text]), [['user', '/clear']]);
+  assert.deepStrictEqual(turns(r), []);
 });
 
 const shellEnd = async (k, id) => (await k.until(e => e.ev === 'shell' && e.shell.id === id && e.shell.state !== 'running')).shell;

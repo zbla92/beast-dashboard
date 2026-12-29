@@ -575,6 +575,7 @@ async function clearThread() {
   } catch (e) {
     return giveUp(e.message);
   }
+  record({ type: 'user', message: { role: 'user', content: '<command-name>/clear</command-name>' } });
   line(dim(`[${clock()}] new conversation ${run.sid}`));
   emit(snapshot());
   drain();
