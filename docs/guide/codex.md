@@ -190,8 +190,8 @@ cannot resume a thread without a turn. The setting `chatAutoUpgrade` turns it of
 | `item/started` fileChange | one `tool` per `changes[]` entry, `name: 'Edit'`, id `<item.id>:<n>` |
 | `item/started` mcpToolCall / webSearch | `tool` with name `mcp__<server>__<tool>` / `WebSearch` |
 | `item/completed` of those | `tool-done {id, error}`; `error` when `status` is not `completed` or `exitCode` is not 0 (`declined` counts) |
-| `item/commandExecution/requestApproval` (id `n`) | guards, then by permission mode (below): reply, or `pending {req: {rid: 'codex-<n>', kind: 'permission', tool: 'Bash', what, input: {command}, reason, at}}`, `reason` only when a guard asks |
-| `item/fileChange/requestApproval` | by permission mode, or `pending` with `tool: 'Edit'`, `input: {file_path, changes: [{path, diff}]}`, also for a subagent. Without the diff the card says so and only Deny works |
+| `item/commandExecution/requestApproval` (id `n`) | guards, then by permission mode (below): reply, or `pending {req: {rid: 'codex-<n>', kind: 'permission', tool: 'Bash', what, input: {command}, reason, at}}`, `reason` only when a guard asks. A network request (`networkApprovalContext`, no command) skips the guards and always asks: `tool: 'Network'`, `input: {host, protocol}`, `reason` from Codex |
+| `item/fileChange/requestApproval` | by permission mode, or `pending` with `tool: 'Edit'`, `input: {file_path, changes: [{path, kind, diff}]}`, also for a subagent. `kind` is what Codex sends (`{type: 'add' \| 'delete' \| 'update', move_path}`), so the card says Create, Delete, Move or Edit. Without the diff the card says so and only Deny works |
 | `item/tool/requestUserInput` | `pending` with `kind: 'question'` and `questions` in the AskUserQuestion shape |
 | `serverRequest/resolved {requestId}` | `resolved {rid}` |
 | `thread/tokenUsage/updated` | `ctx {used: last.inputTokens + last.outputTokens, window: modelContextWindow}` |

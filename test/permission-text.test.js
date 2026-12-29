@@ -33,6 +33,11 @@ test('a push offers Allow only when it shows the whole request', () => {
   for (const [tool, input] of [['Edit', { file_path: '' }], ['Edit', { file_path: '/a', changes: [{ path: '/a' }] }], ['Bash', { command: 'input for a running command' }]]) {
     assert.strictEqual(permissionOf({ what: askedOf(tool, input) }).kind, 'permission-open', JSON.stringify(input));
   }
+  for (const [tool, input, body] of [
+    ['Edit', { file_path: '/a', changes: [{ path: '/a', kind: { type: 'add' }, diff: '' }] }, 'Create the empty file /a'],
+    ['Edit', { file_path: '/a', changes: [{ path: '/a', kind: { type: 'delete' }, diff: 'x' }] }, 'Delete /a ⏎ x'],
+    ['Network', { host: 'example.com', protocol: 'https' }, 'Connect to example.com over https'],
+  ]) assert.deepStrictEqual(permissionOf({ what: askedOf(tool, input) }), { body, kind: 'permission' });
   const long = permissionOf({ what: 'echo ' + 'x'.repeat(300) + '; rm -rf y' });
   assert.deepStrictEqual([long.kind, long.body.length], ['permission-open', 200]);
   assert.strictEqual(permissionOf({ what: 'curl -H "Authorization: Bearer ' + 'abcd1234'.repeat(5) + '" x' }).kind, 'permission-open');

@@ -1,6 +1,6 @@
 /* Beast Dash — frontend (vanilla JS, no deps) */
 'use strict';
-const { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole } = SHARED_CHAT;
+const { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, wantOf } = SHARED_CHAT;
 const $ = (s, el = document) => el.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
   const el = document.createElement(tag);
@@ -468,16 +468,17 @@ function askCard(name, req, done) {
     return { note, refuse };
   };
   if (req.kind === 'question' && req.tool === 'ExitPlanMode' && !(req.questions || []).length) {
-    const planBody = planText ? h('div', { class: 'ttext askplan' }) : null;
-    if (planBody) planBody.innerHTML = mdLite(shownText(planText));
+    const planFile = req.input?.planFilePath;
+    const planBody = planText ? h('div', { class: 'ttext askplan' }) : h('div', { class: 'cmenu-q' }, planFile ? `The plan is in ${shownText(planFile)}` : `${agent} did not write a plan. It starts without one if you approve.`);
+    if (planText) planBody.innerHTML = mdLite(shownText(planText));
     const { note, refuse } = refusal('What to change (optional)', 'The user wants to keep planning.');
-    card = h('div', { class: 'turn assistant cmenu ask rq rq-q' }, requestHead('fileText', agent + ' has a plan ready', req.at), waits ? askWaiting({ input: req.input }, 'plan', 'Keep planning') : planBody, note,
+    card = h('div', { class: 'turn assistant cmenu ask rq rq-q' }, requestHead('fileText', agent + ' has a plan ready', req.at), waits ? askWaiting({}, 'plan', 'Keep planning') : planBody, note,
       h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', disabled: waits, 'data-k': key(), onclick: () => reply('allow', {}) }, 'Approve and start'),
         h('button', { class: 'btn sm', 'data-k': key(), onclick: refuse }, 'Keep planning')));
   } else if (req.kind !== 'question' || !(req.questions || []).length) {
     const answers = req.kind === 'question' ? {} : undefined;
     const { note, refuse } = refusal('Message with Deny (optional)', 'The user denied this.');
-    card = h('div', { class: 'turn assistant cmenu ask rq rq-perm' }, requestHead('alert', agent + ' wants to use ' + shownText(req.tool || 'a tool'), req.at), waits ? askWaiting(req, req.tool === 'Edit' || req.tool === 'Write' ? 'change' : 'command', 'Deny') : askCommand(commandOf(req.tool || 'a tool', req.input)), req.tool === 'Bash' && req.input?.description ? h('div', { class: 'dim' }, agent + ' says: ' + shownText(req.input.description)) : null, req.reason ? h('div', { class: 'dim' }, shownText(req.reason)) : null,
+    card = h('div', { class: 'turn assistant cmenu ask rq rq-perm' }, requestHead('alert', agent + ' wants to ' + shownText(wantOf(req.tool || 'a tool', req.input)), req.at), waits ? askWaiting(req, req.tool === 'Edit' || req.tool === 'Write' ? 'change' : 'command', 'Deny') : askCommand(commandOf(req.tool || 'a tool', req.input)), req.tool === 'Bash' && req.input?.description ? h('div', { class: 'dim' }, agent + ' says: ' + shownText(req.input.description)) : null, req.reason ? h('div', { class: 'dim' }, shownText(req.reason)) : null,
       req.grant ? h('div', { class: 'askgrant dim' }, 'Allow for this chat covers, until the chat restarts:', grantLines(req.grant).map(t => h('div', { class: 'mono' }, visibleText(t)))) : null,
       note,
       h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', disabled: waits, 'data-k': key(), onclick: () => reply('allow', answers) }, 'Allow'),

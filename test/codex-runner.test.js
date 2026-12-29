@@ -430,7 +430,7 @@ test('a file change of a subagent comes with its diff, and a request without rea
   const r = runner(t, null, 'new', ['--permission-mode', 'manual']); const k = await client(t, r.sock);
   await idle(k);
   for (const [text, input, whole] of [
-    ['subagent edit', { file_path: '/w/a.js', changes: [{ path: '/w/a.js', diff: '-1\n+2' }] }, true],
+    ['subagent edit', { file_path: '/w/a.js', changes: [{ path: '/w/a.js', kind: { type: 'update' }, diff: '-1\n+2' }] }, true],
     ['unknown edit', { file_path: '' }, false],
     ['stdin', { command: 'input for a running command' }, false],
   ]) {
@@ -443,6 +443,17 @@ test('a file change of a subagent comes with its diff, and a request without rea
     await k.until(e => e.ev === 'result');
   }
   assert.deepStrictEqual(decisions(r), ['decline', 'decline', 'decline']);
+});
+
+test('a network request shows the host, the protocol and the reason, and can be allowed', async t => {
+  const r = runner(t, null, 'new', ['--permission-mode', 'manual']); const k = await client(t, r.sock);
+  await idle(k);
+  await k.op({ op: 'send', text: 'network' });
+  const { req } = await k.until(e => e.ev === 'pending');
+  assert.deepStrictEqual([req.tool, req.input, req.reason], ['Network', { host: 'example.com:8443', protocol: 'https' }, 'to install']);
+  await k.op({ op: 'answer', rid: req.rid, decision: 'allow' });
+  await k.until(e => e.ev === 'result');
+  assert.deepStrictEqual(decisions(r), ['accept']);
 });
 
 function guarded(hook) {

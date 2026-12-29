@@ -439,6 +439,8 @@ async function onCommandApproval(m) {
   const command = m.params.command && m.params.kind !== 'writeStdin' ? unwrap(m.params.command) : 'input for a running command';
   const rule = commandRule(m.params.commandActions || []);
   if (rule === 'decline' || m.params.turnId === run.stoppedTurn) return decide(m.id, 'decline');
+  const network = m.params.networkApprovalContext;
+  if (network && !m.params.command) return ask(m, { kind: 'permission', tool: 'Network', what: `Connect to ${network.host}`, ...(m.params.reason ? { reason: m.params.reason } : {}), input: { host: network.host, protocol: network.protocol } });
   const child = run.child;
   run.checking.add(m.id);
   const verdict = await guardVerdict(m.params, command).catch(e => ({ decision: 'ask', reason: e.message }));
@@ -452,7 +454,7 @@ function onFileApproval(m) {
   if (m.params.turnId === run.stoppedTurn) return decide(m.id, 'decline');
   if (MODE.file !== 'ask') return write({ id: m.id, result: { decision: MODE.file === 'accept' ? 'accept' : 'decline' } });
   const item = run.files.get(m.params.itemId);
-  const changes = item ? item.changes.map(({ path, diff }) => ({ path, diff })) : [];
+  const changes = item ? item.changes.map(({ path, kind, diff }) => ({ path, kind, diff })) : [];
   const input = { file_path: changes[0] ? changes[0].path : '', ...(changes.length ? { changes } : {}) };
   ask(m, { kind: 'permission', tool: 'Edit', what: describeTool('Edit', input), input });
 }

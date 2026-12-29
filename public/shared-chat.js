@@ -92,6 +92,20 @@ const SHARED_CHAT = (() => {
 
   const textIn = (input, key) => typeof input[key] === 'string' ? input[key] : '';
   const NOT_SHOWN = '[the change is not shown]';
+  const changeShown = c => !!c && textIn(c, 'path') !== '' && typeof c.diff === 'string' && (c.diff !== '' || ['add', 'delete'].includes(c.kind?.type) || !!c.kind?.move_path);
+  function changeText(c) {
+    const path = c?.path ?? '?', kind = c?.kind?.type, to = c?.kind?.move_path;
+    const what = kind === 'add' ? `Create ${c.diff === '' ? 'the empty file ' : ''}${path}` : kind === 'delete' ? `Delete ${path}` : to ? `Move ${path} to ${to}` : `Edit ${path}`;
+    const body = changeShown(c) ? c.diff : NOT_SHOWN;
+    return body ? `${what}\n${body}` : what;
+  }
+  const networkText = input => textIn(input, 'host') && `Connect to ${input.host}${textIn(input, 'protocol') && ` over ${input.protocol}`}`;
+  function wantOf(tool, input) {
+    if (tool === 'Network') return 'use the network';
+    const kinds = tool === 'Edit' && Array.isArray(input?.changes) ? input.changes.map(c => c?.kind?.type) : [];
+    const verb = { add: 'create', delete: 'delete' }[kinds[0]];
+    return verb && kinds.every(k => k === kinds[0]) ? `${verb} ${kinds.length === 1 ? 'a file' : kinds.length + ' files'}` : `use ${tool}`;
+  }
   function wholeInput(tool, input) {
     const file = textIn(input, 'file_path') || textIn(input, 'notebook_path');
     switch (tool) {
@@ -102,12 +116,13 @@ const SHARED_CHAT = (() => {
       case 'Read': return file && `Read ${file}`;
       case 'Write': return file && `Write ${file}\n${typeof input.content === 'string' ? input.content : NOT_SHOWN}`;
       case 'Edit': {
-        if (Array.isArray(input.changes)) return input.changes.map(c => `Edit ${c?.path ?? '?'}\n${c?.diff ?? NOT_SHOWN}`).join('\n\n');
+        if (Array.isArray(input.changes)) return input.changes.map(changeText).join('\n\n');
         const what = typeof input.new_string === 'string' ? `replace:\n${textIn(input, 'old_string')}\nwith:\n${input.new_string}` : NOT_SHOWN;
         return file && `Edit ${file}${input.replace_all ? ' (every match)' : ''}\n${what}`;
       }
       case 'WebFetch': return textIn(input, 'url');
       case 'WebSearch': return textIn(input, 'query');
+      case 'Network': return networkText(input);
       default: return '';
     }
   }
@@ -125,13 +140,13 @@ const SHARED_CHAT = (() => {
       case 'Bash': case 'PowerShell': return filled('command') && input.command !== UNREAD_COMMAND;
       case 'Write': return filled('file_path') && has('content');
       case 'Edit':
-        if (Array.isArray(input.changes)) return input.changes.length > 0 && input.changes.every(c => c && textIn(c, 'path') && textIn(c, 'diff'));
+        if (Array.isArray(input.changes)) return input.changes.length > 0 && input.changes.every(changeShown);
         return filled('file_path') && has('old_string') && has('new_string');
-      case 'ExitPlanMode': return filled('plan');
+      case 'Network': return filled('host');
       default: return true;
     }
   }
 
-  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole };
+  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;

@@ -409,7 +409,35 @@ test("a card whose input does not show the whole request says so and can only be
   }
   const shown = [["Edit", { file_path: "/a", changes: [{ path: "/a", diff: "+1" }] }], ["Edit", { file_path: "/a", old_string: "x", new_string: "" }], ["Write", { file_path: "/a", content: "" }], ["Mystery", {}]];
   for (const [tool, input] of shown) assert.deepStrictEqual(off(boot().askCard("claude-x", { ...perm("a", 10), tool, input }, () => {})), [], JSON.stringify([tool, input]));
-  assert.deepStrictEqual(off(boot().askCard("claude-x", { ...plan, input: {} }, () => {})), ["Approve and start"]);
+  assert.deepStrictEqual(off(boot().askCard("claude-x", { ...perm("a", 10), tool: "Network", input: {} }, () => {})), ["Allow"]);
+});
+
+test("a plan request without plan text says so, or names the file, and can be approved", () => {
+  for (const [input, said] of [[{}, /Claude did not write a plan\. It starts without one/], [{ planFilePath: "/p/plan.md" }, /The plan is in \/p\/plan\.md/]]) {
+    const card = boot().askCard("claude-x", { ...plan, input }, () => {});
+    assert.match(textOf(card), said);
+    assert.deepStrictEqual(off(card), []);
+  }
+});
+
+test("a card says in words what happens to a file and where a network request goes, and lets it be allowed", () => {
+  const change = (kind, diff, path = "/a") => ({ path, kind, diff });
+  const edit = (...changes) => ["Edit", { file_path: "/a", changes }];
+  for (const [[tool, input], head, body] of [
+    [edit(change({ type: "add" }, "")), "Codex wants to create a file", "Create the empty file /a"],
+    [edit(change({ type: "add" }, "x")), "Codex wants to create a file", "Create /a\nx"],
+    [edit(change({ type: "delete" }, "")), "Codex wants to delete a file", "Delete /a"],
+    [edit(change({ type: "delete" }, "x"), change({ type: "delete" }, "y", "/b")), "Codex wants to delete 2 files", "Delete /a\nx\n\nDelete /b\ny"],
+    [edit(change({ type: "update", move_path: "/b" }, "")), "Codex wants to use Edit", "Move /a to /b"],
+    [edit(change({ type: "update" }, "+1"), change({ type: "delete" }, "y", "/b")), "Codex wants to use Edit", "Edit /a\n+1\n\nDelete /b\ny"],
+    [["Network", { host: "example.com:8443", protocol: "https" }], "Codex wants to use the network", "Connect to example.com:8443 over https"],
+  ]) {
+    const card = boot({ cl: { mode: "chat", account: "codex" } }).askCard("claude-x", { ...perm("a", 10), tool, input }, () => {});
+    assert.ok(textOf(card).includes(head), textOf(card));
+    assert.strictEqual(textOf(findAll(card, n => n.attrs.class === "cmenu-q mono askcmd")), body);
+    assert.deepStrictEqual(off(card), []);
+  }
+  assert.deepStrictEqual(off(boot().askCard("claude-x", { ...perm("a", 10), tool: "Edit", input: edit(change({ type: "update" }, ""))[1] }, () => {})), ["Allow"]);
 });
 
 test("a card that is still loading changes when the input turns out not to show the request", () => {
