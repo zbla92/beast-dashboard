@@ -575,6 +575,24 @@ test('fake runner: a continue with the same message id reaches the runner once, 
   assert.strictEqual(calls.length, 2);
 });
 
+test('fake runner: a continue whose answer was lost keeps its message id: sent again with it, or not at all when the transcript has it', async () => {
+  const h = fakeHeadless();
+  const runs = createRuns({ store, headless: h, tmuxHas: async name => h.up.has(name) });
+  const p = fresh(), r = await runs.ask(p.name, { text: 'go' });
+  h.emit(r.tmux, { ev: 'result', subtype: 'success', text: 'one', isError: false });
+  const ids = [];
+  h.send = async (name, text, max, deadline, steer, msgId) => { ids.push(msgId); return { ok: false, error: 'runner did not answer' }; };
+  const send = () => runs.send(r.runId, { text: 'two', wait: false, msgId: 'one' });
+  await assert.rejects(send(), status(500));
+  await assert.rejects(send(), status(500));
+  assert.deepStrictEqual([ids, store.getRun(r.runId).turns], [['one', 'one'], 2]);
+  const said = (type, text) => JSON.stringify({ type, message: { role: type, id: text, content: [{ type: 'text', text }] } }) + '\n';
+  fs.writeFileSync(store.getRun(r.runId).transcriptPath, said('user', 'go') + said('assistant', 'one') + said('user', 'two') + said('assistant', 'second answer'));
+  h.up.delete(r.tmux);
+  const done = await send();
+  assert.deepStrictEqual([done.state, done.text, done.error, ids.length], ['done', 'second answer', null, 2]);
+});
+
 test('fake runner: a send the runner took but did not answer is not sent again; a live company thread blocks archive', async () => {
   const h = fakeHeadless();
   const runs = createRuns({ store, headless: h, tmuxHas: async name => h.up.has(name) });

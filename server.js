@@ -508,6 +508,7 @@ async function tickBody() {
 }
 // Port health for every chip the UI shows (dev servers, external processes, running containers on the host).
 async function dropAbandonedSides() {
+  if (TEST) return;
   for (const name of side.abandoned(claude.all())) { await actions.stop(name); claude.forget(name); }
 }
 async function probeHealth() {
@@ -1622,7 +1623,7 @@ async function api(req, res, url, device) {
       const t = schedule.take(String(b.id || '')); if (!t.ok) return json(res, t.status, { error: t.error });
       const j = t.job; const rest = j.prompts.slice(j.idx), text = rest.join('\n\n');
       const r = await sessionSend(j.session, text, undefined, schedule.sendId(j));
-      if (!r.ok && !r.refused) schedule.add(j.session, j.at, [text], { whenFree: j.whenFree, msgId: schedule.sendId(j), again: true });
+      if (!r.ok && !r.refused) schedule.putBack(j, t.at, msgid.MAYBE_TAKEN.includes(r.error) && text);
       pushState(true); return json(res, r.ok ? 200 : r.status || 500, r);
     }
     case 'schedule-remove': { const r = schedule.remove(String(b.id || '')); pushState(true); return json(res, r.ok ? 200 : 409, r); }

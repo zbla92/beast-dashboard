@@ -31,8 +31,8 @@ test('the runner keeps the last 500 ids and forgets one that was dropped', () =>
   assert.strictEqual(taken.of(undefined), undefined);
 });
 
-test('a repeat waits for the first send, a taken one stays known, a refused one does not', async () => {
-  const once = createOnce({ unclearMs: 40 }), calls = [];
+test('a repeat waits for the first send, a taken one is known for a short while, a refused one is not', async () => {
+  const once = createOnce({ repeatMs: 40 }), calls = [];
   const send = (key, reply, keeps = true) => once(key, () => { calls.push(key); return sleep(10).then(() => reply); }, () => keeps);
   const ok = { ok: true, id: 'm-1' };
   assert.deepStrictEqual(await Promise.all([send('a', ok), send('a', ok)]), [ok, ok]);
@@ -45,7 +45,9 @@ test('a repeat waits for the first send, a taken one stays known, a refused one 
   await send('d', ok);
   assert.deepStrictEqual(calls, ['a', 'b', 'b', 'c', 'c', 'd']);
   await sleep(60);
-  assert.deepStrictEqual(await send('d', ok), ok);
+  await send('a', ok);
+  await send('d', ok);
+  assert.deepStrictEqual(calls.slice(6), ['a', 'd']);
 });
 
 test('the queue takes one id once: while it waits, after it went out and after it was sent now', async t => {
@@ -67,6 +69,20 @@ test('the queue takes one id once: while it waits, after it went out and after i
   assert.notStrictEqual(add('same', 'q3').job, add('same', 'q4').job);
   assert.strictEqual(add('three', 'a b').error, 'bad message id');
   assert.strictEqual(schedule.add('claude-b', Date.now(), ['one'], { msgId: 'q1' }).job.session, 'claude-b');
+});
+
+test('a queued message that could not be sent now is back in its place, and an unclear one keeps the id it was sent with', t => {
+  schedule.useFile(path.join(temp(t, 'bd-msgid-'), 'schedule.json'));
+  const add = (msgId, ...prompts) => schedule.add('claude-a', Date.now() + 60000, prompts, { whenFree: true, msgId }).job;
+  const long = 'i'.repeat(80), [first, job, last] = [add('q1', 'one'), add(long, 'a', 'b', 'c'), add('q3', 'three')];
+  job.idx = 1;
+  const id = schedule.sendId(job), taken = createTaken();
+  taken.add(id, 'm-1');
+  assert.strictEqual(taken.of(id), 'm-1');
+  schedule.putBack(job, schedule.take(job.id).at);
+  assert.deepStrictEqual([schedule.all(), job.prompts], [[first, job, last], ['a', 'b', 'c']]);
+  schedule.putBack(job, schedule.take(job.id).at, 'b\n\nc');
+  assert.deepStrictEqual([schedule.all(), job.prompts, schedule.sendId(job)], [[first, job, last], ['a', 'b\n\nc'], id]);
 });
 
 test('a queued message with a compact before it has an id for each prompt, and a failed one can be queued again', async t => {
@@ -105,14 +121,14 @@ test('the server passes a repeat on to the runner that knows it, and remembers i
   const write = (name, value) => fs.writeFileSync(path.join(app, 'state', name), JSON.stringify(value));
   const record = (tmux, n) => ({ tmux, account: 'personal', sessionId: uuid(n), cwd: shop, transcriptPath: null, state: 'idle', since: Date.now(), firstSeen: Date.now(), mode: 'chat', specialist: null });
   write('settings.json', { port, autoExpose: false, devRoot: path.join(home, 'dev') });
-  write('claude-sessions.json', { 'claude-new': record('claude-new', 1), 'claude-old': record('claude-old', 2) });
+  write('claude-sessions.json', { 'claude-new': record('claude-new', 1), 'claude-old': record('claude-old', 2), 'claude-side': { ...record('claude-side', 3), side: 'claude-gone' } });
 
   const env = { ...process.env, HOME: home, PATH: path.join(tmp, 'bin') + ':' + process.env.PATH, TMUX_TMPDIR: run, XDG_RUNTIME_DIR: run, BD_TEST: '1', BD_PROBE: 'node', BD_FAKE_CLAUDE: FAKE, BEAST_PLANS_DIR: path.join(tmp, 'plans'), BD_SPECIALISTS_DIR: path.join(tmp, 'bots'), BD_SKILLS_HOME: home, BD_PROVIDERS_FILE: path.join(tmp, 'providers.json') };
   for (const k of ['TMUX', 'TMUX_PANE', 'CLAUDE_CONFIG_DIR', 'BD_CODEX']) delete env[k];
   for (const name of ['tailscale', 'docker', 'gh', 'systemctl', 'loginctl']) fs.writeFileSync(path.join(tmp, 'bin', name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const realTmux = execFileSync('which', ['tmux'], { encoding: 'utf8' }).trim();
   fs.writeFileSync(path.join(tmp, 'bin', 'tmux'), `#!/bin/sh\nexec ${realTmux} -S ${tmuxSock} "$@"\n`, { mode: 0o755 });
-  for (const name of ['claude-new', 'claude-old']) tmux('-f', '/dev/null', 'new-session', '-d', '-s', name, '-c', shop, 'sleep 600');
+  for (const name of ['claude-new', 'claude-old', 'claude-side']) tmux('-f', '/dev/null', 'new-session', '-d', '-s', name, '-c', shop, 'sleep 600');
   assert.strictEqual(tmux('display-message', '-p', '#{socket_path}').trim(), tmuxSock);
 
   const took = [];
@@ -166,4 +182,10 @@ test('the server passes a repeat on to the runner that knows it, and remembers i
   assert.strictEqual((await post('schedule', { session: 'claude-old', prompts: ['queued'], whenFree: true, msgId: 'three' }))[1].job.id, job.id);
   await sleep(600);
   assert.strictEqual(took.filter(x => x === 'queued').length, 1);
+
+  const halves = ['x'.repeat(60000), 'y'.repeat(60000)];
+  const [, { job: big }] = await post('schedule', { session: 'claude-old', prompts: halves, at: Date.now() + 3600e3 });
+  assert.match((await post('schedule-now', { id: big.id }))[1].error, /too long/);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(app, 'state', 'schedule.json'), 'utf8')).find(j => j.id === big.id)?.prompts, halves);
+  assert.match(tmux('list-sessions', '-F', '#{session_name}'), /^claude-side$/m);
 });

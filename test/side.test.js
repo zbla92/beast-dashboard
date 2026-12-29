@@ -1,4 +1,5 @@
 const test = require('node:test');
+const vm = require('node:vm');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -10,6 +11,21 @@ process.env.BD_MIRROR = tmp;
 process.env.XDG_RUNTIME_DIR = tmp;
 process.env.HOME = tmp;
 fs.writeFileSync(path.join(tmp, 'claude-sessions.json'), '{}');
+
+test('a side question that failed keeps its message id for a short while only', async () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'f-side.js'), 'utf8');
+  const clock = { now: 1000 }, sent = [];
+  let n = 0;
+  const ctx = vm.createContext({ Date: { now: () => clock.now }, ST: { parent: 'claude-a' }, FEAT: { outbox: { newId: () => 'id' + ++n } }, sideOf: () => ({ name: 'claude-a-side' }), paint() {}, toast() {}, api: async (route, body) => { sent.push(body.msgId); throw new Error('no answer'); } });
+  vm.runInContext(/  const UNSENT = .*/.exec(src)[0] + src.slice(src.indexOf('  async function ask('), src.indexOf('  async function discard(')), ctx);
+  await ctx.ask('why?');
+  clock.now += 60000;
+  await ctx.ask('why?');
+  await ctx.ask('how?');
+  clock.now += 600000;
+  await ctx.ask('how?');
+  assert.deepStrictEqual(sent, ['id1', 'id1', 'id2', 'id3']);
+});
 
 const claude = require('../lib/claude');
 const history = require('../lib/history');

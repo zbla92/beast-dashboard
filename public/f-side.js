@@ -11,7 +11,7 @@ FEAT.side = (() => {
   const SHOWN = readShown();
   const ST = { parent: null, name: null, es: null, turns: [], pending: [], card: null, text: '', busy: false, asked: '', queued: '', confirm: false, put: new Set(), sig: '', view: null, composer: null, pop: null, seq: 0 };
 
-  const UNSENT = {};
+  const UNSENT = {}, SAME_MS = 120000;
 
   const isPhone = () => matchMedia('(max-width: 900px)').matches;
   const sideOf = parent => ((S.runtime && S.runtime.sides) || {})[parent] || null;
@@ -52,7 +52,7 @@ FEAT.side = (() => {
   }
 
   async function ask(text) {
-    const parent = ST.parent, id = UNSENT[parent]?.text === text ? UNSENT[parent].id : FEAT.outbox.newId();
+    const parent = ST.parent, last = UNSENT[parent], id = last?.text === text && Date.now() - last.at < SAME_MS ? last.id : FEAT.outbox.newId();
     delete UNSENT[parent];
     ST.asked = text;
     paint();
@@ -63,7 +63,7 @@ FEAT.side = (() => {
   }
 
   function giveBack(parent, text, id, e) {
-    UNSENT[parent] = { text, id };
+    UNSENT[parent] = { text, id, at: Date.now() };
     toast(e.message, 'err');
     if (ST.parent !== parent) return;
     ST.asked = ''; ST.queued = '';
