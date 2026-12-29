@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Going through pictures no longer flashes.** Next and Previous used to close the whole window and open a new one. The
+  window now stays, the old picture dims while the next one loads, and the new one slides in.
 - **A chat stays at the bottom while Claude writes.** Brushing the trackpad moved the chat by a pixel or two and quietly
   stopped it from following the reply, so new text ran off below the screen. A move that small no longer counts; a real
   scroll up still stops it, and scrolling back to the end picks it up again. In Safari the bounce at the end of the chat

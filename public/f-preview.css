@@ -15,9 +15,14 @@
 .fpv-title b, .fpv-title span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fpv-title span { font-size: var(--fs-xs); }
 .fpv .sh .btn.hidden { display: none; }
-.fpv-body { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
+.fpv-body { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
 .fpv-body > .fmedia.pdf { height: 100%; }
 .fpv-note { padding: 20px; }
+.fpv-stage > * { grid-area: 1 / 1; transition: opacity .25s var(--ease); }
+.fpv-stage > .out { pointer-events: none; }
+.fpv-body.wait > .fpv-stage > * { opacity: .35; transition-delay: .15s; }
+.fpv-body.wait::after { content: ''; position: absolute; inset: 0; width: 34px; height: 34px; margin: auto; border: 3px solid var(--line2); border-top-color: var(--accent); border-radius: 50%; pointer-events: none; animation: fpv-wait .2s var(--ease) .2s backwards, cv-turn .8s linear infinite; }
+@keyframes fpv-wait { from { opacity: 0; } }
 .fpv-md { flex: 1; min-height: 0; padding: 16px 20px; overflow: auto; }
 .fpv-text { flex: 1; min-height: 0; overflow: auto; }
 .fpv-close { display: none; }

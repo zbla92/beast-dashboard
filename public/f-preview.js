@@ -26,9 +26,33 @@ FEAT.preview = (() => {
   const isMarkdown = name => /\.(md|markdown)$/i.test(name);
   const isHtml = name => /\.html?$/i.test(name);
 
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const EASE = 'cubic-bezier(.22,1,.36,1)';
+  function slide(el, frames, duration, fill = 'none') {
+    return el.animate(calm.matches ? frames.map(({ opacity }) => ({ opacity })) : frames, { duration, easing: EASE, fill }).finished.catch(() => {});
+  }
+
+  async function showPicture(body, url, name, step) {
+    const request = current.request;
+    if (!body.querySelector('.fpv-stage')) body.replaceChildren(h('div', { class: 'fmedia fpv-stage' }));
+    const stage = body.firstElementChild, img = h('img', { alt: name });
+    body.classList.add('wait');
+    const loaded = await new Promise(done => { img.onload = () => done(true); img.onerror = () => done(false); img.src = url; });
+    if (loaded) await img.decode().catch(() => {});
+    if (request !== current.request || !body.isConnected) return;
+    body.classList.remove('wait');
+    for (const old of stage.querySelectorAll(':scope > :not(.out)')) {
+      old.classList.add('out');
+      slide(old, [{ opacity: getComputedStyle(old).opacity, transform: 'none' }, { opacity: 0, transform: `translateX(${-24 * step}px)` }], 180, 'forwards').then(() => old.remove());
+    }
+    const next = loaded ? img : h('div', { class: 'dim fpv-note' }, 'could not load this picture');
+    stage.append(next);
+    slide(next, [{ opacity: 0, transform: step ? `translateX(${32 * step}px)` : 'scale(.97)' }, { opacity: 1, transform: 'none' }], 320);
+  }
+
   async function fillBody(body, where, line, showCopy) {
     const url = rawUrl(where, true), media = mediaOf(where.name);
-    if (media === 'img') { body.replaceChildren(h('div', { class: 'fmedia' }, h('img', { src: url, alt: where.name }))); return; }
+    if (media === 'img') { await showPicture(body, url, where.name, 0); return; }
     if (media === 'pdf') { body.replaceChildren(keysStayOnPage(h('iframe', { class: 'fmedia pdf', src: url, title: where.name }))); return; }
     if (media === 'video') { body.replaceChildren(h('div', { class: 'fmedia' }, h('video', { src: url, controls: true }))); return; }
     if (isHtml(where.name)) { body.replaceChildren(sandboxedFrame(url, where.name)); return; }
@@ -42,7 +66,7 @@ FEAT.preview = (() => {
     body.querySelector('.hit')?.scrollIntoView({ block: 'center' });
   }
 
-  const current = { request: 0, close: null };
+  const current = { request: 0, close: null, show: null, settle: null };
 
   async function drawOn(where) {
     const blob = await FEAT.draw.edit(rawUrl(where, true));
@@ -59,19 +83,21 @@ FEAT.preview = (() => {
 
   async function open(abs, line, gallery = [], step = 0) {
     const request = ++current.request;
-    const where = await api('locate-file?p=' + encodeURIComponent(abs)).catch(e => ({ error: e.message }));
+    let where = await api('locate-file?p=' + encodeURIComponent(abs)).catch(e => ({ error: e.message }));
     if (request !== current.request) return;
     if (where.error) {
       if (step && gallery.length > 1) open(beside(gallery, abs, step), 0, gallery.filter(p => p !== abs), step);
-      else toast(where.error, 'err');
+      else { current.settle?.(); toast(where.error, 'err'); }
       return;
     }
+    if (step && current.show) { current.show(where, abs, step); return; }
     current.close?.();
     const m = $('#modal'); m.classList.remove('hidden');
-    const stopListening = () => { document.removeEventListener('keydown', onKey, true); current.close = null; };
-    const close = () => { stopListening(); m.replaceChildren(); m.classList.add('hidden'); };
+    const stopListening = () => { document.removeEventListener('keydown', onKey, true); current.close = current.show = current.settle = null; };
+    const close = () => { current.request++; stopListening(); m.replaceChildren(); m.classList.add('hidden'); };
     const canBrowse = gallery.includes(abs) && gallery.length > 1;
-    const move = by => open(beside(gallery, abs, by), 0, gallery, by);
+    let shown = abs, target = abs;
+    const move = by => { target = beside(gallery, target, by); body.classList.add('wait'); open(target, 0, gallery, by); };
     const onKey = e => {
       if (!box.isConnected || m.classList.contains('hidden')) { stopListening(); return; }
       if (document.querySelector('.drawx')) return;
@@ -88,23 +114,37 @@ FEAT.preview = (() => {
       copyBtn.classList.remove('hidden');
       copyBtn.onclick = async () => { const ok = await copyText(text); toast(ok ? 'copied' : 'copy failed', ok ? 'ok' : 'err'); };
     };
-    const drawBtn = FEAT.draw && isPicture(where.name) ? h('button', { class: 'btn sm ghost icon', title: 'draw on this image and attach it to the chat', 'aria-label': 'draw on this image', onclick: () => drawOn(where) }, ico('pencil', 15)) : null;
+    const drawBtn = FEAT.draw ? h('button', { class: 'btn sm ghost icon', title: 'draw on this image and attach it to the chat', 'aria-label': 'draw on this image', onclick: () => drawOn(where) }, ico('pencil', 15)) : null;
+    const title = h('div', { class: 'fpv-title' });
+    const tabLink = navigator.standalone ? null : h('a', { class: 'btn sm ghost icon', target: '_blank', rel: 'noopener', title: 'open in a new tab', 'aria-label': 'open in a new tab' }, gico('↗', 15));
+    const saveLink = h('a', { class: 'btn sm ghost icon', title: 'download', 'aria-label': 'download' }, ico('download', 15));
+    const describe = () => {
+      title.replaceChildren(h('b', { title: where.name }, where.name), h('span', { class: 'dim', title: shown }, shortPath(shown) + ' · ' + fmtB(where.size)));
+      if (tabLink) tabLink.href = rawUrl(where, true);
+      drawBtn?.classList.toggle('hidden', !isPicture(where.name));
+      saveLink.href = rawUrl(where, false); saveLink.download = where.name;
+    };
+    describe();
     const body = h('div', { class: 'fpv-body' });
     const box = h('div', { class: 'box dlx fpv' },
       h('div', { class: 'sh' },
         fileIcon(where.name),
-        h('div', { class: 'fpv-title' }, h('b', { title: where.name }, where.name), h('span', { class: 'dim', title: abs }, shortPath(abs) + ' · ' + fmtB(where.size))),
+        title,
         canBrowse ? h('button', { class: 'btn sm icon fpv-prev', title: 'previous image', 'aria-label': 'Previous image', onclick: () => move(-1) }, '←') : null,
         canBrowse ? h('button', { class: 'btn sm icon fpv-next', title: 'next image', 'aria-label': 'Next image', onclick: () => move(1) }, '→') : null,
         drawBtn,
         copyBtn,
-        navigator.standalone ? null : h('a', { class: 'btn sm ghost icon', href: rawUrl(where, true), target: '_blank', rel: 'noopener', title: 'open in a new tab', 'aria-label': 'open in a new tab' }, gico('↗', 15)),
-        h('a', { class: 'btn sm ghost icon', href: rawUrl(where, false), download: where.name, title: 'download', 'aria-label': 'download' }, ico('download', 15)),
+        tabLink,
+        saveLink,
         h('button', { class: 'btn sm ghost icon', title: 'close (Esc)', 'aria-label': 'close', onclick: close }, ico('x', 15))),
       body,
       h('button', { class: 'fpv-close', title: 'close', 'aria-label': 'close', onclick: close }, ico('x', 22)));
     body.onclick = e => { if (e.target.matches('div.fmedia')) close(); };
     m.replaceChildren(box); m.onclick = e => { if (e.target === m) close(); };
+    if (canBrowse) {
+      current.settle = () => { target = shown; body.classList.remove('wait'); };
+      current.show = (found, path, step) => { where = found; shown = target = path; describe(); showPicture(body, rawUrl(where, true), where.name, step); };
+    }
     await fillBody(body, where, line, showCopy);
   }
 
