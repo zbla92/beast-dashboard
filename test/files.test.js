@@ -152,3 +152,23 @@ test('paths are capped and say so', async t => {
   const r = await files.paths(root);
   assert.strictEqual(r.paths.length, 20000); assert.strictEqual(r.truncated, true); assert.strictEqual(r.git, false);
 });
+
+test('stream: an inline picture is sent again only after it changed, other files are never kept', async t => {
+  const { root } = tmp(t);
+  const pic = path.join(root, 'sub', 'shot.png');
+  write(pic, 'first');
+  await withServer((req, res) => files.stream(root, req.url.slice(1), res, true, req.headers), async url => {
+    const get = (rel, headers = {}) => fetch(url + rel, { headers, cache: 'no-store' });
+    const first = await get('sub/shot.png');
+    assert.strictEqual(first.status, 200); assert.strictEqual(await first.text(), 'first');
+    assert.strictEqual(first.headers.get('cache-control'), 'private, no-cache');
+    const etag = first.headers.get('etag');
+    const again = await get('sub/shot.png', { 'if-none-match': etag });
+    assert.strictEqual(again.status, 304); assert.strictEqual(await again.text(), '');
+    write(pic, 'second one');
+    const changed = await get('sub/shot.png', { 'if-none-match': etag });
+    assert.strictEqual(changed.status, 200); assert.strictEqual(await changed.text(), 'second one');
+    const text = await get('sub/a.txt');
+    assert.strictEqual(text.headers.get('cache-control'), 'no-store'); assert.strictEqual(text.headers.get('etag'), null); await text.text();
+  });
+});

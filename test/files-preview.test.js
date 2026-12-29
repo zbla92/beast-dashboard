@@ -48,7 +48,7 @@ async function withServer(handler, fn) {
 }
 
 test('stream answers byte ranges, which a phone needs to play a video', async () => {
-  await withServer((req, res) => files.stream(root, 'sub/digits.txt', res, true, req.headers.range), async url => {
+  await withServer((req, res) => files.stream(root, 'sub/digits.txt', res, true, req.headers), async url => {
     const part = await fetch(url, { headers: { range: 'bytes=2-4' } });
     assert.strictEqual(part.status, 206);
     assert.strictEqual(part.headers.get('content-range'), 'bytes 2-4/10');

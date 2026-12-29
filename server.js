@@ -1287,7 +1287,7 @@ async function api(req, res, url, device) {
     if (r.error) return json(res, 404, { error: r.error });
     if (url.searchParams.get('image') === '1') {
       if (!/\.(png|jpe?g|gif|webp)$/i.test(r.path)) return json(res, 400, { error: 'not an image' });
-      return files.stream(root.path, r.path, res, true, req.headers.range);
+      return files.stream(root.path, r.path, res, true, req.headers);
     }
     return json(res, 200, { id: hit.id, rel: r.path, name: path.basename(r.path), size: r.size, mtime: r.mtime });
   }
@@ -1301,7 +1301,7 @@ async function api(req, res, url, device) {
   }
   if (m === 'GET' && parts[0] === 'download' && parts[1]) { // raw file, as attachment (inline=1: shown in the browser — image / PDF preview)
     const p = await fsRoot(parts[1]); if (!p) return json(res, 404, { error: 'no project' });
-    return files.stream(p.path, url.searchParams.get('path') || '', res, url.searchParams.get('inline') === '1', req.headers.range);
+    return files.stream(p.path, url.searchParams.get('path') || '', res, url.searchParams.get('inline') === '1', req.headers);
   }
   if (m === 'GET' && parts[0] === 'zip' && parts[1]) { // several files / folders as one zip (?path=a&path=b)
     const p = await fsRoot(parts[1]); if (!p) return json(res, 404, { error: 'no project' });

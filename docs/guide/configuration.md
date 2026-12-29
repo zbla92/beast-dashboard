@@ -46,6 +46,7 @@ features that are gone (from before 4.0) stay in the file and are ignored:
 device, so the page paints at once and a new version is fetched in the background (the page reloads
 into it when idle, as before). If one device looks broken: ⚙ Settings → **Cached app on this device →
 Clear**, or open `/?reset-cache`. Plain HTTP has no service worker and loads from the server as always.
+Pictures stay in the browser's own cache, which checks each one with the server before showing it.
 
 Nightly and before an update, `state/` is tarred into `state-backups/` (also gitignored) — download the latest from Settings.
 The Apple push key (`apns.env`) and the devices registered for push (`push-ios.json`, `push.json`) are left out: keep the
