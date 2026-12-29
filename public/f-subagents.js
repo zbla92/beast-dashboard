@@ -80,6 +80,13 @@
     m.replaceChildren(box); m.onclick = onOut;
     let list = (DATA.get(name)?.j?.agents) || null; let detail = null; let want = agentId || null;
 
+    const statusLine = a => a.status ? h('div', { class: 'sa-status sa-s-' + a.status.state }, h('i'), h('span', null, a.status.text)) : null;
+    const filesText = f => f.slice(0, 4).join(', ') + (f.length > 4 ? ' and ' + (f.length - 4) + ' more' : '');
+    const groupRow = g => g.k === 'text' ? h('div', { class: 'sa-step sa-st-text ttext', html: mdLite(g.text) }) : h('div', { class: 'sa-step sa-act' },
+      h('div', null, h('b', null, g.label), g.count > 1 ? h('span', { class: 'dim' }, ' · ' + g.count + ' times') : null, g.open ? h('span', { class: 'sa-live' }, ' now') : g.failed ? h('span', { class: 'sa-bad' }, ' · the last one failed') : null),
+      g.files.length ? h('div', { class: 'dim' }, filesText(g.files)) : null,
+      g.notes.slice(-3).map(n => h('div', { class: 'dim' }, n)));
+
     function drawList() {
       const ag = list || [];
       title.replaceChildren(...gl('◇ Subagents' + (ag.length ? ' · ' + ag.length : '')));
@@ -89,29 +96,33 @@
       const rows = ag.slice().reverse().map(a => h('button', { class: 'sa-row' + (a.running ? ' sa-run' : ''), onclick: () => { st.agent = a; detail = null; draw(); } },
         h('div', { class: 'sa-r1' }, h('span', { class: 'sa-type' }, a.type), modelBadge(a), a.running ? h('span', { class: 'sa-live' }, 'running') : null, a.background ? h('span', { class: 'sa-bg dim' }, 'bg') : null, h('span', { class: 'sa-sp' }), h('span', { class: 'mono sa-cost' }, money(a.cost))),
         h('div', { class: 'sa-desc' }, a.description || '(no description)'),
+        a.status && a.status.state !== 'done' ? statusLine(a) : null,
         h('div', { class: 'sa-r3 dim mono' }, agentDur(a), ' · ', a.tools + ' tool' + (a.tools === 1 ? '' : 's'), ' · ', tok(a.tokens.out) + ' out', ' · ', ago(a.startedAt) + ' ago'),
         a.flag ? h('div', { class: 'sa-flag' }, gl('⚠ ' + a.flag, 12)) : null));
       body.replaceChildren(h('div', { class: 'sa-sum dim mono' }, ag.filter(a => a.running).length + ' running · ' + money(total) + ' API-equivalent'), ...rows);
     }
     function drawDetail() {
       const a = st.agent; title.replaceChildren(...gl('◇ ' + a.type));
-      const head = h('div', { class: 'sa-dh' }, modelBadge(a), a.running ? h('span', { class: 'sa-live' }, 'running') : null, h('span', { class: 'mono dim' }, agentDur(a) + ' · ' + money(a.cost) + ' · ' + a.tools + ' tools'), h('div', { class: 'sa-desc', style: 'flex-basis:100%' }, a.description || ''), a.flag ? h('div', { class: 'sa-flag', style: 'flex-basis:100%' }, gl('⚠ ' + a.flag, 12)) : null);
+      const head = h('div', { class: 'sa-dh' }, h('div', { class: 'sa-desc sa-task' }, a.description || ''), statusLine(a), modelBadge(a), h('span', { class: 'mono dim' }, agentDur(a) + ' · ' + money(a.cost) + ' · ' + a.tools + ' steps'), a.flag ? h('div', { class: 'sa-flag', style: 'flex-basis:100%' }, gl('⚠ ' + a.flag, 12)) : null);
       if (!detail) return body.replaceChildren(head, h('div', { class: 'sa-empty dim' }, 'Loading…'));
       if (detail.error) return body.replaceChildren(head, h('div', { class: 'sa-empty dim' }, detail.error));
-      const steps = detail.steps.map(s => s.k === 'text' ? h('div', { class: 'sa-step sa-st-text ttext', html: mdLite(s.text) }) : h('div', { class: 'sa-step sa-st-tool mono' }, h('b', null, s.name), ' ', s.summary));
-      const open = body.querySelector('.sa-prompt')?.open;
-      body.replaceChildren(head,
-        h('details', { class: 'sa-prompt', open: open || null }, h('summary', null, 'prompt'), h('pre', { class: 'sa-pre' }, detail.prompt || '')),
-        h('div', { class: 'sa-h' }, 'steps' + (detail.steps.length >= 60 ? ' (last 60)' : '')),
-        h('div', { class: 'sa-steps' }, ...steps),
-        detail.result ? h('div', { class: 'sa-h' }, 'result') : null,
-        detail.result ? h('div', { class: 'sa-result ttext', html: mdLite(detail.result) }) : null);
+      const cmds = detail.steps.filter(s => s.k === 'tool').map(s => h('div', { class: 'sa-step sa-st-tool mono' }, h('b', null, s.name), ' ', s.summary));
+      const done = a.done && detail.result;
+      const groups = done && detail.groups.at(-1)?.k === 'text' ? detail.groups.slice(0, -1) : detail.groups;
+      const fold = (cls, label, ...kids) => h('details', { class: 'sa-prompt ' + cls, open: body.querySelector('.' + cls)?.open || null }, h('summary', null, label), ...kids);
+      body.replaceChildren(...[head,
+        done ? h('div', { class: 'sa-h' }, 'Result') : null,
+        done ? h('div', { class: 'sa-result ttext', html: mdLite(detail.result) }) : null,
+        groups.length ? h('div', { class: 'sa-h' }, 'What it did, newest first') : null,
+        h('div', { class: 'sa-steps' }, ...groups.slice().reverse().map(groupRow)),
+        fold('sa-f-task', 'The task it was given', h('pre', { class: 'sa-pre' }, detail.prompt || '')),
+        cmds.length ? fold('sa-f-cmds', 'Commands', h('div', { class: 'sa-steps' }, ...cmds)) : null].filter(Boolean));
     }
     function draw() {
       back.style.display = st.agent ? '' : 'none';
-      const sc = body.scrollTop; const bottom = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
+      const sc = body.scrollTop;
       if (st.agent) drawDetail(); else drawList();
-      body.scrollTop = st.agent && bottom && detail ? body.scrollHeight : sc;
+      body.scrollTop = sc;
     }
     async function refresh() {
       if (!owns()) return cleanup();

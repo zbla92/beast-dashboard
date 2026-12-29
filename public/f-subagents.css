@@ -43,6 +43,17 @@ i[class*="sa-bg-"] { background: var(--sa-c); display: block; }
 .sa-st-tool { font-size: var(--fs-xs); color: var(--muted); padding: 3px 8px; background: var(--fill); border-radius: var(--r-sm); overflow-wrap: anywhere; }
 .sa-st-tool b { color: var(--text); font-weight: 600; }
 .sa-st-text { padding: 4px 0 4px 10px; border-left: 2px solid var(--border2); }
+.sa-act { font-size: var(--fs-md); padding: 5px 0; }
+.sa-act .dim { font-size: var(--fs-sm); }
+.sa-act b { font-weight: 600; }
+.sa-bad { font-size: var(--fs-sm); color: var(--amber); }
+.sa-task { flex-basis: 100%; font-weight: 600; font-size: var(--fs-lg); }
+.sa-status { --sa-c: var(--cyan); flex-basis: 100%; display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-md); color: var(--sa-c); overflow-wrap: anywhere; }
+.sa-status > i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--sa-c); }
+.sa-status > span { min-width: 0; }
+.sa-s-slow { --sa-c: var(--amber); }
+.sa-s-stuck { --sa-c: var(--red); }
+.sa-s-done { --sa-c: var(--green); }
 .sa-result { font-size: var(--fs-md); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r); padding: 10px 12px; }
 
 /* home tile */

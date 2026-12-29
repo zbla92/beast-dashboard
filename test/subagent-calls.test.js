@@ -46,6 +46,19 @@ test('callsOf lists the runs of one agent type over all chats, newest first, wit
   assert.deepStrictEqual(subagents.callsOf('nobody'), []);
 });
 
+test('the list says a silent agent is stuck and the detail folds its commands into what it did', () => {
+  const at = now - 30 * 60e3, dir = path.join(proj, 'sess-3', 'subagents'), fp = path.join(dir, 'agent-eee.jsonl');
+  const use = (id, command) => ({ type: 'assistant', timestamp: new Date(at).toISOString(), message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }] } });
+  const result = id => ({ type: 'user', timestamp: new Date(at).toISOString(), message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(fp, [use('t1', 'cat a.js'), result('t1'), use('t2', 'npm test')].map(l => JSON.stringify(l)).join('\n') + '\n');
+  fs.utimesSync(fp, at / 1000, at / 1000);
+  const [a] = subagents.forSession(path.join(proj, 'sess-3.jsonl')).agents;
+  assert.deepStrictEqual(a.status, { state: 'stuck', text: 'No sign of life for 30 min. It is stuck or was stopped. Last seen running the tests' });
+  const d = subagents.agentDetail(path.join(proj, 'sess-3.jsonl'), 'eee');
+  assert.deepStrictEqual(d.groups.map(g => [g.label, g.files, g.open]), [['Read files', ['a.js'], false], ['Running the tests', [], true]]);
+});
+
 test('callDetail gives the question and the answer, only for a run of that agent type', async () => {
   const d = subagents.callDetail('db-guide', 'aaa');
   assert.strictEqual(d.prompt, 'Count the rows');
