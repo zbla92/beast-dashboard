@@ -115,7 +115,7 @@ test('a table too large for a canvas says so', async () => {
 });
 
 test('a rendered table gets one copy button beside it, outside the scrolling table', () => {
-  const md = { S: {}, ico: () => ({ outerHTML: '<i></i>' }), esc: s => s };
+  const md = { SHARED_CHAT: require('../public/shared-chat'), S: {},ico: () => ({ outerHTML: '<i></i>' }), esc: s => s };
   vm.runInNewContext(appSrc.slice(appSrc.indexOf('function chatFilePath('), appSrc.indexOf('// A past conversation from search')) + ';this.mdLite = mdLite;', md);
   const table = '<table class="mtbl"><thead><tr><th>a</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table>';
   const wrapped = `<div class="mtbl-wrap">${table}<button type="button" class="mtcopy" title="copy table" aria-label="copy table"><i></i></button></div>`;

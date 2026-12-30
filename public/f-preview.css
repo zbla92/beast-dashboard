@@ -1,8 +1,14 @@
-.ttext a.mpath { color: var(--blue); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--blue) 45%, transparent); text-underline-offset: 3px; cursor: pointer; }
-.ttext a.mpath:hover { text-decoration-color: currentColor; }
-.ttext a.mpath code { color: inherit; }
-.ttext a.mpath .fi { display: inline-block; width: 14px; min-width: 0; height: 14px; margin: 0 3px 0 0; padding: 0; background: none; vertical-align: -2px; }
-.turn.user .ttext a.mpath { color: #cfe0ff; }
+.ttext a.mlink { position: relative; padding-left: 18px; color: var(--accent); text-decoration: none; cursor: pointer; }
+.ttext a.mlink:is(:hover, :focus-visible) { text-decoration: underline dotted; text-underline-offset: 3px; }
+.ttext a.mlink code { color: inherit; }
+.ttext .lico { position: absolute; top: .12em; left: 0; display: grid; place-items: center; width: 14px; height: 14px; user-select: none; }
+.ttext .lico img { display: block; width: 14px; height: 14px; border-radius: 3px; }
+.ttext .lico .fi { min-width: 0; height: 14px; }
+.ttext .lico .fi .ico { width: 14px; height: 14px; }
+.turn.user .ttext a.mlink { color: #cfe0ff; }
+.turn.user .ttext a.mlink .fi { color: inherit; }
+.turn.user .ttext a.mlink:focus-visible { outline-color: currentColor; }
+@media (max-width: 900px) and (pointer: coarse) { .ttext a.mlink { -webkit-touch-callout: none; } }
 
 .mcode-wrap { position: relative; margin: 4px 0 8px; }
 .mcode-wrap > .mcode { margin: 0; }

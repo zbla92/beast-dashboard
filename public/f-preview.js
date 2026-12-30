@@ -10,6 +10,8 @@ FEAT.preview = (() => {
     return copyWithoutClipboardApi(text);
   };
 
+  const copy = async text => { const ok = await copyText(text); toast(ok ? 'copied' : 'copy failed', ok ? 'ok' : 'err'); };
+
   async function copyBlock(btn) {
     const ok = await copyText(btn.parentElement.querySelector('pre').textContent);
     if (!ok) { toast('copy failed', 'err'); return; }
@@ -112,7 +114,7 @@ FEAT.preview = (() => {
     const copyBtn = h('button', { class: 'btn sm ghost icon hidden', title: 'copy the whole file', 'aria-label': 'copy the whole file' }, ico('copy', 15));
     const showCopy = text => {
       copyBtn.classList.remove('hidden');
-      copyBtn.onclick = async () => { const ok = await copyText(text); toast(ok ? 'copied' : 'copy failed', ok ? 'ok' : 'err'); };
+      copyBtn.onclick = () => copy(text);
     };
     const drawBtn = FEAT.draw ? h('button', { class: 'btn sm ghost icon', title: 'draw on this image and attach it to the chat', 'aria-label': 'draw on this image', onclick: () => drawOn(where) }, ico('pencil', 15)) : null;
     const title = h('div', { class: 'fpv-title' });
@@ -148,14 +150,48 @@ FEAT.preview = (() => {
     await fillBody(body, where, line, showCopy);
   }
 
+  const openPath = (path, line, gallery) => {
+    if (!mediaOf(path) && !isHtml(path) && FEAT.peek.open(path, line)) return;
+    open(path, line, gallery);
+  };
+
+  function openLink(href) {
+    const { path, line } = SHARED_CHAT.fileOf(href), abs = chatFilePath(path);
+    if (abs) openPath(abs, line || 0);
+    else toast('not in a project, Downloads or uploads', 'err');
+  }
+
+  async function download(path) {
+    const where = await api('locate-file?p=' + encodeURIComponent(path)).catch(e => ({ error: e.message }));
+    if (where.error) { toast(where.error, 'err'); return; }
+    h('a', { href: rawUrl(where, false), download: where.name }).click();
+  }
+
+  function linkMenu(link, at) {
+    const { path } = link.dataset, line = +link.dataset.line || 0;
+    openMenu({ type: 'contextmenu', clientX: at.clientX, clientY: at.clientY }, path ? [
+      { label: 'Open', icon: 'ext', onclick: () => openPath(path, line) },
+      { label: 'Copy path', icon: 'copy', onclick: () => copy(path) },
+      { label: 'Copy link', icon: 'link', onclick: () => copy(location.origin + SHARED_CHAT.fileAddress(path, line)) },
+      { label: 'Download', icon: 'download', onclick: () => download(path) },
+    ] : [
+      { label: 'Open', icon: 'ext', onclick: () => link.click() },
+      { label: 'Copy link', icon: 'link', onclick: () => copy(link.getAttribute('href')) },
+    ]);
+  }
+
   document.addEventListener('click', ev => {
     const hit = ev.target.closest?.('.mcopy, .mpath'); if (!hit) return;
     ev.preventDefault(); ev.stopPropagation();
     if (hit.classList.contains('mcopy')) { copyBlock(hit); return; }
-    const path = hit.dataset.path, line = +hit.dataset.line || 0;
-    if (!mediaOf(path) && !isHtml(path) && FEAT.peek.open(path, line)) return;
-    open(path, line, imagesOf(hit));
+    openPath(hit.dataset.path, +hit.dataset.line || 0, imagesOf(hit));
   }, true);
+
+  document.addEventListener('contextmenu', ev => {
+    const link = ev.target.closest?.('a.mlink'); if (!link) return;
+    ev.preventDefault();
+    linkMenu(link, ev);
+  });
 
   document.addEventListener('error', ev => { if (ev.target.matches?.('.chat-shot > img')) ev.target.parentElement.remove(); }, true);
 
@@ -181,6 +217,6 @@ FEAT.preview = (() => {
     return thumb;
   }
 
-  return { toolImage, copyText };
+  return { toolImage, copyText, openLink, linkMenu };
 
 })();

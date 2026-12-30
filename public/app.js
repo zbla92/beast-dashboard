@@ -111,6 +111,8 @@ function portUrl(port) { return `http://${publicHost()}:${port}`; }
 // ---------- terminals panel (read-only view of the tmux pane, refreshed while it is shown) ----------
 // Line icons (SF-Symbols-ish, 1.8 stroke, currentColor) instead of emoji — one look on Mac, iPhone and Linux.
 const ICONS = {
+  github: '<path fill="currentColor" stroke="none" d="M12 .3C5.37.3 0 5.67 0 12.3c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58l-.02-2.04c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.09-.74.08-.73.08-.73 1.21.08 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5 1 .11-.78.42-1.31.76-1.6-2.67-.31-5.47-1.34-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.52.11-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.65 1.65.24 2.87.12 3.18.77.84 1.23 1.91 1.23 3.22 0 4.61-2.81 5.62-5.48 5.92.43.37.82 1.1.82 2.22l-.02 3.29c0 .32.22.69.83.57A12 12 0 0 0 24 12.3C24 5.67 18.63.3 12 .3z"/>',
+  gitlab: '<path fill="currentColor" stroke="none" d="m23.6 9.59-.03-.09L20.3.98a.85.85 0 0 0-1.63.08l-2.2 6.75H7.54l-2.21-6.75a.86.86 0 0 0-1.63-.08L.43 9.5l-.03.09a6.07 6.07 0 0 0 2.01 7.01l.04.03 4.98 3.73 2.46 1.86 1.5 1.13a1.01 1.01 0 0 0 1.22 0l1.5-1.13 2.46-1.86 5.01-3.75a6.07 6.07 0 0 0 2.02-7.02z"/>',
   terminal: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3M13 15h4"/>',
   chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.2A8 8 0 1 1 21 12z"/>',
   sideChat: '<path d="M16 10.5a2 2 0 0 1-2 2H7L3 16V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2z"/><path d="M19.5 9a1.5 1.5 0 0 1 1.5 1.5V21l-3.5-3H11a2 2 0 0 1-2-2"/>',
@@ -418,7 +420,7 @@ function fillLive(el, turn) {
     if (tx._d === undefined || !text.startsWith(tx._d)) { tx._d = ''; tx.replaceChildren(h('span', { class: 'ltail' })); }
     const cut = liveCut(text, tx._d.length), tail = tx.lastElementChild;
     if (cut > tx._d.length) { tail.insertAdjacentHTML('beforebegin', mdLite(text.slice(tx._d.length, cut))); tx._d = text.slice(0, cut); }
-    tail.innerHTML = mdLite(text.slice(cut));
+    tail.innerHTML = mdLite(text.slice(cut), true);
   }
   const tk = tools.map(t => t.id + (t.done ? (t.error ? 'x' : 'd') : '')).join(',');
   if (tl._k !== tk) {
@@ -2257,13 +2259,26 @@ function chatFilePath(raw) {
   return (S.projects || []).some(p => [p.path, ...(p.worktreePaths || [])].some(within)) ? abs : null;
 }
 const isPicturePath = p => /\.(png|jpe?g|gif|webp)$/i.test(p);
+const unesc = s => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const SITE_ICONS = new Map();
+function siteIcon(host, ask) {
+  let img = SITE_ICONS.get(host);
+  if (!img && ask) {
+    SITE_ICONS.set(host, img = new Image());
+    img.alt = '';
+    img.onload = () => { for (const el of document.querySelectorAll(`.lico[data-host="${host}"]`)) el.innerHTML = siteIcon(host); };
+    img.src = '/api/site-icon?host=' + encodeURIComponent(host);
+  }
+  return img?.naturalWidth ? img.outerHTML : ico('globe', 14).outerHTML;
+}
 function chatPicture(abs, alt, cls = 'mpath') {
-  const src = '/api/locate-file?image=1&amp;p=' + encodeURIComponent(abs.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+  const src = '/api/locate-file?image=1&amp;p=' + encodeURIComponent(unesc(abs));
   return `<a href="#" class="${cls}" data-path="${abs}" title="preview"><img class="chat-image" loading="lazy" src="${src}" alt="${alt}"></a>`;
 }
 const MD_BLOCKS = /(```[\s\S]*?```|^> [^\n]*(?:\n>(?: [^\n]*)?$)*\n*)/gm;
 // tiny markdown: code fences, inline code, bold, bullets, line breaks — enough for Claude's replies
-function mdLite(t) {
+function mdLite(t, live) {
+  const { linkOf, fileOf, trimLink, visibleText } = SHARED_CHAT;
   t = t.replace(/\0/g, '');
   const shown = new Set();
   const parts = t.split(MD_BLOCKS);
@@ -2279,17 +2294,24 @@ function mdLite(t) {
     const named = new Map();
     const keep = html => '\u0000' + (links.push(html) - 1) + '\u0000';
     const inlineLabel = txt => txt.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
-    const fileLink = (raw, label) => {
-      const parts = raw.match(/^([\s\S]*?)(?::(\d+)(?::\d+)?)?$/); const abs = chatFilePath(parts[1]);
+    const linkIcon = (icon, html, host) => `<span class="lico"${host ? ` data-host="${esc(host)}"` : ''} aria-hidden="true">${html || ico(icon, 14).outerHTML}</span>`;
+    const fileLink = (href, text, html) => {
+      const file = fileOf(href, text); const abs = chatFilePath(file.path);
       if (!abs) return null;
-      if (isPicturePath(abs)) named.set(links.length, abs);
-      return keep(`<a href="#" class="mpath" data-path="${abs}"${parts[2] ? ` data-line="${parts[2]}"` : ''} title="preview">${fileIcon(abs.split('/').pop()).outerHTML}${label}</a>`);
+      const path = esc(abs);
+      if (isPicturePath(abs)) named.set(links.length, path);
+      return keep(`<a href="#" class="mpath mlink" data-path="${path}"${file.line ? ` data-line="${file.line}"` : ''} title="${esc(visibleText(abs))}">${linkIcon('file', fileIcon(abs.split('/').pop()).outerHTML)}${file.label === text ? html : esc(file.label)}</a>`);
     };
-    const trimUrlEnd = u => { while (/[.,;:!?'*\]]$/.test(u) || (u.endsWith(')') && (u.match(/\(/g) || []).length < (u.match(/\)/g) || []).length)) u = u.slice(0, -1); return u; };
+    const webLink = (url, text, html, ask = true) => {
+      const link = linkOf(url, text);
+      if (!link) return null;
+      const icon = link.icon === 'site' ? linkIcon(link.icon, siteIcon(link.host, ask), link.host) : linkIcon(link.icon);
+      return keep(`<a class="mlink" href="${esc(link.full)}" target="_blank" rel="noopener noreferrer" title="${esc(visibleText(link.full))}">${icon}${link.label === text ? html : esc(link.label)}</a>`);
+    };
     x = x.replace(/(`[^`\n]+`)|!\[([^\]\n]*)\]\((show:[^\s()<`]+)\)/g, (m, code, title, src) => { const show = !code && SHARED_CHAT.showOf(src); return show ? keep(`<bd-show show="${show.id}" heights="${show.heights.join(',')}" name="${title}"></bd-show>`) : m; });
     x = x.replace(/(`[^`\n]+`)|\[([^\]\n]+)\]\((https?:\/\/[^\s()<`]+)\)|!?\[([^\]\n]*)\]\((~?\/[^\s()<`]+)\)|https?:\/\/(?:(?!&quot;|&gt;|&lt;)[^\s<`])+|(?<![\w/.~:#-])~?\/(?:(?!&quot;|&gt;|&lt;)[^\s<`|*,])+/g, (m, code, txt, url, fileTxt, filePath) => {
-      if (code) return fileLink(code.slice(1, -1), `<code>${code.slice(1, -1)}</code>`) || m;
-      if (txt) return keep(`<a href="${url}" target="_blank" rel="noopener noreferrer">${inlineLabel(txt)}</a>`);
+      if (code) return fileLink(unesc(code.slice(1, -1))) || m;
+      if (txt) return webLink(unesc(url), unesc(txt), inlineLabel(txt)) || m;
       const bang = filePath && m.startsWith('!') ? '!' : '';
       const picture = bang && isPicturePath(filePath) && chatFilePath(filePath);
       if (picture) {
@@ -2297,11 +2319,10 @@ function mdLite(t) {
         shown.add(picture);
         return keep(chatPicture(picture, fileTxt || 'image'));
       }
-      if (filePath) { const link = fileLink(filePath, inlineLabel(fileTxt || filePath)); return link ? bang + link : m; }
-      const u = trimUrlEnd(m);
-      if (/^https?:/.test(m)) return keep(`<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`) + m.slice(u.length);
-      const link = fileLink(u, u);
-      return link ? link + m.slice(u.length) : m;
+      if (filePath) { const link = fileLink(unesc(filePath), unesc(fileTxt) || undefined, inlineLabel(fileTxt)); return link ? bang + link : m; }
+      const u = trimLink(unesc(m));
+      const link = /^https?:/.test(m) ? webLink(u, undefined, '', !(live && t.endsWith(unesc(m)))) : fileLink(u);
+      return link ? link + m.slice(esc(u).length) : m;
     });
     x = x.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/^(#{1,4}) (.+)$/gm, '<b class="mh">$2</b>').replace(/^[-*] (.+)$/gm, '<span class="mli">• $1</span>').replace(/^(\d+)\. (.+)$/gm, '<span class="mli"><span class="mnum">$1.</span> $2</span>');
     // Collapse whitespace only between adjacent image placeholders.
@@ -3138,6 +3159,7 @@ function firstState() {
   else if (['home', 'bots'].includes(q.get('view'))) { history.replaceState(history.state, '', location.pathname); setView(q.get('view')); retop(); }
   else if (q.get('settings')) { history.replaceState(history.state, '', location.pathname); settingsModal(q.get('settings')); }
   else if (q.get('downloads')) { history.replaceState(history.state, '', location.pathname); downloadsModal(); }
+  else if (q.get('file') && !q.has('view')) { history.replaceState(history.state, '', location.pathname); FEAT.preview.openLink(q.get('file')); }
   else feat('deepLink', q);
   pushStatus();
   takePendingOpen();

@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
 const mdLiteSrc = appSrc.slice(appSrc.indexOf('function chatFilePath('), appSrc.indexOf('// A past conversation from search'));
 const escSrc = appSrc.slice(appSrc.indexOf('const esc = s =>'), appSrc.indexOf('const fmtB ='));
-const ctx = vm.createContext({ SHARED_CHAT: require('../public/shared-chat'), LANG: {}, S: { host: { home: '/home/u', devRoot: '/home/u/dev' }, projects: [{ path: '/home/u/dev/app', worktreePaths: [] }] }, fileIcon: () => ({ outerHTML: '<i></i>' }), ico: () => ({ outerHTML: '<i></i>' }), hlLines: code => code.split('\n').map(l => l.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))) });
+const ctx = vm.createContext({ SHARED_CHAT: require('../public/shared-chat'), Image: class {}, LANG: {},S: { host: { home: '/home/u', devRoot: '/home/u/dev' }, projects: [{ path: '/home/u/dev/app', worktreePaths: [] }] }, fileIcon: () => ({ outerHTML: '<i></i>' }), ico: () => ({ outerHTML: '<i></i>' }), hlLines: code => code.split('\n').map(l => l.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))) });
 vm.runInContext(escSrc + mdLiteSrc + ';this.mdLite = mdLite; this.liveCut = liveCut;', ctx);
 const { mdLite, liveCut } = ctx;
 

@@ -139,6 +139,8 @@ FEAT.gestures = (() => {
       if (el.closest('#term-list')) track(ev, { eat: true });
       return;
     }
+    const link = el.closest('a.mlink');
+    if (link) { track(ev, null, at => FEAT.preview.linkMenu(link, at)); return; }
     if (edge) return;
     if (row) track(ev, rowSwipe(row.dataset.session));
     else if (el.closest('#term-bar > .msess')) track(ev, titleSwipe());
