@@ -217,14 +217,14 @@ test('popover: a failed stop shows its error on the row for a few seconds and th
   assert.strictEqual(ui.calls.length, 2);
 });
 
-test('while the working row is on screen the background work is named in that row, and its list keeps Stop', () => {
+test('while the working row is on screen the background work is counted in that row, and its list keeps Stop', () => {
   const live = { snap: { state: 'working', tasks: [task('a1', 'agent'), task('b1', 'shell')], stopTask: true } };
   const ui = bootUi(live), find = ui.box.querySelector;
   let shown = null;
   const working = { after: n => { shown = n; n.remove = () => { shown = null; }; } };
   ui.box.querySelector = sel => sel === '.turn.live .lwork' ? working : sel === '.bg-in' ? shown : find(sel);
   ui.paint();
-  assert.strictEqual(textOf(shown), 'a1 work+1');
+  assert.strictEqual(textOf(shown), '1 agent and 1 command');
   assert.deepStrictEqual(findAll(ui.box.strip, n => n.attrs.class === 'bg-rl'), []);
   assert.deepStrictEqual(ui.stops().map(b => b.attrs['aria-label']), ['Stop agent', 'Stop command']);
   live.snap = { ...live.snap, tasks: [] };
@@ -233,10 +233,15 @@ test('while the working row is on screen the background work is named in that ro
   assert.strictEqual(ui.box.strip, null);
 });
 
-test('without the working row the strip has the time and names the work that holds the chat', () => {
-  const ui = bootUi({ snap: { state: 'idle', tasks: [task('a1', 'agent'), { ...task('b1', 'shell'), description: 'cd ~/app; scripts/check.sh all > /tmp/all.log 2>&1; echo done' }] } });
+test('without the working row the strip has the time and counts the work, and one task goes by its name', () => {
+  const check = { ...task('b1', 'shell'), description: 'cd ~/app; scripts/check.sh all > /tmp/all.log 2>&1; echo done' };
+  const live = { snap: { state: 'idle', tasks: [task('a1', 'agent'), check] } };
+  const ui = bootUi(live), tag = () => textOf(findAll(ui.box.strip, n => /wtag/.test(n.attrs.class || '')));
   Object.assign(ui.ctx, { claudeOf: () => ({ mode: 'chat', state: 'needs-you', waitingOn: { agents: [], shells: [{ id: 'b1' }] } }), inBackground: () => true });
   ui.paint();
   assert.strictEqual(textOf(findAll(ui.box.strip, n => n.attrs.class === 'bg-rl')), 'Running for 1s');
-  assert.strictEqual(textOf(findAll(ui.box.strip, n => /wtag/.test(n.attrs.class || ''))), 'scripts/check.sh all+1');
+  assert.strictEqual(tag(), '1 agent and 1 command');
+  live.snap = { ...live.snap, tasks: [check] };
+  ui.paint();
+  assert.strictEqual(tag(), 'scripts/check.sh all');
 });

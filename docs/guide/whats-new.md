@@ -7,7 +7,7 @@
   build 26123002 for this.
 - **Links, files, pictures and videos read better in a chat.** A link has an icon and a short name, and a menu to open or
   copy it. Pictures are bigger and open in a viewer with zoom, copy and a link. A video plays in the same viewer.
-- **Background work says what it is doing.** A small tag names the command or agent, *+2* stands for the others, and it
+- **Background work says what it is doing.** A small tag names the command or agent, or counts them (*3 agents*), and it
   looks the same whether or not Claude is writing. A click opens the list with **Stop**.
 - **Calmer look.** The message box, the plan panel and the menus are dark grey glass. Working chats in the list show three
   breathing dots, and the context is a short line with the token count.

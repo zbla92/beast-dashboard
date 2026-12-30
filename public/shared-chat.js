@@ -155,10 +155,6 @@ const SHARED_CHAT = (() => {
     const step = steps.find(one => !SETUP.test(one)) || steps[0] || whole;
     return step.split(/\s+(?:\d?>|&>|\|)/)[0].replace(/^(?:\w+=\S*\s+)+/, '').trim() || whole;
   }
-  function tasksText(tasks) {
-    const first = tasks.find(task => task.holds) || tasks[0];
-    return { text: first ? taskText(first.description) : '', more: Math.max(0, tasks.length - 1) };
-  }
 
   function eventText(text) {
     const done = /^Background command "([^]+)" completed(?: \(exit code 0\))?$/.exec(text);
@@ -368,6 +364,6 @@ const SHARED_CHAT = (() => {
     return { columns, gap: PICTURE_GAP, width, height: Math.round(width * 3 / 4), wideFirst: columns === 2 && shown % 2 === 1, shown, more: count - shown };
   }
 
-  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, tasksText, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard };
+  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;
