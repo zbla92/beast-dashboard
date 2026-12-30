@@ -15,6 +15,7 @@ lib/schedule.js      queued prompts and auto-resume
 lib/gitinfo.js       git diffs/commits      lib/files.js    file tree / editor
 lib/expose.js        socat forwards         lib/push.js     Web Push (VAPID + aes128gcm, no deps)
 lib/pairing.js       paired devices and who is refused    lib/localtoken.js, bin/local-key.sh  the key the machine's own tools send
+lib/appupdates.js    fetches the phone app update that app-update.json names (url, sha256) and hands it to paired phones
 lib/health.js        port health            lib/sys.js      system stats (temps kept 30 days, /api/temps?days=N)
 lib/worktrees.js     git worktrees (local only)
 lib/subagents.js     subagent transcripts

@@ -135,6 +135,14 @@ The phone is now one of your [paired devices](#paired-devices). The web page tha
 counts as another one, so with refusing turned on it asks for its own code. If you used the earlier iPhone app, the one
 that showed the web page, pair the phone once more in this one.
 
+### Updates of the app
+
+Many changes reach the phone through your own dashboard, without TestFlight or Google Play. After you update the
+dashboard it downloads the app update that belongs to the release from GitHub, and a paired phone takes it when it
+connects. The change shows the next time the app starts from the beginning. The phone accepts only an update signed by the
+makers of the app and made for its build; one that does not start is taken back. A change in the native part of the app
+still comes through the store.
+
 ### Removing a phone
 
 **Disconnect** in the app's settings turns its notifications off, deletes the saved chats and the key from the phone

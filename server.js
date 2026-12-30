@@ -36,6 +36,7 @@ const files = require('./lib/files');
 const pasted = require('./lib/pasted');
 const { createShows, CSP: SHOW_CSP } = require('./lib/shows');
 const shows = createShows({ dir: path.join(STATE, 'shows') });
+const appUpdates = require('./lib/appupdates').createAppUpdates({ pointer: path.join(__dirname, 'app-update.json'), file: path.join(STATE, 'app-updates.gz') });
 const transcript = require('./lib/transcript');
 const health = require('./lib/health');
 const search = require('./lib/search');
@@ -613,7 +614,7 @@ function backupState() {
   const day = dayWindow(0).key; if (lastBackupDay === day) return; lastBackupDay = day;
   const dir = path.join(__dirname, 'state-backups'); fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const out = path.join(dir, `state-${day}.tar.gz`); if (fs.existsSync(out)) return;
-  run('tar', ['-czf', out, '-C', path.join(__dirname, 'state'), '--exclude=logs', '--exclude=usage-cache.json', '--exclude=claude-lkg', '--exclude=./recall', '--exclude=*apns.env*', '--exclude=push-ios.json*', '--exclude=push.json*', '--exclude=pairing.json*', '--exclude=local-token', '.'], { timeout: 60000 }).then(r => {
+  run('tar', ['-czf', out, '-C', path.join(__dirname, 'state'), '--exclude=logs', '--exclude=usage-cache.json', '--exclude=claude-lkg', '--exclude=app-updates.gz', '--exclude=./recall', '--exclude=*apns.env*', '--exclude=push-ios.json*', '--exclude=push.json*', '--exclude=pairing.json*', '--exclude=local-token', '.'], { timeout: 60000 }).then(r => {
     if (!r.ok && r.code !== 1) return console.error('backup failed', r.stderr);
     fs.chmodSync(out, 0o600);
     const files = fs.readdirSync(dir).filter(f => f.startsWith('state-')).sort(); while (files.length > 7) { try { fs.unlinkSync(path.join(dir, files.shift())); } catch {} }
@@ -1103,7 +1104,7 @@ const dashUpdate = dashupdate.create({
   onChange: () => pushState(false),
   ...(TEST ? { originUrl: async () => 'https://github.com/test/test.git', fetchRelease: async () => readJson(process.env.BD_FAKE_RELEASE || '', null) } : {}),
 });
-if (!TEST) dashUpdate.watch();
+if (!TEST) { dashUpdate.watch(); appUpdates.watch(); }
 else if (process.env.BD_FAKE_RELEASE) dashUpdate.check().catch(e => console.error('beast code update check:', e.message));
 async function saveSettings(b) {
   if (b.mac !== undefined) return { error: 'mac: use Settings → Connection → Connect a Mac' };
@@ -1280,6 +1281,10 @@ async function api(req, res, url, device) {
     const ext = path.extname(fp).toLowerCase(); const type = (ext === '.js' ? 'text/plain; charset=utf-8' : MIME[ext]) || ({ '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.pdf': 'application/pdf', '.csv': 'text/csv; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json' })[ext] || 'application/octet-stream';
     // an uploaded .html / .svg must not run script as the dashboard's origin: sandbox it (no scripts, opaque origin)
     res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=3600', ...(type === 'application/octet-stream' ? { 'content-disposition': 'attachment' } : {}), ...(/html|svg/.test(type) ? { 'content-security-policy': 'sandbox' } : {}) }); return fs.createReadStream(fp).on('error', () => res.destroy()).pipe(res);
+  }
+  if (m === 'GET' && parts[0] === 'app-update') {
+    const hit = appUpdates.find(parts.slice(1));
+    return hit ? send(res, 200, { 'content-type': hit.type, 'cache-control': 'no-store' }, hit.body) : json(res, 404, { error: 'no such app update' });
   }
   if (parts[0] === 'show') {
     if (m === 'POST' && !parts[1]) return json(res, 200, await shows.add(await readBody(req, 3e6)));
