@@ -16,8 +16,8 @@ FEAT.table = (() => {
     if (tag === 'IMG') return [{ ...style, text: node.getAttribute('alt') || '' }];
     const inner = { ...style, ...(tag === 'B' && { b: true }), ...(tag === 'CODE' && { code: true }), ...(tag === 'A' && { link: true }) };
     const runs = [...node.childNodes].flatMap(child => runsOf(child, inner));
-    const url = tag === 'A' ? node.getAttribute('href') : '';
-    if (/^https?:/.test(url) && runs.map(r => r.text).join('').trim() !== url) runs.push({ ...style, text: ` (${url})`, url: true });
+    const url = tag === 'A' ? node.getAttribute('data-path') || node.getAttribute('href') : '';
+    if (/^(?:https?:|\/)/.test(url) && runs.map(r => r.text).join('').trim() !== url) runs.push({ ...style, text: ` (${url})`, url: true });
     return runs;
   }
   const rowsOf = table => [...table.rows].map(row => [...row.cells].map(cell => runsOf(cell)));

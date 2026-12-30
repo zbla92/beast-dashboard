@@ -53,6 +53,11 @@ test('the text form pads uneven rows and lines up emoji', () => {
     'A        B\n-------  ---  -----\n✅ done  x\nno\n1        2    extra');
 });
 
+test('a copied file link keeps its whole path', () => {
+  const file = (path, text) => [runsOf(el('TD', {}, el('A', { href: '#', class: 'mpath mlink', 'data-path': path }, txt(text))))];
+  assert.deepStrictEqual(textOf([file('/x', 'File'), file('/work/shop/a.ts', 'a.ts'), file('/work/a.ts', '/work/a.ts')]).split('\n').slice(2), ['a.ts (/work/shop/a.ts)', '/work/a.ts']);
+});
+
 test('cell text is the visible text, with a link URL only when the text is not the URL', () => {
   const cell = (...nodes) => runsOf(el('TD', {}, ...nodes));
   const rows = [[cell(txt('Item'))], [cell(el('B', {}, txt('bold')), txt(' and '), el('CODE', {}, txt('a<br>b')), txt(' one<br/>two\nthree'))],
