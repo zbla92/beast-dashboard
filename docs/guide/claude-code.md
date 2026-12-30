@@ -47,6 +47,9 @@ left rail for the short version: rename, side chat, fork, new chat here,
 snooze, mark unread, mute, move to folder, kill. A chat that is waiting
 on a question or a permission prompt pushes to your phone.
 
+*New chat here* closes the chat and opens a new one in the same folder and login. A chat that is still working, waits for
+you, has something queued or runs a server asks first.
+
 When the prompt cache of a chat with at least 100k tokens of context has expired, a card above the
 box says so: your next message **compacts the chat first**, then goes out by itself; until then it
 shows as queued. **Send as is** skips that until the chat runs again, **Compact now** and **New

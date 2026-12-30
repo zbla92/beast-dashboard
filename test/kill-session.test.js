@@ -34,17 +34,19 @@ test('stop is ok when the forced kill ends the session', async () => {
 
 const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
 const cut = (from, to) => appSrc.slice(appSrc.indexOf(from), appSrc.indexOf(to));
-const src = cut('function applyState(', 'function reconnect(') + cut('async function killSession(', 'const fmtTok =');
+const src = cut('function applyState(', 'function reconnect(') + cut('async function killSession(', 'const fmtTok =') + cut('const atRest =', 'const MODEL_OPTS =');
 const state = (...names) => ({ projects: [], runtime: { sessions: names.map(name => ({ name })) }, settings: {}, host: {} });
 const settle = () => new Promise(r => setImmediate(r));
 
 function boot(...names) {
-  const t = { toasts: [], closed: [], calls: [], timers: new Map(), renders: 0 };
+  const t = { toasts: [], closed: [], calls: [], timers: new Map(), renders: 0, status: { key: 'done' }, yes: true, held: false, asked: [], opened: [] };
   let id = 0;
   const S = {}, LIVE = { base: state(...names) };
   const ctx = vm.createContext({
     S, LIVE, UI: {}, document: { hidden: false }, structuredClone, render: () => t.renders++,
-    claudeOf: () => null, sessWho: () => null, confirmBox: async () => true,
+    claudeOf: name => S.runtime.sessions.some(s => s.name === name) ? { status: t.status } : null, isBusy: () => false, sessWho: () => null, confirmBox: async box => { t.asked.push(box.text[0]); return t.yes; },
+    statusKey: cl => cl?.status?.key || 'unknown', statusTitle: cl => cl?.status?.key || 'No signal yet', FEAT: { newchat: { holds: () => t.held } },
+    newSessionModal: (view, text, { here }) => t.opened.push([here, t.shown()]),
     closeView: name => t.closed.push(name), toast: (msg, kind) => t.toasts.push([msg, kind]),
     api: (route, body) => new Promise((resolve, reject) => t.calls.push({ route, body, resolve, reject })),
     setTimeout: (fn, ms) => { t.timers.set(++id, { fn, ms }); return id; }, clearTimeout: n => t.timers.delete(n),
@@ -53,6 +55,7 @@ function boot(...names) {
   t.update = (...list) => { LIVE.base = state(...list); ctx.applyState(structuredClone(LIVE.base)); };
   t.shown = () => S.runtime.sessions.map(s => s.name).join();
   t.kill = name => ctx.killSession(name);
+  t.here = name => ctx.newChatHere(name);
   t.update(...names);
   return t;
 }
@@ -108,4 +111,39 @@ test('a session still alive after 15 s comes back with an error', async () => {
   assert.strictEqual(t.shown(), 'a,b');
   assert.strictEqual(t.toasts.length, 1);
   assert.match(t.toasts[0][0], /^Kill failed/);
+});
+
+test('New chat here closes a chat that is at rest without a question, after the new one took its folder', async () => {
+  for (const key of ['done', 'idle', 'stopped', 'error']) {
+    const t = boot('a', 'b');
+    t.status = { key, servers: 0 };
+    await t.here('a');
+    assert.deepStrictEqual(t.asked, []);
+    assert.deepStrictEqual(t.opened, [['a', 'a,b']]);
+    assert.deepStrictEqual(t.calls.map(c => [c.route, c.body.session]), [['stop', 'a']]);
+    assert.strictEqual(t.shown(), 'b');
+  }
+});
+
+test('New chat here asks first when the chat still has something to do', async () => {
+  for (const status of [{ key: 'working' }, { key: 'agents' }, { key: 'command' }, { key: 'waiting' }, { key: 'question' }, { key: 'permission' }, { key: 'limit' }, { key: 'unknown' }, { key: 'done', servers: 1 }]) {
+    const t = boot('a', 'b');
+    t.status = status;
+    t.yes = false;
+    await t.here('a');
+    assert.strictEqual(t.asked.length, 1, status.key);
+    assert.deepStrictEqual([t.opened, t.calls, t.shown()], [[], [], 'a,b']);
+    t.yes = true;
+    await t.here('a');
+    assert.strictEqual(t.opened.length, 1);
+    assert.deepStrictEqual(t.calls.map(c => c.route), ['stop']);
+  }
+});
+
+test('New chat here leaves the chat open while another one is still opening', async () => {
+  const t = boot('a', 'b');
+  t.held = true;
+  await t.here('a');
+  assert.strictEqual(t.opened.length, 1);
+  assert.deepStrictEqual([t.calls, t.shown()], [[], 'a,b']);
 });
