@@ -1,5 +1,9 @@
 # What's new
 
+## 4.31.3
+
+- **App update 26123009.** The charts and bars in Mission Control of the phone app have their usual colour again.
+
 ## 4.31.2
 
 - **App update 26123008.** The charts and bars in Mission Control of the phone app are purple for a while.
