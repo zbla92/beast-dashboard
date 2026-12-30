@@ -16,16 +16,17 @@ FEAT.quotes = (() => {
   const RECORD_LINE = 'Record each answer above with plan answer <qN> "<that answer>" --plan <its plan>, then carry on with the plan.';
   const chipQuote = c => c.plan ? `${answerMark(c.plan)}${c.quote.slice(c.plan.q.length + 2)}` : blockquote(c.quote);
   const updateTitle = c => 'Update plan ' + c.update.topic;
+  const filePaths = chips => chips.filter(c => c.file).map(c => c.file).join(' ');
   const compose = (chips, text) => {
     const updates = chips.filter(c => c.update);
-    return [...chips.filter(c => !c.update).flatMap(c => [chipQuote(c), String(c.ask ?? '').trim()]), chips.some(c => c.plan && String(c.ask ?? '').trim()) ? RECORD_LINE : '', ...updates.map(c => blockquote(updateTitle(c))), String(text ?? '').trim(), ...updates.map(c => c.update.line)].filter(Boolean).join('\n\n');
+    return [...chips.filter(c => !c.update && !c.file).flatMap(c => [chipQuote(c), String(c.ask ?? '').trim()]), chips.some(c => c.plan && String(c.ask ?? '').trim()) ? RECORD_LINE : '', ...updates.map(c => blockquote(updateTitle(c))), String(text ?? '').trim(), filePaths(chips), ...updates.map(c => c.update.line)].filter(Boolean).join('\n\n');
   };
   const planOf = c => c.plan && typeof c.plan.id === 'string' && typeof c.plan.topic === 'string' && typeof c.plan.q === 'string' ? { plan: { id: c.plan.id, topic: c.plan.topic, q: c.plan.q } } : {};
   const updateOf = c => c.update && typeof c.update.id === 'string' && typeof c.update.topic === 'string' && typeof c.update.line === 'string' ? { update: { id: c.update.id, topic: c.update.topic, line: c.update.line } } : {};
   const parse = raw => {
     try {
       const v = JSON.parse(raw);
-      return Array.isArray(v) ? v.filter(c => c && typeof c.id === 'string' && typeof c.quote === 'string' && c.quote).map(c => ({ id: c.id, quote: c.quote, ask: typeof c.ask === 'string' ? c.ask : '', ...(Number.isFinite(c.at) ? { at: c.at } : {}), ...planOf(c), ...updateOf(c) })) : [];
+      return Array.isArray(v) ? v.filter(c => c && typeof c.id === 'string' && typeof c.quote === 'string' && c.quote).map(c => ({ id: c.id, quote: c.quote, ask: typeof c.ask === 'string' ? c.ask : '', ...(Number.isFinite(c.at) ? { at: c.at } : {}), ...planOf(c), ...updateOf(c), ...(typeof c.file === 'string' && c.file ? { file: c.file } : {}) })) : [];
     } catch { return []; }
   };
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
@@ -74,10 +75,13 @@ FEAT.quotes = (() => {
     store.set(name, list);
     try { if (list.length) localStorage.setItem(KEY + name, JSON.stringify(list)); else localStorage.removeItem(KEY + name); } catch {}
   };
+  const inTray = name => load(name).filter(c => !c.file);
   const has = name => load(name).length > 0;
   const isCommand = typed => /^\/[^\s/]+(\s|$)/.test(typed);
   const pathFirst = text => /^\/[^\s/]+\//.test(text);
-  const message = (name, typed) => { const text = compose(isCommand(typed) ? [] : load(name), typed); return pathFirst(text) ? '📎 ' + text : text; };
+  const keepsFiles = typed => /^\/(clear|compact|model|effort|context|usage|cost|rename|resume|mcp|help|login|logout|status|config|memory|agents|hooks|permissions|doctor|fast|exit)(\s|$)/.test(typed);
+  const goesWith = (name, typed) => isCommand(typed) ? load(name).filter(c => c.file && !keepsFiles(typed)) : load(name);
+  const message = (name, typed) => { const chips = goesWith(name, typed), text = isCommand(typed) ? [typed, filePaths(chips)].filter(Boolean).join(' ') : compose(chips, typed); return pathFirst(text) ? '📎 ' + text : text; };
   const add = (name, text, at) => {
     const chip = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), quote: capQuote(text), ask: '', ...(Number.isFinite(at) ? { at } : {}) };
     save(name, [...load(name), chip]);
@@ -96,6 +100,17 @@ FEAT.quotes = (() => {
     paint(name);
     return chip;
   };
+  const addFile = (name, file, label) => {
+    const chip = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), quote: label, ask: '', file };
+    save(name, [...load(name), chip]);
+    paint(name);
+    return chip;
+  };
+  const swapFile = (name, from, file) => {
+    const found = load(name).some(c => c.file && c.file === from);
+    if (found) { save(name, load(name).map(c => c.file === from ? { ...c, file } : c)); paint(name); }
+    return found;
+  };
   const answerOf = (name, id, q) => load(name).find(c => c.plan && c.plan.id === id && c.plan.q === q) || null;
   const keepAnswers = (name, keep) => {
     const list = load(name), kept = list.filter(c => !(c.plan || c.update) || keep(c));
@@ -103,7 +118,7 @@ FEAT.quotes = (() => {
   };
   const setAsk = (name, id, ask) => { save(name, load(name).map(c => c.id === id ? { ...c, ask } : c)); boxesOf(name).forEach(mount); };
   const remove = (name, id) => { save(name, load(name).filter(c => c.id !== id)); paint(name); };
-  const take = (name, typed = '') => { if (isCommand(typed)) return []; const chips = load(name); save(name, []); paint(name); return chips; };
+  const take = (name, typed = '') => { const chips = goesWith(name, typed); if (chips.length) { save(name, load(name).filter(c => !chips.includes(c))); paint(name); } return chips; };
   const restore = (name, chips) => {
     const back = new Set(chips.map(c => c.id));
     save(name, [...chips, ...load(name).filter(c => !back.has(c.id))]);
@@ -112,7 +127,7 @@ FEAT.quotes = (() => {
 
   const composerOf = box => { const el = box.querySelector(':scope > .cbox2'); return el && el._c; };
   const boxesOf = name => [...document.querySelectorAll('[data-chat]')].filter(b => b.dataset.chat === name);
-  const paint = name => { boxesOf(name).forEach(mount); marksSoon(); };
+  const paint = name => { FEAT.files?.paint(name); boxesOf(name).forEach(mount); marksSoon(); };
 
   const indexConv = conv => {
     const walker = document.createTreeWalker(conv, NodeFilter.SHOW_TEXT), parts = [], end = { at: 0 };
@@ -139,7 +154,7 @@ FEAT.quotes = (() => {
       const chips = load(box.dataset.chat), conv = chips.length && box.querySelector(':scope > .cscroll > .conv');
       if (!conv) return [];
       const index = indexConv(conv);
-      return chips.filter(chip => !chip.update).map(chip => rangeOf(index, chip)).filter(Boolean);
+      return chips.filter(chip => !chip.update && !chip.file).map(chip => rangeOf(index, chip)).filter(Boolean);
     });
     if (ranges.length) CSS.highlights.set(MARK, new Highlight(...ranges)); else CSS.highlights.delete(MARK);
   };
@@ -204,7 +219,7 @@ FEAT.quotes = (() => {
   const reshape = (name, host, change) => {
     const sc = host.parentElement && host.parentElement.querySelector(':scope > .cscroll'), pinned = sc && following(sc);
     change();
-    paintHead(host, load(name));
+    paintHead(host, inTray(name));
     if (pinned) sc.scrollTop = sc.scrollHeight;
   };
   const showActive = host => {
@@ -223,7 +238,7 @@ FEAT.quotes = (() => {
     host._close = () => reshape(name, host, () => { host._active = null; host.classList.remove('open'); });
     const count = h('span', { class: 'qchips-n' }), peek = h('span', { class: 'qchips-peek' });
     const toggle = h('button', { class: 'qchips-toggle', type: 'button', onmousedown: ev => ev.preventDefault(), onclick: () => reshape(name, host, () => { host.classList.toggle('open'); showActive(host); }) }, count, peek, ico('chevronDown', 13));
-    const drop = h('button', { class: 'qchip-btn qchips-drop', type: 'button', title: 'remove', 'aria-label': 'Remove', onmousedown: ev => ev.preventDefault(), onclick: () => { const chip = shownChip(host, load(name)); if (chip) remove(name, chip.id); } }, ico('x', 13));
+    const drop = h('button', { class: 'qchip-btn qchips-drop', type: 'button', title: 'remove', 'aria-label': 'Remove', onmousedown: ev => ev.preventDefault(), onclick: () => { const chip = shownChip(host, inTray(name)); if (chip) remove(name, chip.id); } }, ico('x', 13));
     host._rows = h('div', { class: 'qchip-rows' });
     host._els = new Map();
     host._head = { count, peek, toggle, drop };
@@ -234,7 +249,7 @@ FEAT.quotes = (() => {
   function mount(box) {
     const name = box.dataset.chat, c = composerOf(box);
     if (!c) return;
-    const list = load(name), found = box.querySelector(':scope > .qchips'), sc = box.querySelector(':scope > .cscroll');
+    const list = inTray(name), found = box.querySelector(':scope > .qchips'), sc = box.querySelector(':scope > .cscroll');
     const pinned = sc && following(sc), shown = found ? found._rows.children.length : 0;
     const active = found && found.contains(document.activeElement) && document.activeElement.classList.contains('qchip-ask') ? document.activeElement : null;
     if (list.length) {
@@ -361,5 +376,5 @@ FEAT.quotes = (() => {
     paint(name);
   });
 
-  return { capQuote, blockquote, compose, parse, pillPos, dockPos, quotesLabel, trayLabel, needleOf, nearestMatch, pointAt, chipEl, load, has, message, add, addAnswer, addUpdate, answerOf, answerMark, keepAnswers, setAsk, remove, take, restore, reveal, focusBox, messageMenu, composerShown(box) { mount(box); if (ui.reveal === box.dataset.chat) reveal(ui.reveal); if (ui.focus === box.dataset.chat) focusBox(ui.focus); schedule(); marksSoon(); } };
+  return { capQuote, blockquote, compose, parse, pillPos, dockPos, quotesLabel, trayLabel, needleOf, nearestMatch, pointAt, chipEl, load, has, keepsFiles, message, add, addAnswer, addUpdate, addFile, swapFile, answerOf, answerMark, keepAnswers, setAsk, remove, take, restore, reveal, focusBox, messageMenu, composerShown(box) { mount(box); if (ui.reveal === box.dataset.chat) reveal(ui.reveal); if (ui.focus === box.dataset.chat) focusBox(ui.focus); schedule(); marksSoon(); } };
 })();

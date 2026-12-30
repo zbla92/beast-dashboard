@@ -703,7 +703,7 @@ document.addEventListener('touchmove', e => {
   if (!TERM.open) return;
   const field = e.target.closest?.('textarea');
   if (field && e.cancelable && e.touches.length === 1 && cannotScroll(field, e.touches[0].clientY - touchY)) { e.preventDefault(); return; }
-  const ok = e.target.closest && e.target.closest('.cscroll, #term-list, .termside, .rail-list, textarea, .tsel, .chpath, .modal .box, .drawer, .sbody, .logbox, .recbar-text, .qchip-rows, #menu');
+  const ok = e.target.closest && e.target.closest('.cscroll, #term-list, .termside, .rail-list, textarea, .tsel, .chpath, .modal .box, .drawer, .sbody, .logbox, .recbar-text, .qchip-rows, .cfiles, #menu');
   if (!ok || (ok.id === 'menu' && ok.scrollHeight <= ok.clientHeight)) e.preventDefault();
 }, { passive: false });
 // ---------- mobile keyboard vs. terminal panel ----------
@@ -1791,7 +1791,7 @@ function composer(box, name, conv, scroller, prevDraft) {
   const change = fn => { const c = here(); if (!c) { saveDraft(name, fn(loadDraft(name))); return; } c.ta.value = fn(c.ta.value); c.grow(); };
   const putBack = text => change(now => now.trim() ? text + '\n' + now : text);
   let shelling = false;
-  const runShell = async () => { if (shelling) return; const v = ta.value; shelling = true; ta.value = ''; grow(); try { if (!(await FEAT.shell.run(name, v))) { change(now => now || v); here()?.ta.focus(); } } finally { shelling = false; } };
+  const runShell = async () => { if (shelling) return; FEAT.files.cancelSend(name); const v = ta.value; shelling = true; ta.value = ''; grow(); try { if (!(await FEAT.shell.run(name, v))) { change(now => now || v); here()?.ta.focus(); } } finally { shelling = false; } };
   const deliver = async (pm, note = 'queued') => {
     const { state, error } = await FEAT.outbox.deliver(name, pm);
     if (state === 'refused') { toast(error, 'err'); putBack(pm.typed); FEAT.quotes?.restore(name, pm.chips || []); FEAT.plan2?.answersBack(pm.chips); }
@@ -1805,31 +1805,45 @@ function composer(box, name, conv, scroller, prevDraft) {
   const asFile = txt => attachFiles([new File([txt], `paste-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}.txt`, { type: 'text/plain' })]);
   const insert = txt => { if (txt.length >= PASTE_AS_FILE) return asFile(txt); ta.setRangeText(txt, ta.selectionStart, ta.selectionEnd, 'end'); grow(); ta.focus(); };
   const keys = FEAT.keys.guard(name, name, { place: card => el.prepend(card), change, insert, focus: () => here()?.ta.focus(), again: how => (how === 'queue' ? queue : send)() });
-  const send = async () => { if (keys.stops(ta.value, 'send')) return; if (shellMode()) return runShell(); const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) return; const ahead = FEAT.cache?.ahead(name, typed, busy || justSent), chips = FEAT.quotes?.take(name, typed); FEAT.plan2?.answersSent(chips); ta.value = ''; grow();
+  const sendLater = how => {
+    const c = here();
+    if (c && c !== el._c) { c.sendLater(how); return; }
+    if (!c) ta.value = loadDraft(name);
+    if (shellMode()) { toast('Not sent: the box holds a shell command now'); return; }
+    if (!c && keys.stops(ta.value, how)) { toast('Not sent: there is a key in the message. Open the chat to check it', 'err'); return; }
+    (how === 'queue' ? queue : send)();
+  };
+  const waitsForFile = how => {
+    if (FEAT.quotes.keepsFiles(ta.value.trim())) { FEAT.files.cancelSend(name); return false; }
+    if (FEAT.files.failed(name)) { toast('A file was not uploaded. Try it again or remove it', 'err'); return true; }
+    if (!FEAT.files.uploading(name)) return false;
+    FEAT.files.sendWhenIn(name, () => sendLater(how));
+    return true;
+  };
+  const send = async () => { if (keys.stops(ta.value, 'send')) return; if (shellMode()) return runShell(); if (waitsForFile('send')) return; const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) return; const ahead = FEAT.cache?.ahead(name, typed, busy || justSent), chips = FEAT.quotes?.take(name, typed); FEAT.plan2?.answersSent(chips); ta.value = ''; grow();
     if (ahead) return deliver(FEAT.outbox.add(name, { text: v, typed, chips, prompts: [...ahead, v] }), 'queued — goes out after compacting');
     const pm = FEAT.outbox.add(name, { text: v, typed, chips }), echo = pendingTurn(conv, name, pm); conv.append(echo); scroller._follow = true; scroller.scrollTop = scroller.scrollHeight;
     await deliver(pm); if (!PENDING[name].includes(pm)) echo.remove(); };
   ta.addEventListener('input', grow);
-  const queue = async () => { if (keys.stops(ta.value, 'queue')) return; if (shellMode()) return runShell(); const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) { toast('type the message first'); ta.focus(); return; } const chips = FEAT.quotes?.take(name, typed); ta.value = ''; grow();
+  const queue = async () => { if (keys.stops(ta.value, 'queue')) return; if (shellMode()) return runShell(); if (waitsForFile('queue')) return; const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) { toast('type the message first'); ta.focus(); return; } const chips = FEAT.quotes?.take(name, typed); ta.value = ''; grow();
     await deliver(FEAT.outbox.add(name, { text: v, typed, chips, prompts: [v] }), `queued — goes out when ${isCodexChat(cl) ? 'Codex' : 'Claude'} is free`); };
   ta.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); (pick && ev.altKey ? second : first)(); } else if (ev.key === 'Escape' && (busy || justSent)) { ev.preventDefault(); stop(); } });
   const keepFocus = ev => ev.preventDefault();
   const sendBtn = h('button', { class: 'btn primary csend', 'aria-label': 'Send', onmousedown: keepFocus, onclick: () => first() }, ico('send', 16));
   const stopBtn = h('button', { class: 'btn csend cstop', 'aria-label': 'Stop', onmousedown: keepFocus, onclick: stop }, h('i', { class: 'cstop-sq' }));
-  syncAct = () => { el.classList.toggle('shellmode', !!shBar && shBar.sync(ta.value)); const empty = live && !ta.value.trim() && !FEAT.quotes?.has(name); stopBtn.classList.toggle('hidden', !empty); sendBtn.classList.toggle('hidden', empty); feat('boxChanged', el); };
+  const cancelBtn = h('button', { class: 'btn sm cwait hidden', title: 'the message goes out once the file is uploaded; press to keep it in the box', onmousedown: keepFocus, onclick: () => FEAT.files.cancelSend(name) }, 'Cancel');
+  syncAct = () => { el.classList.toggle('shellmode', !!shBar && shBar.sync(ta.value)); const held = FEAT.files.waiting(name), empty = live && !ta.value.trim() && !FEAT.quotes?.has(name) && !FEAT.files.uploading(name); cancelBtn.classList.toggle('hidden', !held); stopBtn.classList.toggle('hidden', held || !empty); sendBtn.classList.toggle('hidden', held || empty); drawBtn?.classList.toggle('hidden', !FEAT.files.lastPicture(name)); feat('boxChanged', el); };
   // 📎 attach: any file (photo / screenshot downscaled, everything else as-is) -> ~/dev/.pasted -> its path goes into the message (Claude reads it)
   const fileIn = h('input', { type: 'file', multiple: true, style: 'display:none' });
-  const drawable = new Map();
   const drawBtn = FEAT.draw ? h('button', { class: 'btn sm ghost qk hidden', title: 'draw on the attached image — circle, arrow or label what matters', onclick: () => drawOnAttached() }, ico('pencil', 15)) : null;
-  const syncDraw = () => drawBtn?.classList.toggle('hidden', ![...drawable.keys()].some(p => ta.value.includes(p)));
   const drawOnAttached = async () => {
-    const [path, file] = [...drawable].filter(([p]) => ta.value.includes(p)).pop();
-    const blob = await FEAT.draw.edit(file); if (!blob) return;
-    try { const p = await uploadFile(new File([blob], 'drawn.png', { type: 'image/png' }), { session: name }); drawable.delete(path); change(now => now.replace(path, p)); here()?.canDraw(p, blob); here()?.ta.focus(); } catch (e) { toast('upload failed: ' + e.message, 'err'); }
+    const path = FEAT.files.lastPicture(name);
+    const blob = await FEAT.draw.edit(FEAT.files.urlOf(path)); if (!blob) return;
+    await FEAT.files.upload(name, [new File([blob], 'drawn.png', { type: 'image/png' })], path); here()?.ta.focus();
   };
-  ta.addEventListener('input', syncDraw);
   const attachFiles = async files => { files = [...files].filter(Boolean); if (!files.length) return;
-    for (const f of files) { if (files.length > 1 || f.size > 2e6) toast('uploading ' + (f.name || 'image') + '…'); try { const p = await uploadFile(f, { session: name }); change(now => (now ? now.replace(/\s*$/, ' ') : '') + p + ' '); if (/^image\/(png|jpeg|gif|webp)$/.test(f.type)) here()?.canDraw(p, f); } catch (e) { toast('upload failed: ' + e.message, 'err'); } }
+    if (!shellMode()) await FEAT.files.upload(name, files);
+    else for (const f of files) { if (files.length > 1 || f.size > 2e6) toast('uploading ' + (f.name || 'image') + '…'); try { const p = await uploadFile(f, { session: name }); change(now => (now ? now.replace(/\s*$/, ' ') : '') + p + ' '); } catch (e) { toast('upload failed: ' + e.message, 'err'); } }
     here()?.ta.focus(); };
   fileIn.addEventListener('change', () => { const fs = [...fileIn.files]; fileIn.value = ''; attachFiles(fs); });
   ta.addEventListener('paste', ev => { const dt = ev.clipboardData; if (!dt) return; const txt = dt.getData('text/plain'); if (keys.paste(txt)) { ev.preventDefault(); return; } if (txt.length >= PASTE_AS_FILE) { ev.preventDefault(); asFile(txt); return; } if (txt) return; const fs = [...(dt.files || [])]; if (fs.length) { ev.preventDefault(); attachFiles(fs); } });
@@ -1840,7 +1854,7 @@ function composer(box, name, conv, scroller, prevDraft) {
   const tools = h('div', { class: 'ckeys' }, attach, drawBtn, fileIn);
   const acts = h('div', { class: 'cacts' }, mic), foot = h('div', { class: 'cfoot' }), ctx = h('span', { class: 'cctx' });
   const field = h('div', { class: 'cfield', onclick: ev => { if (ev.target === ev.currentTarget || ev.target.classList.contains('cline') || ev.target.classList.contains('cfoot')) ta.focus(); } },
-    h('div', { class: 'cline' }, tools, ta, acts), foot);
+    FEAT.files.tray(name), h('div', { class: 'cline' }, tools, ta, acts), foot);
   const el = h('div', { class: 'cbox2' }, field);
   const update = (nextCl, nextO, nextBusy, nextJustSent, nextJobs, compKey) => {
     cl = nextCl; o = nextO; busy = nextBusy; justSent = nextJustSent; jobs = nextJobs;
@@ -1854,7 +1868,7 @@ function composer(box, name, conv, scroller, prevDraft) {
     ta.placeholder = cl.mode === 'chat' && cl.state === 'permission' ? 'answer above, or type a message…' : cl.state === 'permission' ? 'y / n, or type…' : isCodexChat(cl) ? 'Message Codex…' : 'Message Claude…';
     sendBtn.title = pick === 'queue' ? 'queue it for after this turn (Enter)' : pick ? (isCodexChat(cl) ? 'send now — Codex reads it when the turn ends (Enter)' : 'send now — Claude reads it right away (Enter)') : 'send (Enter)';
     stopBtn.title = `stop ${isCodexChat(cl) ? 'Codex' : 'Claude'} (Escape)`;
-    syncChildren(acts, [mic, live ? stopBtn : null, sendBtn].filter(Boolean));
+    syncChildren(acts, [mic, live ? stopBtn : null, cancelBtn, sendBtn].filter(Boolean));
     shBar?.el.remove(); shBar = FEAT.shell?.bar(name, cl);
     if (shBar) field.prepend(shBar.el);
     const left = j => j.prompts.length - (j.idx || 0);
@@ -1866,8 +1880,7 @@ function composer(box, name, conv, scroller, prevDraft) {
     foot.replaceChildren(...[cl.state ? modelPicker(name, cl) : null, sjobs, svcTag, acctTag, ctx].filter(Boolean));
     const top = ta.scrollTop; grow(); ta.scrollTop = top;
   };
-  const canDraw = (p, file) => { drawable.set(p, file); syncDraw(); };
-  el._c = { el, ta, grow, stop, attachFiles, canDraw, update, again, discard, sync: () => syncAct(), enter: alt => { if (shellMode()) { ta.focus(); return; } (pick && alt ? second : first)(); } };
+  el._c = { el, ta, grow, stop, attachFiles, update, again, discard, sendLater, sync: () => syncAct(), enter: alt => { if (shellMode()) { ta.focus(); return; } (pick && alt ? second : first)(); } };
   dropZone(box, el);
   keys.shown();
   return el._c;
@@ -1981,18 +1994,30 @@ const UPLOAD_MAX_MB = 100;   // same as the server
 const PASTE_AS_FILE = 32 * 1024;
 const uploadQuery = ({ keep, session, target }) => (keep ? '&keep=1' : '') + (session ? '&session=' + encodeURIComponent(session) : '') + (target ? '&target=' + encodeURIComponent(JSON.stringify(target)) : '');
 const tooBigToUpload = file => (file.size > UPLOAD_MAX_MB * 1e6 ? `${file.name} is ${(file.size / 1e6).toFixed(0)} MB — max ${UPLOAD_MAX_MB} MB` : null);
+function postUpload(query, body, { onProgress, signal }) {
+  return new Promise((res, rej) => {
+    if (signal?.aborted) { rej(new Error('stopped')); return; }
+    const xhr = new XMLHttpRequest();
+    signal?.addEventListener('abort', () => xhr.abort());
+    xhr.open('POST', '/api/paste-image?' + query);
+    if (onProgress) xhr.upload.onprogress = ev => { if (ev.lengthComputable) onProgress(ev.loaded / ev.total); };
+    xhr.onload = () => { let j = {}; try { j = JSON.parse(xhr.responseText); } catch {} if (j.ok) res(j.path); else rej(new Error(j.error || 'the server answered ' + xhr.status)); };
+    xhr.onerror = xhr.onabort = () => rej(new Error('no connection to the server'));
+    xhr.send(body);
+  });
+}
 async function uploadFile(file, where = {}) {
   if (tooBigToUpload(file)) throw new Error(tooBigToUpload(file));
   if (/^image\/(png|jpeg|webp)$/.test(file.type)) return uploadImage(file, where);
   const ext = (file.name.split('.').pop() || 'bin').toLowerCase();
-  const r = await fetch(`/api/paste-image?ext=${encodeURIComponent(ext)}&name=${encodeURIComponent(file.name)}${uploadQuery(where)}`, { method: 'POST', body: file }); const j = await r.json(); if (!j.ok) throw new Error(j.error || 'upload failed'); return j.path;
+  return postUpload(`ext=${encodeURIComponent(ext)}&name=${encodeURIComponent(file.name)}${uploadQuery(where)}`, file, where);
 }
 async function uploadImage(file, where = {}) {
   const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(`${file.name} could not be read as an image`)); i.src = URL.createObjectURL(file); });
   const max = 1568; const k = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(img.src);
   const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.88));
-  const r = await fetch('/api/paste-image?ext=jpg' + uploadQuery(where), { method: 'POST', body: blob }); const j = await r.json(); if (!j.ok) throw new Error(j.error || 'upload failed'); return j.path;
+  return postUpload('ext=jpg' + uploadQuery(where), blob, where);
 }
 // Whisper on the server's GPU (beast-whisper service, started on demand): same engine on the laptop and the phone.
 // Falls back to the browser's own speech recognition when the service is down.
@@ -3267,7 +3292,7 @@ function safeToReload() {
   const a = document.activeElement; if (a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT') && a.value && a.value.trim()) return false;
   for (const t of document.querySelectorAll('textarea:not(.creply)')) if (t.value && t.value.trim()) return false;   // unsent text outside a chat (chat drafts are saved per chat and come back)
   if (!$('#modal')?.classList.contains('hidden')) return false;
-  if (FEAT.newchat?.holds() || FEAT.keys.holds()) return false;
+  if (FEAT.newchat?.holds() || FEAT.keys.holds() || FEAT.files.holds()) return false;
   if (PAL.open) return false;
   return true;
 }

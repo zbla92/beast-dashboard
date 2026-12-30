@@ -108,7 +108,7 @@ private keys and tokens with a known prefix, not passwords.
 
 Useful in the message box:
 
-- Drop or paste a file to attach it, or press the clip. The mic takes dictation.
+- Drop or paste a file to attach it, or press the clip. It shows as a thumbnail above the text; × takes it off. You can send while it uploads: the message goes out once the file is in. The mic takes dictation.
 - `!git status` runs the command right there and gives Claude the output with your next message.
 - **↑** brings back what you sent before.
 - Select text in a reply and press **Ask Claude** to ask about exactly that part.

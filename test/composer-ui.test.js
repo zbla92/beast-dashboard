@@ -10,7 +10,7 @@ const pub = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8'
 const part = (from, to) => app.slice(app.indexOf(from), app.indexOf(to));
 const src = [
   part('const h = (tag', 'const esc = '),
-  'const FEAT = globalThis.FEAT;', pub('key-shapes.js'), pub('f-keys.js'), pub('f-suggest.js'), pub('f-outbox.js'), pub('f-dots.js'), pub('f-clearing.js'),
+  'const FEAT = globalThis.FEAT;', pub('key-shapes.js'), pub('f-keys.js'), pub('f-suggest.js'), pub('f-outbox.js'), pub('f-quotes.js'), pub('f-files.js'), pub('f-dots.js'), pub('f-clearing.js'),
   part('function syncChildren', 'const elapsedTxt'),
   part('function renderConversation', 'const trim1'),
 ].join('\n');
@@ -42,7 +42,7 @@ class El {
   remove() { const p = this.parentElement; if (p) { p.kids.splice(p.kids.indexOf(this), 1); this.parentElement = null; } }
   set innerHTML(v) { this.replaceChildren(); }
   get isConnected() { let el = this; while (el.parentElement) el = el.parentElement; return el.id === 'term-chat'; }
-  closest(sel) { let el = sel === '[data-chat]' ? this : null; while (el && !el.dataset.chat) el = el.parentElement; return el; }
+  closest(sel) { let el = this; while (el && !(sel === '[data-chat]' ? el.dataset.chat : matches(el, sel))) el = el.parentElement; return el; }
   setRangeText(text, from, to) { this.value = this.value.slice(0, from) + text + this.value.slice(to); }
   focus() { this.focused?.push(this); }
   animate(frames) { this.frames = frames; return { pause() {} }; }
@@ -58,24 +58,26 @@ class El {
 const boot = ({ phone = false, agent = 'claude', follow = 'queue' } = {}) => {
   const cl = { mode: 'chat', state: 'idle', agent };
   const lv = { state: 'idle', pending: [], inbox: [] }, asks = [], focused = [];
-  const calls = [], uploads = [], files = [], sends = [], drafts = {}, toasts = [];
-  const document = { createElement: tag => new El(tag), createTextNode: t => t, activeElement: null, body: new El('body'), querySelectorAll: sel => sel === '[data-chat]' ? [box] : box.walk().filter(el => el.classList.contains('cbox2')) };
+  const calls = [], uploads = [], breaks = [], progress = [], files = [], sends = [], drafts = {}, toasts = [];
+  const document = { createElement: tag => new El(tag), createTextNode: t => t, activeElement: null, body: new El('body'), addEventListener() {}, querySelectorAll: sel => sel === '[data-chat]' ? [box] : box.walk().filter(el => matches(el, sel.split(' ').pop())) };
   const ctx = vm.createContext({
-    document, window: {}, matchMedia: () => ({ matches: false }), setTimeout: () => 0, ResizeObserver: class { observe() {} }, IS_PHONE: phone, CHAT: { focus: false }, PENDING: {}, READ_AT: new Map(), HL: { seen: new Set() }, navigator: { onLine: true }, S: { claude: { schedule: [] }, settings: { promptSuggestions: true } }, requests: () => asks,
+    document, window: { addEventListener() {} }, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} }, fileIcon: () => null, matchMedia: () => ({ matches: false }), setTimeout: () => 0, ResizeObserver: class { observe() {} }, IS_PHONE: phone, CHAT: { focus: false }, PENDING: {}, READ_AT: new Map(), HL: { seen: new Set() }, navigator: { onLine: true }, S: { claude: { schedule: [] }, settings: { promptSuggestions: true } }, requests: () => asks,
     FEAT: { past: { merge: (box, name, t) => ({ turns: t.turns, el: null, count: 0, more: false }), watch() {}, check() {}, measure() {} } },
     feat: (hook, ...a) => { ctx.FEAT.suggest?.[hook]?.(...a); return []; }, claudeOf: () => cl, liveOf: () => phone ? lv : null, loadDraft: n => ctx.FEAT.keys.back(n, drafts[n] || ''), saveDraft(n, v) { drafts[n] = ctx.FEAT.keys.keep(n, v); }, takeRefocus: () => false, chatSelected: () => false, following: () => true, fitFoot() {}, pinBottom() {}, followChat() {}, fillCtx() {},
     turnAt: () => 0, waitingIn: () => [], inBackground: () => false, statusTitle: () => '', followUp: () => follow, isBusy: c => c.state === 'working', isCodexChat: c => c.agent === 'codex', isCodexLogin: () => false, canSwitchModel: () => true, multiAcct: () => false, modelName: m => m,
     modelPicker: () => new El('span'), voiceButton: () => new El('button'), requestTail: () => new El('div'), gl: s => [s], ico: () => null, mdLite: s => s, userBody: () => new El('div'), hhmm: () => null, elapsedTxt: () => '1s', toast: m => toasts.push(m), PASTE_AS_FILE: 32768, File: class { constructor([text], name) { Object.assign(this, { text, name, size: text.length, type: 'text/plain' }); } },
     api: (ep, body) => { calls.push({ ep, body }); return new Promise((ok, fail) => sends.push({ ok: (v = { ok: true }) => ok(v), fail: () => fail(Object.assign(new Error('no connection'), { status: 409 })), lose: () => fail(new Error('failed to fetch')) })); },
-    uploadFile: f => { files.push(f); return new Promise(res => uploads.push(res)); },
+    uploadFile: (f, where) => { files.push(f); progress.push(where.onProgress); return new Promise((res, rej) => { uploads.push(res); breaks.push(() => rej(new Error('no connection'))); where.signal?.addEventListener('abort', () => rej(new Error('stopped'))); }); }, tooBigToUpload: f => f.size > 100e6 ? 'too big' : null, AbortController,
   });
   vm.runInContext(src + ';this.renderConversation = renderConversation;', ctx);
   const box = new El('div'); box.id = 'term-chat';
   const paint = (more, name = 'claude-a') => { Object.assign(cl, more); ctx.renderConversation(box, name, { turns: [], pending: null }, { refresh() {} }); };
   paint();
-  return { box, paint, lv, asks, ctx, focused, calls, uploads, files, sends, drafts, toasts, keys: ctx.FEAT.keys, ta: () => box.querySelector('.creply'), stop: () => box.querySelector('.cstop') };
+  return { box, paint, lv, asks, ctx, focused, calls, uploads, breaks, progress, files, sends, drafts, toasts, keys: ctx.FEAT.keys, ta: () => box.querySelector('.creply'), stop: () => box.querySelector('.cstop') };
 };
 const settle = () => new Promise(res => setImmediate(res));
+const attached = (env, name = 'claude-a') => Array.from(env.ctx.FEAT.quotes.load(name), c => c.file);
+const tiles = box => box.querySelector('.cfiles').children.map(el => el.classList.contains('up') ? 'uploading' : el.querySelector('.cfile-open').dataset.path);
 
 test('a turn starting and ending keeps the same message box with its text', () => {
   const { box, paint, ta, stop } = boot();
@@ -146,13 +148,14 @@ test('a clear that belongs to a plan has no button, because the plan goes on by 
   assert.strictEqual(box.querySelector('.clearing').querySelector('.btn'), null);
 });
 
-test('a file still uploading when the turn starts lands in the box on screen', async () => {
+test('a file still uploading when the turn starts becomes a tile in the box on screen', async () => {
   const { box, paint, ta, uploads } = boot();
   box.querySelector('.cbox2')._c.attachFiles([{ name: 'a.txt', type: 'text/plain', size: 1 }]);
   paint({ state: 'working' });
   uploads[0]('/p/a.txt');
   await settle();
-  assert.strictEqual(ta().value, '/p/a.txt ');
+  assert.deepStrictEqual(tiles(box), ['/p/a.txt']);
+  assert.strictEqual(ta().value, '');
 });
 
 test('Enter does what the state on screen says, not what it said when the box was made', async () => {
@@ -180,7 +183,7 @@ const type = (ta, text) => { ta.value = text; ta.fire('input'); };
 const enter = ta => ta.fire('keydown', { key: 'Enter' });
 const words = el => el.kids.map(k => k instanceof El ? words(k) : k || '').join('');
 
-test('a file that finishes uploading after a look at another chat lands in the box on screen and in the draft', async () => {
+test('a file that finishes uploading after a look at another chat becomes a tile and leaves the text alone', async () => {
   const { box, paint, ta, uploads, drafts } = boot();
   box.querySelector('.cbox2')._c.attachFiles([{ name: 'a.txt', type: 'text/plain', size: 1 }]);
   paint({}, 'claude-b');
@@ -188,19 +191,287 @@ test('a file that finishes uploading after a look at another chat lands in the b
   type(ta(), 'see the file');
   uploads[0]('/p/a.txt');
   await settle();
-  assert.strictEqual(ta().value, 'see the file /p/a.txt ');
-  assert.strictEqual(drafts['claude-a'], 'see the file /p/a.txt ');
+  assert.deepStrictEqual(tiles(box), ['/p/a.txt']);
+  assert.strictEqual(ta().value, 'see the file');
+  assert.strictEqual(drafts['claude-a'], 'see the file');
 });
 
-test('a file that finishes uploading while another chat is open goes to the draft of its own chat', async () => {
+test('a file that finishes uploading while another chat is open stays with its own chat', async () => {
   const { box, paint, ta, uploads, drafts } = boot();
   type(ta(), 'look');
   box.querySelector('.cbox2')._c.attachFiles([{ name: 'a.txt', type: 'text/plain', size: 1 }]);
   paint({}, 'claude-b');
   uploads[0]('/p/a.txt');
   await settle();
+  assert.deepStrictEqual(tiles(box), []);
+  paint({}, 'claude-a');
+  assert.deepStrictEqual(tiles(box), ['/p/a.txt']);
+  assert.strictEqual(drafts['claude-a'], 'look');
+});
+
+const PICS = [{ name: 'a.png', type: 'image/png', size: 1 }, { name: 'b.pdf', type: 'application/pdf', size: 1 }];
+test('attached files go out behind the text, and a refused send brings the tiles back', async () => {
+  const env = boot(), { box, ta, uploads, calls, sends } = env;
+  box.querySelector('.cbox2')._c.attachFiles(PICS);
+  type(ta(), 'look');
+  assert.deepStrictEqual(tiles(box), ['uploading', 'uploading']);
+  uploads[0]('/p/a.jpg');
+  await settle();
+  uploads[1]('/p/b.pdf');
+  await settle();
+  assert.deepStrictEqual(tiles(box), ['/p/a.jpg', '/p/b.pdf']);
+  enter(ta());
+  assert.strictEqual(calls[0].body.text, 'look\n\n/p/a.jpg /p/b.pdf');
+  assert.deepStrictEqual(tiles(box), []);
+  sends[0].fail();
+  await settle();
+  assert.strictEqual(ta().value, 'look');
+  assert.deepStrictEqual(attached(env), ['/p/a.jpg', '/p/b.pdf']);
+});
+
+const shows = (box, sel) => !!box.querySelector(sel) && !box.querySelector(sel).classList.contains('hidden');
+test('a message sent while files upload goes out by itself once they are all in, with the text as it is then', async () => {
+  const env = boot(), { box, ta, uploads, calls, sends } = env;
+  box.querySelector('.cbox2')._c.attachFiles(PICS);
+  type(ta(), 'look');
+  enter(ta());
+  enter(ta());
+  assert.deepStrictEqual(calls, []);
+  assert.strictEqual(ta().value, 'look');
+  assert.ok(shows(box, '.cwait') && !shows(box, '.csend'));
+  assert.deepStrictEqual(tiles(box), ['uploading', 'uploading']);
+  uploads[0]('/p/a.jpg');
+  await settle();
+  assert.deepStrictEqual(calls, []);
+  type(ta(), 'look here');
+  uploads[1]('/p/b.pdf');
+  await settle();
+  assert.deepStrictEqual(calls.map(c => [c.ep, c.body.text]), [['send', 'look here\n\n/p/a.jpg /p/b.pdf']]);
   assert.strictEqual(ta().value, '');
-  assert.strictEqual(drafts['claude-a'], 'look /p/a.txt ');
+  assert.deepStrictEqual(tiles(box), []);
+  assert.ok(!shows(box, '.cwait') && shows(box, '.csend'));
+  sends[0].fail();
+  await settle();
+  assert.strictEqual(ta().value, 'look here');
+  assert.deepStrictEqual(attached(env), ['/p/a.jpg', '/p/b.pdf']);
+});
+
+test('a message waiting for its file goes out from its own chat, also while another chat is open', async () => {
+  const { box, paint, ta, uploads, calls, drafts } = boot();
+  box.querySelector('.cbox2')._c.attachFiles([PICS[1]]);
+  type(ta(), 'look');
+  enter(ta());
+  paint({}, 'claude-b');
+  type(ta(), 'for b');
+  uploads[0]('/p/b.pdf');
+  await settle();
+  assert.deepStrictEqual(calls.map(c => [c.body.session, c.body.text]), [['claude-a', 'look\n\n/p/b.pdf']]);
+  assert.strictEqual(ta().value, 'for b');
+  assert.strictEqual(drafts['claude-a'], '');
+});
+
+test('a message waiting for its file goes out once after a look at another chat and back', async () => {
+  const { box, paint, ta, uploads, calls } = boot();
+  box.querySelector('.cbox2')._c.attachFiles([PICS[1]]);
+  type(ta(), 'look');
+  enter(ta());
+  paint({}, 'claude-b');
+  paint({}, 'claude-a');
+  assert.ok(shows(box, '.cwait'));
+  uploads[0]('/p/b.pdf');
+  await settle();
+  assert.deepStrictEqual(calls.map(c => c.body.text), ['look\n\n/p/b.pdf']);
+  assert.strictEqual(ta().value, '');
+});
+
+test('a message queued while its file uploads is still queued once the file is in', async () => {
+  const { box, paint, ta, uploads, calls } = boot();
+  paint({ state: 'working' });
+  box.querySelector('.cbox2')._c.attachFiles([PICS[1]]);
+  enter(ta());
+  paint({ state: 'idle' });
+  uploads[0]('/p/b.pdf');
+  await settle();
+  assert.deepStrictEqual(calls.map(c => c.ep), ['schedule']);
+});
+
+for (const [what, stop] of [['Cancel', '.cwait'], ['× on a file', '.cfile-x']]) test(what + ' keeps a waiting message in the box', async () => {
+  const { box, ta, uploads, calls } = boot();
+  box.querySelector('.cbox2')._c.attachFiles(PICS);
+  type(ta(), 'look');
+  enter(ta());
+  box.querySelector(stop).fire('click');
+  uploads[0]('/p/a.jpg');
+  await settle();
+  uploads[1]('/p/b.pdf');
+  await settle();
+  assert.deepStrictEqual(calls, []);
+  assert.strictEqual(ta().value, 'look');
+  assert.ok(shows(box, '.csend') && !shows(box, '.cwait'));
+});
+
+test('a failed upload keeps its tile and holds the message until it is tried again or removed', async () => {
+  const env = boot(), { box, ta, uploads, breaks, files, calls, toasts, ctx } = env;
+  box.querySelector('.cbox2')._c.attachFiles([PICS[1]]);
+  type(ta(), 'look');
+  enter(ta());
+  breaks[0]();
+  await settle();
+  assert.deepStrictEqual(toasts, ['upload failed: no connection. Your message was not sent']);
+  assert.strictEqual(box.querySelector('.cfile-err').kids[0], 'no connection');
+  assert.strictEqual(ctx.FEAT.files.holds(), true);
+  assert.ok(shows(box, '.csend') && !shows(box, '.cwait'));
+  enter(ta());
+  assert.deepStrictEqual(calls, []);
+  assert.strictEqual(toasts.length, 2);
+  box.querySelector('.cfile-again').fire('click');
+  assert.deepStrictEqual(tiles(box), ['uploading']);
+  assert.strictEqual(files[1], files[0]);
+  enter(ta());
+  uploads[1]('/p/b.pdf');
+  await settle();
+  assert.deepStrictEqual(calls.map(c => c.body.text), ['look\n\n/p/b.pdf']);
+  assert.strictEqual(ctx.FEAT.files.holds(), false);
+});
+
+test('a file that is too big has no Try again and does not hold a new version of the page', async () => {
+  const { box, uploads, ctx } = boot();
+  box.querySelector('.cbox2')._c.attachFiles([{ name: 'film.mp4', type: 'video/mp4', size: 200e6 }]);
+  assert.strictEqual(uploads.length, 0);
+  assert.ok(box.querySelector('.cfile-err'));
+  assert.strictEqual(box.querySelector('.cfile-again'), null);
+  assert.strictEqual(ctx.FEAT.files.holds(), false);
+  box.querySelector('.cfile-x').fire('click');
+  assert.deepStrictEqual(tiles(box), []);
+});
+
+test('a failed upload of a chat that is gone does not hold a new version of the page', async () => {
+  const { box, breaks, ctx } = boot();
+  box.querySelector('.cbox2')._c.attachFiles([PICS[1]]);
+  breaks[0]();
+  await settle();
+  assert.strictEqual(ctx.FEAT.files.holds(), true);
+  ctx.claudeOf = () => null;
+  assert.strictEqual(ctx.FEAT.files.holds(), false);
+});
+
+test('a waiting message with a key in it is not sent from a chat that is not on screen, and says so', async () => {
+  const { box, paint, ta, uploads, calls, toasts } = boot();
+  box.querySelector('.cbox2')._c.attachFiles([PICS[1]]);
+  type(ta(), 'look');
+  enter(ta());
+  type(ta(), 'look ' + 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8');
+  paint({}, 'claude-b');
+  uploads[0]('/p/b.pdf');
+  await settle();
+  assert.deepStrictEqual(calls, []);
+  assert.match(toasts[0], /^Not sent: there is a key/);
+  paint({}, 'claude-a');
+  assert.match(ta().value, /^look ghp_/);
+});
+
+test('a built-in command goes out at once while a file uploads or has failed, and the file stays', async () => {
+  const env = boot(), { box, ta, uploads, breaks, calls } = env;
+  box.querySelector('.cbox2')._c.attachFiles(PICS);
+  type(ta(), '/context');
+  enter(ta());
+  assert.deepStrictEqual(calls.map(c => c.body.text), ['/context']);
+  breaks[0]();
+  await settle();
+  uploads[1]('/p/b.pdf');
+  await settle();
+  type(ta(), '/usage');
+  enter(ta());
+  assert.deepStrictEqual(calls.map(c => c.body.text), ['/context', '/usage']);
+  assert.deepStrictEqual(attached(env), ['/p/b.pdf']);
+});
+
+test('a waiting message that became a shell command is not run by itself', async () => {
+  const { box, ta, uploads, calls, ctx, toasts } = boot(), ran = [];
+  ctx.FEAT.shell = { is: v => v.startsWith('!'), bar: () => null, run: async (name, v) => { ran.push(v); return true; } };
+  box.querySelector('.cbox2')._c.attachFiles([PICS[1]]);
+  type(ta(), 'look');
+  enter(ta());
+  type(ta(), '!ls');
+  uploads[0]('/p/b.pdf');
+  await settle();
+  assert.deepStrictEqual([calls, ran, ta().value, toasts.length], [[], [], '!ls', 1]);
+});
+
+test('a tile shows how far its upload is, also after a look at another chat', async () => {
+  const { box, paint, uploads, progress } = boot();
+  const loads = () => box.querySelector('.cfiles').children.map(el => el.querySelector('.cfile-pct')?.kids[0] || (el.querySelector('.spin') ? 'spinner' : 'done'));
+  box.querySelector('.cbox2')._c.attachFiles(PICS);
+  assert.deepStrictEqual(loads(), ['spinner', 'spinner']);
+  progress[0](0.426);
+  assert.deepStrictEqual(loads(), ['42%', 'spinner']);
+  assert.strictEqual(box.querySelector('.cfile-fill').style.width, '42.6%');
+  paint({}, 'claude-b');
+  progress[0](0.8);
+  paint({}, 'claude-a');
+  assert.deepStrictEqual(loads(), ['80%', 'spinner']);
+  progress[0](1);
+  assert.deepStrictEqual(loads(), ['spinner', 'spinner']);
+  uploads[0]('/p/a.jpg');
+  await settle();
+  assert.deepStrictEqual(loads(), ['done', 'spinner']);
+  box.querySelector('.cfiles').children[1].querySelector('.cfile-x').fire('click');
+  progress[1](0.5);
+  assert.deepStrictEqual(loads(), ['done']);
+});
+
+test('× stops an upload that hangs, so the next file starts and the message can go out', async () => {
+  const env = boot(), { box, uploads, toasts, ctx } = env;
+  box.querySelector('.cbox2')._c.attachFiles(PICS);
+  box.querySelector('.cfile-x').fire('click');
+  await settle();
+  assert.strictEqual(uploads.length, 2);
+  uploads[1]('/p/b.pdf');
+  await settle();
+  assert.deepStrictEqual(attached(env), ['/p/b.pdf']);
+  assert.deepStrictEqual(toasts, []);
+  assert.strictEqual(ctx.FEAT.files.holds(), false);
+});
+
+test('× takes a tile off, also while it uploads', async () => {
+  const env = boot(), { box, uploads } = env;
+  box.querySelector('.cbox2')._c.attachFiles(PICS);
+  const drop = () => box.querySelector('.cfile-x').fire('click');
+  drop();
+  uploads[0]('/p/a.jpg');
+  await settle();
+  uploads[1]('/p/b.pdf');
+  await settle();
+  assert.deepStrictEqual(tiles(box), ['/p/b.pdf']);
+  drop();
+  assert.deepStrictEqual(attached(env), []);
+});
+
+test('a drawing takes the place of its picture, and is added when that is gone', async () => {
+  const env = boot(), { uploads, ctx } = env, { files, quotes } = ctx.FEAT;
+  quotes.addFile('claude-a', '/p/a.jpg', 'a.png');
+  files.upload('claude-a', [{ name: 'drawn.png', type: 'image/png', size: 1 }], '/p/a.jpg');
+  assert.strictEqual(files.holds(), true);
+  uploads[0]('/p/drawn.jpg');
+  await settle();
+  assert.deepStrictEqual(attached(env), ['/p/drawn.jpg']);
+  assert.strictEqual(files.holds(), false);
+  files.upload('claude-a', [{ name: 'drawn.png', type: 'image/png', size: 1 }], '/p/drawn.jpg');
+  quotes.remove('claude-a', quotes.load('claude-a')[0].id);
+  uploads[1]('/p/again.jpg');
+  await settle();
+  assert.deepStrictEqual(attached(env), ['/p/again.jpg']);
+});
+
+test('in shell mode a dropped file is an argument of the command', async () => {
+  const { box, ta, uploads, ctx } = boot();
+  ctx.FEAT.shell = { is: v => v.startsWith('!'), bar: () => null };
+  type(ta(), '!ls');
+  box.querySelector('.cbox2')._c.attachFiles([PICS[1]]);
+  uploads[0]('/p/b.pdf');
+  await settle();
+  assert.strictEqual(ta().value, '!ls /p/b.pdf ');
+  assert.deepStrictEqual(tiles(box), []);
 });
 
 for (const [what, state] of [['sent', 'idle'], ['queued', 'working']]) test('a message that could not be ' + what + ' comes back above what was typed since', async () => {
