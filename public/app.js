@@ -951,8 +951,8 @@ function renderTermPanel(force) {
   const actName = act ? sessTitle(act) : (FEAT.specialists?.termTitle(TERM.active) || TERM.active);
   const isChatS = cl && cl.mode === 'chat'; const logOn = isChatS && TERM.view[TERM.active] === 'term';
   const updatePending = !!cl && !isCodexChat(cl) && (!!S.claude?.update || needsRestart(cl));
-  const deskBtns = () => [h('button', { class: 'btn sm ghost icon desk', title: 'back to the dashboard — every session keeps running  (Esc)', onclick: closeTermPanel }, ico('back', 15)),
-    h('button', { class: 'btn sm ghost icon desk' + (TERM.focus ? ' on' : ''), title: TERM.focus ? 'show the rail again' : 'focus mode — hide the rail with every session (screen sharing)', onclick: () => setFocus(!TERM.focus) }, ico('sidebar', 15))];
+  const deskBtns = () => [h('button', { class: 'btn sm ghost icon desk', title: 'back to the dashboard — every session keeps running  (Esc)', 'aria-label': 'Back to the dashboard', onclick: closeTermPanel }, ico('back', 15)),
+    h('button', { class: 'btn sm ghost icon desk' + (TERM.focus ? ' on' : ''), title: TERM.focus ? 'show the rail again' : 'focus mode — hide the rail with every session (screen sharing)', 'aria-label': 'Focus mode', onclick: () => setFocus(!TERM.focus) }, ico('sidebar', 15))];
   if (TERM.active) barAdd(...deskBtns(),
     h('span', { class: 'tid desk' }, act ? avatar(act.project, 'sm') : FEAT.specialists?.termTile(TERM.active),
       h('span', { class: 'tname' + (act ? ' can-rename' : ''), title: act ? 'click to rename · ' + TERM.active : TERM.active, onclick: act ? () => renameDialog(TERM.active) : null }, actName, instNum(act, TERM.active) ? h('span', { class: 'grp' }, ' #' + instNum(act, TERM.active)) : null),
