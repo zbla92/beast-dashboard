@@ -103,26 +103,7 @@
           h('span', { class: 'mono ckp-tot' }, plural(t.files, 'file'), ' ', h('b', { class: 'ckp-a' }, '+' + t.add), ' ', h('b', { class: 'ckp-d' }, '−' + t.del)),
           u ? h('span', { class: 'ckp-tag' }, 'undone ' + hm(u.startAt)) : null)),
       h('div', { class: 'sbody ckp-body' }, h('div', { class: 'ckp-files' }, repos)),
-      h('div', { class: 'foot' }, h('button', { class: 'btn ghost', onclick: () => openList(name) }, 'All turns'), h('span', { class: 'sp' }), h('button', { class: 'btn ghost', onclick: () => close() }, 'Close'), act));
-    close = modal(box);
-  }
-
-  async function openList(name) {
-    const c = await fetchCk(name);
-    const rows = c.items.filter(e => e.endAt).map(e => {
-      const t = totals(e); const u = e.kind === 'turn' ? undoneBy(c.items, e) : null;
-      return h('div', { class: 'chfile ckp-li' + (e.kind === 'undo' ? ' isundo' : '') + (u ? ' undone' : ''), onclick: () => openTurn(name, e.id) },
-        h('span', { class: 'ckp-num mono' }, e.kind === 'undo' ? ico('undo', 13) : '#' + e.n),
-        h('span', { class: 'ckp-when mono' }, hm(e.startAt)),
-        h('span', { class: 'chpath ckp-pr' }, e.kind === 'undo' ? e.prompt : e.prompt || '(no prompt text)'),
-        h('span', { class: 'mono ckp-tot' }, plural(t.files, 'file'), ' ', h('b', { class: 'ckp-a' }, '+' + t.add), ' ', h('b', { class: 'ckp-d' }, '−' + t.del)),
-        u ? h('span', { class: 'ckp-tag' }, 'undone') : null, h('span', { class: 'caret' }, ico('chevronRight', 12)));
-    });
-    let close = null;
-    const box = h('div', { class: 'box settings ckp-box ckp-listbox' },
-      h('div', { class: 'sh' }, h('h3', null, 'Changes by turn'), typeof helpTip === 'function' ? helpTip('checkpoints') : null, h('div', { class: 'ckp-sub' }, sessWho(name))),
-      h('div', { class: 'sbody' }, rows.length ? h('div', { class: 'ckp-list' }, rows) : h('div', { class: 'dim', style: 'padding:18px 4px' }, 'No file changes recorded for this session yet. Every Claude turn that changes files in a git repo shows up here, with its diff and an Undo.')),
-      h('div', { class: 'foot' }, h('span', { class: 'dim', style: 'font-size:12px' }, 'Snapshots are git objects without refs; git gc removes them after about two weeks.'), h('span', { class: 'sp' }), h('button', { class: 'btn ghost', onclick: () => close() }, 'Close')));
+      h('div', { class: 'foot' }, h('span', { class: 'sp' }), h('button', { class: 'btn ghost', onclick: () => close() }, 'Close'), act));
     close = modal(box);
   }
 
@@ -169,6 +150,5 @@
 
   FEAT.checkpoints = {
     conversation,
-    sessMenu: (name, sess, cl) => cl && !isCodexChat(cl) ? { label: 'Changes by turn…', icon: ico('undo', 15), title: 'what each Claude turn changed, with diff and undo', onclick: () => openList(name) } : null,
   };
 })();

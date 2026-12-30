@@ -37,15 +37,6 @@
 .ckp-pf { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ckp-later { flex: none; font-size: var(--fs-2xs); font-weight: 600; padding: 1px 7px; border-radius: 999px; color: var(--amber); background: color-mix(in srgb, var(--amber) 13%, transparent); }
 
-.ckp-list { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; }
-.ckp-li { gap: 10px; }
-.ckp-li .ckp-num { flex: none; width: 34px; color: var(--accent); font-weight: 600; font-size: var(--fs-sm); }
-.ckp-li .ckp-when { flex: none; color: var(--dim); font-size: var(--fs-sm); }
-.ckp-li .ckp-pr { font-family: var(--sans, inherit); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); }
-.ckp-li.isundo .ckp-num { color: var(--amber); }
-.ckp-li.isundo .ckp-pr { color: var(--muted); }
-.ckp-li.undone .ckp-pr { text-decoration: line-through; color: var(--muted); }
-
 @media (max-width: 900px) {
   .ckp-row .btn.sm { height: 32px; }
   .ckp-sum { min-height: 32px; }

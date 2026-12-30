@@ -155,11 +155,13 @@ FEAT.peek = (() => {
     const turns = turnsOf().slice(0, MAX_TURNS);
     const wip = R.scope?.kind === 'wip';
     const now = openOf();
+    const row = (e, meta) => ({ el: h('div', { class: 'mi pk-ti' + (!wip && R.scope?.id === e.id ? ' cur' : ''), title: e.prompt || '', onclick: () => { closeMenu(); setScope({ kind: 'turn', id: e.id }); } },
+      h('span', { class: 'pk-tt' }, withoutLeadingPaths(e.prompt?.replace(/^📎 /, '')) || turnLabel(e)), h('span', { class: 'pk-tm' }, h('span', null, turnLabel(e) + ' · ' + hm(e.startAt)), meta)) });
     openMenu(ev, [
-      ...(now ? [{ label: 'Now', sub: [hm(now.startAt), (now.prompt || '').slice(0, 60)].filter(Boolean).join(' · '), cur: R.scope?.id === now.id, onclick: () => setScope({ kind: 'turn', id: now.id }) }] : []),
-      ...turns.map(e => ({ label: turnLabel(e), sub: [hm(e.startAt), stepText(sumOf(e)), (e.prompt || '').slice(0, 60)].filter(Boolean).join(' · '), cur: !wip && R.scope?.id === e.id, onclick: () => setScope({ kind: 'turn', id: e.id }) })),
-      ...(turns.length ? ['sep'] : []),
-      { label: 'Uncommitted', cur: wip, onclick: () => setScope({ kind: 'wip' }) },
+      { label: 'Uncommitted', sub: 'everything not committed yet', cur: wip, onclick: () => setScope({ kind: 'wip' }) },
+      ...(now || turns.length ? ['sep', { header: 'Changes by turn' }] : []),
+      ...(now ? [row(now, null)] : []),
+      ...turns.map(e => { const t = sumOf(e); return row(e, [h('span', null, plural(t.files, 'file')), stat(t.add, t.del)]); }),
     ]);
   }
 
@@ -403,7 +405,7 @@ FEAT.peek = (() => {
     const btn = (name, title, onclick, cls = '') => h('button', { class: 'pk-ib ' + cls, title, 'aria-label': title, onclick }, icon(name, 16));
     R.railBtn = btn('sidebar', 'Changed files (T)', toggleRail);
     R.scopeTxt = h('span');
-    R.scopeBtn = h('button', { class: 'pk-scope', title: 'Choose what to show (1, 2)', 'aria-haspopup': 'menu', onclick: scopeMenu }, R.scopeTxt, icon('chevronDown', 13));
+    R.scopeBtn = h('button', { class: 'pk-scope', title: 'Changes of one turn, or everything uncommitted (1, 2)', 'aria-haspopup': 'menu', onclick: scopeMenu }, R.scopeTxt, icon('chevronDown', 13));
     R.sumN = h('span');
     R.sumStat = stat(0, 0);
     R.sumRepo = h('span', { class: 'pk-repo' });
@@ -678,8 +680,8 @@ FEAT.peek = (() => {
   function termBar(name) {
     if (!claude(name)) return null;
     queueMicrotask(paint);
-    return h('button', { class: 'btn sm ghost cvfiles' + (PK.on ? ' on' : ''), 'aria-pressed': PK.on ? 'true' : 'false', title: 'Repos of this chat with their changes', onclick: () => toggle() },
-      ico('folder', 14), h('span', { class: 'desk' }, 'Files'));
+    return h('button', { class: 'btn sm ghost cvfiles' + (PK.on ? ' on' : ''), 'aria-pressed': PK.on ? 'true' : 'false', title: 'Code: what Claude changed, turn by turn, and every file of this chat', 'aria-label': 'Code', onclick: () => toggle() },
+      ico('code', 15), h('span', { class: 'desk' }, 'Code'));
   }
 
   const termBarKey = () => PK.on;

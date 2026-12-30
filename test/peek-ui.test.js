@@ -159,7 +159,7 @@ async function boot({ state = 'working', ck = [turn()] } = {}) {
     matchMedia: () => ({ matches: false }), localStorage: { getItem: k => (k === 'bd.peek' ? '{"on":true}' : null), setItem() {} }, ResizeObserver: class { observe() {} },
     setTimeout: (fn, ms) => { env.timers.set(++nextTimer, { fn, ms }); return nextTimer; }, clearTimeout: id => env.timers.delete(id), queueMicrotask, clock: () => env.clock,
     h: (tag, props, ...kids) => new El(tag, props, kids.flat()), icon: () => new El('svg'), ico: () => new El('svg'), isBusy: c => c?.state === 'working', statusKey: () => 'idle', statusTitle: () => '', statusWord: () => 'Working', chatTitle: () => 'Shop', stCss: () => 'idle',
-    durTxt: () => '1s', plural: (n, w) => `${n} ${w}`, langOf: () => '', toast() {}, openMenu: (ev, items) => { env.menu = items; }, pushLayer() {}, popLayer() {}, feat() {}, renderTermPanel() {}, $: () => new El('div'),
+    durTxt: () => '1s', withoutLeadingPaths: s => s, plural: (n, w) => `${n} ${w}`, langOf: () => '', toast() {}, openMenu: (ev, items) => { env.menu = items; }, pushLayer() {}, popLayer() {}, feat() {}, renderTermPanel() {}, $: () => new El('div'),
     api: async url => {
       env.calls.push(url);
       if (url.startsWith('checkpoints/')) return { items: structuredClone(env.ck) };
