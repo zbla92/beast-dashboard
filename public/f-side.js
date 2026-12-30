@@ -37,8 +37,9 @@ FEAT.side = (() => {
   }
 
   function stream(name) {
+    const asked = ST.asked;
     closeStream();
-    ST.name = name;
+    Object.assign(ST, { name, asked });
     const es = ST.es = new EventSource('/api/hl-live/' + encodeURIComponent(name));
     const on = (ev, fn) => es.addEventListener(ev, e => { if (ST.es !== es) return; let o; try { o = JSON.parse(e.data); } catch { return; } fn(o); });
     const idle = () => { ST.busy = false; ST.text = ''; ST.pending = []; refresh(); };
