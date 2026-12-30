@@ -1275,7 +1275,7 @@ function ctxMenu(ev, name) {
     { header: c ? `Context · ${fmtTok(c.used)} of ${fmtTok(c.window)} · ${ctxPct(c)}%` : 'Context' },
     FEAT.cache && FEAT.cache.view(cl).title ? { header: FEAT.cache.view(cl).title } : null,
     isCodexChat(cl) ? null : { label: 'Compact', sub: 'summarise, keep going here', icon: ico('compact', 15), disabled: !ok, title: why || 'Claude replaces the conversation so far with a summary and keeps going in this session; the full history stays in the transcript', onclick: () => compactSession(name) },
-    { label: 'New chat here', sub: 'fresh context, this chat closes', icon: ico('plus', 15), onclick: () => newChatHere(name) },
+    { label: 'New chat here', sub: 'same folder and model, this chat closes', icon: ico('plus', 15), onclick: () => newChatHere(name) },
   ].filter(Boolean));
 }
 async function sendSlash(name, cmd, doing) {
@@ -1285,14 +1285,21 @@ async function sendSlash(name, cmd, doing) {
 }
 const compactSession = name => sendSlash(name, '/compact', 'Compacting…');
 const atRest = cl => ['done', 'idle', 'stopped', 'error', 'ended'].includes(statusKey(cl));
+const REPLACING = new Set();
 async function newChatHere(name) {
   const cl = claudeOf(name);
   const why = !atRest(cl) ? statusTitle(cl).toLowerCase() : cl.status.servers ? 'a server it started is running' : '';
   if (why && !await confirmBox({ title: 'Close this chat and start a new one?', who: sessWho(name), icon: 'power', ok: 'Close and start new', danger: true,
     text: [`This chat is not finished: ${why}. That stops here.`, 'The conversation stays in history; New chat → Continue an old chat opens it again.'] })) return;
-  const held = FEAT.newchat.holds();
-  newSessionModal('new', '', { here: name });
-  if (!held) endSession(name);
+  if (REPLACING.has(name)) return;
+  REPLACING.add(name);
+  const shown = TERM.active, model = isCodexChat(cl) ? cl.model : modelAlias(cl.model);
+  try {
+    const r = await api('chat-new', { empty: true, cwd: cl.cwd, account: cl.account, ...(model ? { model } : {}), ...(cl.effort ? { effort: cl.effort } : {}) });
+    if (TERM.active === shown) { openTerm(r.name, { chat: true, replace: shown === name }); if (!IS_PHONE) FEAT.newchat.typeInto(r.name); }
+    endSession(name);
+  } catch (e) { toast('Could not open the chat: ' + e.message, 'err'); }
+  REPLACING.delete(name);
 }
 const MODEL_OPTS = [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku'], ['fable', 'Fable'], ['default', 'Default']];
 const EFFORT_OPTS = ['low', 'medium', 'high', 'xhigh', 'max'].map(e => [e, e]);

@@ -89,7 +89,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Rename, Kill | yes | yes | |
 | New chat: project, account, first message | yes | yes | |
 | New chat: model and effort, continue an old chat, guess the project | yes | no | not built yet |
-| New chat here (from an open chat): closes it, asks first when it is still busy | yes | yes | |
+| New chat here (from an open chat): opens an empty chat with the same folder, login, model and effort and closes this one, asks first when it is still busy | yes | yes | |
 | Change model and effort | yes | yes | |
 | Context meter and Compact | yes | yes | |
 | Clear | partly: a chat has no menu item, type `/clear` | yes, asks first | a chat on the web offers New chat here instead, which closes the chat and asks first when it is still working |

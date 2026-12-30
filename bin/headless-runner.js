@@ -47,7 +47,7 @@ const CLOCK = path.join(path.dirname(SOCK), path.basename(SOCK, '.sock') + '.clo
 const INHERITED = ['CLAUDECODE', 'CLAUDE_EFFORT', 'CLAUDE_PID'];
 const KEEP = ['CLAUDE_CODE_AUTO_COMPACT_WINDOW'];
 
-const S = { state: 'starting', since: Date.now(), turn: null, suggestion: null, rate: null, ctx: null, model: null, effort: null, version: null, caps: [], error: null, wake: null, lastResult: null };
+const S = { state: 'starting', since: Date.now(), turn: null, suggestion: null, rate: null, ctx: null, model: START_MODEL, effort: START_EFFORT, version: null, caps: [], error: null, wake: null, lastResult: null };
 const pending = new Map();
 const clients = new Set();
 let child = null, hasConversation = arg('start') === 'resume', stopping = false, seq = 0, stderrTail = '';

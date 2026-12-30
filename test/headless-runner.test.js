@@ -417,6 +417,11 @@ test('model and effort switch live, carry over a restart as --model / --effort, 
   await k.until(e => e.ev === 'snapshot' && e.model === 'claude-sonnet-9' && e.effort === 'max');
 });
 
+test('a chat without a message yet tells the model and effort it was started with', async t => {
+  const r = runner(t, 'new', {}, ['--model', 'sonnet', '--effort', 'low']); const k = await client(t, r.sock);
+  k.c.write(JSON.stringify({ op: 'hello' }) + '\n'); await k.until(e => e.ev === 'snapshot' && e.model === 'sonnet' && e.effort === 'low');
+});
+
 test('a claude binary that cannot be started ends in exited with an error, and the runner stays up', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-hl-'));
   const sock = path.join(dir, 's.sock');

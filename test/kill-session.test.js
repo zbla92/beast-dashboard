@@ -39,14 +39,14 @@ const state = (...names) => ({ projects: [], runtime: { sessions: names.map(name
 const settle = () => new Promise(r => setImmediate(r));
 
 function boot(...names) {
-  const t = { toasts: [], closed: [], calls: [], timers: new Map(), renders: 0, status: { key: 'done' }, yes: true, held: false, asked: [], opened: [] };
+  const t = { toasts: [], closed: [], calls: [], timers: new Map(), renders: 0, status: { key: 'done' }, yes: true, asked: [], opened: [], cl: {} };
   let id = 0;
   const S = {}, LIVE = { base: state(...names) };
   const ctx = vm.createContext({
-    S, LIVE, UI: {}, document: { hidden: false }, structuredClone, render: () => t.renders++,
-    claudeOf: name => S.runtime.sessions.some(s => s.name === name) ? { status: t.status } : null, isBusy: () => false, sessWho: () => null, confirmBox: async box => { t.asked.push(box.text[0]); return t.yes; },
-    statusKey: cl => cl?.status?.key || 'unknown', statusTitle: cl => cl?.status?.key || 'No signal yet', FEAT: { newchat: { holds: () => t.held } },
-    newSessionModal: (view, text, { here }) => t.opened.push([here, t.shown()]),
+    S, LIVE, UI: {}, TERM: { active: names[0] }, IS_PHONE: false, isCodexChat: cl => cl.account === 'codex', modelAlias: id => /opus/.test(id) ? 'opus' : null, document: { hidden: false }, structuredClone, render: () => t.renders++,
+    claudeOf: name => S.runtime.sessions.some(s => s.name === name) ? { ...t.cl, status: t.status } : null, isBusy: () => false, sessWho: () => null, confirmBox: async box => { t.asked.push(box.text[0]); return t.yes; },
+    statusKey: cl => cl?.status?.key || 'unknown', statusTitle: cl => cl?.status?.key || 'No signal yet', FEAT: { newchat: { typeInto() {} } },
+    openTerm: (name, o) => { t.opened.push([name, o.replace, t.shown()]); ctx.TERM.active = name; },
     closeView: name => t.closed.push(name), toast: (msg, kind) => t.toasts.push([msg, kind]),
     api: (route, body) => new Promise((resolve, reject) => t.calls.push({ route, body, resolve, reject })),
     setTimeout: (fn, ms) => { t.timers.set(++id, { fn, ms }); return id; }, clearTimeout: n => t.timers.delete(n),
@@ -55,7 +55,14 @@ function boot(...names) {
   t.update = (...list) => { LIVE.base = state(...list); ctx.applyState(structuredClone(LIVE.base)); };
   t.shown = () => S.runtime.sessions.map(s => s.name).join();
   t.kill = name => ctx.killSession(name);
-  t.here = name => ctx.newChatHere(name);
+  t.look = name => { ctx.TERM.active = name; };
+  t.here = async (name, answer = { name: 'new' }) => {
+    const done = ctx.newChatHere(name);
+    await settle();
+    const call = t.calls.find(c => c.route === 'chat-new' && !c.answered);
+    if (call) { call.answered = true; t.waiting?.(); answer instanceof Error ? call.reject(answer) : call.resolve(answer); }
+    await done;
+  };
   t.update(...names);
   return t;
 }
@@ -113,16 +120,23 @@ test('a session still alive after 15 s comes back with an error', async () => {
   assert.match(t.toasts[0][0], /^Kill failed/);
 });
 
-test('New chat here closes a chat that is at rest without a question, after the new one took its folder', async () => {
+test('New chat here opens an empty chat in the place of one at rest without a question, then closes it', async () => {
   for (const key of ['done', 'idle', 'stopped', 'error']) {
     const t = boot('a', 'b');
     t.status = { key, servers: 0 };
     await t.here('a');
     assert.deepStrictEqual(t.asked, []);
-    assert.deepStrictEqual(t.opened, [['a', 'a,b']]);
-    assert.deepStrictEqual(t.calls.map(c => [c.route, c.body.session]), [['stop', 'a']]);
+    assert.deepStrictEqual(t.opened, [['new', true, 'a,b']]);
+    assert.deepStrictEqual(t.calls.map(c => [c.route, c.body.session]), [['chat-new', undefined], ['stop', 'a']]);
     assert.strictEqual(t.shown(), 'b');
   }
+});
+
+test('New chat here keeps the folder, login, model and effort', async () => {
+  const sent = async cl => { const t = boot('a'); t.cl = cl; t.status = { key: 'done', servers: 0 }; await t.here('a'); return JSON.parse(JSON.stringify(t.calls[0].body)); };
+  assert.deepStrictEqual(await sent({ cwd: '/dev/shop-fix', account: 'company', model: 'claude-opus-5-6', effort: 'low' }), { empty: true, cwd: '/dev/shop-fix', account: 'company', model: 'opus', effort: 'low' });
+  assert.deepStrictEqual(await sent({ cwd: '/dev/shop', account: 'codex', model: 'gpt-x', effort: 'ultra' }), { empty: true, cwd: '/dev/shop', account: 'codex', model: 'gpt-x', effort: 'ultra' });
+  assert.deepStrictEqual(await sent({ cwd: '/dev/shop', account: 'personal', model: null, effort: null }), { empty: true, cwd: '/dev/shop', account: 'personal' });
 });
 
 test('New chat here asks first when the chat still has something to do', async () => {
@@ -136,14 +150,23 @@ test('New chat here asks first when the chat still has something to do', async (
     t.yes = true;
     await t.here('a');
     assert.strictEqual(t.opened.length, 1);
-    assert.deepStrictEqual(t.calls.map(c => c.route), ['stop']);
+    assert.deepStrictEqual(t.calls.map(c => c.route), ['chat-new', 'stop']);
   }
 });
 
-test('New chat here leaves the chat open while another one is still opening', async () => {
+test('New chat here keeps the chat and says why when no new one opens', async () => {
   const t = boot('a', 'b');
-  t.held = true;
+  t.status = { key: 'done', servers: 0 };
+  await t.here('a', new Error('unknown target'));
+  assert.deepStrictEqual([t.opened, t.calls.map(c => c.route), t.shown()], [[], ['chat-new'], 'a,b']);
+  assert.deepStrictEqual(t.toasts.at(-1), ['Could not open the chat: unknown target', 'err']);
+});
+
+test('New chat here opens one chat on a double click and does not pull you back from another chat', async () => {
+  const t = boot('a', 'b');
+  t.status = { key: 'done', servers: 0 };
+  t.waiting = () => { t.look('b'); t.here('a'); };
   await t.here('a');
-  assert.strictEqual(t.opened.length, 1);
-  assert.deepStrictEqual([t.calls, t.shown()], [[], 'a,b']);
+  await settle();
+  assert.deepStrictEqual([t.opened, t.calls.map(c => c.route), t.shown()], [[], ['chat-new', 'stop'], 'b']);
 });

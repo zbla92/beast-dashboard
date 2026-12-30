@@ -1,5 +1,12 @@
 # What's new
 
+## 4.32.2
+
+- **New chat here opens the chat at once.** No New chat screen in between: you land in an empty chat with the same folder,
+  login, model and effort, and the old one closes. If the new chat does not open, you stay in the old one.
+- **A chat without a message shows its model and effort** when it was started with them.
+- **App update 26123013.** *New chat here* in the menu of a chat does the same on the phone.
+
 ## 4.32.1
 
 - **App update 26123011.** While Claude works, the phone shows only the step it is on; the finished ones wait behind one

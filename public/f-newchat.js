@@ -217,8 +217,8 @@ FEAT.newchat = (() => {
     const before = loadDraft(DRAFT), kept = read(CHOICES);
     if (!ST.folder && kept && (before || opts.back)) Object.assign(ST, kept, { folder: revive(kept.folder) });
     const project = opts.project && (S.projects.find(p => p.id === opts.project) || S.projects.find(p => p.dirName === opts.project || p.name === opts.project));
-    const given = opts.here ? F.hereOf(opts.here) : project ? F.fromProject(project) : null;
-    const account = opts.here ? (claudeOf(opts.here) || {}).account : acctIds().includes(opts.account) ? opts.account : null;
+    const given = project ? F.fromProject(project) : null;
+    const account = acctIds().includes(opts.account) ? opts.account : null;
     if (!before && !onScreen() && !opts.back) forgetChoices();
     if (given) Object.assign(ST, { folder: given, manual: true, guess: null });
     else if (!ST.folder) ST.folder = startFolder(from && F.hereOf(from), recentUsed(), F.ROOT());
@@ -238,7 +238,7 @@ FEAT.newchat = (() => {
     if (UI.drawer) closeDrawer();
     ST.view = view === 'resume' ? 'old' : 'new';
     OLD.find = opts.find ?? null;
-    if (ST.busy) { if (text || opts.project || opts.here) toast('Another chat is still opening. Try again in a moment.', 'err'); return show(); }
+    if (ST.busy) { if (text || opts.project) toast('Another chat is still opening. Try again in a moment.', 'err'); return show(); }
     tab = 'recent'; clearSearch();
     const message = choose(TERM.open && !(IS_PHONE && TERM.showList) ? TERM.active : null, text, opts);
     saveDraft(DRAFT, message);
@@ -253,5 +253,5 @@ FEAT.newchat = (() => {
     if (ST.view === 'new') { clearSearch(); renderList(); findHere(); } else showView('new');
   }, true);
 
-  return { open, show, paletteItem, holds: () => ST.busy };
+  return { open, show, typeInto, paletteItem, holds: () => ST.busy };
 })();
