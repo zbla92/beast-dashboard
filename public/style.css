@@ -239,6 +239,7 @@ input[type=checkbox] { accent-color: var(--accent); }
 .pal input { width: 100%; background: transparent; border: 0; border-bottom: 1px solid var(--line); color: var(--text); padding: 16px 18px; font: inherit; font-size: var(--fs-lg); outline: 0; }
 .pal input::placeholder { color: var(--dim); }
 #pal-list { max-height: 60vh; overflow: auto; padding: 6px; }
+#pal-foot { display: flex; gap: 8px; padding: 8px; border-top: 1px solid var(--line); }
 .pi { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--r); cursor: pointer; font-size: var(--fs-md); }
 .pi.on { background: var(--fill2); }
 .pi .ico { width: 18px; text-align: center; color: var(--muted); flex: none; }

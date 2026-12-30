@@ -3032,7 +3032,7 @@ function paletteItems() {
     { kind: 'action', label: 'Code', sub: 'files, diffs, git', icon: '‹›', hay: 'code view files diff git', run: () => goView('code'), rank: 29 },
     { kind: 'action', label: 'Bots', sub: 'specialists and their calls', icon: '▤', hay: 'bots specialists view', run: () => goView('bots'), rank: 29 },
     { kind: 'action', label: 'Downloads', sub: '~/Downloads on the server', icon: '⬇', hay: 'downloads files reports', run: downloadsModal, rank: 31 },
-    { kind: 'action', label: 'Settings', sub: '', icon: '⚙', hay: 'settings config push notifications', run: settingsModal, rank: 33 },
+    ...(q ? [{ kind: 'action', label: 'Settings', sub: '', icon: '⚙', hay: 'settings config push notifications', run: () => settingsModal(), rank: 33 }] : []),   // always in the row under the list
     { kind: 'action', label: 'Rescan projects', sub: '', icon: '↻', hay: 'rescan projects', run: () => act('Rescan', api('rescan', {}), true), rank: 34 },
     { kind: 'action', label: 'Search conversations', sub: 'type ? followed by words — every session, both accounts', icon: '🔍', hay: 'search conversations transcripts find', run: () => setTimeout(() => openPalette('search'), 0), rank: 27 },
     ...(FEAT.newproj ? [{ kind: 'action', label: 'New project', sub: 'make a folder, git init, then start a chat in it', icon: '＋', hay: 'new project create folder repo init', run: () => FEAT.newproj.open(), rank: 29 }] : []),
@@ -3101,6 +3101,22 @@ function closePalette(pop = true) { if (!PAL.open) return; PAL.open = false; sto
 const palKey = it => JSON.stringify([it.kind, it.sid, it.label, it.sub, it.extra, it.icon, it.tag, it.cls, it.hay], (k, v) => (v instanceof Node ? v.textContent : v));
 const palPick = i => { PAL.idx = i; document.querySelectorAll('#pal-list .pi').forEach((el, n) => el.classList.toggle('on', n === i)); };
 const palFollow = list => { if (PAL.idx) list.querySelector('.pi.on')?.scrollIntoView({ block: 'nearest' }); else list.scrollTop = 0; };   // the first row shows its title too
+// a fixed row under the list: Settings, then { label, danger, run } from the features. Built again only when the row itself changes
+function palFoot() {
+  const foot = $('#pal-foot'), acts = [{ label: '⚙ Settings', run: () => settingsModal() }, ...feat('paletteFoot')], key = acts.map(x => x.label).join('|');
+  if (foot.dataset.key !== key) {
+    foot.dataset.key = key;
+    foot.replaceChildren(...acts.map(x => h('button', { class: 'btn sm ghost' + (x.danger ? ' danger' : ''), onclick: () => { closePalette(); x.run(); } }, gl(x.label))));
+  }
+  palFit();
+}
+// a phone's keyboard covers the page without making it shorter: the list gives way, so the row under it stays in sight
+function palFit() {
+  if (!TOUCH || !VV || !PAL.open) return;
+  const list = $('#pal-list'), room = VV.offsetTop + VV.height - list.getBoundingClientRect().top - $('#pal-foot').offsetHeight - 12;
+  list.style.maxHeight = `min(60vh, ${Math.max(120, Math.round(room))}px)`;
+}
+if (TOUCH && VV) VV.addEventListener('resize', palFit);
 // every new state draws this again while it is open: the list stays where it was scrolled, and is left alone if nothing in it
 // changed. follow: the arrow keys moved the choice, bring it into view
 function renderPalette(follow) {
@@ -3113,9 +3129,10 @@ function renderPalette(follow) {
       else if (e.key === 'ArrowUp') { e.preventDefault(); PAL.idx = Math.max(0, PAL.idx - 1); renderPalette(true); }
       else if (e.key === 'Enter') { e.preventDefault(); const it = items[PAL.idx]; if (it) { closePalette(); it.run(); } }
     });
-    m.append(h('div', { class: 'pal', onclick: ev => ev.stopPropagation() }, inp, h('div', { id: 'pal-list' })));
+    m.append(h('div', { class: 'pal', onclick: ev => ev.stopPropagation() }, inp, h('div', { id: 'pal-list' }), h('div', { id: 'pal-foot' })));
     m.onclick = leavePalette;
   }
+  palFoot();
   const list = $('#pal-list'), items = PAL.q.startsWith('?') ? searchItems() : paletteItems();
   const same = PAL.shownQ === PAL.q, keys = items.map(palKey), top = same ? list.scrollTop : 0;
   if (same && !follow && PAL.idx > 0) { const at = keys.indexOf(PAL.keys[PAL.idx]); PAL.idx = at < 0 ? Math.min(PAL.idx, Math.max(0, items.length - 1)) : at; }
