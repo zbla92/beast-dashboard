@@ -156,7 +156,8 @@ FEAT.preview = (() => {
     for (const en of entries) {
       if (!en.isIntersecting) continue;
       thumbs.unobserve(en.target);
-      api('locate-file?p=' + encodeURIComponent(en.target.dataset.path)).then(where => { en.target.append(h('img', { src: rawUrl(where, true), alt: where.name, loading: 'lazy' })); }).catch(() => en.target.remove());
+      const path = en.target.dataset.path;
+      en.target.append(h('img', { src: '/api/locate-file?image=1&thumb=1&p=' + encodeURIComponent(path), alt: path.split('/').pop(), onerror: () => en.target.remove() }));
     }
   }, { rootMargin: '200px' });
 

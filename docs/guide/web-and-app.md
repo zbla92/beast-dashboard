@@ -12,6 +12,10 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Send a message, also while Claude works (now or queued) | yes | yes | |
 | Attach photos and files | yes | yes | |
 | Paste a picture or a file | yes | yes | |
+| Attached files show as tiles over the text, not as paths in it | yes, images as pictures | yes, images as pictures | |
+| How far an upload is, and × to stop it | yes | yes | |
+| Send while a file uploads: it goes out once the file is in | yes | yes | |
+| Try a failed upload again | yes | yes | |
 | Drop a file, long paste as a file, draw on an image | yes | no | not built yet |
 | Dictation, with retry and redo | yes | yes | |
 | Dictation: sound when the microphone is ready, stop after silence, send by itself | no | yes | not built yet |

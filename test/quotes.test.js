@@ -124,6 +124,22 @@ test('take clears the chips; restore after a failed send puts them back with the
   assert.ok(store.data.has('bd.quotes.s'));
 });
 
+test('files: behind the text, kept over a reload, arguments of a slash command, and held back by /clear', () => {
+  const store = fakeStorage();
+  const { Q } = boot(store);
+  Q.addFile('s', '/u/.pasted/a.jpg', 'image.png');
+  assert.strictEqual(Q.message('s', ''), '📎 /u/.pasted/a.jpg');
+  Q.add('s', 'quote');
+  assert.strictEqual(Q.message('s', 'look'), '> quote\n\nlook\n\n/u/.pasted/a.jpg');
+  assert.strictEqual(boot(store).Q.message('s', 'look'), Q.message('s', 'look'));
+  assert.strictEqual(Q.message('s', '/clear'), '/clear');
+  assert.deepStrictEqual(plain(Q.take('s', '/clear')), []);
+  assert.strictEqual(Q.message('s', '/context'), '/context');
+  assert.strictEqual(Q.message('s', '/review'), '/review /u/.pasted/a.jpg');
+  assert.deepStrictEqual(plain(Q.take('s', '/review')).map(c => c.file), ['/u/.pasted/a.jpg']);
+  assert.deepStrictEqual(plain(Q.load('s')).map(c => c.quote), ['quote']);
+});
+
 test('a slash command goes out alone and the chips wait', () => {
   const { Q } = boot(fakeStorage());
   Q.add('s', 'quote');

@@ -1,0 +1,33 @@
+.cfiles { flex: none; display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-height: 152px; padding: 6px 6px 8px 0; overflow-y: auto; overscroll-behavior: contain; }
+.cfiles.hidden { display: none; }
+.cbox2.shellmode .cfiles { opacity: .55; }
+.cfile { position: relative; flex: none; max-width: 100%; }
+.cfile-open { display: block; box-sizing: border-box; min-width: 64px; max-width: 220px; height: 64px; padding: 0; overflow: hidden; border: 1px solid var(--line2); border-radius: 12px; background: var(--fill); color: var(--text); font: inherit; text-align: left; }
+button.cfile-open { cursor: pointer; }
+button.cfile-open:hover { background: var(--fill2); }
+.cfile-open img { display: block; width: 64px; height: 100%; object-fit: cover; }
+.cfile-card { display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 14px 0 10px; }
+.cfile-card .fi { flex: none; }
+.cfile-t { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-xs); color: var(--dim); }
+.cfile-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: 500; color: var(--text); }
+.cfile-x { position: absolute; top: -6px; right: -6px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 1px solid var(--line2); border-radius: 50%; background: var(--panel2); color: var(--text); cursor: pointer; }
+.cfile-x:hover { background: var(--panel); }
+.cfile.up .cfile-open { opacity: .45; }
+.cfile-load { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); pointer-events: none; }
+.cfile.up.doc .cfile-open { opacity: 1; }
+.cfile.up.doc .fi { visibility: hidden; }
+.cfile.up.doc .cfile-load { right: auto; width: 40px; font-size: var(--fs-xs); }
+.cfile-bar { position: absolute; right: 8px; bottom: 7px; left: 8px; height: 4px; overflow: hidden; border-radius: var(--r-pill); background: var(--fill2); pointer-events: none; }
+.cfile-fill { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.cfile.failed { max-width: min(340px, 100%); }
+.cfile.failed .cfile-open { display: flex; max-width: none; border-color: color-mix(in srgb, var(--red) 55%, transparent); }
+.cfile.failed .cfile-open img { flex: none; opacity: .45; }
+.cfile.failed .cfile-card { flex: 1; min-width: 0; }
+.cfile-err { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--red); }
+.cfile-again { flex: none; }
+.cacts .cwait { flex: none; height: 34px; }
+@media (max-width: 900px), (pointer: coarse) {
+  .cacts .cwait { height: 40px; }
+  .cfiles { gap: 10px; padding: 8px 8px 8px 2px; }
+  .cfile-x { top: -8px; right: -8px; width: 28px; height: 28px; }
+}
