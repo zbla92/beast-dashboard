@@ -1,5 +1,10 @@
 # What's new
 
+## 4.27.1
+
+- **Background work is part of the working row on the web.** While Claude works, the row says for example *Working for
+  12m · 1 agent* and there is no second row under the chat. A click on it opens the list with **Stop**.
+
 ## 4.27.0
 
 - **Moving dots show what Claude is doing on the web.** Three dots circle while Claude thinks or writes, and turn into a
