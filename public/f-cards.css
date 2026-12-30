@@ -15,9 +15,9 @@
   --chat-foot: 0px;
   --pill: 36px;
   --liquid: rgba(43,43,44,.5);
-  --liquid-blur: blur(18px) saturate(115%);
+  --liquid-blur: blur(28px) saturate(115%);
   --liquid-field: rgba(34,34,35,.52);
-  --liquid-field-blur: blur(20px) saturate(115%);
+  --liquid-field-blur: blur(40px) saturate(115%);
   --liquid-edge: inset 0 1px 0 rgba(255,255,255,.07), 0 2px 10px rgba(0,0,0,.35);
 }
 
