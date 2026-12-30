@@ -208,6 +208,7 @@ const fakeDom = () => {
     n.addEventListener = (type, fn) => { n.listeners[type] = fn; };
     n.replaceChildren = (...k) => { if (k.some(x => x == null || x === false || Array.isArray(x))) throw new Error('replaceChildren would print this as text'); n.kids = k; };
     n.querySelector = () => null;
+    n.focus = () => { document.activeElement = n; };
     return n;
   };
   const text = n => n == null ? '' : typeof n === 'object' ? n.kids.map(text).join('') : String(n);
@@ -554,18 +555,14 @@ test('a finished plan shows a green bar and All done, without a badge or a finis
 
 test('an open plan shows its steps and phase, and no All done', async () => {
   const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'], done: 3, total: 7, pct: 43, phase: { n: 2, of: 4, name: 'Build' } })] });
-  assert.strictEqual(t.dom.text(t.byClass('fp2-pmeta')[0]), '3 of 7 stepsPhase 2 of 4');
+  assert.strictEqual(t.dom.text(t.byClass('fp2-pmeta')[0]), '43% · 3 of 7 stepsPhase 2 of 4');
   assert.strictEqual(t.byClass('fp2-pstate').length, 0);
 });
 
-test('the head bar has one segment per task with its status, and a gap between phases', async () => {
-  const task = (id, status) => ({ id, title: id, status, model: null, body: '', by: [], gate: null });
-  const detail = { phases: [
-    { n: 1, name: 'A', done: 1, total: 1, tasks: [task('T1', 'done')] },
-    { n: 2, name: 'B', done: 0, total: 3, tasks: [task('T2', 'failed'), task('T3', 'doing'), task('T4', 'todo')] },
-  ], timeline: [], waiting: [], mtime: 1 };
-  const t = await lifeBoot({ detail, sums: [plan('web/one', 'web', { sessions: ['claude-a'], done: 1, total: 4 })] });
-  assert.deepStrictEqual(t.byClass('fp2-segs')[0].kids.map(n => n.attrs.class), ['done', 'gap', 'failed', 'doing', 'todo']);
+test('the head has one bar as wide as the share of done steps', async () => {
+  const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'], done: 3, total: 7, pct: 43 })] });
+  assert.strictEqual(t.byClass('head').length, 1);
+  assert.deepStrictEqual(t.byClass('head')[0].kids.map(n => n.attrs.style), ['width:43%']);
 });
 
 test('an open plan has no Complete button at the bottom, a done one has it in green', async () => {
@@ -800,7 +797,7 @@ test('the Plan button is not drawn on a phone, and the bar key follows the panel
   assert.notStrictEqual(t.p.termBarKey(), closed);
 });
 
-const arch = (id, projectId, at, extra = {}) => plan(id, projectId, { topic: id.split('/').pop().slice(11), archived: at, done: 5, total: 5, ...extra });
+const arch = (id, projectId, at, extra = {}) => plan(id, projectId, { topic: id.split('/').pop().slice(11), archived: at, done: 5, total: 5, pct: 100, ...extra });
 
 test('archivedOf keeps the archived plans of one org group, newest first', () => {
   const list = [
@@ -1440,7 +1437,7 @@ const expectReadOnly = (t, date) => {
   assert.strictEqual(t.topic(), 'old-web');
   assert.strictEqual(t.dom.text(t.byClass('fp2-tag')[0]), 'read only');
   assert.strictEqual(t.dom.text(t.byClass('fp2-pname')[0]), '‹ Archived');
-  assert.ok(t.dom.text(t.byClass('fp2-pmeta')[0]).startsWith('5 of 5 steps'));
+  assert.ok(t.dom.text(t.byClass('fp2-pmeta')[0]).startsWith('100% · 5 of 5 steps'));
   assert.ok(t.dom.text(t.byClass('fp2-pstate')[0]) === `Archived ${date}`);
   assert.strictEqual(ticks(t).length, 0);
   assert.strictEqual(t.byClass('fp2-act-b').length, 0);
@@ -1535,6 +1532,39 @@ test('the event, phase, task and gate lines of the panel are buttons', async () 
   await t.byClass('fp2-why')[1].attrs.onclick();
   await tick();
   assert.ok(t.dom.text(t.dialog()).includes('two tests are red'));
+});
+
+test('a blocked step shows the open question that blocks it, not the last one asked on it', async () => {
+  const d = stepDetail();
+  d.phases[0].tasks[1].status = 'blocked';
+  d.timeline.push({ ts: '2026-10-04T12:00:00.000Z', type: 'ask', q: 'q1', task: 'T2', text: 'Old and answered?' });
+  const own = waiting => plan('web/own', 'web', { sessions: ['claude-a'], waiting });
+  const why = async waiting => { const t = await lifeBoot({ sums: [own(waiting)], detail: d }); return t.byClass('fp2-why').map(n => t.dom.text(n)); };
+  assert.deepStrictEqual(await why([{ id: 'q2', q: 'Which color?', blocks: ['T2'] }]), ['Which color?']);
+  assert.deepStrictEqual(await why([{ id: 'q3', q: 'Another step?', blocks: ['T1'] }]), ['Old and answered?']);
+});
+
+test('a phase folded by hand opens again when the current step changes', async () => {
+  const d = stepDetail();
+  d.phases[0].tasks.push({ id: 'T3', title: 'Three', status: 'todo', model: null, body: '', by: [], gate: null });
+  const own = next => plan('web/own', 'web', { sessions: ['claude-a'], next, mtime: Number(next.id.slice(1)) });
+  const t = await lifeBoot({ sums: [own(NEXT2)], detail: d });
+  t.byClass('fp2-ph-tg')[0].attrs.onclick();
+  assert.strictEqual(t.byClass('fp2-task-t').length, 0);
+  assert.strictEqual(t.dom.document.activeElement, t.byClass('fp2-ph-tg')[0]);
+  t.store.sums = [own({ id: 'T3', title: 'Three', model: null })];
+  t.p.plan({ id: 'web/own', mtime: 3 });
+  await new Promise(r => setTimeout(r, 200));
+  assert.strictEqual(t.byClass('fp2-task-t').length, 3);
+});
+
+test('the note sits in full on the running step when no step is next, and a plan without steps says so', async () => {
+  const running = await lifeBoot({ detail: { ...stepDetail(), nextNote: 'The whole note' }, sums: [plan('web/one', 'web', { sessions: ['claude-a'], now: NEXT2, nextNote: 'The whole' })] });
+  await running.byClass('fp2-task-t')[1].attrs.onclick();
+  await tick();
+  assert.ok(running.dom.text(running.dialog()).includes('NoteThe whole note'));
+  const empty = await lifeBoot({ sums: ownPlan() });
+  assert.ok(empty.panelText().includes('No steps yet'));
 });
 
 test('opening the plan tells the other panels, closing it does not', async () => {
