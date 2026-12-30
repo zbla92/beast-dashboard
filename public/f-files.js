@@ -34,10 +34,12 @@ FEAT.files = (() => {
 
   function fill(el, name) {
     const items = [...attached(name).map(c => [c.id + c.file, () => tile(name, c)]), ...listOf(name).map(u => u.failed ? [u.id + 'failed', () => failedTile(name, u)] : [u.id, () => runningTile(name, u)])];
+    const grew = items.length > el._els.size;
     const els = new Map(items.map(([key, make]) => [key, el._els.get(key) || make()]));
     el._els = els;
     syncChildren(el, [...els.values()]);
     el.classList.toggle('hidden', !els.size);
+    if (grew) el.scrollTo?.(el.scrollWidth, el.scrollHeight);
   }
   const traysOf = name => [...document.querySelectorAll('.cfiles')].filter(el => el.dataset.files === name);
   const paint = name => traysOf(name).forEach(el => { fill(el, name); el.closest('.cbox2')?._c?.sync(); });
