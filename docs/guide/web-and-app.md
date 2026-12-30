@@ -24,6 +24,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Background tasks: how many in the working row, open for progress and time | yes | yes | |
 | Stop one background task | yes | yes | |
 | Open a subagent from the task list | yes | no | not built yet |
+| Read a message from another chat behind its "Message from" line | yes | partly: shows the line, not the message | not built yet |
 | Bring back an earlier message with the up arrow | yes | no | not built yet |
 | Quote selected text into the message | yes | no | not built yet |
 | Run a shell command with `!` | yes | partly: shows the runs, has no shell mode | not built yet |

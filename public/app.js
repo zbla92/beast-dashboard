@@ -1646,8 +1646,18 @@ function chatOffline(box, on) {
 const hhmm = ts => ts ? h('span', { class: 'dim mono' }, ' ' + new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : null;
 const modelMark = (from, to) => h('div', { class: 'tmodel' }, h('span', null, modelName(from) + ' → ' + modelName(to)));
 const userBody = text => FEAT.problems.userBody(text) || h('div', { class: 'ttext', html: mdLite(text) });
+function peerMessage(turn, time) {
+  const row = h('button', { class: 'tevent', type: 'button', 'aria-expanded': 'false', onclick: () => row.setAttribute('aria-expanded', String(box.classList.toggle('open'))) },
+    h('span', { class: 'ic' }, ico('chat', 13)), h('span', { class: 'tx' }, turn.text), time);
+  const box = h('div', { class: 'tpeer', onmouseenter: () => {
+    const sc = box.closest('.cscroll');
+    box.classList.toggle('under', !!sc && row.getBoundingClientRect().top - sc.getBoundingClientRect().top < 300);
+  } }, row, h('div', { class: 'tpeer-m ttext', html: mdLite(turn.body) }));
+  return box;
+}
 function convTurn(turn, name, ctx = { session: name }) {
     // not something you typed: a background agent finished, you interrupted, … -> one quiet line between the turns
+    if (turn.role === 'event' && turn.body) return peerMessage(turn, hhmm(turn.ts));
     if (turn.role === 'event') return h('div', { class: 'tevent' + (turn.status === 'failed' || turn.status === 'killed' ? ' bad' : '') }, h('span', { class: 'ic' }, ico(turn.status === 'interrupted' ? 'stop' : turn.status === 'compacted' ? 'shrink' : turn.status === 'completed' ? 'check' : turn.status === 'failed' || turn.status === 'killed' ? 'x' : 'gear', 13)), h('span', { class: 'tx' }, turn.status === 'interrupted' ? 'interrupted' : eventText(turn.text)), turn.ts ? h('span', { class: 'dim mono' }, new Date(turn.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : null);
     if (turn.role === 'shell') return h('div', { class: 'turn user shell' }, h('div', { class: 'who' }, gl('❯ you · shell'), hhmm(turn.ts)), h('pre', { class: 'mcode small' }, '! ' + turn.text), turn.out ? h('details', { class: 'ttools' }, h('summary', null, 'output'), h('pre', { class: 'mcode small' }, turn.out)) : null);
     if (turn.role === 'assistant') return assistantTurn(turn, ctx);
@@ -2349,6 +2359,7 @@ function liveCut(t, from) {
 
 function pastTurn(turn, file) {
   const el = turn.role === 'assistant' ? assistantTurn(turn, { file })
+    : turn.role === 'event' && turn.body ? peerMessage(turn)
     : turn.role === 'event' ? h('div', { class: 'tevent' }, h('span', { class: 'ic' }, ico(turn.status === 'compacted' ? 'shrink' : 'gear', 13)), h('span', { class: 'tx' }, eventText(turn.text)))
     : h('div', { class: 'turn user' + (turn.role === 'shell' ? ' shell' : '') }, h('div', { class: 'who' }, turn.role === 'shell' ? gl('❯ you · shell') : gl('❯ you'), turn.ts ? h('span', { class: 'dim mono' }, ' ' + new Date(turn.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })) : null), turn.role === 'shell' ? h('pre', { class: 'mcode small' }, '! ' + turn.text) : h('div', { class: 'ttext', html: mdLite(turn.text) }));
   el.dataset.turn = turn.id;
