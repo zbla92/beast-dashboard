@@ -140,8 +140,8 @@ that showed the web page, pair the phone once more in this one.
 Many changes reach the phone through your own dashboard, without TestFlight or Google Play. After you update the
 dashboard it downloads the app update that belongs to the release from GitHub, and a paired phone takes it when it
 connects. The change shows the next time the app starts from the beginning. The phone accepts only an update signed by the
-makers of the app and made for its build; one that does not start is taken back. A change in the native part of the app
-still comes through the store.
+makers of the app and made for its build, over an `https` address; one that does not start is taken back. A change in the
+native part of the app still comes through the store.
 
 ### Removing a phone
 

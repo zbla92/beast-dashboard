@@ -1,5 +1,11 @@
 # What's new
 
+## 4.30.0
+
+- **The phone app gets its updates from your dashboard.** Many changes in the app no longer wait for TestFlight or Google
+  Play: after you update the dashboard, a paired phone takes the signed app update from it and shows it the next time the
+  app starts. It needs app build 26123005 and a dashboard address with `https`.
+
 ## 4.29.1
 
 - **Plans opens on the organization of the chat.** A switch at the top shows the plans of that organization or **All** of them,
