@@ -580,7 +580,7 @@ test('mdLite: a pull request is asked about once, not while it is written, and h
   for (let i = 0; i < 2; i++) ctx.mdLite(`${url(3)} and ${url(3)}/files`);
   await settle();
   assert.deepStrictEqual(asked, ['pull?repo=acme%2Fshop&number=3']);
-  assert.ok(ctx.mdLite(url(3)).includes('data-pull="acme/shop#3" data-state="merged" aria-description="Merged pull request: Say &quot;hi&quot; &lt;b&gt;" href='));
+  assert.ok(ctx.mdLite(url(3)).includes('data-pull="acme/shop#3" aria-description="Merged pull request: Say &quot;hi&quot; &lt;b&gt;" href='));
   ctx.mdLite(`${url(4)} ${url(5)} https://github.com/acme/shop/issues/6`);
   await settle();
   for (const n of [4, 5]) assert.ok(ctx.mdLite(url(n)).includes(`data-pull="acme/shop#${n}" href=`), String(n));

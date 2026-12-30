@@ -120,8 +120,8 @@ FEAT.activity = (() => {
   }
 
   function taskButton(name, items, box, cls = '') {
-    const { text, more } = SHARED_CHAT.tasksText(items);
-    return h('button', { class: 'bg-more wtag' + cls, title: countText(items), 'aria-expanded': String(OPEN.has(name)), onclick: ev => { ev.stopPropagation(); toggle(name, box); } }, h('span', { class: 'bg-rd' }, text), more ? h('span', null, '+' + more) : null, glyph('up', 12));
+    const text = items.length > 1 ? countText(items) : SHARED_CHAT.taskText(items[0].description);
+    return h('button', { class: 'bg-more wtag' + cls, title: items.map(i => i.description).join('\n'), 'aria-expanded': String(OPEN.has(name)), onclick: ev => { ev.stopPropagation(); toggle(name, box); } }, h('span', { class: 'bg-rd' }, text), glyph('up', 12));
   }
 
   function build(name, cl, items) {

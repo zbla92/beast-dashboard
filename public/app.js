@@ -2330,7 +2330,8 @@ function mdLite(t, live, shown = new Set()) {
       const link = linkOf(url, text);
       if (!link) return null;
       const icon = link.icon === 'site' ? linkIcon(link.icon, siteIcon(link.host, ask), link.host) : linkIcon(link.icon);
-      return keep(`<a class="mlink"${FEAT.pulls.link(link, ask)} href="${esc(link.full)}" target="_blank" rel="noopener noreferrer" title="${esc(visibleText(link.full))}">${icon}${link.label === text ? html : esc(link.label)}</a>`);
+      const pull = FEAT.pulls.link(link, ask);
+      return keep(`<a class="mlink"${pull} href="${esc(link.full)}" target="_blank" rel="noopener noreferrer"${pull ? '' : ` title="${esc(visibleText(link.full))}"`}>${icon}${link.label === text ? html : esc(link.label)}</a>`);
     };
     x = x.replace(/(`[^`\n]+`)|!\[([^\]\n]*)\]\((show:[^\s()<`]+)\)/g, (m, code, title, src) => { const show = !code && SHARED_CHAT.showOf(src); return show ? keep(`<bd-show show="${show.id}" heights="${show.heights.join(',')}" name="${title}"></bd-show>`) : m; });
     x = x.replace(/(`[^`\n]+`)|(?:!\[([^\]\n]*)|\[([^\]\n]+))\]\((https?:\/\/[^\s()<`]+)\)|(!?)\[([^\]\n]*)\]\((?:&lt;(~?\/(?:(?!&gt;)[^<`\n])+?)&gt;|(~?\/[^\s()<`]+))\)|https?:\/\/(?:(?!&quot;|&gt;|&lt;)[^\s<`])+|(?<![\w/.~:#-])~?\/(?:(?!&quot;|&gt;|&lt;)[^\s<`|*,])+/g, (m, code, imgAlt, txt, url, bang, fileTxt, spaced, plain, at) => {

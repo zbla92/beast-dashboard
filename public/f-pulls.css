@@ -2,9 +2,9 @@
 [data-state="draft"] { --pull: var(--muted); }
 [data-state="merged"] { --pull: var(--purple); }
 [data-state="closed"] { --pull: var(--red); }
-.ttext a.mlink[data-pull][data-state] .lico { color: var(--pull); }
 
-.pullc-pop { position: fixed; z-index: 70; width: max-content; max-width: min(340px, calc(100vw - 16px)); padding: 12px 14px; background: var(--panel2); border: 1px solid var(--line2); border-radius: var(--r-lg); box-shadow: var(--shadow); pointer-events: none; }
+.pullc-pop { position: fixed; z-index: 70; width: max-content; max-width: min(340px, calc(100vw - 16px)); padding: 12px 14px; background: var(--glass-solid); border: 1px solid var(--line2); border-radius: var(--r-lg); box-shadow: var(--hl), var(--shadow-float); pointer-events: none; }
+.pullc-url { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .menu .pullc { max-width: 340px; margin-bottom: 6px; padding: 8px 10px 12px; border-bottom: 1px solid var(--line); }
 .pullc-top { display: flex; align-items: center; gap: 12px; font-size: var(--fs-sm); }
 .pullc-where { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }

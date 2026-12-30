@@ -21,7 +21,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Unconfirmed message: send again or discard | yes | yes | |
 | Stop Claude | yes | yes | |
 | While Claude works: dots that turn into a square for a tool step | yes | yes | |
-| Background tasks in the working row, open for progress and time | yes, named by what runs | yes, as a count | the name is not built in the app yet |
+| Background tasks in the working row, open for progress and time | yes, as a count, one task by its name | yes, as a count | the name is not built in the app yet |
 | Stop one background task | yes | yes | |
 | Open a subagent from the task list | yes | no | not built yet |
 | Read a message from another chat behind its "Message from" line | yes | partly: shows the line, not the message | not built yet |
@@ -45,7 +45,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Picture viewer: zoom, next and previous, caption, copy, save | yes | yes | |
 | Links and file paths: icon, short name, menu with the full address | yes | yes, and Share | the share sheet belongs to the phone |
 | Charts and other pages Claude makes with `bd-show` | yes | yes | |
-| Pull request links: colour of the state, card with title and author | yes, on hover and in the menu | yes, in the long-press menu | a phone has no hover |
+| Pull request links: card with state, title and author | yes, on hover and in the menu | yes, in the long-press menu | a phone has no hover |
 | Thinking | partly: says it is thinking | partly: says it is working | the transcript stores thinking without its text |
 | Fold texts written while working into *Worked for…*, once the answer is in | yes | yes | |
 | Older messages load on scroll, jump to the latest | yes | yes | |
@@ -82,7 +82,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Rename, Kill | yes | yes | |
 | New chat: project, account, first message | yes | yes | |
 | New chat: model and effort, continue an old chat, guess the project | yes | no | not built yet |
-| New chat here (from an open chat) | yes | no | not built yet |
+| New chat here (from an open chat): closes it, asks first when it is still busy | yes | yes | |
 | Change model and effort | yes | yes | |
 | Context meter and Compact | yes | yes | |
 | Clear | partly: a chat has no menu item, type `/clear` | yes, asks first | a chat on the web offers New chat here instead, which closes the chat and asks first when it is still working |
