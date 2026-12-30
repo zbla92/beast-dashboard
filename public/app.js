@@ -1965,7 +1965,7 @@ function assistantTurn(turn, ctx) {
   if (time) el.firstChild.append(h('span', { class: cls }, time));
   if (ran.length || steps.some(st => st.fold)) {
     const key = 's:' + (ran[0] || turn).id, folds = turn.answered; el.classList.toggle('steps', CHAT.open.has(key)); el.classList.toggle('folds', !!folds);
-    const btn = h('button', { class: folds ? 'tfold' : 'tsteps', 'aria-expanded': String(CHAT.open.has(key)), onclick: ev => { const o = el.classList.toggle('steps'); ev.currentTarget.setAttribute('aria-expanded', String(o)); o ? CHAT.open.add(key) : CHAT.open.delete(key); } }, [folds ? turn.dur || turn.took ? 'Worked for ' + durTxt(turn.dur || turn.took) : 'Worked' : null, ran.length ? plural(ran.length, 'step') : null].filter(Boolean).join(' · '), h('span', { class: 'tcar' }, '›'));
+    const btn = h('button', { class: folds ? 'tfold' : 'tsteps', 'aria-expanded': String(CHAT.open.has(key)), onclick: ev => { const o = el.classList.toggle('steps'); ev.currentTarget.setAttribute('aria-expanded', String(o)); o ? CHAT.open.add(key) : CHAT.open.delete(key); } }, folds ? turn.dur || turn.took ? 'Worked for ' + durTxt(turn.dur || turn.took) : 'Worked' : null, h('span', { class: ran.length ? 'wtag' : null }, ran.length ? plural(ran.length, 'step') : null, h('span', { class: 'tcar' }, '›')));
     if (folds) el.firstChild.after(btn); else el.firstChild.append(btn);
   }
   return el;

@@ -17,7 +17,7 @@
 .bg-more { flex: none; width: 24px; height: 24px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
 .bg-more:hover { color: var(--text); }
 .act-strip.in { padding-block: 0; }
-.bg-more.bg-in { display: inline-flex; align-items: center; gap: 4px; width: auto; margin-left: -8px; padding: 0 4px; font: inherit; white-space: nowrap; }
+.bg-more.bg-in { width: auto; font-family: inherit; }
 .bg-more .bg-ico { transition: transform .15s; }
 .bg-more[aria-expanded="true"] .bg-ico { transform: rotate(180deg); }
 .bg-pop { display: none; position: absolute; left: max(20px, 3vw, calc((100% - var(--chat-col)) / 2)); right: max(20px, 3vw, calc((100% - var(--chat-col)) / 2)); bottom: calc(100% - 4px); max-width: 560px; background: var(--glass-solid); border: 1px solid var(--line2); border-radius: var(--r-lg); box-shadow: var(--shadow); padding: 6px; z-index: 30; }

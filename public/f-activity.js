@@ -129,7 +129,7 @@ FEAT.activity = (() => {
 
   function liveButton(name, cl, items, box) {
     const text = inBackground(cl) ? 'Details' : countText(items);
-    return h('button', { class: 'bg-more bg-in', title: 'background work', 'aria-expanded': String(OPEN.has(name)), onclick: ev => { ev.stopPropagation(); toggle(name, box); } }, '· ' + text, glyph('up'));
+    return h('button', { class: 'bg-more bg-in wtag', title: 'background work', 'aria-expanded': String(OPEN.has(name)), onclick: ev => { ev.stopPropagation(); toggle(name, box); } }, text, glyph('up', 12));
   }
 
   function build(name, cl, items) {

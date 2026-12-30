@@ -68,8 +68,12 @@ body.chat-wide { --chat-col: 100%; --chat-user-max: 100%; }
 .turn.assistant .who .tdur { margin: 0; font-size: inherit; }
 .tsteps { display: inline-flex; align-items: center; gap: 5px; margin: -4px 0; padding: 4px 6px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .tsteps:hover { background: var(--fill); color: var(--text); }
-.tfold { display: flex; align-items: center; gap: 5px; margin: 0; padding: 4px 2px 8px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.tfold { display: flex; align-items: center; gap: 8px; margin: 0; padding: 4px 2px 8px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
 .tfold:hover { color: var(--text); }
+.wtag, .bg-more.wtag { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border: 1px solid var(--line2); border-radius: 999px; background: var(--fill); color: var(--muted); font-size: var(--fs-xs); font-weight: 500; line-height: 1.4; white-space: nowrap; }
+.wtag .tcar { font-size: var(--fs-sm); }
+:is(.tfold, .tsteps):hover .wtag, .bg-more.wtag:hover { background: var(--fill2); color: var(--text); }
+.tsteps:hover:has(.wtag) { background: none; }
 .turn.steps :is(.tsteps, .tfold) .tcar { transform: rotate(90deg); }
 .turn.assistant .who .tdur.stopped { color: color-mix(in srgb, var(--st-work) 70%, var(--dim)); }
 

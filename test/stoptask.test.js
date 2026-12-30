@@ -224,7 +224,7 @@ test('while the working row is on screen the background work is a count in that 
   const working = { after: n => { shown = n; n.remove = () => { shown = null; }; } };
   ui.box.querySelector = sel => sel === '.turn.live .lwork' ? working : sel === '.bg-in' ? shown : find(sel);
   ui.paint();
-  assert.strictEqual(textOf(shown), '· 1 agent and 1 command');
+  assert.strictEqual(textOf(shown), '1 agent and 1 command');
   assert.deepStrictEqual(findAll(ui.box.strip, n => n.attrs.class === 'bg-rl'), []);
   assert.deepStrictEqual(ui.stops().map(b => b.attrs['aria-label']), ['Stop agent', 'Stop command']);
   live.snap = { ...live.snap, tasks: [] };
