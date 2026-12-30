@@ -345,6 +345,11 @@ test('mdLite: every way of writing a picture gives the same tile', () => {
   assert.ok(mdLite('![The cart page](~/Downloads/a.png)').endsWith('</a><figcaption>The cart page</figcaption></figure></bd-pics>'));
 });
 
+test('mdLite: a picture in a dev folder that is not a project is a tile, other files and hidden folders there are not', () => {
+  assert.deepStrictEqual(shots('Look:\n\n![The still](/home/u/dev/loose/out/a.png)\n\nNext'), ['/home/u/dev/loose/out/a.png']);
+  for (const path of ['/home/u/dev/.hidden/a.png', '/home/u/dev/loose/.cache/a.png', '/home/u/dev/loose/../../x/a.png', '/home/u/dev2/a.png', '/home/u/dev/loose/a.md']) assert.ok(!mdLite(`![x](${path})`).includes('data-path'), path);
+});
+
 test('mdLite: a video is a tile with a play button and never a player', () => {
   const html = mdLite('![The demo](~/Downloads/a.mp4)');
   for (const part of ['class="mpath cpic clip"', 'aria-label="Video: The demo"', 'src="/api/locate-file?image=1&amp;p=%2Fhome%2Fu%2FDownloads%2Fa.mp4"', '<span class="cplay" aria-hidden="true">']) assert.ok(html.includes(part), part);

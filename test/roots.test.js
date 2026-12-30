@@ -98,6 +98,22 @@ test('sets: a container with two or more git repos groups them; sub-projects of 
   assert.strictEqual(set['n--sp--infra'], 'n--sp');
 });
 
+test('loosePicture: a picture or video under devRoot, never another file, a hidden folder or a link to either', t => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-loose-')));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const dev = path.join(base, 'dev'), out = path.join(dev, 'loose', 'out'), link = path.join(base, 'devlink');
+  for (const d of [out, path.join(dev, '.hidden')]) fs.mkdirSync(d, { recursive: true });
+  for (const f of ['loose/out/a.png', 'loose/.env', '.hidden/b.png', '../c.png']) fs.writeFileSync(path.join(dev, f), 'x');
+  fs.symlinkSync(path.join(dev, 'loose', '.env'), path.join(out, 'env.png'));
+  fs.symlinkSync(path.join(dev, '.hidden', 'b.png'), path.join(out, 'hidden.png'));
+  fs.symlinkSync(path.join(base, 'c.png'), path.join(out, 'outside.png'));
+  fs.symlinkSync(dev, link);
+  for (const root of [dev, link]) assert.equal(roots.loosePicture('loose/out/a.png', root), true);
+  for (const bad of ['loose/.env', '.hidden/b.png', '../c.png', 'loose/out/../../../c.png', path.join(out, 'a.png'), 'loose/out/env.png', 'loose/out/hidden.png', 'loose/out/outside.png', 'loose/out', '', null, undefined]) {
+    assert.equal(roots.loosePicture(bad, dev), false, String(bad));
+  }
+});
+
 test('chatFolder: a folder inside devRoot or a project, given as an absolute path, keeps the path as given', t => {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-chatfolder-')));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
