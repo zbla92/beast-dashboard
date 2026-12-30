@@ -56,6 +56,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Copy the last answer with one tap | no | yes | not built yet |
 | Report an answer | no | yes | not built yet |
 | Side chats (`/side`, `/btw`) | yes | yes | |
+| Drag the side chat wider or narrower | yes | no | it fills the screen on a phone |
 | Subagents | yes, own view with cost, from a background task | partly: the prompt and answer in the tool step | not built yet |
 
 ## Cards and plans

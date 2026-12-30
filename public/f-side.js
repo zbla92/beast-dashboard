@@ -1,7 +1,11 @@
 'use strict';
 FEAT.side = (() => {
   const SHOWN_KEY = 'bd.side.shown';
+  const WIDTH_KEY = 'bd.side.w';
   const POP_ROOM = 48;
+  const MIN_W = 320;
+  const MIN_CHAT = 360;
+  const STEP = 40;
   const readShown = () => {
     try {
       const v = JSON.parse(localStorage.getItem(SHOWN_KEY) || '{}');
@@ -9,6 +13,8 @@ FEAT.side = (() => {
     } catch { return {}; }
   };
   const SHOWN = readShown();
+  const readWidth = () => { try { return Number(localStorage.getItem(WIDTH_KEY)) || null; } catch { return null; } };
+  const SIZE = { w: readWidth() };
   const ST = { parent: null, name: null, es: null, turns: [], pending: [], card: null, text: '', busy: false, asked: '', queued: '', confirm: false, put: new Set(), sig: '', view: null, composer: null, pop: null, seq: 0 };
 
   const UNSENT = {}, SAME_MS = 120000;
@@ -18,6 +24,49 @@ FEAT.side = (() => {
   const persist = () => { try { localStorage.setItem(SHOWN_KEY, JSON.stringify(SHOWN)); } catch {} };
   const answerText = turn => (turn.steps || []).filter(st => st.k === 'text').map(st => st.text).join('\n\n');
   const panelEl = () => $('#side-panel:not(.leaving)');
+  const maxWidth = room => Math.max(MIN_W, room - MIN_CHAT);
+  const clampWidth = (w, room) => Math.max(MIN_W, Math.min(w, maxWidth(room)));
+
+  function fit() {
+    const main = $('.termmain'), panel = panelEl();
+    if (!main || !panel || isPhone()) return;
+    if (SIZE.w) main.style.setProperty('--side-w', clampWidth(SIZE.w, main.clientWidth) + 'px'); else main.style.removeProperty('--side-w');
+    const grip = panel.querySelector('.side-grip');
+    if (!grip) return;
+    grip.setAttribute('aria-valuemin', MIN_W);
+    grip.setAttribute('aria-valuemax', maxWidth(main.clientWidth));
+    grip.setAttribute('aria-valuenow', panel.offsetWidth);
+  }
+
+  function setWidth(w) {
+    SIZE.w = w && clampWidth(w, $('.termmain').clientWidth);
+    fit();
+  }
+
+  function saveWidth() {
+    try { if (SIZE.w) localStorage.setItem(WIDTH_KEY, SIZE.w); else localStorage.removeItem(WIDTH_KEY); } catch {}
+    window.dispatchEvent(new Event('resize'));
+  }
+
+  function drag(ev) {
+    if (ev.button) return;
+    ev.preventDefault();
+    const grip = ev.currentTarget, x0 = ev.clientX, w0 = grip.parentElement.offsetWidth;
+    grip.setPointerCapture(ev.pointerId);
+    grip.classList.add('on');
+    const move = e => { if (e.clientX !== x0 || SIZE.w) setWidth(w0 + x0 - e.clientX); };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('lostpointercapture', () => { grip.removeEventListener('pointermove', move); grip.classList.remove('on'); saveWidth(); }, { once: true });
+  }
+
+  function gripKey(ev) {
+    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+    ev.preventDefault();
+    setWidth(panelEl().offsetWidth + (ev.key === 'ArrowLeft' ? STEP : -STEP));
+    saveWidth();
+  }
+
+  const gripEl = () => h('div', { class: 'side-grip', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Resize the side chat', tabindex: '0', title: 'Drag to resize, double-click to reset', onpointerdown: drag, onkeydown: gripKey, ondblclick: () => { setWidth(null); saveWidth(); } });
 
   function closeStream() {
     if (ST.es) ST.es.close();
@@ -223,7 +272,7 @@ FEAT.side = (() => {
     ST.view = h('div', { class: 'side-view' });
     ST.composer = composer();
     ST.pop = popover();
-    const panel = h('div', { id: 'side-panel', class: 'side-panel' + (isPhone() ? ' sheet' : '') }, ST.view, ST.composer, ST.pop);
+    const panel = h('div', { id: 'side-panel', class: 'side-panel' + (isPhone() ? ' sheet' : '') }, isPhone() ? null : gripEl(), ST.view, ST.composer, ST.pop);
     ST.keys.shown();
     panel.addEventListener('dragover', ev => { if (!hasFiles(ev)) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; });
     panel.addEventListener('drop', ev => { if (!hasFiles(ev)) return; ev.preventDefault(); attachFiles(ev.dataTransfer.files); });
@@ -244,6 +293,7 @@ FEAT.side = (() => {
     const parent = TERM.active;
     const wanted = !!(main && TERM.open && parent && chatMode(parent) && SHOWN[parent]);
     if (!wanted) { if (panelEl()) teardown(TERM.open && ST.parent === parent); return; }
+    fit();
     const side = sideOf(parent);
     if (ST.queued && side) { const { text, id } = ST.queued; ST.queued = ''; api('send', { session: side.name, text, msgId: id }).catch(e => giveBack(parent, text, id, e)); }
     const phone = isPhone();
@@ -260,6 +310,7 @@ FEAT.side = (() => {
       if (phone) document.body.append(el); else FEAT.pane.glide(() => { main.append(el); main.classList.add('side-open'); });
     }
     if (phone) main.classList.remove('side-open');
+    fit();
     paint();
     window.dispatchEvent(new Event('resize'));
   }
@@ -296,6 +347,7 @@ FEAT.side = (() => {
   const rightOpen = which => { if (which !== 'side' && ST.parent && !isPhone() && SHOWN[ST.parent]) { SHOWN[ST.parent] = false; persist(); sync(true); } };
 
   document.addEventListener('selectionchange', onSelect);
+  window.addEventListener('resize', fit);
   document.addEventListener('keydown', ev => {
     if (ev.key.toLowerCase() !== 'l' || !ev.shiftKey || !(ev.metaKey || ev.ctrlKey) || ev.altKey || ev.isComposing) return;
     if (!TERM.open || !TERM.active || !chatMode(TERM.active)) return;

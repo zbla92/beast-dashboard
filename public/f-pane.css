@@ -1,6 +1,7 @@
 @media (min-width: 901px) {
   .termmain { --pane-w: min(390px, 40vw); --pane-gap: 0px; position: relative; }
-  .termmain:is(.fp2-open, .side-open) { --pane-gap: calc(var(--pane-w) + 14px); }
+  .termmain.fp2-open { --pane-gap: calc(var(--pane-w) + 14px); }
+  .termmain.side-open { --pane-gap: calc(var(--side-w, var(--pane-w)) + 14px); }
   .termframes.ws-on:not(.ws-full) { --pane-gap: var(--ws-inset, 640px); }
   .termframes > .termpane { right: calc(10px + var(--pane-gap)); }
   .termframes > .chatpane { box-sizing: border-box; padding-right: var(--pane-gap); }
@@ -28,7 +29,7 @@
     box-shadow: var(--hl), 0 18px 48px -14px rgba(0,0,0,.7), 0 2px 10px rgba(0,0,0,.35);
   }
   :is(.fp2-panel, .side-panel):not(.sheet) { position: absolute; z-index: 5; top: calc(var(--tb-h) + 4px); right: 10px; width: var(--pane-w); max-height: calc(100% - var(--tb-h) - 14px); }
-  .side-panel:not(.sheet) { bottom: 10px; }
+  .side-panel:not(.sheet) { bottom: 10px; width: var(--side-w, var(--pane-w)); }
   .fp2-panel:not(.sheet) { bottom: 10px; height: fit-content; margin-block: auto; transform-origin: 100% 50%; border: 0; box-shadow: inset 0 0 0 1px rgba(255,255,255,.075), var(--shadow-pane); }
   .termframes:not(.ws-full) > #term-ws.pk { top: 4px; right: 10px; bottom: 10px; width: calc(var(--ws-w, 640px) - 14px); }
 

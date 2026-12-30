@@ -130,3 +130,14 @@ test('history hide: the side transcript stays out of past chats, survives a rest
   assert.deepStrictEqual((await history.query({})).items.map(e => e.id), [ids[0]]);
   assert.strictEqual(history.hide('nope').ok, false);
 });
+
+test('a dragged side chat stays between 320px and the room left for a 360px chat', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'f-side.js'), 'utf8');
+  const line = name => new RegExp(`  const ${name} = .*`).exec(src)[0];
+  const ctx = vm.createContext({});
+  vm.runInContext(['MIN_W', 'MIN_CHAT', 'maxWidth', 'clampWidth'].map(line).join('\n') + '\nthis.clampWidth = clampWidth;', ctx);
+  assert.strictEqual(ctx.clampWidth(200, 1200), 320);
+  assert.strictEqual(ctx.clampWidth(600, 1200), 600);
+  assert.strictEqual(ctx.clampWidth(1100, 1200), 840);
+  assert.strictEqual(ctx.clampWidth(500, 600), 320);
+});
