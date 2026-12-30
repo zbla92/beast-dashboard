@@ -15,8 +15,8 @@ A folder can allow several logins, Claude and Codex mixed, and each chat picks o
    creates the folder if it is missing and checks whether the login is signed in. `~/.codex` is never used, so the
    Codex CLI in your terminal keeps its own login.
 3. **Sign in.** A Codex login that is not signed in gets an **Authenticate (name)** button at the top. The sheet shows
-   a one-time code and **Open sign-in page**, the OpenAI device page. Open it, sign in with your ChatGPT account and
-   enter the code. There is nothing to paste back; the sheet ends with **Signed in**. Some ChatGPT workspaces switch
+   a one-time code and **Copy code and open page**, which opens the OpenAI device page. Sign in there with your ChatGPT
+   account and paste the code. There is nothing to paste back; the sheet ends with **Signed in**. Some ChatGPT workspaces switch
    device codes off, and the sheet then shows the error Codex printed. In that case sign in on the machine itself:
 
    ```bash

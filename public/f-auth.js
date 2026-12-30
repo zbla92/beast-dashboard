@@ -1,19 +1,11 @@
 'use strict';
 FEAT.auth = (() => {
-  const ACTIVE = ['starting', 'waiting', 'checking'];
+  const { loginLive, signInUrl, codeProblem, signInCard } = SHARED_CHAT;
   const TICK = 1000, OK_CLOSE = 2000, LOCAL_FOR = 4000;
   const accounts = () => Object.keys((S.claude && S.claude.auth) || {});
   const rec = a => ((S.claude && S.claude.auth) || {})[a] || null;
-  const liveLogin = r => !!(r && r.login && ACTIVE.includes(r.login.state));
-  const needs = a => { const r = rec(a); return !!r && (r.needsLogin || liveLogin(r)); };
-  const HOST = /(?:^|\.)(?:claude\.com|claude\.ai|anthropic\.com)$/;
+  const needs = a => { const r = rec(a); return !!r && (r.needsLogin || loginLive(r.login)); };
   const isCodex = a => ((rec(a) || {}).provider) === 'codex';
-  const DEVICE_URL = 'https://auth.openai.com/codex/device';
-  const safeUrl = (u, codex) => {
-    if (codex) return u === DEVICE_URL ? u : '';
-    if (typeof u !== 'string' || !u.includes('/oauth/authorize?')) return '';
-    try { const x = new URL(u); return x.protocol === 'https:' && !x.username && !x.password && !x.port && HOST.test(x.hostname) && x.pathname.endsWith('/oauth/authorize') ? u : ''; } catch { return ''; }
-  };
   const clock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const canPaste = () => typeof navigator !== 'undefined' && !!navigator.clipboard && typeof navigator.clipboard.readText === 'function';
 
@@ -42,19 +34,26 @@ FEAT.auth = (() => {
     try { await api('auth/retry', dismiss ? { session: name, dismiss: true } : { session: name }); } catch (e) { toast(e.message, 'err'); } finally { busyRetry.delete(name); }
   }
 
+  const retryingAll = { on: false };
+  async function retryAll(names) {
+    if (retryingAll.on) return;
+    retryingAll.on = true;
+    for (const name of names) await retry(name, false);
+    retryingAll.on = false;
+  }
+
   function bannerFor(name) {
-    const cl = claudeOf(name);
-    if (!cl || cl.mode !== 'chat' || cl.apiProvider) return null;
-    const a = cl.account || 'personal', r = rec(a);
-    if (!r) return null;
-    if (r.needsLogin) return { key: 'login:' + a + ':' + acctName(a), el: () => h('div', { class: 'au-ban', role: 'status' },
-      h('span', { class: 'au-ban-t' }, acctName(a) + ' login expired'),
-      h('button', { type: 'button', class: 'btn primary au-ban-go', onclick: () => open(a) }, 'Authenticate')) };
-    if ((r.retry || []).includes(name)) return { key: 'retry:' + a, el: () => h('div', { class: 'au-ban ok', role: 'status' },
+    const card = signInCard(S.claude && S.claude.auth, name, claudeOf(name));
+    if (!card) return null;
+    const { kind, account: a, waiting } = card;
+    if (kind !== 'retry') return { key: kind + ':' + a + ':' + acctName(a), el: () => h('div', { class: 'au-ban', role: 'status' },
+      h('span', { class: 'au-ban-t' }, acctName(a) + (kind === 'open' ? ' sign-in is open' : ' login expired')),
+      h('button', { type: 'button', class: 'btn primary au-ban-go', onclick: () => open(a) }, kind === 'open' ? 'Continue' : 'Authenticate')) };
+    return { key: 'retry:' + a + ':' + waiting.join(), el: () => h('div', { class: 'au-ban ok', role: 'status' },
       h('span', { class: 'au-ban-t' }, 'Signed in again'),
       h('button', { type: 'button', class: 'btn primary au-ban-go', onclick: () => retry(name, false) }, 'Retry'),
+      waiting.length > 1 ? h('button', { type: 'button', class: 'btn au-ban-go', title: 'Send the unanswered message again in every chat that waits', onclick: () => retryAll(waiting) }, 'Retry all ' + waiting.length) : null,
       h('button', { type: 'button', class: 'btn ghost au-ban-x', title: 'Dismiss', 'aria-label': 'Dismiss', onclick: () => retry(name, true) }, ico('x', 14))) };
-    return null;
   }
 
   function paintBox(box) {
@@ -108,7 +107,10 @@ FEAT.auth = (() => {
     const code = c.input.value.trim(), lg = loginOf();
     c.input.value = '';
     if (!code || !lg || lg.state !== 'waiting') { paint(); return; }
-    c.sending = lg.id; c.err = ''; paint();
+    const problem = codeProblem(code, lg.url);
+    c.err = ''; c.bad = problem ? { id: lg.id, text: problem } : null;
+    if (c.bad) { paint(); return; }
+    c.sending = lg.id; paint();
     try { await api('auth/code', { account: c.account, id: lg.id, code }); } catch (e) { c.err = e.message; c.sending = null; }
     if (ui.cur === c) paint();
   }
@@ -121,10 +123,17 @@ FEAT.auth = (() => {
   }
 
   async function copy() {
-    const lg = ui.cur && loginOf(), url = lg && safeUrl(lg.url, ui.cur.codex);
+    const lg = ui.cur && loginOf(), url = lg && signInUrl(lg.url, ui.cur.codex);
     if (!url) return;
     const done = await FEAT.preview.copyText(url);
-    toast(done ? 'Link copied' : 'Copy failed, use Open sign-in page', done ? 'ok' : 'err');
+    toast(done ? 'Link copied' : 'Copy failed, use the button that opens the page', done ? 'ok' : 'err');
+  }
+
+  async function copyDevice() {
+    const lg = ui.cur && loginOf();
+    if (!lg || !lg.deviceCode) return;
+    const done = await FEAT.preview.copyText(lg.deviceCode);
+    toast(done ? 'Code copied' : 'Copy failed, type the code on the page', done ? 'ok' : 'err');
   }
 
   async function paste() {
@@ -133,6 +142,7 @@ FEAT.auth = (() => {
 
   function stateText(lg, c) {
     if (c.err) return { t: c.err, k: 'err' };
+    if (c.bad && lg && lg.id === c.bad.id && lg.state === 'waiting' && !c.sending) return { t: c.bad.text, k: 'err' };
     if (c.starting && !lg) return { t: 'Starting the login…', k: '' };
     if (!lg) return { t: 'No login running', k: '' };
     if (lg.state === 'waiting' && c.sending === lg.id) return { t: 'Checking the code…', k: '' };
@@ -150,9 +160,9 @@ FEAT.auth = (() => {
     const lg = loginOf();
     if (lg && c.sending && (lg.id !== c.sending || lg.state !== 'waiting')) c.sending = null;
     const st = stateText(lg, c);
-    const live = !!lg && ACTIVE.includes(lg.state);
+    const live = loginLive(lg);
     const waiting = !!lg && lg.state === 'waiting' && !c.sending;
-    const url = lg ? safeUrl(lg.url, c.codex) : '';
+    const url = lg ? signInUrl(lg.url, c.codex) : '';
     c.stateEl.textContent = st.t; c.stateEl.className = 'au-state' + (st.k ? ' ' + st.k : '');
     c.count.textContent = live && lg.endsAt ? 'expires in ' + clock(lg.endsAt - Date.now()) : '';
     c.link.hidden = !url; if (url) c.link.href = url;
@@ -183,7 +193,7 @@ FEAT.auth = (() => {
     const input = h('input', { class: 'txt mono au-code', type: 'text', name: 'au-code', placeholder: 'code#state', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go', 'aria-label': 'Sign-in code' });
     const stateEl = h('div', { class: 'au-state', role: 'status', 'aria-live': 'polite' });
     const count = h('span', { class: 'au-count dim' });
-    const link = h('a', { class: 'btn primary au-open', target: '_blank', rel: 'noopener noreferrer', hidden: true }, 'Open sign-in page');
+    const link = h('a', { class: 'btn primary au-open', target: '_blank', rel: 'noopener noreferrer', hidden: true, onclick: codex ? copyDevice : null }, codex ? 'Copy code and open page' : 'Open sign-in page');
     const copyBtn = h('button', { type: 'button', class: 'btn au-copy', hidden: true, onclick: copy }, 'Copy link');
     const pasteBtn = canPaste() ? h('button', { type: 'button', class: 'btn au-paste', onclick: paste }, 'Paste') : null;
     const submitBtn = h('button', { type: 'button', class: 'btn primary au-submit', disabled: true, onclick: submit }, 'Submit');
@@ -205,7 +215,7 @@ FEAT.auth = (() => {
         h('div', { class: 'au-row au-foot' }, startBtn, h('span', { class: 'sp' }), cancelBtn)));
     const observer = new MutationObserver(() => { if (m.classList.contains('hidden')) cleanup(); });
     observer.observe(m, { attributes: true, attributeFilter: ['class'] });
-    const c = { account, codex, devEl, box, input, stateEl, count, link, copyBtn, submit: submitBtn, startBtn, cancelBtn, observer, local: null, localAt: 0, starting: false, sending: null, err: '', okTimer: 0, timer: 0 };
+    const c = { account, codex, devEl, box, input, stateEl, count, link, copyBtn, submit: submitBtn, startBtn, cancelBtn, observer, local: null, localAt: 0, starting: false, sending: null, err: '', bad: null, okTimer: 0, timer: 0 };
     ui.cur = c;
     m.replaceChildren(box);
     m.onclick = e => { if (e.target === m) close(); };
@@ -213,7 +223,7 @@ FEAT.auth = (() => {
     c.timer = setInterval(tick, TICK);
     paint();
     const lg = (rec(account) || {}).login;
-    if (!lg || !ACTIVE.concat('ok').includes(lg.state)) start();
+    if (!loginLive(lg) && !(lg && lg.state === 'ok')) start();
     else if (!IS_PHONE && lg.state === 'waiting') input.focus();
   }
 

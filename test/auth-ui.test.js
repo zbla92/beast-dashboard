@@ -34,7 +34,7 @@ const build = (auth, extra = {}) => {
   const top = { parentElement: null, inserted: [], querySelector: () => null, insertBefore(el) { top.inserted.push(el); el.parentElement = top; } };
   const intervals = [];
   const sandbox = {
-    FEAT: {}, URL, calls, modal, top, intervals, toasts: [], boxes: [], following: () => false,
+    SHARED_CHAT: require('../public/shared-chat'), FEAT: {}, calls, modal, top, intervals, toasts: [], boxes: [], following: () => false,
     h: (tag, attrs, ...kids) => node(tag, attrs, kids),
     ico: n => ({ nodeType: 1, tag: 'svg', attrs: { n }, kids: [] }),
     $: () => modal,
@@ -99,7 +99,7 @@ test('copy puts the sign-in link through the shared copy and says when it failed
   works = false;
   await press();
   assert.deepStrictEqual(copied, ['https://claude.ai/oauth/authorize?x=1', 'https://claude.ai/oauth/authorize?x=1']);
-  assert.deepStrictEqual(plain(sb.toasts), [['Link copied', 'ok'], ['Copy failed, use Open sign-in page', 'err']]);
+  assert.deepStrictEqual(plain(sb.toasts), [['Link copied', 'ok'], ['Copy failed, use the button that opens the page', 'err']]);
 });
 
 test('the paste button is left out where the clipboard cannot be read', () => {
@@ -181,6 +181,69 @@ test('the chat banner asks to authenticate, then offers Retry and dismiss', asyn
   await retry.attrs.onclick();
   await dismiss.attrs.onclick();
   assert.deepStrictEqual(plain(sb.calls), [['auth/retry', { session: 'claude-a' }], ['auth/retry', { session: 'claude-a', dismiss: true }]]);
+});
+
+const bannerOf = (sb, name) => {
+  const placed = { el: null };
+  sb.FEAT.auth.composerShown({ dataset: { chat: name }, querySelector: s => s === ':scope > .cscroll' ? { scrollHeight: 1, scrollTop: 1, clientHeight: 1, after: el => { placed.el = el; } } : null });
+  return placed.el;
+};
+
+test('the chat banner offers Continue while a login is open', () => {
+  const sb = build({ company: rec({ login: login() }) });
+  sb.sessions['claude-a'] = { mode: 'chat', account: 'company' };
+  assert.match(text(bannerOf(sb, 'claude-a')), /Work sign-in is open\s+Continue/);
+});
+
+test('Retry all sends every waiting chat in turn and goes on after a failure', async () => {
+  const sb = build({ company: rec({ needsLogin: false, loggedIn: true, retry: ['claude-a', 'claude-b', 'claude-c'] }) });
+  sb.sessions['claude-a'] = { mode: 'chat', account: 'company' };
+  sb.reply = (p, body) => { if (body.session === 'claude-b') throw new Error('The chat is busy, wait until it is idle'); return { ok: true }; };
+  const all = find(bannerOf(sb, 'claude-a'), n => n.tag === 'button')[1];
+  assert.strictEqual(text(all), 'Retry all 3');
+  await all.attrs.onclick();
+  assert.deepStrictEqual(plain(sb.calls), ['claude-a', 'claude-b', 'claude-c'].map(session => ['auth/retry', { session }]));
+  assert.deepStrictEqual(plain(sb.toasts), [['The chat is busy, wait until it is idle', 'err']]);
+});
+
+test('a code from an earlier page is not sent, and the next good one is', async () => {
+  const sb = build({ company: rec({ login: login({ url: 'https://claude.ai/oauth/authorize?state=now' }) }) });
+  sb.FEAT.auth.open('company');
+  const box = sb.modal.firstChild, input = byClass(box, 'au-code');
+  input.value = 'abcdefgh#before';
+  await byClass(box, 'au-submit').attrs.onclick();
+  assert.deepStrictEqual(plain(sb.calls), []);
+  assert.strictEqual(input.value, '');
+  assert.match(byClass(box, 'au-state').textContent, /earlier page/);
+  input.value = 'abcdefgh#now';
+  await byClass(box, 'au-submit').attrs.onclick();
+  assert.deepStrictEqual(plain(sb.calls), [['auth/code', { account: 'company', id: 'L1', code: 'abcdefgh#now' }]]);
+  assert.strictEqual(byClass(box, 'au-state').textContent, 'Checking the code…');
+});
+
+test('a refused paste does not hide what the login did next', async () => {
+  for (const [state, shown] of [['expired', 'Login expired, start again'], ['ok', 'Signed in']]) {
+    const url = 'https://claude.ai/oauth/authorize?state=now';
+    const sb = build({ company: rec({ login: login({ url }) }) }, { setTimeout: () => 1 });
+    sb.FEAT.auth.open('company');
+    const box = sb.modal.firstChild;
+    byClass(box, 'au-code').value = 'abcdefgh#before';
+    await byClass(box, 'au-submit').attrs.onclick();
+    assert.match(byClass(box, 'au-state').textContent, /earlier page/);
+    sb.S.claude.auth.company.login = login({ url, state });
+    sb.FEAT.auth.onState();
+    assert.strictEqual(byClass(box, 'au-state').textContent, shown);
+  }
+});
+
+test('the Codex button copies the one-time code while it opens the page', async () => {
+  const copied = [];
+  const sb = build({ cx: rec({ provider: 'codex', login: login({ url: 'https://auth.openai.com/codex/device', deviceCode: 'ABCD-12345' }) }) }, { FEAT: { preview: { copyText: async t => { copied.push(t); return true; } } } });
+  sb.FEAT.auth.open('cx');
+  const link = byClass(sb.modal.firstChild, 'au-open');
+  assert.strictEqual(text(link), 'Copy code and open page');
+  await link.attrs.onclick();
+  assert.deepStrictEqual(copied, ['ABCD-12345']);
 });
 
 test('no banner for a healthy account or a terminal session', () => {

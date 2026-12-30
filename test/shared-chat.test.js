@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { toolLook, modelName, applyOps, visibleText, commandOf, eventText } = require('../public/shared-chat');
+const { toolLook, modelName, applyOps, visibleText, commandOf, eventText, signInUrl, codeProblem, signInCard } = require('../public/shared-chat');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const between = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to));
@@ -14,6 +14,41 @@ test('it runs as a plain script with no DOM, no Node and no URL, and loads befor
   assert.strictEqual(got, 'undefined,Fetch example.com,Opus,2');
   const scripts = [...read('public', 'index.html').matchAll(/<script src="\/([\w./-]+)"><\/script>/g)].map(m => m[1]);
   assert.ok(scripts.includes('shared-chat.js') && scripts.indexOf('shared-chat.js') < scripts.indexOf('app.js'));
+});
+
+test('a sign-in link is only an https page of Claude, or the exact Codex device page', () => {
+  const ok = ['https://claude.ai/oauth/authorize?x=1', 'https://claude.com/cai/oauth/authorize?code=true', 'https://console.anthropic.com/oauth/authorize?a=b'];
+  const bad = ['http://claude.ai/oauth/authorize?x=1', 'https://claude.ai.evil.example/oauth/authorize?x=1', 'https://notclaude.ai/oauth/authorize?x=1', 'https://claude.ai@evil.example/oauth/authorize?x=1', 'https://evil.example\\@claude.ai/oauth/authorize?x=1', 'https://evil.example/?https://claude.ai/oauth/authorize?x=1', 'https://claude.ai:8443/oauth/authorize?x=1', 'https://claude.ai/login?next=/oauth/authorize?x', 'https://claude.ai/oauth/authorize', '', null, 5];
+  for (const url of ok) assert.strictEqual(signInUrl(url), url);
+  for (const url of bad) assert.strictEqual(signInUrl(url), '', String(url));
+  assert.strictEqual(signInUrl('https://auth.openai.com/codex/device', true), 'https://auth.openai.com/codex/device');
+  assert.strictEqual(signInUrl('https://auth.openai.com/codex/device?x=1', true), '');
+  assert.strictEqual(signInUrl(ok[0], true), '');
+});
+
+test('a paste that cannot be the code is named before it is sent', () => {
+  const url = 'https://claude.ai/oauth/authorize?code=true&state=abc123&x=1';
+  assert.strictEqual(codeProblem('thecode#abc123', url), '');
+  for (const cut of ['thecode', 'thecode#']) assert.match(codeProblem(cut, url), /^That is not the whole code/);
+  assert.strictEqual(codeProblem('thecode#other', 'https://claude.ai/oauth/authorize?x=1'), '');
+  assert.match(codeProblem(url, url), /^That is a link/);
+  assert.match(codeProblem('some other text', url), /^That is not the code/);
+  assert.match(codeProblem('thecode#other', url), /^This code is from an earlier page/);
+});
+
+test('the sign-in card of a chat: expired, open, then retry for the chats that wait', () => {
+  const chat = { mode: 'chat', account: 'company' };
+  const auth = a => ({ company: { needsLogin: true, retry: ['a', 'b'], login: null, ...a } });
+  assert.deepStrictEqual(signInCard(auth(), 'a', chat), { kind: 'expired', account: 'company', waiting: ['a', 'b'] });
+  assert.strictEqual(signInCard(auth({ login: { state: 'waiting' } }), 'a', chat).kind, 'open');
+  assert.strictEqual(signInCard(auth({ login: { state: 'error' } }), 'a', chat).kind, 'expired');
+  assert.strictEqual(signInCard(auth({ needsLogin: false }), 'a', chat).kind, 'retry');
+  assert.strictEqual(signInCard(auth({ needsLogin: false }), 'c', chat), null);
+  assert.strictEqual(signInCard(auth(), 'a', { ...chat, apiProvider: 'x' }), null);
+  assert.strictEqual(signInCard(auth(), 'a', { ...chat, mode: 'terminal' }), null);
+  assert.strictEqual(signInCard(auth(), 'a', { mode: 'chat' }), null);
+  assert.strictEqual(signInCard(undefined, 'a', chat), null);
+  assert.strictEqual(signInCard(auth(), 'a', null), null);
 });
 
 test('every tool has its icon, label, group and details', () => {
