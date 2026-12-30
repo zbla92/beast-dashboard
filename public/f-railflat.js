@@ -59,7 +59,7 @@
     const cl = it.claude;
     const n = names(it, kind);
     if (!cl) return [it.name, n.where].join(' · ');
-    const settled = cl.settled ? (cl.settled.until ? 'snoozed' : 'settled') : '';
+    const settled = cl.settled ? 'snoozed' : '';
     return [it.name, n.name, n.where, statusTitle(cl), quietText(cl), settled, multiAcct() ? acct(it.account) : '', 'right-click for options'].filter(Boolean).join(' · ');
   }
 

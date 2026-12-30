@@ -278,7 +278,7 @@ FEAT.side = (() => {
     if (SHOWN[parent]) { SHOWN[parent] = false; persist(); sync(true); } else open();
   }
 
-  function sessMenu(name, sess, cl) {
+  function railMenu(name, sess, cl) {
     if (!cl || !cl.sessionId || cl.mode !== 'chat' || isCodexChat(cl)) return null;
     return [{ label: sideOf(name) ? 'Show side chat' : 'Side chat', sub: 'ask a quick question in a copy of this chat', icon: ico('sideChat', 15), onclick: () => open(name) }];
   }
@@ -302,5 +302,5 @@ FEAT.side = (() => {
     toggle();
   }, true);
 
-  return { sessMenu, railMenu: sessMenu, termBar, termBarKey, termShown: () => sync(), onState: () => sync(), rightOpen, open, toggle };
+  return { railMenu, termBar, termBarKey, termShown: () => sync(), onState: () => sync(), rightOpen, open, toggle };
 })();

@@ -3,3 +3,6 @@
 .t3-ta { width: 100%; min-height: 110px; resize: vertical; box-sizing: border-box; }
 .t3-out { width: 100%; box-sizing: border-box; font-size: var(--fs-sm); }
 .t3-link select.txt { width: 100%; }
+.t3-snz { cursor: default; }
+.menu .t3-snz:hover { background: none; }
+.menu .t3-snz .k { margin-right: auto; }

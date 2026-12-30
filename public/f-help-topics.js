@@ -79,8 +79,8 @@ const HELP = [
           '- A chat that works on a plan gets a **Plan** button in its bar with a progress ring. It opens the panel beside the conversation: phases, tasks ticking off, Next, the last gate and open questions.',
           '- **Answer** a question in the panel. In a chat the answer joins the stack above the message box and goes out with your next Send, asking Claude to record it with `plan answer`. With no live session it is saved to the plan directly.',
           '- The tick box of a step marks it done or open again. **Edit plan…** in the ⋯ menu, and **Update plan** on a finished plan, put the plan in the message box: write what to change or add and send. **Complete plan** finishes and archives it; **Keep open** leaves a finished plan where it is.',
-          '- A chat with no plan offers **Make a plan…**; when the repo has one open plan nobody picked, it offers to continue it. The ⋯ menu has **Leave this plan**.',
-          '- Archived plans can be opened read-only and restored.',
+          '- In a chat with no plan the **Plan** button opens the list of open plans, with **New plan** on top. The ⋯ menu has **Leave this plan**.',
+          '- **Archived**, at the end of the plan list, opens finished plans to read or restore. Click the name of a plan to get the list.',
           '- On a phone the same things are in the session\'s Options menu.',
           '- The panel updates live: the server watches the store and pushes every change.',
         ].join('\n'),
@@ -349,7 +349,7 @@ const HELP = [
       {
         h: 'Where to find files',
         md: [
-          '- **Chat side panel**: the Files button beside a chat opens the repos that session edited, their pending changes and a file or diff viewer. **Files edited** lists what the session touched.',
+          '- **Chat side panel**: the **Code** button beside a chat shows what Claude changed, one turn at a time or everything uncommitted, and any file of the repos it edited. **Files edited** lists what the session touched.',
           '- **Code**: every repo with pending work, grouped by org, with a diff and file viewer. See Work in progress.',
           '- **Ctrl+Alt+G** (**Cmd+Option+G** on a Mac) opens Code on the repo of the chat you are in, and goes back to the chat.',
         ].join('\n'),
@@ -357,7 +357,7 @@ const HELP = [
       {
         h: 'Good to know',
         md: [
-          '- **Files**, beside a chat and in Code, reads and edits files; it does not delete them. Only Downloads has delete.',
+          '- **Files**, in the Code panel beside a chat and in the Code view, reads and edits files; it does not delete them. Only Downloads has delete.',
           '- A path in a chat opens in the preview instead; see File preview.',
           '- Git worktrees of a repo are not projects of their own: a session in one counts for its repo.',
         ].join('\n'),
@@ -376,7 +376,7 @@ const HELP = [
         md: [
           'When a turn edits files, Beast Code snapshots the working tree of the repos the session was editing, up to six. The snapshot is made of git objects and creates no branch, tag or ref in your repos.',
           '',
-          'Under the turn the chat shows a line like *3 files changed +42 −7* with **Diff** and **Undo**. *Changes by turn…* in the session menu lists every checkpoint of the session.',
+          'Under the turn the chat shows a line like *3 files changed +42 −7* with **Diff** and **Undo**. The **Code** button beside the chat lists the changes by turn.',
         ].join('\n'),
       },
       {

@@ -184,7 +184,7 @@ const ICONS = {
   arrowDown: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   arrowRight: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   chevronDown: '<path d="m6 9 6 6 6-6"/>',
-  brain: '<path d="M12 5.5a3 3 0 0 0-5.6-1.5A3 3 0 0 0 4 8a3 3 0 0 0-1 5 3.5 3.5 0 0 0 3 5.2A3 3 0 0 0 12 19.5z"/><path d="M12 5.5a3 3 0 0 1 5.6-1.5A3 3 0 0 1 20 8a3 3 0 0 1 1 5 3.5 3.5 0 0 1-3 5.2 3 3 0 0 1-6 1.3z"/><path d="M12 5.5v14M8 9.5c1 0 2 .7 2 2M16 9.5c-1 0-2 .7-2 2M8.5 15c.9-.4 1.6-.4 2.5 0M15.5 15c-.9-.4-1.6-.4-2.5 0"/>',
+  brain: '<path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/>',
   chevronRight: '<path d="m9 6 6 6-6 6"/>',
   minus: '<path d="M5 12h14"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8h.01"/>',
@@ -1327,8 +1327,8 @@ function modelPicker(name, cl) {
 }
 const wantVersion = cl => cl.mode === 'chat' ? cl.wantVersion || S.claude?.installed : S.claude?.installed;
 const needsRestart = cl => !isCodexChat(cl) && !!(cl.version && wantVersion(cl) && cl.version !== wantVersion(cl));
-function sessInfoRow(label, sub, title) {
-  return { info: true, label, sub, title };
+function sessInfoRow(icon, label, sub, title) {
+  return { info: true, label, sub, title, icon };
 }
 function sessMenu(ev, name) {
   const sess = S.runtime.sessions.find(s => s.name === name); const cl = sess && sess.claude; const chat = cl && cl.mode === 'chat';
@@ -1341,18 +1341,18 @@ function sessMenu(ev, name) {
   const wt = cl && cl.worktree; const where = !cl ? '' : wt ? wt.name + (cl.branch && cl.branch !== wt.name ? ' · ' + cl.branch : '') : cl.branch ? cl.branch : '';
   const title = sessTitle(sess || { name });
   openMenu(ev, menuItems([
-    cl && cl.model ? sessInfoRow('Model', modelName(cl.model) + (cl.effort ? ' · ' + cl.effort : ''), `model: ${cl.model}${cl.effort ? ' · effort ' + cl.effort : ''}`) : null,
-    where ? sessInfoRow(wt ? 'Worktree' : 'Branch', where, wt ? `git worktree · ${home(wt.path)}` + (cl.branch ? ` · branch ${cl.branch}` : '') : 'branch ' + cl.branch) : null,
-    cl && cl.title && cl.title !== title ? sessInfoRow('Title', cl.title, cl.title) : null,
-    !cl && sess ? sessInfoRow('Folder', home(sess.cwd), sess.cwd) : null,
+    cl && cl.model ? sessInfoRow('chip', 'Model', modelName(cl.model), cl.model) : null,
+    cl && cl.effort ? sessInfoRow('brain', 'Effort', [cl.effort, isCodexChat(cl) ? null : effortBar(cl.effort)], 'how long Claude thinks before it answers') : null,
+    where ? sessInfoRow('branch', wt ? 'Worktree' : 'Branch', where, wt ? `git worktree · ${home(wt.path)}` + (cl.branch ? ` · branch ${cl.branch}` : '') : 'branch ' + cl.branch) : null,
+    cl && cl.title && cl.title !== title ? sessInfoRow('chat', 'Title', cl.title, cl.title) : null,
+    !cl && sess ? sessInfoRow('folder', 'Folder', home(sess.cwd), sess.cwd) : null,
     'sep',
     cl ? { label: 'New chat here', sub: [sess.project && byId()[sess.project]?.name, acctName(cl.account)].filter(Boolean).join(' · '), icon: ico('plus', 15), onclick: () => newChatHere(name) } : null,
-    chat && !logOn ? { label: CHAT.focus ? 'Show all steps' : 'Hide steps', sub: CHAT.focus ? 'now only the conversation' : 'now every command and edit', icon: ico('focus', 15), title: 'the commands, edits and reads between the messages', onclick: toggleChatFocus } : null,
     cl && !isCodexChat(cl) ? { label: 'Compact context', sub: c ? fmtTok(c.used) + ' · ' + ctxPct(c) + '%' : '', icon: ico('compact', 15), disabled: !canCompact(cl), title: idle ? 'summarise the conversation and continue with a smaller context' : 'only when Claude is idle', onclick: () => compactSession(name) } : null,
     cl ? { label: 'Rename…', icon: ico('pencil', 15), onclick: () => renameDialog(name) } : null,
     unreadItem(name, cl),
     moveItem(name, cl),
-    proj ? { label: 'Files…', sub: dirty ? dirty + ' changes' : '', icon: ico('folder', 15), title: 'files and changes of this chat', onclick: () => FEAT.peek?.showFiles() } : null,
+    proj ? { label: 'Code…', sub: dirty ? dirty + ' changes' : '', icon: ico('code', 15), title: 'what Claude changed, turn by turn, and every file of this chat', onclick: () => FEAT.peek?.showFiles() } : null,
     muteItem(name, cl),
     upd ? { label: upgrading ? 'Installing update…' : 'Update Claude Code', sub: upgrading ? '' : upd.version, icon: ico('refresh', 15), disabled: upgrading, title: upgrading ? `${updHow} is running…` : upd.via === 'native' ? `Claude Code ${upd.version} is out — install it (${updHow})` : `Claude Code ${upd.version} is out — install it (${updHow}), then restart this session (same conversation, --resume)`, onclick: () => updateClaude({ name, project: sess?.project }) } :
     cl && needsRestart(cl) ? { label: 'Restart on new version', sub: wantVersion(cl), icon: ico('refresh', 15), title: `running Claude Code ${cl.version} — restart on ${wantVersion(cl)} (same conversation)`, onclick: () => restartSession({ name, project: sess?.project }) } : null,
@@ -1575,8 +1575,8 @@ function openMenu(ev, items) {
     if (it === 'sep') { m.append(h('div', { class: 'sep' })); continue; }
     if (it.header) { m.append(h('div', { class: 'mh' }, it.header)); continue; }
     if (it.el) { m.append(it.el); continue; }
-    if (it.info) { m.append(h('div', { class: 'mi info', title: it.title }, h('span', { class: 'ico' }), h('span', { class: 'k' }, it.label), h('span', { class: 'c' }, it.sub))); continue; }
-    m.append(h('div', { class: 'mi' + (it.cur ? ' cur' : '') + (it.disabled ? ' dis' : '') + (it.danger ? ' danger' : ''), title: it.title, onclick: () => { closeMenu(); it.onclick?.(); } }, h('span', { class: 'ico' }, gico(it.icon || '')), h('span', { class: 'k' }, it.label), it.sub ? h('span', { class: 'c' }, it.sub) : null));
+    if (it.info) { m.append(h('div', { class: 'mi info', title: it.title }, h('span', { class: 'ico' }, ico(it.icon, 15)), h('span', { class: 'k' }, it.label), h('span', { class: 'c' }, it.sub))); continue; }
+    m.append(h('div', { class: 'mi' + (it.cur ? ' cur' : '') + (it.disabled ? ' dis' : '') + (it.danger ? ' danger' : ''), title: it.title, onclick: it.disabled ? null : () => { closeMenu(); it.onclick?.(); } }, h('span', { class: 'ico' }, gico(it.icon || '')), h('span', { class: 'k' }, it.label), it.sub ? h('span', { class: 'c' }, it.sub) : null));
   }
   const r = ev.type === 'contextmenu' ? { left: ev.clientX, right: ev.clientX, top: ev.clientY, bottom: ev.clientY } : ev.currentTarget.getBoundingClientRect(), pad = 8;
   m.style.left = m.style.top = '0px'; m.style.maxWidth = Math.min(440, innerWidth - pad * 2) + 'px';
@@ -1836,7 +1836,6 @@ function composer(box, name, conv, scroller, prevDraft) {
   const attach = h('button', { class: 'btn sm ghost qk', title: 'attach files — photo, screenshot, CSV, PDF, anything up to 100 MB (or drop / paste them here)', onclick: () => fileIn.click() }, ico('clip', 15));
   // 🎤 hold to talk (Web Speech API; Safari + Chrome): release sends
   const mic = voiceButton(ta, name);
-  conv.classList.toggle('focus', CHAT.focus);
   const tools = h('div', { class: 'ckeys' }, attach, drawBtn, fileIn);
   const acts = h('div', { class: 'cacts' }, mic), foot = h('div', { class: 'cfoot' }), ctx = h('span', { class: 'cctx' });
   const field = h('div', { class: 'cfield', onclick: ev => { if (ev.target === ev.currentTarget || ev.target.classList.contains('cline') || ev.target.classList.contains('cfoot')) ta.focus(); } },
@@ -1877,7 +1876,7 @@ const trim1 = (s, n) => s.length > n ? s.slice(0, n) + '…' : s;
 // ---------- Claude's turn, in order: its text, then the tools it ran, then more text … (like the Claude app) ----------
 // Consecutive tool calls fold into one quiet row ("ran 3 commands · edited 2 files ▸"); each call opens on its own and
 // loads its full input/output (diff, command output, an agent's answer) only then. What's open survives re-renders.
-const CHAT = { open: new Set(), detail: new Map(), liveAt: new Map(), focus: (() => { try { return localStorage.getItem('bd.chat.steps') !== '1'; } catch { return true; } })() };
+const CHAT = { open: new Set(), detail: new Map(), liveAt: new Map() };
 const durTxt = ms => { const s = Math.round(ms / 1000); return s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm ' + String(s % 60).padStart(2, '0') + 's' : Math.floor(s / 3600) + 'h ' + Math.floor(s % 3600 / 60) + 'm'; };
 function groupSummary(tools) {
   const c = {}, tags = []; for (const t of tools) { const L = toolLook(t); c[L.cat] = (c[L.cat] || 0) + 1; if (L.tag && !tags.includes(L.tag)) tags.push(L.tag); }
@@ -1964,17 +1963,6 @@ function assistantTurn(turn, ctx) {
     if (folds) el.firstChild.after(btn); else el.firstChild.append(btn);
   }
   return el;
-}
-function toggleChatFocus() {
-  // it can be pressed anywhere in the chat: what you're reading stays put while the tool rows above it fold away or come back (not every browser does scroll anchoring)
-  const spots = [...document.querySelectorAll('.conv')].map(conv => {
-    const scroller = conv.parentElement, top = scroller.getBoundingClientRect().top + (parseFloat(getComputedStyle(scroller).getPropertyValue('--chat-inset')) || 0);
-    const anchor = [...conv.querySelectorAll(':scope > .turn.user, :scope > .turn > .ttext')].find(el => el.getBoundingClientRect().bottom > top);
-    return { conv, scroller, anchor, was: anchor && anchor.getBoundingClientRect().top, atEnd: scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60 };
-  });
-  CHAT.focus = !CHAT.focus; try { localStorage.setItem('bd.chat.steps', CHAT.focus ? '0' : '1'); } catch {}
-  for (const { conv } of spots) conv.classList.toggle('focus', CHAT.focus);
-  for (const { scroller, anchor, was, atEnd } of spots) { if (atEnd) scroller.scrollTop = scroller.scrollHeight; else if (anchor) scroller.scrollTop += anchor.getBoundingClientRect().top - was; }
 }
 const UPLOAD_MAX_MB = 100;   // same as the server
 // images: downscaled to 1568px on the long edge (what Claude uses anyway); anything else raw, keeping its name. Returns the server path.
@@ -2401,7 +2389,7 @@ async function openTranscriptFile(hh) {
   const url = `transcript?file=${encodeURIComponent(hh.file)}`;
   let t; try { t = await api(`${url}&n=60${hh.uuid ? '&around=' + encodeURIComponent(hh.uuid) : ''}`); } catch (e) { body.replaceChildren(h('div', { class: 'dim', style: 'padding:20px' }, e.message)); return; }
   body.innerHTML = ''; const scroller = h('div', { class: 'cscroll' }); body.append(scroller);
-  const conv = h('div', { class: 'conv' }), count = h('div', { class: 'dim', style: 'margin-bottom:8px' });
+  const conv = h('div', { class: 'conv past' }), count = h('div', { class: 'dim', style: 'margin-bottom:8px' });
   const counted = total => { count.textContent = `${conv.children.length} of ${total} turns · read-only${live ? '' : ' (no live session)'}`; };
   const more = (side, label) => {
     const btn = h('button', { class: 'btn sm past-more', onclick: async () => {

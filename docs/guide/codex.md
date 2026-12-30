@@ -360,7 +360,7 @@ By the action names in `public/`:
 - **Compact** and **Compact context** (`app.js`, they send `/compact`).
 - **Update Claude Code** and **Restart on new version** (`app.js`).
 - **Hand off** and **Hand off to** (`app.js`). A Claude chat does not offer Codex logins as a hand-off target either.
-- **Fork chat** (`f-t3.js`), **Side chat** (`f-side.js`) and **Changes by turn…** (`f-checkpoints.js`).
+- **Fork chat** (`f-t3.js`) and **Side chat** (`f-side.js`).
 - Background tasks (`f-activity.js`) and the subagents panel (`f-subagents.js`) stay empty: `tasks` is `[]` and
   `stopTask` is `false`.
 - **Model** (`app.js`) lists the Codex models and efforts instead of the Claude ones.

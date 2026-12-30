@@ -47,12 +47,6 @@ test('the pinned question hides while the phone keyboard is open', () => {
   assert.match(pinCss, /body\.kb-open \.qpin \{ display: none; \}/);
 });
 
-test('showing the steps lives in the chat options and never narrows the drawer', () => {
-  const menu = app.slice(app.indexOf('function sessMenu'), app.indexOf("label: 'Compact context'"));
-  assert.match(menu, /chat && !logOn \? \{ label: CHAT\.focus \? 'Show all steps' : 'Hide steps'[^\n]*onclick: toggleChatFocus \}/);
-  assert.match(app, /conv\.classList\.toggle\('focus', CHAT\.focus\)/);
-});
-
 test('every glyph points at an icon that exists', () => {
   const objectAfter = marker => { const start = app.indexOf(marker) + marker.length; return vm.runInNewContext('(' + app.slice(start, app.indexOf('\n};', start) + 2) + ')'); };
   const icons = objectAfter('const ICONS = '), glyphs = objectAfter('const GLYPH = ');

@@ -200,8 +200,11 @@ input[type=checkbox] { accent-color: var(--accent); }
 .menu .mi.info { cursor: default; }
 .menu .mi.info:hover { background: none; }
 .menu .mi.info .k { color: var(--muted); }
-.menu .mi.info .c { font-family: inherit; font-size: var(--fs-sm); }
+.menu .mi.info .c { display: flex; align-items: center; gap: 8px; font-family: inherit; font-size: var(--fs-sm); color: var(--text); }
+.menu .mi.info .ebar { margin-left: 0; }
 .menu .mi.dis { opacity: .4; pointer-events: none; }
+.menu .mi.dis[title] { cursor: default; pointer-events: auto; }
+.menu .mi.dis:hover { background: none; }
 .menu .mi .ico { width: 16px; text-align: center; color: var(--muted); }
 .menu .mi.danger { color: var(--red); }
 .menu input.f { width: calc(100% - 12px); margin: 6px; background: var(--bg); border: 1px solid var(--line2); color: var(--text); border-radius: var(--r); padding: 7px 10px; font: inherit; outline: 0; }
@@ -662,10 +665,10 @@ body.term-open { overflow: hidden; }
 .cscroll .cbar { margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
 .coff { color: var(--amber); font-size: var(--fs-xs); }
 .conv { display: flex; flex-direction: column; gap: 20px; padding-bottom: 8px; }
-.conv.focus .turn:not(.steps) > :is(.trow, .tgroup, .ttodo, .ltools:not(:has(> .ltool:not(.done, .dim)))), .conv.focus .turn:not(.steps) > .ltools > .ltool:is(.done, .dim) { display: none; }
-.conv.focus .turn.assistant:not(.cmenu):not(:has(> .ttext, > .tqa, > .tfail, > .bot-call, > .mono)) { display: none; }
-.conv.focus .turn:not(.steps) > .ttext.tmid, .conv.focus .turn.folds > .who > .tdur { display: none; }
-.conv:not(.focus) :is(.tsteps, .tfold) { display: none; }   /* .cmenu: Allow / Deny and Claude's questions stay */
+.conv:not(.past) .turn:not(.steps) > :is(.trow, .tgroup, .ttodo, .ltools:not(:has(> .ltool:not(.done, .dim)))), .conv:not(.past) .turn:not(.steps) > .ltools > .ltool:is(.done, .dim) { display: none; }
+.conv:not(.past) .turn.assistant:not(.cmenu):not(:has(> .ttext, > .tqa, > .tfail, > .bot-call, > .mono)) { display: none; }
+.conv:not(.past) .turn:not(.steps) > .ttext.tmid, .conv:not(.past) .turn.folds > .who > .tdur { display: none; }
+.conv.past :is(.tsteps, .tfold) { display: none; }   /* .cmenu: Allow / Deny and Claude's questions stay */
 .turn { min-width: 0; max-width: 100%; font-size: var(--fs-md); line-height: 1.6; }
 .turn .who { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; font-size: var(--fs-sm); font-weight: 500; color: var(--dim); }
 .turn.user { align-self: flex-end; max-width: min(84%, 680px); padding: 10px 14px 11px; border-radius: var(--r-lg) var(--r-lg) var(--r-sm) var(--r-lg); background: var(--panel2); border: 1px solid var(--line); }

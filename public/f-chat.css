@@ -125,7 +125,7 @@ body.chat-wide { --chat-col: 100%; --chat-user-max: 100%; }
   .tr-sum .tlab, .tg-sum .tlab { white-space: normal; overflow-wrap: anywhere; }
   .trow.t-cmd .tl2 { flex-direction: column; align-items: flex-start; gap: 4px; }
 }
-.conv.focus .tg-sum .tmeta.tall { display: none; }
+.conv:not(.past) .tg-sum .tmeta.tall { display: none; }
 
 .turn.live { gap: 8px; padding: 0; border-radius: 0; background: none; }
 .turn.live > .who { order: 9; gap: 8px; min-height: 26px; margin: 0 0 0 2px; font-size: var(--fs-sm); color: var(--muted); }

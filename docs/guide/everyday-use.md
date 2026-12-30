@@ -68,7 +68,7 @@ to see only those, and **Show all** to go back.
 
 The order never changes, so a session is always in the same place. Right-click one to rename it,
 mute it or put it aside; on the phone open it first and press the sliders button at the top, or swipe its row for
-*Rename*. **Settle** dims it until it needs you, **Snooze** keeps it quiet for an hour or until the morning.
+*Rename*. **Snooze** keeps it quiet for an hour or until the morning.
 
 ## Start a chat
 

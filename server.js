@@ -1660,7 +1660,7 @@ async function api(req, res, url, device) {
     case 'claude-settle': {
       const name = String(b.session || '');
       if (!claude.get(name) && !snapshot?.sessions?.some(s => s.name === name)) return json(res, 404, { ok: false, error: 'unknown session' });
-      const r = settle.set(name, b.until === false ? false : b.until == null ? null : b.until);
+      const r = settle.set(name, b.until);
       if (r.ok) { setTimeout(tick, 100); pushState(true); }
       return json(res, r.ok ? 200 : 400, r);
     }

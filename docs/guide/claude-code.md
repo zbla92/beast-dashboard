@@ -43,7 +43,7 @@ the sessions the dashboard starts.
 The chat header shows a **context meter** and a menu: *New chat here*,
 *Compact context* (when idle), *Rename*, *Move to folder* (same conversation, Claude continues in
 another project or folder), mute, copy the attach command, *Kill session*. Right-click a session in the
-left rail for the short version: rename, side chat, fork, new chat here, settle or
+left rail for the short version: rename, side chat, fork, new chat here,
 snooze, mark unread, mute, move to folder, kill. A chat that is waiting
 on a question or a permission prompt pushes to your phone.
 
@@ -161,7 +161,7 @@ tree of the repos the session was editing (up to six), taken as git objects with
 the list of files, `+/−` and a diff. The chat shows *3 files changed +42 −7* under the turn with
 **Diff** and **Undo**; Undo puts back only the files that turn changed (and **Redo** brings them
 back), it is refused while Claude is working, and a file the snapshot could not hold (too large) is
-left alone and reported. *Changes by turn…* in the session menu lists them all. Checkpoints are kept
+left alone and reported. The **Code** button beside the chat lists them by turn. Checkpoints are kept
 for 14 days. **Peek**, the panel beside the chat, shows the last turn's changes or the pending changes of the repos
 the session edited (**Changes**), any file (**Files**) and an editor: **E** edits in place and Ctrl/Cmd+S saves. It is a
 sheet on a phone, and **Focus** fills the window. Every file named in the chat opens in it at its line.
@@ -175,12 +175,10 @@ work to the message you are writing. On the diffs, a click on a line opens a com
 comments go to the **review tray** (a pill at the bottom, also in the palette), from which they are
 sent to a session, or into its chat box.
 
-## Settle and snooze
+## Snooze
 
-*Settle* in the session menu dims a session until it needs you again
-(a question, a permission prompt, an error or a usage limit).
-*Snooze* mutes the *done* push for an hour or until 8:00 tomorrow.
-*Unsettle* / *Unsnooze* brings it back.
+*Snooze* in the session menu dims a chat in the list and holds back its *done* push for an hour or until
+8:00 tomorrow. A permission prompt, an error or a usage limit ends it early, and *Unsnooze* brings it back.
 
 ## Work in progress
 
@@ -214,8 +212,8 @@ terminal output.
 
 Reading a long chat:
 
-- A chat shows only the conversation. The commands, edits and reads of a reply are behind *8 steps ›* below it; **Show all
-  steps**, in the Options menu, puts them back between the messages on that device.
+- A chat shows only the conversation. The commands, edits and reads of a reply are behind *8 steps ›* or
+  *Worked for…*; a click opens them.
 - The question a long reply answers stays pinned at the top while you scroll; a click goes back to its start.
 - The ticks left of the chat are your messages, oldest on top; the bright ones are on screen. Hover one to read it, click it
   to go there, also when it is not loaded yet. With the keyboard: arrows, then Enter.

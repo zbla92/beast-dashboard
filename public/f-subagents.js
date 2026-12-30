@@ -55,14 +55,6 @@
     return el;
   }
 
-  function sessMenu(name, sess, cl) {
-    if (!cl) return null;
-    const count = () => { const ag = DATA.get(name)?.j?.agents; return !ag ? '' : !ag.length ? 'none yet' : chipLabel(ag).t; };
-    const sub = h('span', { class: 'c' }, count());
-    fetchAgents(name).then(() => { sub.textContent = count(); });
-    return { el: h('div', { class: 'mi', title: 'subagents of this session, with their cost', onclick: () => { closeMenu(); sheet(name); } }, h('span', { class: 'ico' }, ico('diamond', 15)), h('span', { class: 'k' }, 'Subagents'), sub) };
-  }
-
   // ---- the sheet ------------------------------------------------------------------------------------------
   function sheet(name, agentId) {
     const m = $('#modal'); m.classList.remove('hidden');
@@ -202,5 +194,5 @@
     loadTile();
   }
 
-  FEAT.subagents = { chatBar, sessMenu, models: modelsSheet, sheet, agents: name => DATA.get(name)?.j?.agents || [], partial: name => !!DATA.get(name)?.j?.partial };
+  FEAT.subagents = { chatBar, models: modelsSheet, sheet, agents: name => DATA.get(name)?.j?.agents || [], partial: name => !!DATA.get(name)?.j?.partial };
 })();

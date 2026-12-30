@@ -37,7 +37,6 @@ or it gets a row here that says why not.** Change the row in the same change as 
 |---|---|---|---|
 | Tool steps, grouped, open for detail | yes | yes | |
 | Small loader row while the chat clears itself and goes on with a note | yes | no | not built yet |
-| Hide all steps | yes | no, groups fold one by one | not built yet |
 | Diffs inside tool steps | yes | yes | |
 | Tables: copy as text | yes | yes | |
 | Tables: copy as an image | yes | no | not built yet |
@@ -57,7 +56,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Copy the last answer with one tap | no | yes | not built yet |
 | Report an answer | no | yes | not built yet |
 | Side chats (`/side`, `/btw`) | yes | yes | |
-| Subagents | yes, own view with cost | partly: the prompt and answer in the tool step | not built yet |
+| Subagents | yes, own view with cost, from a background task | partly: the prompt and answer in the tool step | not built yet |
 
 ## Cards and plans
 
@@ -71,13 +70,14 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Problem and access cards | yes | partly: shows the text, opens the browser to answer | not built yet |
 | Plans: see progress, answer open questions | yes | yes | |
 | Plans: run to the end, clear and continue, update a plan | yes | no | not built yet |
+| Plans: read and restore archived ones | yes | no | not built yet |
 
 ## Chats
 
 | Feature | Web | App | Why one side does not have it |
 |---|---|---|---|
 | Chat list, fixed order, which chats wait for you | yes | yes | |
-| Mute, mark unread, folders, settle, snooze | yes | no | not built yet |
+| Mute, mark unread, folders, snooze | yes | no | not built yet |
 | Rename, Kill | yes | yes | |
 | New chat: project, account, first message | yes | yes | |
 | New chat: model and effort, continue an old chat, guess the project | yes | no | not built yet |

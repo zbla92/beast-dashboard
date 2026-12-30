@@ -13,7 +13,8 @@
     } catch (e) { toast('Fork failed: ' + e.message, 'err'); }
   }
 
-  function settle(name, until) {
+  const SNOOZE = 'Dims this chat in the list and holds back its Done notification until then. It still calls you when it needs a permission, hits an error or a usage limit.';
+  function snooze(name, until) {
     api('claude-settle', { session: name, until }).catch(e => toast(e.message, 'err'));
   }
 
@@ -21,12 +22,10 @@
     if (!cl) return null;
     const busy = isBusy(cl);
     const out = [];
-    if (cl.sessionId && !isCodexChat(cl)) out.push({ label: 'Fork chat', sub: 'a new chat that starts from this conversation', icon: ico('fork', 15), disabled: busy, title: busy ? 'only when Claude is not in a turn' : 'the new chat has everything said so far; this one stays as it is', onclick: () => fork(name) });
-    if (cl.settled) out.push({ label: cl.settled.until ? 'Unsnooze' : 'Unsettle', sub: cl.settled.until ? 'snoozed until ' + hm(cl.settled.until) : 'settled ' + hm(cl.settled.at), icon: ico('sun', 15), onclick: () => settle(name, false) });
-    else out.push(
-      { label: 'Settle', sub: 'dim it until it needs you again', icon: ico('moon', 15), onclick: () => settle(name, null) },
-      { label: 'Snooze 1 h', sub: 'no done buzz or inbox until ' + hm(Date.now() + 3600e3), icon: ico('clock', 15), onclick: () => settle(name, Date.now() + 3600e3) },
-      { label: 'Snooze until tomorrow 8:00', icon: ico('clock', 15), onclick: () => settle(name, tomorrow8()) });
+    if (cl.sessionId && !isCodexChat(cl)) out.push({ label: 'Fork chat', sub: busy ? 'when Claude is done' : 'try another way in a copy', icon: ico('fork', 15), disabled: busy, title: 'Opens a new chat that knows everything said here so far. Try another idea there: this chat stays as it is, and what you write in one does not reach the other.' + (busy ? ' Wait until Claude is done.' : ''), onclick: () => fork(name) });
+    if (cl.settled) out.push({ label: 'Unsnooze', sub: 'snoozed until ' + hm(cl.settled.until), icon: ico('sun', 15), title: SNOOZE, onclick: () => snooze(name, false) });
+    else out.push({ el: h('div', { class: 'mi t3-snz', title: SNOOZE }, h('span', { class: 'ico' }, ico('moon', 15)), h('span', { class: 'k' }, 'Snooze'),
+      ...[['1 hour', () => Date.now() + 3600e3], ['until 8:00', tomorrow8]].map(([label, until]) => h('button', { class: 'btn sm', onclick: () => { closeMenu(); snooze(name, until()); } }, label))) });
     return out;
   }
 
