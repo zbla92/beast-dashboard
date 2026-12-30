@@ -257,7 +257,7 @@ test('own chat: opened once and resumed when gone, fresh starts a new conversati
   assert.deepStrictEqual([opened.thread.tmux, opened.thread.account, opened.thread.live], [tmux, 'personal', true]);
   assert.deepStrictEqual([claude.get(tmux).specialist, claude.get(tmux).firstPrompt, claude.get(tmux).runner.exitAfterResult], [p.name, 'Helper', false]);
   assert.strictEqual((await runs.chat(p.name, {})).started, false);
-  assert.strictEqual(launches().length, 1);
+  assert.strictEqual((await until(() => launches().length && launches())).length, 1);
   const call = await runs.ask(p.name, { text: 'one', wait: true, timeoutSec: 10 });
   assert.deepStrictEqual([call.mode, unnoted(call.text), call.caller], ['run', 'Echo: one', null]);
   assert.notStrictEqual(call.tmux, tmux);
@@ -282,14 +282,14 @@ test('own chat: opened once and resumed when gone, fresh starts a new conversati
   assert.strictEqual((await runs.detail(p.name, 5)).thread.live, false);
   const again = await runs.chat(p.name, {});
   assert.strictEqual(again.started, true);
-  const resumed = launches().pop().argv;
+  const resumed = (await until(() => launches().length === 3 && launches())).pop().argv;
   assert.strictEqual(resumed[resumed.indexOf('--resume') + 1], thread.sessionId);
   assert.deepStrictEqual([store.getThread(p.name).sessionId, store.getThread(p.name).startedAt], [thread.sessionId, thread.startedAt]);
   await idle();
   const renewed = await runs.chat(p.name, { fresh: true });
   assert.strictEqual(renewed.started, true);
   assert.notStrictEqual(renewed.thread.sessionId, thread.sessionId);
-  assert.ok(!launches().pop().argv.includes('--resume'));
+  assert.ok(!(await until(() => launches().length === 4 && launches())).pop().argv.includes('--resume'));
   await assert.rejects(runs.chat(p.name, { fresh: 'yes' }), status(400));
   await assert.rejects(runs.chat(p.name, { other: 1 }), status(400));
   await assert.rejects(runs.archive(p.name, { endChat: 1 }), status(400));
