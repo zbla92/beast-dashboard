@@ -256,6 +256,7 @@ test('a bare address is shortened, and a link with its own text keeps it', () =>
   const hidden = linkOf(`https://github.com.${'a.'.repeat(40)}evil.tld/${'x'.repeat(90)}`).label;
   assert.ok([...hidden].length === 60 && hidden.startsWith('…') && hidden.includes('evil.tld/'));
   assert.strictEqual(linkOf('https://github.com/acme/app/pull/1', 'the fix').label, 'the fix');
+  for (const text of ['https://github.com/login', 'https://github.com/login ', '**https://github.com/login**', '`https://github.com/login`']) assert.strictEqual(linkOf('https://evil.tld/x', text).label, 'evil.tld/x');
   assert.strictEqual(linkOf('https://github.com/acme/app/pull/1', '#1').label, '#1');
   assert.strictEqual(linkOf('https://github.com/acme/app/pull/1', 'https://github.com/acme/app/pull/1').label, 'app#1');
   assert.strictEqual(linkOf('http://www.example.com', 'www.example.com').label, 'example.com');
@@ -314,7 +315,7 @@ test('a picture the reader may not open is left as it was written', () => {
 });
 
 test('a very long line is read quickly', () => {
-  for (const text of ['/x/a.png '.repeat(20000), '/x/'.repeat(60000), '![a]('.repeat(40000), '`/x '.repeat(40000), '> '.repeat(60000)]) {
+  for (const text of ['/x/a.png '.repeat(20000), '/x/'.repeat(60000), '![a]('.repeat(40000), '`/x '.repeat(40000), '> '.repeat(60000), `a${' '.repeat(200000)}b`]) {
     const from = Date.now();
     pictureText(text, p => p);
     assert.ok(Date.now() - from < 1000, `${text.slice(0, 12)} took ${Date.now() - from} ms`);

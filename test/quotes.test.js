@@ -394,6 +394,13 @@ test('mdLite: a hostile picture name or caption never becomes markup', () => {
   }
 });
 
+test('mdLite: a chart inside a picture name or path never becomes markup in an attribute', () => {
+  const chart = '![ onx=alert(1) y=](show:aaaaaaaaaaaaaaaa)';
+  for (const text of [`[${chart}](/home/u/Downloads/a.png)`, `![${chart}](/home/u/Downloads/a.png)`, `/home/u/Downloads/${chart}.png`]) {
+    assert.doesNotMatch(mdLite(text), /="[^"]*<bd-show/, text);
+  }
+});
+
 test('mdLite: a text that must be shown whole keeps every line', () => {
   assert.ok(mdLite(`${A}\n${A}`, false, null).includes('a.png</a>'));
 });
