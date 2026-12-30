@@ -417,10 +417,10 @@ function fillLive(el, turn) {
   const text = turn ? turn.text : '', tools = turn ? turn.tools : [];
   if (tx._t !== text) {
     tx._t = text; tx.classList.toggle('hidden', !text);
-    if (tx._d === undefined || !text.startsWith(tx._d)) { tx._d = ''; tx.replaceChildren(h('span', { class: 'ltail' })); }
+    if (tx._d === undefined || !text.startsWith(tx._d)) { tx._d = ''; tx._p = new Set(); tx.replaceChildren(h('span', { class: 'ltail' })); }
     const cut = liveCut(text, tx._d.length), tail = tx.lastElementChild;
-    if (cut > tx._d.length) { tail.insertAdjacentHTML('beforebegin', mdLite(text.slice(tx._d.length, cut))); tx._d = text.slice(0, cut); }
-    tail.innerHTML = mdLite(text.slice(cut), true);
+    if (cut > tx._d.length) { tail.insertAdjacentHTML('beforebegin', mdLite(text.slice(tx._d.length, cut), false, tx._p)); tx._d = text.slice(0, cut); }
+    tail.innerHTML = mdLite(text.slice(cut), true, new Set(tx._p));
   }
   const tk = tools.map(t => t.id + (t.done ? (t.error ? 'x' : 'd') : '')).join(',');
   if (tl._k !== tk) {
@@ -490,7 +490,7 @@ function askCard(name, req, done) {
   if (req.kind === 'question' && req.tool === 'ExitPlanMode' && !(req.questions || []).length) {
     const planFile = req.input?.planFilePath;
     const planBody = planText ? h('div', { class: 'ttext askplan' }) : h('div', { class: 'cmenu-q' }, planFile ? `The plan is in ${shownText(planFile)}` : `${agent} did not write a plan. It starts without one if you approve.`);
-    if (planText) planBody.innerHTML = mdLite(shownText(planText));
+    if (planText) planBody.innerHTML = mdLite(shownText(planText), false, null);
     const { note, refuse } = refusal('What to change (optional)', 'The user wants to keep planning.');
     card = h('div', { class: 'turn assistant cmenu ask rq rq-q' }, requestHead('fileText', agent + ' has a plan ready', req.at), waits ? askWaiting({}, 'plan', 'Keep planning') : planBody, note,
       h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', disabled: waits, 'data-k': key(), onclick: () => reply('allow', {}) }, 'Approve and start'),
@@ -2271,16 +2271,17 @@ function siteIcon(host, ask) {
   }
   return img?.naturalWidth ? img.outerHTML : ico('globe', 14).outerHTML;
 }
-function chatPicture(abs, alt, cls = 'mpath') {
-  const src = '/api/locate-file?image=1&amp;p=' + encodeURIComponent(unesc(abs));
-  return `<a href="#" class="${cls}" data-path="${abs}" title="preview"><img class="chat-image" loading="lazy" src="${src}" alt="${alt}"></a>`;
+function chatPicture(path, alt) {
+  const name = path.split('/').pop(), caption = alt && alt !== name.replace(/[[\]\\]+/g, ' ') ? alt : '', label = esc(caption || name);
+  return `<figure class="cfig"><a href="#" class="mpath cpic" data-path="${esc(path)}"${caption ? ` data-alt="${label}"` : ''} title="${esc(SHARED_CHAT.visibleText(path))}" aria-label="Picture: ${label}"><img class="chat-image" loading="lazy" src="/api/locate-file?image=1&amp;p=${encodeURIComponent(path)}" alt="${label}"></a>${caption ? `<figcaption>${label}</figcaption>` : ''}</figure>`;
 }
 const MD_BLOCKS = /(```[\s\S]*?```|^> [^\n]*(?:\n>(?: [^\n]*)?$)*\n*)/gm;
 // tiny markdown: code fences, inline code, bold, bullets, line breaks — enough for Claude's replies
-function mdLite(t, live) {
-  const { linkOf, fileOf, trimLink, visibleText } = SHARED_CHAT;
-  t = t.replace(/\0/g, '');
-  const shown = new Set();
+function mdLite(t, live, shown = new Set()) {
+  const { linkOf, fileOf, trimLink, visibleText, pictureText } = SHARED_CHAT;
+  t = t.replace(/[\0\u0001]/g, '');
+  if (shown) t = pictureText(t, chatFilePath, shown).text;
+  const tiled = shown || new Set();
   const parts = t.split(MD_BLOCKS);
   return parts.map((p, i) => {
     if (i % 2 && p.startsWith('```')) { const m = p.match(/^```(\w+)?\n?([\s\S]*?)```$/); const lang = m && m[1] ? (LANG[m[1]] || m[1]) : null; const code = m ? m[2] : p.slice(3, -3); return `<div class="mcode-wrap"><button type="button" class="mcopy" title="copy" aria-label="copy">${ico('copy', 14).outerHTML}</button><pre class="mcode hljs">${hlLines(code.replace(/\n$/, ''), lang).join('\n')}</pre></div>`; }
@@ -2290,7 +2291,8 @@ function mdLite(t, live) {
     x = x.replace(/(?:^|\n)((?:\|[^\n]*\|\s*(?:\n|$))+)/g, (m, block) => { const rows = block.trim().split('\n').map(r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim())); if (rows.length < 2 || !rows[1].every(c => /^:?-{2,}:?$/.test(c))) return m; const head = rows[0], body = rows.slice(2); return '\n<table class="mtbl"><thead><tr>' + head.map(c => '<th>' + c + '</th>').join('') + '</tr></thead><tbody>' + body.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>\n'; });
     // links: [text](url) and bare URLs, http(s) only so a link can't run script here; `code` spans are matched first and left for the rule below
     const links = [];
-    const pictures = new Set();
+    const tiles = [];
+    const tile = (path, alt) => '\u0001' + (tiles.push(chatPicture(path, alt)) - 1) + '\u0001';
     const named = new Map();
     const keep = html => '\u0000' + (links.push(html) - 1) + '\u0000';
     const inlineLabel = txt => txt.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
@@ -2299,7 +2301,7 @@ function mdLite(t, live) {
       const file = fileOf(href, text); const abs = chatFilePath(file.path);
       if (!abs) return null;
       const path = esc(abs);
-      if (isPicturePath(abs)) named.set(links.length, path);
+      if (isPicturePath(abs)) named.set(links.length, { path: abs, alt: text && text !== href ? text : '' });
       return keep(`<a href="#" class="mpath mlink" data-path="${path}"${file.line ? ` data-line="${file.line}"` : ''} title="${esc(visibleText(abs))}">${linkIcon('file', fileIcon(abs.split('/').pop()).outerHTML)}${file.label === text ? html : esc(file.label)}</a>`);
     };
     const webLink = (url, text, html, ask = true) => {
@@ -2309,31 +2311,28 @@ function mdLite(t, live) {
       return keep(`<a class="mlink" href="${esc(link.full)}" target="_blank" rel="noopener noreferrer" title="${esc(visibleText(link.full))}">${icon}${link.label === text ? html : esc(link.label)}</a>`);
     };
     x = x.replace(/(`[^`\n]+`)|!\[([^\]\n]*)\]\((show:[^\s()<`]+)\)/g, (m, code, title, src) => { const show = !code && SHARED_CHAT.showOf(src); return show ? keep(`<bd-show show="${show.id}" heights="${show.heights.join(',')}" name="${title}"></bd-show>`) : m; });
-    x = x.replace(/(`[^`\n]+`)|\[([^\]\n]+)\]\((https?:\/\/[^\s()<`]+)\)|!?\[([^\]\n]*)\]\((~?\/[^\s()<`]+)\)|https?:\/\/(?:(?!&quot;|&gt;|&lt;)[^\s<`])+|(?<![\w/.~:#-])~?\/(?:(?!&quot;|&gt;|&lt;)[^\s<`|*,])+/g, (m, code, txt, url, fileTxt, filePath) => {
+    x = x.replace(/(`[^`\n]+`)|(?:!\[([^\]\n]*)|\[([^\]\n]+))\]\((https?:\/\/[^\s()<`]+)\)|(!?)\[([^\]\n]*)\]\((?:&lt;(~?\/(?:(?!&gt;)[^<`\n])+?)&gt;|(~?\/[^\s()<`]+))\)|https?:\/\/(?:(?!&quot;|&gt;|&lt;)[^\s<`])+|(?<![\w/.~:#-])~?\/(?:(?!&quot;|&gt;|&lt;)[^\s<`|*,])+/g, (m, code, imgAlt, txt, url, bang, fileTxt, spaced, plain, at) => {
       if (code) return fileLink(unesc(code.slice(1, -1))) || m;
-      if (txt) return webLink(unesc(url), unesc(txt), inlineLabel(txt)) || m;
-      const bang = filePath && m.startsWith('!') ? '!' : '';
-      const picture = bang && isPicturePath(filePath) && chatFilePath(filePath);
-      if (picture) {
-        pictures.add(links.length);
-        shown.add(picture);
-        return keep(chatPicture(picture, fileTxt || 'image'));
+      if (url) return webLink(unesc(url), unesc(txt || imgAlt || ''), inlineLabel(txt || imgAlt || '')) || m;
+      const filePath = spaced || plain;
+      if (filePath) {
+        const abs = bang && chatFilePath(unesc(filePath)), picture = abs && isPicturePath(abs);
+        if (picture && x.lastIndexOf('<table', at) <= x.lastIndexOf('</table>', at)) return tile(abs, unesc(fileTxt));
+        const link = fileLink(unesc(filePath), unesc(fileTxt) || undefined, inlineLabel(fileTxt));
+        return link ? (picture ? '' : bang) + link : m;
       }
-      if (filePath) { const link = fileLink(unesc(filePath), unesc(fileTxt) || undefined, inlineLabel(fileTxt)); return link ? bang + link : m; }
       const u = trimLink(unesc(m));
       const link = /^https?:/.test(m) ? webLink(u, undefined, '', !(live && t.endsWith(unesc(m)))) : fileLink(u);
       return link ? link + m.slice(esc(u).length) : m;
     });
     x = x.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/^(#{1,4}) (.+)$/gm, '<b class="mh">$2</b>').replace(/^[-*] (.+)$/gm, '<span class="mli">• $1</span>').replace(/^(\d+)\. (.+)$/gm, '<span class="mli"><span class="mnum">$1.</span> $2</span>');
-    // Collapse whitespace only between adjacent image placeholders.
-    if (pictures.size) x = x.replace(/\u0000(\d+)\u0000(\s*)(?=\u0000(\d+)\u0000)/g,
-      (m, a, gap, b) => pictures.has(+a) && pictures.has(+b) ? '\u0000' + a + '\u0000 ' : m);
-    if (named.size) x = x.replace(/^(?!<table).*\u0000.*$/gm, line => {
-      const fresh = [...line.matchAll(/\u0000(\d+)\u0000/g)].map(m => named.get(+m[1])).filter(abs => abs && !shown.has(abs) && shown.add(abs));
-      if (!fresh.length) return line;
-      const row = `<span class="chat-shots">${fresh.map(abs => chatPicture(abs, abs.split('/').pop(), 'mpath chat-shot')).join('')}</span>`;
-      return line.replace(/(<\/span>)?$/, end => row + end);
+    if (named.size) x = x.replace(/<table[^\n]*<\/table>|(?:^(?!<table|<\/?blockquote|[^\S\n]*$).*(?:\n|$))+/gm, block => {
+      const fresh = [...block.matchAll(/\u0000(\d+)\u0000/g)].map(m => named.get(+m[1])).filter(p => p && !tiled.has(p.path) && tiled.add(p.path));
+      if (!fresh.length) return block;
+      const end = block.endsWith('\n') ? '\n' : '';
+      return block.slice(0, block.length - end.length) + '\n' + fresh.map(p => tile(p.path, p.alt)).join('') + end;
     });
+    x = x.replace(/\n?(\u0001\d+\u0001(?:\s*\u0001\d+\u0001)*)\n?/g, (m, run) => `<bd-pics class="cpics">${run.match(/\d+/g).map(i => tiles[i]).join('')}</bd-pics>`);
     x = x.replace(/\u0000(\d+)\u0000/g, (m, i) => links[i] ?? '');
     x = x.replace(/\n(?=<table)/g, '').replace(/(<\/table>)\n/g, '$1').replace(/<table class="mtbl">.*?<\/table>/g, table => `<div class="mtbl-wrap">${table}<button type="button" class="mtcopy" title="copy table" aria-label="copy table">${ico('copy', 14).outerHTML}</button></div>`);
     return x.replace(/^(<blockquote class="mquote">)\n/, '$1').replace(/\n<\/blockquote>$/, '</blockquote>').replace(/\n/g, '<br>');

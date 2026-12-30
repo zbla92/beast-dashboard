@@ -141,6 +141,8 @@ FEAT.gestures = (() => {
     }
     const link = el.closest('a.mlink');
     if (link) { track(ev, null, at => FEAT.preview.linkMenu(link, at)); return; }
+    const picture = el.closest('.cpic, .timg');
+    if (picture) { track(ev, null, at => FEAT.pictures.tileMenu(picture, at)); return; }
     if (edge) return;
     if (row) track(ev, rowSwipe(row.dataset.session));
     else if (el.closest('#term-bar > .msess')) track(ev, titleSwipe());

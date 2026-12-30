@@ -295,7 +295,7 @@ test('mdLite: > in the middle of a line, or without a space, is not a quote', ()
   assert.strictEqual(mdLite('plain\ntext'), 'plain<br>text');
 });
 
-const fileLinks = text => [...mdLite(text).matchAll(/<a href="#" class="mpath(?: mlink)?" data-path="([^"]+)"(?: data-line="(\d+)")?/g)].map(m => m[2] ? `${m[1]}:${m[2]}` : m[1]);
+const fileLinks = text => [...new Set([...mdLite(text).matchAll(/<a href="#" class="mpath (?:mlink|cpic)" data-path="([^"]+)"(?: data-line="(\d+)")?/g)].map(m => m[2] ? `${m[1]}:${m[2]}` : m[1]))];
 
 test('mdLite: a file path in a known place becomes a preview link', () => {
   assert.deepStrictEqual(fileLinks('/home/u/Downloads/a.png'), ['/home/u/Downloads/a.png']);
@@ -318,20 +318,78 @@ test('mdLite: a path cannot break out of its link', () => {
   assert.ok(!html.includes('<img>'));
 });
 
-const shots = text => [...mdLite(text).matchAll(/class="mpath chat-shot" data-path="([^"]+)"/g)].map(m => m[1]);
+const shots = (text, ...args) => [...mdLite(text, ...args).matchAll(/class="mpath cpic" data-path="([^"]+)"/g)].map(m => m[1]);
+const groups = text => [...mdLite(text).matchAll(/<bd-pics class="cpics">(.*?)<\/bd-pics>/g)].map(m => m[1].split('<figure ').length - 1);
+const A = '/home/u/Downloads/a.png', B = '/home/u/Downloads/b.jpg';
 
-test('mdLite: a picture named by its path shows small under its line, once per message', () => {
-  const html = mdLite('- /home/u/Downloads/a.png\n- `~/Downloads/b.jpg`: the grid\n- /home/u/Downloads/notes.md');
-  assert.ok(/^<span class="mli">• <a [^>]+>.*?a\.png<\/a><span class="chat-shots"><a [^>]+><img [^>]+alt="a\.png"><\/a><\/span><\/span><br>/.test(html), html);
-  assert.ok(html.includes('the grid<span class="chat-shots">'), html);
-  assert.deepStrictEqual(shots('- /home/u/Downloads/a.png\n- `~/Downloads/b.jpg`\n- /home/u/Downloads/notes.md'), ['/home/u/Downloads/a.png', '/home/u/Downloads/b.jpg']);
-  assert.deepStrictEqual(shots('~/Downloads/a.png and ~/Downloads/b.png\n\nagain ~/Downloads/a.png'), ['/home/u/Downloads/a.png', '/home/u/Downloads/b.png']);
-  assert.deepStrictEqual(shots('~/Downloads/a.png\n```\ncode\n```\n~/Downloads/a.png'), ['/home/u/Downloads/a.png']);
-  assert.deepStrictEqual(shots('~/Downloads/a.png\n\n![a](~/Downloads/a.png)'), []);
+test('mdLite: every way of writing a picture gives the same tile', () => {
+  const tile = `<bd-pics class="cpics"><figure class="cfig"><a href="#" class="mpath cpic" data-path="${A}" title="${A}" aria-label="Picture: a.png"><img class="chat-image" loading="lazy" src="/api/locate-file?image=1&amp;p=%2Fhome%2Fu%2FDownloads%2Fa.png" alt="a.png"></a></figure></bd-pics>`;
+  for (const text of [A, `\`${A}\``, `- ${A}`, '![](~/Downloads/a.png)', '![a.png](~/Downloads/a.png)', '[a.png](~/Downloads/a.png)', `![](<${A}>)`, `${A}.`]) assert.strictEqual(mdLite(text), tile, text);
+  assert.ok(mdLite('![The **cart** page](~/Downloads/a.png)').includes('aria-label="Picture: The cart page"'));
+  assert.ok(mdLite('![The cart page](~/Downloads/a.png)').endsWith('</a><figcaption>The cart page</figcaption></figure></bd-pics>'));
 });
 
-test('mdLite: a picture path in a table, a code block or outside the known places gets no picture', () => {
-  for (const t of ['| file |\n|---|\n| ~/Downloads/a.png |\n', '```\n/home/u/Downloads/a.png\n```', '/etc/a.png', 'https://x.io/home/u/Downloads/a.png']) assert.deepStrictEqual(shots(t), [], t);
+test('mdLite: a path with spaces is one picture in angle brackets or in code', () => {
+  const path = '/home/u/Downloads/My shot (1).png';
+  for (const text of [`![](<${path}>)`, `\`${path}\``, `See ![shot](<${path}>) here`]) assert.deepStrictEqual(shots(text), [path], text);
+  assert.ok(mdLite(`![](<${path}>)`).includes('p=%2Fhome%2Fu%2FDownloads%2FMy%20shot%20(1).png'));
+});
+
+test('mdLite: a picture shows once in a text, also when the text is drawn in parts', () => {
+  assert.deepStrictEqual(shots(`${A}\n\n![again](${A})\n\nSaved to ${A} too`), [A]);
+  assert.deepStrictEqual(shots(`Saved to ${A} now\n\n${A}`), [A]);
+  assert.deepStrictEqual(shots(`${A}\n\`\`\`\ncode\n\`\`\`\n${A}`), [A]);
+  const done = new Set();
+  assert.deepStrictEqual(shots(`Saved to ${A} now`, false, done), [A]);
+  for (let i = 0; i < 3; i++) assert.deepStrictEqual(shots(`${A}\n\nand ${B}`, true, new Set(done)), [B]);
+  assert.deepStrictEqual([...done], [A]);
+});
+
+test('mdLite: a path in a sentence stays a link and its tile follows the paragraph once', () => {
+  const html = mdLite(`Saved ${A} and ${B} now,\nwith more words.\n\nThen ${A} again.`);
+  assert.ok(/words\.<bd-pics [^]*<\/bd-pics><br>Then <a href="#" class="mpath mlink"[^>]+>.*?a\.png<\/a> again\.$/.test(html), html);
+  assert.deepStrictEqual(groups(`Saved ${A} and ${B} now.`), [2]);
+  assert.ok(mdLite(`- see [the chart](${A})\n- done`).includes('</span><bd-pics'));
+  assert.ok(mdLite(`> Saved ${A} now`).endsWith('</bd-pics></blockquote>'));
+});
+
+test('mdLite: a table cell holds a link, and the tile follows the table', () => {
+  const html = mdLite(`| What | File |\n|---|---|\n| Cart | ![the cart](${A}) |\n| Code | \`${B}\` |`);
+  assert.ok(/<td><a href="#" class="mpath mlink"[^>]+>.*?the cart<\/a><\/td>/.test(html), html);
+  assert.ok(!html.includes('!<a') && /<\/table><button[^]*?<\/button><\/div><bd-pics/.test(html), html);
+  assert.deepStrictEqual(shots(`| What |\n|---|\n| ![a](${A}) |`), [A]);
+});
+
+test('mdLite: pictures with only white space between them are one group', () => {
+  const names = n => Array.from({ length: n }, (_, i) => `/home/u/Downloads/${i}.png`);
+  for (const n of [1, 2, 3, 12]) {
+    assert.deepStrictEqual(groups(names(n).join('\n')), [n]);
+    assert.deepStrictEqual(groups(names(n).join('\n\n')), [n]);
+  }
+  assert.deepStrictEqual(groups(`${A}\n\nThe other one:\n\n${B}`), [1, 1]);
+});
+
+test('mdLite: a picture in a code block or outside the known places gets no tile and stays as written', () => {
+  for (const t of [`\`\`\`\n${A}\n\`\`\``, '/etc/a.png', '![x](/etc/a.png)', 'https://x.io/home/u/Downloads/a.png', `\`cat ${A}\``]) assert.deepStrictEqual(shots(t), [], t);
+  assert.strictEqual(mdLite('![x](/etc/a.png)'), '![x](/etc/a.png)');
+});
+
+test('mdLite: a picture on another site is a link without the exclamation mark and is never loaded', () => {
+  for (const text of ['![chart](https://acme.dev/x.png)', '![](https://acme.dev/x.png)']) {
+    const html = mdLite(text);
+    assert.ok(html.startsWith('<a class="mlink" href="https://acme.dev/x.png"') && !html.includes('chat-image') && !html.includes('src="https'), html);
+  }
+});
+
+test('mdLite: a hostile picture name or caption never becomes markup', () => {
+  for (const text of ['!["><img onerror=x>](~/Downloads/a.png)', '![x](<~/Downloads/a" onerror="x.png>)', '`~/Downloads/<b onclick=x>.png`', '![x](<javascript:alert(1).png>)', `\u00010\u0001 ${A}`]) {
+    const html = mdLite(text);
+    assert.ok(!/<img (?!class="chat-image")|<b onclick|"[^"<>]* onerror="/.test(html) && !html.includes('\u0001'), html);
+  }
+});
+
+test('mdLite: a text that must be shown whole keeps every line', () => {
+  assert.ok(mdLite(`${A}\n${A}`, false, null).includes('a.png</a>'));
 });
 
 test('mdLite: a code block gets a copy button beside it', () => {
@@ -423,11 +481,9 @@ test('a Markdown picture that is not an image file stays a link, and odd file na
   assert.ok(mdLite('![x](~/Downloads/😀.png)').includes('<img'));
 });
 
-test('adjacent image previews wrap naturally while prose retains line breaks', () => {
-  const pic = '![chart](~/Downloads/chart.png)';
-  const html = mdLite([pic, pic, pic, 'caption', pic].join('\n\n'));
-  assert.equal(html.split('</a> <a').length, 3);
-  assert.ok(html.includes('</a><br><br>caption<br><br><a'));
+test('pictures keep the blank lines of the prose around them', () => {
+  const html = mdLite('before\n\n![a](~/Downloads/a.png)\n\nafter');
+  assert.ok(html.startsWith('before<br><bd-pics') && html.endsWith('</bd-pics><br>after'), html);
 });
 
 test('a NUL in a message cannot stand in for a piece of the page', () => {
