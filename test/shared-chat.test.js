@@ -258,7 +258,9 @@ test('a bare address is shortened, and a link with its own text keeps it', () =>
   const hidden = linkOf(`https://github.com.${'a.'.repeat(40)}evil.tld/${'x'.repeat(90)}`).label;
   assert.ok([...hidden].length === 60 && hidden.startsWith('…') && hidden.includes('evil.tld/'));
   assert.strictEqual(linkOf('https://github.com/acme/app/pull/1', 'the fix').label, 'the fix');
-  for (const text of ['https://github.com/login', 'https://github.com/login ', '**https://github.com/login**', '`https://github.com/login`']) assert.strictEqual(linkOf('https://evil.tld/x', text).label, 'evil.tld/x');
+  for (const text of ['https://github.com/login', 'https://github.com/login ', '**https://github.com/login**', '`https://github.com/login`', 'github.com/login', 'github.com/acme/shop/pull/1', 'GitHub.com', '\u200bhttps://github.com/login', 'git\u200bhub.com/login', 'www.npmjs.com']) assert.strictEqual(linkOf('https://evil.tld/x', text).label, 'evil.tld/x');
+  for (const text of ['README.md', 'lib/server.js', 'v1.2/notes', 'example.com/other', 'the 👩‍💻 guide']) assert.strictEqual(linkOf('https://www.example.com/x', text).label, text);
+  assert.strictEqual(linkOf('https://evil.tld/x', 'a\u202eb').label, 'a\\u202eb');
   assert.strictEqual(linkOf('https://github.com/acme/app/pull/1', '#1').label, '#1');
   assert.strictEqual(linkOf('https://github.com/acme/app/pull/1', 'https://github.com/acme/app/pull/1').label, 'app#1');
   assert.strictEqual(linkOf('http://www.example.com', 'www.example.com').label, 'example.com');
