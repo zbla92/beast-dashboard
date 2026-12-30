@@ -225,10 +225,10 @@ const SHARED_CHAT = (() => {
   }
 
   function addressOf(url) {
-    const m = typeof url === 'string' && !/[\s\0-\x1f\x7f]/.test(url) && /^(https?):\/\/(?:[^/\\?#]*@)?(\[[\da-f:.]+\]|[^/\\?#:@[\]]+)(?::(\d*))?(?=[/\\?#]|$)([^]*)$/i.exec(url);
+    const m = typeof url === 'string' && !/[\s\0-\x1f\x7f]/.test(url) && /^(https?):\/\/(?:[^/\\?#]*@)?(\[[\da-f:.]+\]|[^/\\?#:@[\]]+)(?::(\d*))?(?=[/?#]|$)([^]*)$/i.exec(url);
     if (!m) return null;
     const port = m[3] && m[3] !== (m[1].toLowerCase() === 'https' ? '443' : '80') ? ':' + m[3] : '';
-    return { host: m[2].toLowerCase().replace(/\.$/, ''), port, rest: m[4].replace(/^\\/, '/') };
+    return { host: m[2].toLowerCase().replace(/\.$/, ''), port, rest: m[4] };
   }
 
   const GITHUB_OWN = new Set(['about', 'account', 'apps', 'codespaces', 'collections', 'contact', 'customer-stories', 'enterprise', 'enterprises', 'events', 'explore', 'features', 'issues', 'login', 'marketplace', 'new', 'notifications', 'organizations', 'orgs', 'pricing', 'pulls', 'search', 'security', 'sessions', 'settings', 'site', 'solutions', 'sponsors', 'stars', 'topics', 'trending', 'users']);
@@ -255,14 +255,22 @@ const SHARED_CHAT = (() => {
   const GITHUB_HOSTS = ['github.com', 'www.github.com'];
   const MARKS = { 'github.com': 'github', 'www.github.com': 'github', 'gist.github.com': 'github', 'gitlab.com': 'gitlab', 'www.gitlab.com': 'gitlab' };
   const sameAddress = (a, b) => { const plain = url => url.replace(/^https?:\/\//i, '').replace(/\/$/, ''); return plain(a) === plain(b); };
+  const TURNING = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+  const LIKE_ADDRESS = /^(?:[a-z\d-]+\.)+[a-z]{2,}(?::\d+)?\//i;
+  function hostIn(text) {
+    const plain = (text || '').replace(HIDDEN, '').replace(/[*_`~]/g, '').trim();
+    const sure = LIKE_ADDRESS.test(plain) || Object.hasOwn(MARKS, plain.toLowerCase()) || iconHost(plain);
+    return addressOf(sure ? 'https://' + plain : plain)?.host;
+  }
+  const sameHost = (a, b) => a.replace(/^www\./, '') === b.replace(/^www\./, '');
   function linkOf(url, text) {
     const at = addressOf(url);
     if (!at) return null;
     const known = GITHUB_HOSTS.includes(at.host) && !at.port ? githubOf(at.rest) : null;
-    const named = addressOf(text?.replace(/[*_`~]/g, '').trim()), bare = !text || sameAddress(text, url) || (!!named && named.host !== at.host);
+    const named = hostIn(text), bare = !text || sameAddress(text, url) || (!!named && !sameHost(named, at.host));
     return {
       kind: known ? known.kind : 'web',
-      label: !bare ? text : known ? known.label : shortAddress(at),
+      label: !bare ? text.replace(TURNING, visibleText) : known ? known.label : shortAddress(at),
       host: at.host,
       icon: Object.hasOwn(MARKS, at.host) ? MARKS[at.host] : iconHost(at.host) ? 'site' : 'globe',
       full: url,
