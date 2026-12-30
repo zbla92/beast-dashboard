@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { toolLook, modelName, applyOps, visibleText, commandOf, eventText } = require('../public/shared-chat');
+const { toolLook, modelName, applyOps, visibleText, commandOf, eventText, trimLink, iconHost, linkOf, fileOf, fileAddress, pictureText, pictureTile, pictureGrid } = require('../public/shared-chat');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const between = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to));
@@ -178,4 +178,126 @@ test("eventText shortens a finished background command and leaves every other ev
   assert.strictEqual(eventText("Background command \"Wait for the \"big\" upload\" completed (exit code 0)"), "Wait for the \"big\" upload · done");
   assert.strictEqual(eventText("Background command \"Build\" completed"), "Build · done");
   for (const text of ["Background command \"Build\" failed with exit code 1", "Background command \"Build\" completed (exit code 2)", "interrupted", ""]) assert.strictEqual(eventText(text), text);
+});
+
+test('a GitHub address gets its short name, and only on github.com itself', () => {
+  const cases = [
+    ['https://github.com/acme/app/pull/123', 'pull', 'app#123', 'acme/app', 123],
+    ['https://github.com/acme/app/pull/123/files?w=1#diff-1', 'pull', 'app#123', 'acme/app', 123],
+    ['https://www.github.com/acme/app/issues/7#issuecomment-9', 'issue', 'app#7', 'acme/app', 7],
+    ['https://github.com/acme/app/commit/1a2b3c4d5e6f', 'commit', 'app@1a2b3c4', 'acme/app', null],
+    ['HTTPS://GitHub.com:443/acme/my.app.git', 'repo', 'acme/my.app', 'acme/my.app', null],
+    ['https://github.com/acme/app/', 'repo', 'acme/app', 'acme/app', null],
+    ['https://user:pw@github.com/acme/app/pull/1', 'pull', 'app#1', 'acme/app', 1],
+    ['https://github.com/acme/app/pull/0', 'web', 'github.com/acme/app/pull/0', null, null],
+    ['https://github.com/acme/app/pulls', 'web', 'github.com/acme/app/pulls', null, null],
+    ['https://github.com/settings/tokens', 'web', 'github.com/settings/tokens', null, null],
+    ['https://github.com/acme/..', 'web', 'github.com/acme/..', null, null],
+    ['https://github.com', 'web', 'github.com', null, null],
+  ];
+  for (const [url, kind, label, repo, number] of cases) {
+    const { host, icon, full, ...rest } = linkOf(url);
+    assert.deepStrictEqual([rest, icon, full], [{ kind, label, repo, number }, 'github', url], url);
+  }
+  for (const url of ['https://github.com.evil.tld/acme/app/pull/1', 'https://github.com@evil.tld/acme/app/pull/1', 'https://github.com:pw@evil.tld/a/b/pull/1', 'https://evil.tld/github.com/a/b/pull/1', 'https://github.acme.com/team/app/pull/12', 'https://github.com:8443/acme/app/pull/1', 'https://gіthub.com/acme/app/pull/1']) {
+    const link = linkOf(url);
+    assert.deepStrictEqual([link.kind, link.repo, link.number], ['web', null, null], url);
+    if (!link.label.startsWith('github.com:8443')) assert.notStrictEqual(link.icon, 'github', url);
+  }
+  assert.strictEqual(linkOf('https://github.com@evil.tld/acme').label, 'evil.tld/acme');
+  assert.strictEqual(linkOf('https://github.com\\@evil.tld/acme').host, 'github.com');
+  assert.strictEqual(linkOf('https://github.acme.com/team/app/pull/12').label, 'github.acme.com/team/app/pull/12');
+});
+
+test('a bare address is shortened, and a link with its own text keeps it', () => {
+  assert.strictEqual(linkOf('https://www.example.com/docs/').label, 'example.com/docs');
+  assert.strictEqual(linkOf('http://localhost:3000/a?b=1').label, 'localhost:3000/a?b=1');
+  assert.strictEqual(linkOf('https://sr.wikipedia.org/wiki/%D0%94%D1%80%D0%B2%D0%BE%20a').label, 'sr.wikipedia.org/wiki/Дрво%20a');
+  assert.strictEqual(linkOf('https://example.com/%E0%A4%A').label, 'example.com/%E0%A4%A');
+  assert.strictEqual(linkOf('https://example.com/a\u202eb').label, 'example.com/a\\u202eb');
+  const long = linkOf(`https://example.com/start/${'x'.repeat(3000)}/end.html`);
+  assert.strictEqual([...long.label].length, 60);
+  assert.match(long.label, /^example\.com\/start\/x+…x+\/end\.html$/);
+  const hidden = linkOf(`https://github.com.${'a.'.repeat(40)}evil.tld/${'x'.repeat(90)}`).label;
+  assert.ok([...hidden].length === 60 && hidden.startsWith('…') && hidden.includes('evil.tld/'));
+  assert.strictEqual(linkOf('https://github.com/acme/app/pull/1', 'the fix').label, 'the fix');
+  assert.strictEqual(linkOf('https://github.com/acme/app/pull/1', '#1').label, '#1');
+  assert.strictEqual(linkOf('https://github.com/acme/app/pull/1', 'https://github.com/acme/app/pull/1').label, 'app#1');
+  assert.strictEqual(linkOf('http://www.example.com', 'www.example.com').label, 'example.com');
+  assert.strictEqual(linkOf('https://evil.tld/login', 'https://github.com/login').label, 'evil.tld/login');
+});
+
+test('only a whole web address is a link', () => {
+  for (const url of ['javascript:alert(1)', 'data:text/html,x', 'JAVASCRIPT:https://a.com', 'file:///etc/passwd', '//example.com', 'example.com', 'https://', 'https:///a', 'https://@/a', 'https://a.com:x/b', 'https://a b.com', 'https://a.com/\nb', '', null, undefined]) assert.strictEqual(linkOf(url), null, String(url));
+});
+
+test('what follows an address in a sentence is not a part of it', () => {
+  const cases = { 'https://a.com/b.': 'https://a.com/b', 'https://a.com/b).': 'https://a.com/b', 'https://a.com/b_(c)': 'https://a.com/b_(c)', 'https://a.com/b_(c)),': 'https://a.com/b_(c)', 'https://a.com/b]**': 'https://a.com/b', '/x/a.ts:7,': '/x/a.ts:7', '...': '' };
+  for (const [raw, link] of Object.entries(cases)) assert.strictEqual(trimLink(raw), link);
+  assert.strictEqual(trimLink('a' + ')'.repeat(200000)), 'a');
+});
+
+test('a site icon is asked for only with a public host name', () => {
+  assert.deepStrictEqual(['Example.com', 'a.b.co.uk.', 'xn--e1afmkfd.xn--p1ai'].map(iconHost), ['example.com', 'a.b.co.uk', 'xn--e1afmkfd.xn--p1ai']);
+  for (const host of ['localhost', 'nas', 'box.tail1234.ts.net', 'nas.local', 'x.internal', 'x.lan', 'x.home.arpa', '10.0.0.1', '8.8.8.8', '127.1', '0x7f.0x1', '[::1]', 'a..com', '-a.com', 'a.com/b', 'a.com:80', 'user@a.com', 'gіthub.com', '', `${'a.'.repeat(130)}com`, null, undefined]) assert.strictEqual(iconHost(host), null, String(host));
+  assert.deepStrictEqual(['https://example.com', 'https://gitlab.com/a/b', 'http://10.0.0.1/a', 'http://box.tail1.ts.net', 'http://[::1]:3000/a'].map(url => linkOf(url).icon), ['site', 'gitlab', 'globe', 'globe', 'globe']);
+});
+
+test('a file is named by its name and line, and its address opens on the dashboard', () => {
+  assert.deepStrictEqual(fileOf('/x/y/a.ts:7:3', '/x/y/a.ts:7:3'), { path: '/x/y/a.ts', line: 7, label: 'a.ts:7' });
+  assert.deepStrictEqual(fileOf('~/b/c.md'), { path: '~/b/c.md', line: null, label: 'c.md' });
+  assert.deepStrictEqual(fileOf('/x/a.ts:12', '/x/a.ts'), { path: '/x/a.ts', line: 12, label: 'a.ts:12' });
+  assert.deepStrictEqual(fileOf('/x/a.ts:12', 'the store'), { path: '/x/a.ts', line: 12, label: 'the store' });
+  assert.strictEqual([...fileOf(`/x/${'n'.repeat(200)}.ts:4`).label].length, 62);
+  assert.strictEqual(fileAddress('/x/a b&c#d.png'), '/?file=%2Fx%2Fa%20b%26c%23d.png');
+  assert.strictEqual(fileAddress('/x/a.ts', 4), '/?file=%2Fx%2Fa.ts%3A4');
+});
+
+test('every way to write a picture alone on its line becomes the same picture, once per message', () => {
+  const pictures = (text, resolve = p => p) => pictureText(text, resolve).text;
+  for (const line of ['/x/a.png', '`/x/a.png`', '- /x/a.png', '1. `/x/a.png`', '  * [ ] /x/a.png', '/x/a.png.', '![](/x/a.png)', '[ ](/x/a.png)', '![a.png](</x/a.png>)']) assert.strictEqual(pictures(line), '![a.png](/x/a.png)', line);
+  assert.strictEqual(pictures('[Phone **390** `px`](/x/a.PNG)'), '![Phone 390 px](/x/a.PNG)');
+  assert.strictEqual(pictures('/x/a.png, /x/b.jpg · `~/c.webp`'), '![a.png](/x/a.png) ![b.jpg](/x/b.jpg) ![c.webp](~/c.webp)');
+  assert.strictEqual(pictures('`~/Downloads/My shot (1).png`'), '![My shot (1).png](<~/Downloads/My shot (1).png>)');
+  assert.strictEqual(pictures('> /x/a.png'), '> ![a.png](/x/a.png)');
+  assert.strictEqual(pictures('Look:\n\n![Home](/x/a.png)\n\n/x/a.png\n\nDone.'), 'Look:\n\n![Home](/x/a.png)\n\nDone.');
+  assert.strictEqual(pictures('![Home](/x/a.png)\nand ![again](/x/a.png) here'), '![Home](/x/a.png)\nand [again](/x/a.png) here');
+  for (const same of ['Saved to /x/a.png now', 'Home: /x/a.png', '| /x/a.png |', '| ![a](/x/a.png) |', '```\n/x/a.png\n```', '- ```sh\n  /x/a.png', '~~~\n```\n/x/a.png\n~~~', '`cat /x/a.png /x/b.png`', '`/x/run --out a.png`', '/x/a.png.bak', '/x/a.png/b', '/x/clip.mp4', 'https://e.com/a.png', '![a](https://e.com/a.png)', 'x/a.png', '`![a](/x/a.png)` is code', 'a\n\n\nb', '']) assert.strictEqual(pictures(same), same, same);
+});
+
+test('a picture the reader may not open is left as it was written', () => {
+  const resolve = path => path.startsWith('/ok/') ? path : path.startsWith('~/') ? '/ok' + path.slice(1) : null;
+  assert.strictEqual(pictureText('/etc/a.png\n/ok/a.png /etc/b.png', resolve).text, '/etc/a.png\n/ok/a.png /etc/b.png');
+  const first = pictureText('/ok/a.png\n~/a.png', resolve);
+  assert.deepStrictEqual([first.text, [...first.shown]], ['![a.png](/ok/a.png)', ['/ok/a.png']]);
+  assert.strictEqual(pictureText('~/a.png', resolve, first.shown).text, '');
+});
+
+test('a very long line is read quickly', () => {
+  for (const text of ['/x/a.png '.repeat(20000), '/x/'.repeat(60000), '![a]('.repeat(40000), '`/x '.repeat(40000), '> '.repeat(60000)]) {
+    const from = Date.now();
+    pictureText(text, p => p);
+    assert.ok(Date.now() - from < 1000, `${text.slice(0, 12)} took ${Date.now() - from} ms`);
+  }
+});
+
+test('one picture keeps its shape and is never enlarged', () => {
+  const tile = (width, height, room = 700) => { const t = pictureTile({ width, height }, room); return [t.width, t.height, t.picture.width, t.picture.height]; };
+  assert.deepStrictEqual(tile(1440, 900), [480, 300, 480, 300]);
+  assert.deepStrictEqual(tile(1440, 900, 320), [320, 200, 320, 200]);
+  assert.deepStrictEqual(tile(900, 1600), [270, 480, 270, 480]);
+  assert.deepStrictEqual(tile(200, 100), [200, 100, 200, 100]);
+  assert.deepStrictEqual(tile(16, 16), [64, 64, 16, 16]);
+  assert.deepStrictEqual(tile(1080, 10800), [216, 480, 216, 2160]);
+  assert.deepStrictEqual(tile(10000, 10), [480, 64, 480, 1]);
+  assert.deepStrictEqual(pictureTile(null, 320), { width: 320, height: 180, picture: null });
+});
+
+test('more pictures make a grid that fits the message', () => {
+  const grid = (count, room) => { const g = pictureGrid(count, room); return [g.columns, g.width, g.height, g.wideFirst, g.shown, g.more]; };
+  assert.deepStrictEqual(grid(2, 700), [2, 237, 178, false, 2, 0]);
+  assert.deepStrictEqual(grid(3, 700), [3, 156, 117, false, 3, 0]);
+  assert.deepStrictEqual(grid(3, 320), [2, 157, 118, true, 3, 0]);
+  assert.deepStrictEqual(grid(4, 700), [2, 237, 178, false, 4, 0]);
+  assert.deepStrictEqual(grid(12, 700), [3, 156, 117, false, 9, 3]);
 });
