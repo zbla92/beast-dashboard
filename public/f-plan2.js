@@ -24,7 +24,7 @@
   const DEEP = { id: new URLSearchParams(location.search).get('plan') };
   const QS = { id: null, pick: null, sig: '', render: null, close: null };
   const ARCH = { list: null, err: '', seq: 0 };
-  const AP = { box: null, body: null, onKey: null, tab: 'open', detail: null, ask: null, filter: '', focus: null, shown: '', scroll: {}, sig: '' };
+  const AP = { box: null, body: null, onKey: null, tab: 'open', all: false, detail: null, ask: null, filter: '', focus: null, shown: '', scroll: {}, sig: '' };
   const DONE = new Map();
   const CARDS = new Map();
   const GONE = new Map();
@@ -958,9 +958,10 @@
   }
 
   function allButton() {
-    const n = needsOf(livePlans()).length;
-    return h('button', { class: 'fp2-allb', title: n ? `${n} plan${n > 1 ? 's need' : ' needs'} you` : 'Every open and archived plan', onclick: () => openAll() },
-      'All plans', n ? h('span', { class: 'fp2-sh-n' }, n) : null);
+    const n = needsOf(inOrg(livePlans())).length;
+    const here = hereOrg();
+    return h('button', { class: 'fp2-allb', title: n ? `${n} plan${n > 1 ? 's need' : ' needs'} you${here ? ` in ${here}` : ''}` : 'Open and archived plans', onclick: () => openAll() },
+      'Plans', n ? h('span', { class: 'fp2-sh-n' }, n) : null);
   }
 
   function planHead(p, rerender) {
@@ -1059,9 +1060,16 @@
     const s = ((S.runtime && S.runtime.sessions) || []).find(x => x.name === TERM.active);
     return orgOf(s?.project);
   };
+  const inOrg = list => {
+    const here = hereOrg();
+    const own = ownId();
+    return here ? list.filter(p => p.id === own || orgOf(p.projectId) === here) : list;
+  };
+  const inScope = list => AP.all ? list : inOrg(list);
   const nearFirst = () => {
     const here = hereOrg();
-    const far = p => here && orgOf(p.projectId) === here ? 0 : 1;
+    const s = here && S.runtime.sessions.find(x => x.name === TERM.active);
+    const far = p => !here ? 0 : p.projectId === s.project ? 0 : orgOf(p.projectId) === here ? 1 : 2;
     return (a, b) => far(a) - far(b);
   };
   const needsOf = list => {
@@ -1179,7 +1187,7 @@
     const needs = needsOf(plans);
     const near = nearFirst();
     const rest = plans.filter(p => !needs.some(n => n.p === p)).sort((a, b) => near(a, b) || a.topic.localeCompare(b.topic));
-    if (!plans.length) return [h('div', { class: 'fp2-anone dim' }, 'No open plans.')];
+    if (!plans.length) return [h('div', { class: 'fp2-anone dim' }, AP.all || !hereOrg() ? 'No open plans.' : `No open plans in ${hereOrg()}.`)];
     return [
       needs.length ? groupHead('Needs you', needs.length) : null,
       ...needs.map(n => needCard(n.p, n.kind)),
@@ -1187,7 +1195,7 @@
       ...rest.map(progressRow),
     ].filter(Boolean);
   }
-  const archivedPlans = () => (ARCH.list || []).filter(p => p.archived).sort((a, b) => String(b.archived).localeCompare(String(a.archived)));
+  const archivedPlans = () => inScope(ARCH.list || []).filter(p => p.archived).sort((a, b) => String(b.archived).localeCompare(String(a.archived)));
 
   function archivedRows() {
     const all = archivedPlans();
@@ -1205,15 +1213,18 @@
 
   function listParts(plans) {
     const tab = (key, label) => h('button', { class: 'segb' + (AP.tab === key ? ' on' : ''), 'aria-pressed': String(AP.tab === key), onclick: () => { AP.tab = key; AP.ask = null; paintAll(); } }, label);
-    const rows = h('div', { class: 'fp2-rows' }, AP.tab === 'open' ? openRows(plans) : archivedRows());
+    const here = hereOrg();
+    const side = (all, label) => h('button', { class: 'segb' + (AP.all === all ? ' on' : ''), 'aria-pressed': String(AP.all === all), onclick: () => { AP.all = all; AP.ask = null; paintAll(); } }, label);
+    const scope = here ? h('div', { class: 'seg fp2-scope' }, side(false, here), side(true, 'All')) : null;
+    const rows = h('div', { class: 'fp2-rows' }, AP.tab === 'open' ? openRows(inScope(plans)) : archivedRows());
     const filter = AP.tab === 'open' ? null : h('input', { class: 'txt fp2-filter', 'data-key': 'filter', type: 'search', placeholder: 'Filter by name, title or project', 'aria-label': 'Filter archived plans', autocomplete: 'off' });
     if (filter) {
       filter.value = AP.filter;
       filter.addEventListener('input', () => { AP.filter = filter.value; rows.replaceChildren(...archivedRows()); });
     }
-    AP.body = h('div', { class: 'fp2-ab' }, filter, rows);
+    AP.body = h('div', { class: 'fp2-ab' }, scope, filter, rows);
     return [
-      h('div', { class: 'sh' }, h('h3', null, 'All plans'), h('div', { class: 'seg' }, tab('open', 'Open'), tab('archived', ARCH.list ? `Archived ${archivedPlans().length}` : 'Archived')), h('span', { class: 'sp' }), modalClose()),
+      h('div', { class: 'sh' }, h('h3', null, 'Plans'), h('div', { class: 'seg' }, tab('open', 'Open'), tab('archived', ARCH.list ? `Archived ${archivedPlans().length}` : 'Archived')), h('span', { class: 'sp' }), modalClose()),
       AP.body,
     ];
   }
@@ -1225,7 +1236,7 @@
     const foot = h('div', { class: 'fp2-foot' }, snap ? h('button', { class: 'btn fp2-wide', disabled: !!restored, onclick: () => restorePlan(p) }, gl('↶ Restore this plan')) : planFoot(p));
     if (!snap && EXP.act === 'modal') for (const el of [AP.body, foot]) el.classList.add('covered');
     return [
-      h('div', { class: 'sh' }, h('button', { class: 'btn sm ghost fp2-back', onclick: backToList }, AP.tab === 'archived' ? '‹ Archived' : '‹ All plans'), h('span', { class: 'sp' }), snap ? null : actionsMenu(p, rerender, 'modal'), modalClose()),
+      h('div', { class: 'sh' }, h('button', { class: 'btn sm ghost fp2-back', onclick: backToList }, AP.tab === 'archived' ? '‹ Archived' : '‹ Plans'), h('span', { class: 'sp' }), snap ? null : actionsMenu(p, rerender, 'modal'), modalClose()),
       h('div', { class: 'fp2-top' },
         h('div', { class: 'fp2-row fp2-pvname' }, h('span', { class: 'fp2-ptopic' }, p.topic), snap ? outcomePill(p) : null, snap ? h('span', { class: 'fp2-tag' }, 'read only') : null),
         snap ? planSummary(p, h('span', { class: 'fp2-pstate' }, 'Archived ' + dayMonth(p.archived))) : liveSummary(p)),
@@ -1250,7 +1261,7 @@
     const plans = livePlans();
     const p = detailPlan(plans);
     const asks = plans.map(x => x.waiting.map(w => { const staged = stagedOf(x, w, targetOf(x)); return [tagOf(x, w, targetOf(x)), staged && staged.ask]; }));
-    const sig = JSON.stringify([AP.tab, AP.detail, AP.ask, plans, asks, plans.map(x => isLive(targetOf(x))), ST.requests, ARCH.list, ARCH.err, ownId(), [...ANSWERED], EXP, p && DET[p.id] && DET[p.id].mtime, p && STALE.has(p.id), p && autoInfo(TERM.active, p)]);
+    const sig = JSON.stringify([AP.tab, AP.all, hereOrg(), AP.detail, AP.ask, plans, asks, plans.map(x => isLive(targetOf(x))), ST.requests, ARCH.list, ARCH.err, ownId(), [...ANSWERED], EXP, p && DET[p.id] && DET[p.id].mtime, p && STALE.has(p.id), p && autoInfo(TERM.active, p)]);
     if (sig === AP.sig && !force) return;
     AP.sig = sig;
     if (AP.body) AP.scroll[AP.shown] = AP.body.scrollTop;
@@ -1263,8 +1274,9 @@
     if (p) ensureDetail(p);
   }
 
-  function openAll(focus) {
+  function openAll(focus, all = false) {
     if (!enabled()) return;
+    const outside = !!focus && !inOrg(livePlans()).some(p => p.id === focus);
     if (SH.close) SH.close();
     closeAll();
     const m = $('#modal');
@@ -1279,7 +1291,7 @@
       else if (AP.ask) { AP.ask = null; paintAll(); }
       else closeAll();
     };
-    Object.assign(AP, { box, body: null, onKey, tab: 'open', detail: null, ask: null, filter: '', focus: focus || null,
+    Object.assign(AP, { box, body: null, onKey, tab: 'open', all: all || outside, detail: null, ask: null, filter: '', focus: focus || null,
  shown: '', scroll: {}, sig: '' });
     EXP.act = null;
     m.classList.remove('hidden');
@@ -1353,7 +1365,7 @@
     const done = DONE.get(name) || null;
     const current = done ? done.p : own;
     const dm = current && DET[current.id] ? DET[current.id].mtime : 0;
-    const sig = JSON.stringify([name, own, done && [done.p.id, done.restored], ST.requests, needsOf(livePlans()).length, dm, current && STALE.has(current.id), open, phone, EXP, current ? isLive(targetOf(current)) : isLive(name), current && autoInfo(name, current), !!clearJob(name)]);
+    const sig = JSON.stringify([name, own, done && [done.p.id, done.restored], ST.requests, needsOf(inOrg(livePlans())).length, dm, current && STALE.has(current.id), open, phone, EXP, current ? isLive(targetOf(current)) : isLive(name), current && autoInfo(name, current), !!clearJob(name)]);
     if (sig === ST.sig && !force) return;
     ST.sig = sig;
     if (main.classList.contains('fp2-open') !== (open && !phone)) FEAT.pane.glide(() => main.classList.toggle('fp2-open'));
@@ -1437,7 +1449,7 @@
       return { label: `Plan · ${own.topic} ${own.done}/${own.total}`, sub: n ? `${n} open question${n > 1 ? 's' : ''}` : '', icon: ico('checkSquare', 15), onclick: () => { if (PH.name !== name) toggle(); } };
     }
     const can = isLive(name);
-    const count = livePlans().length;
+    const count = inOrg(livePlans()).length;
     return [
       { label: 'Make a plan…', sub: can ? '' : NOT_LIVE, icon: ico('plus', 15), disabled: !can, onclick: () => openMake(name) },
       isPhone() ? { label: 'Plans', sub: count ? `${count} open` : '', icon: ico('checkSquare', 15), onclick: () => openAll() } : null,

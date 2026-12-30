@@ -316,6 +316,7 @@ body:not(.term-open) .fp2-scrim, body:not(.term-open) .fp2-panel.sheet { display
 .modal .box .sh .fp2-act-b { width: var(--pill); height: var(--pill); border-radius: 50%; }
 .fp2-ab { display: flex; flex: 1; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding: 4px 14px 16px; }
 .fp2-ab > * { flex: none; }
+.fp2-ab > .fp2-scope { align-self: flex-start; }
 .fp2-rows { display: flex; flex-direction: column; gap: 8px; }
 .fp2-rows > .fp2-gh { padding: 6px 2px 0; }
 .fp2-all .fp2-top { padding: 0 16px 14px; }

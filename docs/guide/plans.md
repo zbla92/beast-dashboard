@@ -537,22 +537,24 @@ In the dashboard the **Plan** button of a chat opens the plan panel. It shows on
 chat's plan or an archived one; a chat with no plan sees *No plan in this chat* and **New plan**. The ⋯ menu of the
 session's own plan has `Leave this plan`, which asks Claude to run `plan use --clear`; it is how a chat kept by `/clear`
 gets rid of an old plan. It needs a live session. On a phone the panel opens from the session Options menu:
-`Plan · {topic} {done}/{total}` with a plan. Without one the menu has `Plans`, which opens All plans.
+`Plan · {topic} {done}/{total}` with a plan. Without one the menu has `Plans`, which opens the Plans dialog.
 
-**All plans** is a dialog (a full-height sheet on a phone), opened by the button in the panel header that carries the
-number of plans that need you. The **Open** tab lists every open plan once, as a compact row with its name, project and
+**Plans** is a dialog (a full-height sheet on a phone), opened by the button in the panel header. From a chat it shows
+the plans of that chat's organization, and the button carries the number of those that need you. A switch at the top,
+the organization or **All**, applies to both tabs. A chat outside any project, the Home tile and a `?plan=` link to a
+plan of another organization show all of them. The **Open** tab lists each plan once, as a compact row with its name, project and
 steps done, under two counted titles. *Needs you* holds, in this order, the plans with an open question (**Answer**
 unfolds the field in the row, one at a time), the finished ones (**Complete** / **Keep open**) and the abandoned ones
 with a short reason (**Continue** / **Drop** / **Keep**; a nearly done one offers **Archive** instead of **Drop**). *In
-progress* holds the rest. In both, the plans of the current chat's project group come first. The plan of this chat is
+progress* holds the rest. In both, the plans of the current chat's project come first. The plan of this chat is
 tagged *this chat*, and a click on it closes the dialog and shows the panel. Any other row opens that plan inside the
-dialog, with a back button to the list. The **Archived** tab lists every archived plan, newest first, with a filter by
+dialog, with a back button to the list. The **Archived** tab lists the archived plans, newest first, with a filter by
 name, title or project; one opens read only, with **Restore this plan**. Esc and the Back button go one level: the
 unfolded answer field or the plan, then the list, then the closed dialog. The Home tile for plans to close and a
 `?plan=` link open the same dialog.
 
 **Complete** on a finished plan asks nothing. The panel then shows *Completed · archived* with **Undo** until it is
-closed or the chat gets another plan, the card in the chat turns into the same state, and from All plans the row leaves
+closed or the chat gets another plan, the card in the chat turns into the same state, and from Plans the row leaves
 the list with an Undo toast. Undo restores the plan; archiving removed its claims, so no chat holds it until one picks it
 again. **Complete anyway**, with steps still open, asks first, and so does **Drop**.
 **Live updates**: the server watches the store (`fs.watch`, recursive) and broadcasts on the

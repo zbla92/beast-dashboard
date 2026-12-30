@@ -29,7 +29,7 @@ FEAT.home = (() => {
       agents.length ? cell('agents', 'live', 'Agents running', agents.length, 'in the background', agents.join('\n')) : null,
       today != null ? cell('spent', usual && today > usual ? 'warn' : '', 'Spent today', usd(today), usual ? `usual ${usd(usual)}` : 'at API prices', `Spent today ${usd(today)} (API-equivalent)` + (usual ? ` · a usual day is ${usd(usual)}, the average of the last days you used Claude` : ''), null, usual ? today / usual * 100 : null) : null,
       wip ? cell('wip', '', wip.files ? 'Uncommitted' : 'Unpushed', wip.files || wip.ahead, plural(wip.repos, 'repo') + (wip.files && wip.ahead ? ` · ↑${wip.ahead} unpushed` : ''), 'every repo with pending changes or unpushed commits, open in Code', () => FEAT.code.open({ overview: true })) : null,
-      closing ? cell('plans', 'warn', closing.n === 1 ? 'Plan to close' : 'Plans to close', closing.n, closing.finished ? `${closing.finished} finished` : 'left behind', 'Finished plans waiting to be archived and plans nobody works on', () => FEAT.plan2.openAll()) : null,
+      closing ? cell('plans', 'warn', closing.n === 1 ? 'Plan to close' : 'Plans to close', closing.n, closing.finished ? `${closing.finished} finished` : 'left behind', 'Finished plans waiting to be archived and plans nobody works on', () => FEAT.plan2.openAll(null, true)) : null,
       soon ? cell('soon', 'warn', 'Stopping soon', soon.rows.length, `unused for ${soon.hours} h`, soon.rows.map(r => `${r.name} · idle ${fmtDur(r.idle)}`).join('\n'), jump('running')) : null,
     ].filter(Boolean);
     return h('div', { class: 'hm-now' }, cells);
