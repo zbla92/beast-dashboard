@@ -38,6 +38,7 @@
         "inbox": "LiveInbox",
         "pending": "LivePending",
         "resolved": "LiveResolved",
+        "tasks": "LiveTasks",
         "gone": "LiveGone"
       }
     },
@@ -50,6 +51,7 @@
     "POST schedule-remove": { "body": ["id"], "reply": "Done" },
     "POST key": { "body": ["session", "key"], "reply": "Done" },
     "POST stop": { "body": ["session"], "reply": "Done" },
+    "POST hl-task-stop": { "body": ["session", "id"], "reply": "Done" },
     "POST claude-label": { "body": ["session", "label"], "reply": "Done" },
     "POST claude-model": { "body": ["session", "model", "effort"], "reply": "Done" },
     "POST hl-answer": { "body": ["session", "since", "rid", "decision", "answers", "message", "scope"], "reply": "Done" },
@@ -296,8 +298,12 @@
       "pending": "Request[]",
       "inbox": "Inbox[]",
       "error": "string|null",
-      "stale?": "boolean"
+      "stale?": "boolean",
+      "tasks?": "LiveTask[]",
+      "stopTask?": "boolean"
     },
+    "LiveTask": { "id": "string", "kind?": "string", "description?": "string", "startedAt?": "number", "progress?": "string|null", "owed?": "boolean" },
+    "LiveTasks": { "ev": "'tasks'", "tasks": "LiveTask[]" },
     "LiveTurn": { "startedAt": "number", "text": "string", "tools": "TurnTool[]" },
     "TurnTool": { "id": "string", "name": "string", "what": "string", "done": "boolean", "error?": "boolean" },
     "LiveState": { "ev": "'state'", "state": "string", "since": "number" },

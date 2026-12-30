@@ -234,11 +234,12 @@ function patched(state, ops) {
 }
 
 function silentRunner(name, dir) {
-  const snapshot = { ev: 'snapshot', v: 4, sessionId: uuid(3), state: 'idle', since: Date.now(), turn: null, pending: [], inbox: [], error: null, shells: [], tasks: [] };
+  const tasks = [{ id: 'b1', kind: 'shell', description: 'Run the tests', startedAt: Date.now(), progress: '12 of 30', owed: false }];
+  const snapshot = { ev: 'snapshot', v: 4, sessionId: uuid(3), state: 'idle', since: Date.now(), turn: null, pending: [], inbox: [], error: null, shells: [], tasks, stopTask: true };
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   return net.createServer(s => {
     s.on('error', () => {});
-    s.on('data', d => { for (const l of String(d).split('\n').filter(Boolean)) { const m = JSON.parse(l); if (m.op === 'hello') s.write(JSON.stringify(snapshot) + '\n'); else if (l.includes('hang up')) s.destroy(); } });
+    s.on('data', d => { for (const l of String(d).split('\n').filter(Boolean)) { const m = JSON.parse(l); if (m.op === 'hello') s.write(JSON.stringify(snapshot) + '\n'); else if (m.op === 'stop-task') s.write(JSON.stringify({ ev: 'tasks', tasks }) + '\n' + JSON.stringify({ ev: 'ack', cid: m.cid }) + '\n'); else if (l.includes('hang up')) s.destroy(); } });
   }).listen(path.join(dir, name + '.sock'));
 }
 
@@ -455,6 +456,8 @@ async function walkThrough() {
 
   const quietLive = await open('GET hl-live/:session', { session: quietChat });
   await quietLive.next('snapshot');
+  await call('POST hl-task-stop', { body: { session: quietChat, id: 'b1' } });
+  await quietLive.next('tasks');
   const dead = call('POST send', { body: { session: quietChat, text: 'hang up' }, status: 400 });
   await quietLive.next('gone');
   await dead;
