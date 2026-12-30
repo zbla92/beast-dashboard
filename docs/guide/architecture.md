@@ -39,7 +39,7 @@ dangling ones, also in a parent folder) that lead out of the root and paths thro
 
 - `GET /api/tree/<id>?path=<dir>` — one folder level: `{ path, entries: [{ name, type, path, size?, mtime, status?, changed?, skip? }], git, sub }`.
 - `GET /api/read/<id>?path=<file>` — `{ path, size, mtime, binary, truncated, text }` (text up to 2 MB, `null` when binary).
-- `GET /api/download/<id>?path=<file>[&inline=1]` — the raw bytes, byte ranges answered; `GET /api/zip/<id>?path=a&path=b` — one zip.
+- `GET /api/download/<id>?path=<file>[&inline=1]` — the raw bytes, byte ranges answered, images with an ETag; `GET /api/zip/<id>?path=a&path=b` — one zip.
 - `GET /api/paths/<id>` — quick open: `{ paths: [rel], truncated, git }`, sorted. Tracked + untracked,
   not ignored, not deleted (`git ls-files`); outside git a breadth-first walk that skips the noise
   folders and symlinks. Capped at 20 000 paths, `truncated: true` past that.

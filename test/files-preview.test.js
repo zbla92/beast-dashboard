@@ -5,6 +5,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const files = require('../lib/files');
+const thumbs = require('../lib/thumbs');
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-preview-')));
 const root = path.join(tmp, 'root');
@@ -72,5 +73,76 @@ test('a zip keeps a nested symlink as a link, never the file it points to', { sk
     const body = Buffer.from(await (await fetch(url)).arrayBuffer());
     assert.ok(body.includes('nested-link.txt'));
     assert.ok(!body.includes('outside-marker'));
+  });
+});
+
+const ffmpeg = require('node:child_process').spawnSync('ffmpeg', ['-version']).status === 0;
+const bigPng = file => fs.writeFileSync(file, require('node:child_process').execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1600x1000,noise=alls=60', '-frames:v', '1', '-c:v', 'png', '-f', 'image2pipe', 'pipe:1'], { maxBuffer: 1 << 26 }));
+
+test('an image is revalidated by its ETag instead of sent again, and a changed one is sent', async () => {
+  const file = path.join(root, 'dot.png');
+  fs.writeFileSync(file, 'one');
+  await withServer((req, res) => files.stream(root, 'dot.png', res, true, req.headers), async url => {
+    const first = await fetch(url);
+    assert.strictEqual(await first.text(), 'one');
+    assert.strictEqual(first.headers.get('cache-control'), 'private, no-cache');
+    const again = { headers: { 'if-none-match': first.headers.get('etag') } };
+    assert.strictEqual((await fetch(url, again)).status, 304);
+    fs.writeFileSync(file, 'other');
+    const changed = await fetch(url, again);
+    assert.strictEqual(changed.status, 200);
+    assert.strictEqual(await changed.text(), 'other');
+  });
+});
+
+test('a thumbnail is a small webp made once, and made again when the picture changes', { skip: !ffmpeg }, async () => {
+  const dir = path.join(tmp, 'thumbs'), file = path.join(root, '100%03d.png');
+  thumbs.init({ dir });
+  bigPng(file);
+  await withServer((req, res) => files.thumb(root, '100%03d.png', res, req.headers['if-none-match']), async url => {
+    const all = await Promise.all([fetch(url), fetch(url)]);
+    for (const res of all) {
+      assert.strictEqual(res.headers.get('content-type'), 'image/webp');
+      assert.ok((await res.arrayBuffer()).byteLength < fs.statSync(file).size / 10);
+    }
+    assert.strictEqual(fs.readdirSync(dir).length, 1);
+    assert.strictEqual((await fetch(url, { headers: { 'if-none-match': all[0].headers.get('etag') } })).status, 304);
+    fs.utimesSync(file, 1, 1);
+    await (await fetch(url)).arrayBuffer();
+    assert.strictEqual(fs.readdirSync(dir).length, 2);
+  });
+});
+
+test('without ffmpeg, or for a file it cannot read, the thumbnail is the original', async () => {
+  const body = '#EXTM3U\n'.padEnd(60000, 'x');
+  fs.writeFileSync(path.join(root, 'fake.png'), body);
+  for (const bin of ['ffmpeg', path.join(tmp, 'no-ffmpeg')]) {
+    thumbs.init({ dir: path.join(tmp, 'thumbs-none'), bin });
+    await withServer((req, res) => files.thumb(root, 'fake.png', res), async url => {
+      const res = await fetch(url);
+      assert.strictEqual(res.headers.get('content-type'), 'image/png');
+      assert.strictEqual(await res.text(), body);
+    });
+  }
+});
+
+test('a GIF keeps moving: its thumbnail is the original', async () => {
+  const body = 'GIF89a'.padEnd(60000, 'x');
+  fs.writeFileSync(path.join(root, 'moving.gif'), body);
+  await withServer((req, res) => files.thumb(root, 'moving.gif', res), async url => {
+    const res = await fetch(url);
+    assert.strictEqual(res.headers.get('content-type'), 'image/gif');
+    assert.strictEqual(await res.text(), body);
+  });
+});
+
+test('a browser that leaves mid-picture does not keep the file open', { skip: !fs.existsSync('/proc/self/fd') }, async () => {
+  const file = path.join(root, 'large.bin');
+  fs.writeFileSync(file, Buffer.alloc(32 << 20));
+  const open = () => fs.readdirSync('/proc/self/fd').filter(fd => { try { return fs.readlinkSync('/proc/self/fd/' + fd) === file; } catch { return false; } }).length;
+  await withServer((req, res) => files.stream(root, 'large.bin', res, false), async url => {
+    await new Promise(resolve => http.get(url, res => res.once('data', () => { assert.strictEqual(open(), 1); res.destroy(); resolve(); })));
+    for (let i = 0; i < 100 && open(); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.strictEqual(open(), 0);
   });
 });

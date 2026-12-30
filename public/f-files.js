@@ -2,7 +2,7 @@
 FEAT.files = (() => {
   const running = new Map();
   const isPicture = path => /\.(png|jpe?g|gif|webp)$/i.test(path);
-  const urlOf = path => '/api/locate-file?image=1&p=' + encodeURIComponent(path);
+  const urlOf = (path, small) => `/api/locate-file?image=1${small ? '&thumb=1' : ''}&p=` + encodeURIComponent(path);
   const attached = name => FEAT.quotes.load(name).filter(c => c.file);
   const waits = new Map();
   const listOf = name => running.get(name) || [];
@@ -18,7 +18,7 @@ FEAT.files = (() => {
 
   function tile(name, chip) {
     const open = h('button', { class: 'cfile-open mpath', type: 'button', 'data-path': chip.file, title: 'open ' + chip.quote, onmousedown: ev => ev.preventDefault() });
-    open.append(isPicture(chip.file) ? h('img', { src: urlOf(chip.file), alt: chip.quote, onerror: () => open.replaceChildren(card(chip.quote)) }) : card(chip.quote));
+    open.append(isPicture(chip.file) ? h('img', { src: urlOf(chip.file, true), alt: chip.quote, onerror: () => open.replaceChildren(card(chip.quote)) }) : card(chip.quote));
     return h('div', { class: 'cfile' }, open, dropBtn(chip.quote, () => { cancelSend(name); FEAT.quotes.remove(name, chip.id); }));
   }
   const loader = u => u.part > 0 && u.part < 1 ? h('span', { class: 'cfile-pct' }, Math.floor(u.part * 100) + '%') : h('span', { class: 'spin' });
