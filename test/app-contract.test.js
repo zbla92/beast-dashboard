@@ -421,7 +421,23 @@ async function walkThrough() {
   await open('GET hl-live/:session', { session: codex }).then(s => s.next('snapshot'));
   await call('GET state');
 
-  const { plans } = await call('GET plans');
+  const signIn = account => state.claude.auth[account];
+  await say('signed out'); await end();
+  await until('the chat that waits for a sign-in', () => signIn('personal').retry.includes(main));
+  await call('POST auth/retry', { body: { session: main }, status: 409 });
+  await call('POST auth/start', { body: { account: 'personal' } });
+  const { id: login } = await until('the sign-in page', () => signIn('personal').login?.url && signIn('personal').login);
+  await call('GET state');
+  await call('POST auth/code', { body: { account: 'personal', id: login, code: 'GOOD-fake-code-1234' } });
+  await until('the new login', () => signIn('personal').login?.state === 'ok' && !signIn('personal').needsLogin);
+  await call('POST auth/retry', { body: { session: main } });
+  await until('the message sent again', () => signIn('personal').needsLogin && signIn('personal').retry.includes(main));
+  await call('POST auth/retry', { body: { session: main, dismiss: true } });
+  await call('POST auth/start', { body: { account: 'codex' } });
+  await until('the code for the other login', () => signIn('codex').login?.deviceCode);
+  await call('POST auth/cancel', { body: { account: 'codex' } });
+
+  const { plans } =await call('GET plans');
   for (const { id } of plans) await call('GET plan/:repo/:topic', { params: { repo: id.split('/')[0], topic: id.split('/').slice(1).join('/') } });
   await call('POST plan-answer', { body: { id: 'shop/shop', q: 'q1', text: 'Yes' } });
   await dash.next('plan');

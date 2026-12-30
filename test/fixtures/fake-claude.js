@@ -92,6 +92,7 @@ async function turn(text, uuid, content = text) {
   emit({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', resetsAt: 1793275200, unifiedWindows: { five_hour: { utilization: 0.07 }, seven_day: { utilization: 0.3 } } } });
   if (text === 'stray') { await say('Working'); suggest('Too early'); await sleep(50); return done(); }
   if (text === 'crash') { process.stderr.write('boom: fake crash\n'); process.exit(3); }
+  if (text === 'signed out') return emit({ type: 'result', subtype: 'success', terminal_reason: 'completed', duration_ms: 1, is_error: true, result: 'Failed to authenticate: this login reached its time limit. Run `claude auth login`' });
   if (text === 'slow') {
     await say('Working');
     tool('t1', 'Bash', { command: 'sleep 1', description: 'Wait a bit' });

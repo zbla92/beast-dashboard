@@ -80,7 +80,8 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Change model and effort | yes | yes | |
 | Context meter and Compact | yes | yes | |
 | Clear | partly: a chat has no menu item, type `/clear` | yes, asks first | a chat on the web offers New chat here instead |
-| Restart on a new Claude version, runner log, sign in to Claude | yes | no | not built yet |
+| Restart on a new Claude version, runner log | yes | no | not built yet |
+| Sign in to Claude or Codex again when the login expired, then send the unanswered message once more | yes | yes | |
 | Search old chats | yes | no | not built yet |
 
 ## Around the chat
