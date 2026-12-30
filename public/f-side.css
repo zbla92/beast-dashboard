@@ -7,6 +7,10 @@
 .side-panel { display: flex; flex-direction: column; min-height: 0; background: var(--bg2); color: var(--text); border-left: 1px solid var(--line2); }
 .side-panel.sheet { position: fixed; inset: 0; z-index: 60; border-left: 0; padding-bottom: env(safe-area-inset-bottom); }
 body:not(.term-open) .side-panel.sheet { display: none; }
+.side-grip { position: absolute; left: 0; top: 0; bottom: 0; width: 8px; z-index: 3; cursor: col-resize; touch-action: none; }
+.side-grip::after { content: ''; position: absolute; left: 0; top: var(--r-2xl); bottom: var(--r-2xl); width: 2px; background: transparent; transition: background .12s; }
+.side-grip:hover::after, .side-grip:focus-visible::after, .side-grip.on::after { background: var(--accent); }
+.side-grip:focus-visible { outline: none; }
 .side-view { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
 .side-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 6px 10px 6px 14px; border-bottom: 1px solid var(--line); box-shadow: inset 0 2px 0 color-mix(in srgb, var(--purple) 70%, transparent); }
 .side-head .ico { color: #d9c3ff; }
