@@ -9,7 +9,7 @@
     } catch { return {}; }
   };
   const OPEN = readOpen();
-  const EXP = { phases: {}, tasks: {}, menu: false, act: false };
+  const EXP = { phases: {}, menu: false, act: false };
   const APV = { name: null, plan: null, restored: null };
   const TICKING = new Set();
   const PV = { phone: false, ctx: null, rerender: null, seen: null };
@@ -135,7 +135,7 @@
 
   const planLabel = p => p.title || p.topic;
 
-  const gateChip = (g, onOpen) => g ? h('button', { class: 'fp2-gate ' + (g.ok ? 'ok' : 'bad'), title: ['last gate', g.task, g.text, g.at ? clock(g.at) : ''].filter(Boolean).join(' · '), onclick: onOpen }, gl(`${g.ok ? '✓' : '✗'} ${g.text || 'gate'}`)) : null;
+  const gateChip = (g, onOpen) => g ? h('button', { class: 'fp2-gate ' + (g.ok ? 'ok' : 'bad'), title: ['last gate', g.task, g.text, g.at ? clock(g.at) : ''].filter(Boolean).join(' · '), onclick: onOpen }, gl(`${g.ok ? '✓' : '✗'} ${g.text || 'gate'}`, 11)) : null;
   const modelChip = m => m ? h('span', { class: 'fp2-model' }, m) : null;
   const spin = () => h('span', { class: 'fp2-spin' });
 
@@ -787,11 +787,6 @@
 
   const eventText = e => e.type === 'done' || e.type === 'fail' ? (e.gate && e.gate.text) || e.text : e.text;
 
-  function eventLine(e, onOpen) {
-    const text = eventText(e);
-    return h('button', { class: 'fp2-ev ' + e.type, onclick: onOpen }, h('span', { class: 'fp2-evt' }, clock(e.ts)), h('b', null, EV_LABEL[e.type] || e.type), text ? h('span', { class: 'fp2-evx' }, text) : null);
-  }
-
   const STATUS_LABEL = { todo: 'to do', doing: 'in progress', done: 'done', blocked: 'blocked', failed: 'failed' };
   const waitsOn = t => t.by && t.by.length && t.status !== 'done' ? 'waits on ' + t.by.join(', ') : '';
   const findTask = (d, id) => {
@@ -814,7 +809,9 @@
   function phaseSheet(p, d, n, nav) {
     const ph = d.phases.find(x => x.n === n);
     if (!ph) return null;
-    const evs = (bucketEvents(d.timeline, d.phases).phase[n] || []).filter(e => e.type !== 'phase');
+    const logged = bucketEvents(d.timeline, d.phases).phase[n] || [];
+    const evs = logged.filter(e => e.type !== 'phase');
+    const done = ph.total && ph.done >= ph.total ? logged.filter(e => e.type === 'phase').pop() : null;
     const rows = ph.tasks.map(t => h('button', { class: 'fp2-dtr', onclick: () => nav.task(t.id) },
       taskIcon(t.status), h('span', { class: 'fp2-id' }, t.id),
       h('span', { class: 'fp2-dtr-t' }, t.title, waitsOn(t) ? h('small', null, waitsOn(t)) : null),
@@ -823,7 +820,7 @@
       title: 'Phase ' + n, sub: p.topic,
       body: h('div', { class: 'fp2-dbody' },
         h('div', { class: 'fp2-dtitle' }, h('span', { class: 'fp2-id' }, 'P' + n), ' ', ph.name),
-        h('div', { class: 'fp2-dmeta' }, `${ph.done}/${ph.total} tasks done`),
+        h('div', { class: 'fp2-dmeta' }, `${ph.done}/${ph.total} tasks done${done ? ' · done ' + clock(done.ts) : ''}`),
         detailSection('Tasks', h('div', { class: 'fp2-dtrs' }, rows)),
         detailSection('Log', detailLog(evs))),
     };
@@ -836,7 +833,8 @@
     const evs = bucketEvents(d.timeline, d.phases).task[id] || [];
     const gateEv = [...evs].reverse().find(e => e.gate);
     const wait = waitsOn(t);
-    const gate = t.gate ? detailSection('Gate',
+    const note = !p.finished && p.next && p.next.id === t.id && p.nextNote ? detailSection('Note', h('div', { class: 'fp2-body-t' }, p.nextNote)) : null;
+    const gate =t.gate ? detailSection('Gate',
       h('div', { class: 'fp2-dgate ' + (t.gate.ok ? 'ok' : 'bad') }, gl(`${t.gate.ok ? '✓' : '✗'} ${t.gate.text || 'gate'}`)),
       gateEv ? h('div', { class: 'fp2-dmeta' }, askedAt(gateEv.ts)) : null) : null;
     return {
@@ -845,6 +843,7 @@
         h('div', { class: 'fp2-dtitle' }, t.title),
         h('div', { class: 'fp2-dmeta' }, taskIcon(t.status), STATUS_LABEL[t.status] || t.status, wait ? ' · ' + wait : '', modelChip(t.model),
           h('button', { class: 'fp2-dlink', onclick: () => nav.phase(ph.n) }, 'P' + ph.n + ' ' + ph.name)),
+        note,
         gate,
         detailSection('Log', detailLog(evs)),
         detailSection('Task card', t.body ? h('div', { class: 'fp2-body-t' }, t.body) : h('div', { class: 'dim fp2-dnone' }, 'No task card.'))),
@@ -871,14 +870,12 @@
     phase: n => openDetail(p, d => phaseSheet(p, d, n, detailNav(p))),
   });
 
-  const taskIcon = s => h('span', { class: 'fp2-si ' + s }, s === 'done' ? ico('check', 12) : s === 'failed' ? '!' : s === 'blocked' ? '?' : s === 'doing' ? spin() : s === 'skipped' ? '–' : null);
-
-  const hintIcon = () => h('span', { class: 'fp2-si todo' }, h('span', { class: 'fp2-hint' }, ico('check', 12)));
+  const taskIcon = s => h('span', { class: 'fp2-si ' + s }, s === 'done' ? ico('check', 11) : s === 'failed' ? '!' : s === 'blocked' ? '?' : null);
 
   function tickBox(p, t) {
     const pending = TICKING.has(p.id + '|' + t.id);
     const ticked = pending ? t.status !== 'done' : t.status === 'done';
-    const icon = ticked ? taskIcon('done') : t.status === 'done' || t.status === 'todo' ? hintIcon() : taskIcon(t.status);
+    const icon = taskIcon(ticked ? 'done' : t.status === 'done' ? 'todo' : t.status);
     return h('button', { class: 'fp2-tick' + (pending ? ' busy' : ''), role: 'checkbox', 'aria-checked': String(ticked), 'aria-label': `${ticked ? 'mark not done' : 'mark done'} ${t.id}`, title: ticked ? 'Mark as not done' : 'Mark as done', disabled: pending, onclick: () => pressTick(p, t) }, icon);
   }
 
@@ -896,23 +893,32 @@
     sync(true);
   }
 
-  function taskRow(p, t, evs, rerender, nav, readOnly) {
-    const key = p.id + '|' + t.id;
-    const open = !!EXP.tasks[key];
+  function whyLine(p, t, evs, nav) {
+    const latest = type => [...evs].reverse().find(e => e.type === type);
+    if (t.status === 'failed') {
+      const e = latest('fail');
+      return h('button', { class: 'fp2-why fail', onclick: () => nav.task(t.id) }, (e && eventText(e)) || (t.gate && t.gate.text) || 'Failed');
+    }
+    if (t.status !== 'blocked') return null;
+    const e = latest('ask');
+    return h('button', { class: 'fp2-why ask', onclick: () => p.waiting.length ? openQuestions(p.id) : nav.task(t.id) }, (e && eventText(e)) || 'Waiting on your answer');
+  }
+
+  function taskRow(p, t, evs, nav, readOnly) {
     const cur = !readOnly && currentId(p) === t.id;
     const isNow = !readOnly && !!p.now && p.now.id === t.id;
     const isNext = !readOnly && !p.finished && !isNow && !!p.next && p.next.id === t.id;
     const steps = isNow ? p.now.steps || [] : [];
-    const shown = readOnly ? [] : t.status === 'done' ? open ? evs.filter(e => e.type !== 'start') : [] : evs;
-    return h('div', { class: 'fp2-task ' + t.status + (open ? ' open' : '') + (cur ? ' cur' : '') },
+    return h('div', { class: 'fp2-task ' + t.status + (cur ? ' cur' : '') + (isNext ? ' nxt' : '') },
       h('div', { class: 'fp2-task-h' },
         readOnly ? taskIcon(t.status) : tickBox(p, t),
-        h('button', { class: 'fp2-task-tg', 'aria-expanded': String(open), 'aria-label': `${open ? 'hide' : 'show'} ${t.id} card`, onclick: () => { EXP.tasks[key] = !open; rerender(); } }, h('span', { class: 'fp2-id' }, t.id)),
-        h('button', { class: 'fp2-task-t', onclick: () => nav.task(t.id) }, t.title), isNext ? h('span', { class: 'fp2-nx' }, 'next') : null, modelChip(t.model), t.status === 'skipped' ? h('span', { class: 'fp2-tag', title: 'left open when the plan was archived' }, 'skipped') : null),
-      isNext && p.nextNote ? h('div', { class: 'fp2-qd' }, p.nextNote) : null,
-      steps.length ? h('div', { class: 'fp2-steps' }, steps.map(s => h('div', { class: 'fp2-step ' + s.s }, s.s === 'completed' ? ico('check', 13) : s.s === 'in_progress' ? spin() : h('i', { class: 'fp2-pt' }), h('span', null, s.c)))) : null,
-      shown.length ? h('div', { class: 'fp2-evs' }, shown.map(e => eventLine(e, () => nav.task(t.id)))) : null,
-      open ? h('div', { class: 'fp2-task-b' }, t.body ? h('div', { class: 'fp2-body-t' }, t.body) : h('div', { class: 'dim' }, 'No task card.')) : null);
+        h('span', { class: 'fp2-id' }, t.id),
+        h('button', { class: 'fp2-task-t', onclick: () => nav.task(t.id) }, t.title),
+        isNext ? h('span', { class: 'fp2-nx' }, 'next') : null,
+        t.status === 'skipped' ? h('span', { class: 'fp2-tag', title: 'left open when the plan was archived' }, 'skipped') : null,
+        h('span', { class: 'fp2-model' }, t.model)),
+      steps.length ? h('div', { class: 'fp2-steps' }, steps.map(s => h('div', { class: 'fp2-step ' + s.s }, s.s === 'completed' ? ico('check', 11) : s.s === 'in_progress' ? spin() : h('i', { class: 'fp2-pt' }), h('span', null, s.c)))) : null,
+      readOnly ? null : whyLine(p, t, evs, nav));
   }
 
   const currentId = p => (p.now && p.now.id) || (!p.finished && p.next && p.next.id) || null;
@@ -920,26 +926,19 @@
   function steps(p, d, rerender, nav, readOnly) {
     const b = bucketEvents(d.timeline, d.phases);
     const current = currentId(p);
-    const wrap = h('div', { class: 'fp2-sec' });
-    wrap.append(h('div', { class: 'fp2-sec-h' }, 'Steps', h('span', { class: 'fp2-sp' }), b.created ? h('span', { class: 'dim' }, 'started ' + finishedWhen(b.created.ts)) : null));
+    const wrap = h('div', { class: 'fp2-list' });
     for (const ph of d.phases) {
       const complete = !!ph.total && ph.done >= ph.total;
-      const done = complete ? (b.phase[ph.n] || []).filter(e => e.type === 'phase').pop() : null;
       const key = p.id + '|' + ph.n;
-      const folded = !readOnly && complete && !ph.tasks.some(t => t.id === current) && !EXP.phases[key];
-      const count = h('span', { class: 'dim' }, `${ph.done}/${ph.total}${done ? ' · done ' + clock(done.ts) : ''}`);
+      const folded = !readOnly && (key in EXP.phases ? EXP.phases[key] : complete && !ph.tasks.some(t => t.id === current));
+      const count = h('span', { class: 'fp2-ph-c' }, `${ph.done}/${ph.total}`);
       const title = h('button', { class: 'fp2-pn', title: `P${ph.n} ${ph.name}`, onclick: () => nav.phase(ph.n) }, h('span', null, 'P' + ph.n), ' ', h('b', null, ph.name));
-      const fold = () => { EXP.phases[key] = folded; rerender(); };
-      const foldLabel = `${folded ? 'show' : 'hide'} phase ${ph.n} tasks`;
-      const head = complete && !readOnly
-        ? h('div', { class: 'fp2-ph-h fold' },
-          h('button', { class: 'fp2-ph-tg', 'aria-label': foldLabel, onclick: fold }, taskIcon('done')), title,
-          h('button', { class: 'fp2-ph-tg', 'aria-label': foldLabel, onclick: fold }, count, h('span', { class: 'fp2-chev' + (folded ? '' : ' on') }, ico('chevronDown', 14))))
-        : h('div', { class: 'fp2-ph-h' }, title, count);
-      const evs = readOnly ? [] : (b.phase[ph.n] || []).filter(e => e.type !== 'phase');
-      wrap.append(h('div', { class: 'fp2-ph' + (folded ? ' folded' : '') }, head,
-        !folded && evs.length ? h('div', { class: 'fp2-evs ph' }, evs.map(e => eventLine(e, () => nav.phase(ph.n)))) : null,
-        folded ? null : ph.tasks.map(t => taskRow(p, t, b.task[t.id] || [], rerender, nav, readOnly))));
+      const fold = () => { EXP.phases[key] = !folded; rerender(); };
+      const head = h('div', { class: 'fp2-ph-h' + (complete ? ' done' : '') }, title,
+        complete ? h('span', { class: 'fp2-ph-ok' }, ico('check', 14)) : null,
+        readOnly ? count : h('button', { class: 'fp2-ph-tg', 'aria-label': `${folded ? 'show' : 'hide'} phase ${ph.n} tasks`, 'aria-expanded': String(!folded), onclick: fold }, count, ico(folded ? 'chevronRight' : 'chevronDown', 14)));
+      wrap.append(h('div', { class: 'fp2-ph' }, head,
+        folded ? null : h('div', null, ph.tasks.map(t => taskRow(p, t, b.task[t.id] || [], nav, readOnly)))));
     }
     return wrap;
   }
@@ -1016,10 +1015,17 @@
 
   const closeButton = () => h('button', { class: 'fp2-x', 'aria-label': 'close plan', onclick: toggle }, ico('x', 16));
 
-  const planSummary = (p, ...right) => [
+  function segments(p) {
+    const phases = (DET[p.id] || p).phases || [];
+    const many = p.total > 40;
+    return h('div', { class: 'fp2-segs' + (many ? ' many' : '') },
+      phases.map((ph, i) => [i && !many ? h('i', { class: 'gap' }) : null, ph.tasks.map(t => h('i', { class: t.status }))]));
+  }
+
+  const planSummary = (p, ...meta) => [
     p.title && p.title !== p.topic ? h('div', { class: 'fp2-ptitle' }, p.title) : null,
-    h('div', { class: 'fp2-bar' + (allDone(p) ? ' full' : '') }, h('i', { style: `width:${p.pct}%` })),
-    h('div', { class: 'fp2-pmeta' }, h('b', null, `${p.done}/${p.total} steps`), ...right),
+    segments(p),
+    h('div', { class: 'fp2-pmeta' }, h('span', null, h('b', null, p.done), ` of ${p.total} step${p.total === 1 ? '' : 's'}`), ...meta),
   ];
 
   const statePill = p => {
@@ -1033,18 +1039,20 @@
     const others = c.list.length - 1;
     const req = ST.requests.find(r => r.id === p.id);
     const toggleList = () => { EXP.menu = !EXP.menu; EXP.act = false; if (EXP.menu) loadArchived(); rerender(); };
+    const d = DET[p.id];
+    const made = d && d.phases && bucketEvents(d.timeline, d.phases).created;
     return [
       h('div', { class: 'fp2-row' },
-        h('button', { class: 'fp2-pname' + (EXP.menu ? ' on' : ''), 'aria-expanded': String(EXP.menu), title: planLabel(p), onclick: toggleList }, h('span', { class: 'fp2-ptopic' }, p.topic), h('small', null, ico(EXP.menu ? 'chevronUp' : 'chevronDown', 11), others > 0 ? ` +${others}` : '')),
-        typeof helpTip === 'function' ? helpTip('plans') : null,
+        h('button', { class: 'fp2-pname' + (EXP.menu ? ' on' : ''), 'aria-expanded': String(EXP.menu), title: planLabel(p) + (made ? ' · started ' + finishedWhen(made.ts) : ''), onclick: toggleList }, h('span', { class: 'fp2-ptopic' }, p.topic), h('small', null, ico(EXP.menu ? 'chevronUp' : 'chevronDown', 12), others > 0 ? ` +${others}` : '')),
         h('span', { class: 'fp2-sp' }),
+        typeof helpTip === 'function' ? helpTip('plans') : null,
         actionsMenu(p, rerender),
         closeButton()),
       ...planSummary(p,
+        gateChip(p.lastGate, () => { if (p.lastGate.task) nav.task(p.lastGate.task); else sheet(gateSheet(p)); }),
         statePill(p),
         allDone(p) ? h('span', { class: 'fp2-pstate' }, req ? 'Finished ' + finishedWhen(req.since) : 'All done')
           : p.phase ? h('button', { class: 'fp2-phase', title: `Phase ${p.phase.n} · ${p.phase.name}`, onclick: () => nav.phase(p.phase.n) }, `Phase ${p.phase.n} of ${p.phase.of}`) : null),
-      gateChip(p.lastGate, () => { if (p.lastGate.task) nav.task(p.lastGate.task); else sheet(gateSheet(p)); }),
       c.own && c.own.id !== p.id ? h('button', { class: 'fp2-link back', onclick: () => pickPlan(c.own.id) }, gl('← this session’s plan')) : null,
     ];
   }
