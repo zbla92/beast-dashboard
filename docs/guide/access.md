@@ -143,6 +143,9 @@ connects. The change shows the next time the app starts from the beginning. The 
 makers of the app and made for its build, over an `https` address; one that does not start is taken back. A change in the
 native part of the app still comes through the store.
 
+**Settings → Updates** in the app shows its version and the newest one your dashboard knows. **Restart now** starts a
+downloaded update at once, and when a version has to come from the store the button opens TestFlight or Google Play.
+
 ### Removing a phone
 
 **Disconnect** in the app's settings turns its notifications off, deletes the saved chats and the key from the phone

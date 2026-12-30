@@ -87,7 +87,8 @@
     "GET download/:id": { "query": ["path", "inline"], "reply": "bytes" },
     "GET icon/:project": { "reply": "bytes" },
     "GET site-icon": { "query": ["host"], "reply": "bytes" },
-    "GET pull": { "query": ["repo", "number"], "reply": "Pull" }
+    "GET pull": { "query": ["repo", "number"], "reply": "Pull" },
+    "GET app-update": { "reply": "AppVersions" }
   },
   "errors": {
     "401": "NotPaired",
@@ -346,6 +347,9 @@
 
     "Scheduled": { "ok": "true", "job": "Job" },
     "NewChat": { "ok": "true", "name": "string", "sent?": "boolean" },
+    "AppVersions": { "build": "number", "stores": "AppStores" },
+    "AppStores": { "ios": "StoreBuild", "android": "StoreBuild" },
+    "StoreBuild": { "build": "number", "fingerprint": "string" },
     "Pull": { "repo": "string", "number": "number", "title": "string", "author": "string|null", "state": "'open'|'draft'|'merged'|'closed'" },
     "SideChat": { "ok": "true", "name": "string" },
     "CodexModels": { "models": "CodexModel[]" },

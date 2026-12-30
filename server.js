@@ -1282,6 +1282,10 @@ async function api(req, res, url, device) {
     // an uploaded .html / .svg must not run script as the dashboard's origin: sandbox it (no scripts, opaque origin)
     res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=3600', ...(type === 'application/octet-stream' ? { 'content-disposition': 'attachment' } : {}), ...(/html|svg/.test(type) ? { 'content-security-policy': 'sandbox' } : {}) }); return fs.createReadStream(fp).on('error', () => res.destroy()).pipe(res);
   }
+  if (m === 'GET' && parts[0] === 'app-update' && !parts[1]) {
+    const versions = appUpdates.versions();
+    return versions ? json(res, 200, versions) : json(res, 404, { error: 'no app update is named' });
+  }
   if (m === 'GET' && parts[0] === 'app-update') {
     const hit = appUpdates.find(parts.slice(1));
     return hit ? send(res, 200, { 'content-type': hit.type, 'cache-control': 'no-store' }, hit.body) : json(res, 404, { error: 'no such app update' });

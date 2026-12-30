@@ -269,6 +269,7 @@ async function boot() {
   fs.writeFileSync(path.join(shop, 'src', 'a.txt'), 'one\n');
   fs.mkdirSync(path.join(shop, 'public'));
   fs.writeFileSync(path.join(shop, 'public', 'favicon.png'), PNG);
+  fs.writeFileSync(path.join(app, 'app-update.json'), JSON.stringify({ build: 2, stores: { ios: { build: 1, fingerprint: 'i' }, android: { build: 1, fingerprint: 'a' } } }));
   const git = (...args) => execFileSync('git', ['-c', 'user.name=Demo', '-c', 'user.email=demo@example.com', ...args], { cwd: shop, env: { ...process.env, HOME: home }, stdio: 'ignore' });
   git('init', '-q', '-b', 'main'); git('add', '.'); git('commit', '-q', '-m', 'Start'); git('worktree', 'add', '-q', at('home', 'dev', 'demo', 'web', 'shop-wt'), '-b', 'side');
 
@@ -470,6 +471,7 @@ async function walkThrough() {
   await call('GET icon/:project', { params: { project: project.id } });
   await call('GET site-icon', { query: { host: 'npmjs.com' } });
   await call('GET pull', { query: { repo: 'acme/shop', number: '12' } });
+  await call('GET app-update');
   await Promise.all([dash.next('stats'), dash.next('history'), dash.next('patch')]);
 
   const quietLive = await open('GET hl-live/:session', { session: quietChat });

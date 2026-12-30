@@ -20,7 +20,7 @@ function rig(t, { pack = packOf({ [CATALOG]: '{}', [OBJECT]: 'code' }), sha256 =
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const box = { file: path.join(root, 'app-updates.gz'), urls: [], pack };
   const pointerFile = path.join(root, 'app-update.json');
-  box.point = sum => fs.writeFileSync(pointerFile, JSON.stringify({ url: PACK_URL, sha256: sum }));
+  box.point = (sum, more) => fs.writeFileSync(pointerFile, JSON.stringify({ url: PACK_URL, sha256: sum, ...more }));
   box.make = () => createAppUpdates({ pointer: pointerFile, file: box.file, fetchPack: async url => { box.urls.push(url); return box.pack; } });
   if (pointer) box.point(sha256);
   return box;
@@ -66,10 +66,27 @@ test('a new release replaces the kept file', async t => {
   assert.strictEqual(box.urls.length, 2);
 });
 
+test('the phone is told the newest version and the store build it needs', async t => {
+  const box = rig(t), stores = { ios: { build: 3, fingerprint: 'i' }, android: { build: 2, fingerprint: 'a' } };
+  assert.strictEqual(box.make().versions(), null);
+  box.point(shaOf(box.pack), { build: 4, stores });
+  assert.deepStrictEqual(box.make().versions(), { build: 4, stores });
+});
+
+test('a store build without a JavaScript update is named and nothing is fetched', async t => {
+  const box = rig(t), stores = { ios: { build: 3, fingerprint: 'i' }, android: { build: 3, fingerprint: 'a' } };
+  box.point(undefined, { url: undefined, build: 3, stores });
+  const u = box.make();
+  await u.load();
+  assert.deepStrictEqual(u.versions(), { build: 3, stores });
+  assert.deepStrictEqual(box.urls, []);
+});
+
 test('a dashboard without a phone update asks for nothing', async t => {
   const box = rig(t, { pointer: false });
   const u = box.make();
   await u.load();
+  assert.strictEqual(u.versions(), null);
   assert.strictEqual(text(u, CATALOG), null);
   assert.deepStrictEqual(box.urls, []);
 });
