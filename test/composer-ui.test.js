@@ -10,7 +10,7 @@ const pub = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8'
 const part = (from, to) => app.slice(app.indexOf(from), app.indexOf(to));
 const src = [
   part('const h = (tag', 'const esc = '),
-  'const FEAT = globalThis.FEAT;', pub('key-shapes.js'), pub('f-keys.js'), pub('f-suggest.js'), pub('f-outbox.js'),
+  'const FEAT = globalThis.FEAT;', pub('key-shapes.js'), pub('f-keys.js'), pub('f-suggest.js'), pub('f-outbox.js'), pub('f-dots.js'),
   part('function syncChildren', 'const elapsedTxt'),
   part('function renderConversation', 'const trim1'),
 ].join('\n');
@@ -45,6 +45,7 @@ class El {
   closest(sel) { let el = sel === '[data-chat]' ? this : null; while (el && !el.dataset.chat) el = el.parentElement; return el; }
   setRangeText(text, from, to) { this.value = this.value.slice(0, from) + text + this.value.slice(to); }
   focus() { this.focused?.push(this); }
+  animate(frames) { this.frames = frames; return { pause() {} }; }
   walk() { return this.children.flatMap(c => [c, ...c.walk()]); }
   querySelector(sel) {
     const own = sel.startsWith(':scope > ');
@@ -60,7 +61,7 @@ const boot = ({ phone = false, agent = 'claude', follow = 'queue' } = {}) => {
   const calls = [], uploads = [], files = [], sends = [], drafts = {}, toasts = [];
   const document = { createElement: tag => new El(tag), createTextNode: t => t, activeElement: null, body: new El('body'), querySelectorAll: sel => sel === '[data-chat]' ? [box] : box.walk().filter(el => el.classList.contains('cbox2')) };
   const ctx = vm.createContext({
-    document, window: {}, setTimeout: () => 0, ResizeObserver: class { observe() {} }, IS_PHONE: phone, CHAT: { focus: false }, PENDING: {}, READ_AT: new Map(), HL: { seen: new Set() }, navigator: { onLine: true }, S: { claude: { schedule: [] }, settings: { promptSuggestions: true } }, requests: () => asks,
+    document, window: {}, matchMedia: () => ({ matches: false }), setTimeout: () => 0, ResizeObserver: class { observe() {} }, IS_PHONE: phone, CHAT: { focus: false }, PENDING: {}, READ_AT: new Map(), HL: { seen: new Set() }, navigator: { onLine: true }, S: { claude: { schedule: [] }, settings: { promptSuggestions: true } }, requests: () => asks,
     FEAT: { past: { merge: (box, name, t) => ({ turns: t.turns, el: null, count: 0, more: false }), watch() {}, check() {}, measure() {} } },
     feat: (hook, ...a) => { ctx.FEAT.suggest?.[hook]?.(...a); return []; }, claudeOf: () => cl, liveOf: () => phone ? lv : null, loadDraft: n => ctx.FEAT.keys.back(n, drafts[n] || ''), saveDraft(n, v) { drafts[n] = ctx.FEAT.keys.keep(n, v); }, takeRefocus: () => false, chatSelected: () => false, following: () => true, fitFoot() {}, pinBottom() {}, followChat() {}, fillCtx() {},
     turnAt: () => 0, waitingIn: () => [], inBackground: () => false, statusTitle: () => '', followUp: () => follow, isBusy: c => c.state === 'working', isCodexChat: c => c.agent === 'codex', isCodexLogin: () => false, canSwitchModel: () => true, multiAcct: () => false, modelName: m => m,
@@ -92,6 +93,29 @@ test('a turn starting and ending keeps the same message box with its text', () =
   assert.strictEqual(first.placeholder, 'Message Claude…');
   assert.strictEqual(stop(), null);
   assert.strictEqual(box.querySelector('.csend').classList.contains('hidden'), false);
+});
+
+test('a working turn is one row with the logo and the time, and a second row only names a real step', () => {
+  const { box, paint } = boot();
+  paint({ state: 'working' });
+  assert.ok(box.querySelector('.lwork'));
+  assert.strictEqual(box.querySelector('.ag-now'), null);
+  assert.strictEqual(box.querySelector('.lmark').classList.contains('tool'), false);
+  paint({ lastTool: 'npm test' });
+  assert.strictEqual(box.querySelector('.ag-now').querySelector('.swp-t').kids[0], 'npm test');
+  assert.strictEqual(box.querySelector('.lmark').classList.contains('tool'), true);
+});
+
+test('the dots of Claude end each loop where another dot of the same mark began', () => {
+  const { box, paint } = boot();
+  paint({ state: 'working' });
+  for (const [name, count] of [['.ring', 3], ['.square', 4]]) {
+    const dots = box.querySelector(name).children, place = f => f.transform.replace(/-0\.00px/g, '0.00px');
+    assert.strictEqual(dots.length, count);
+    assert.deepStrictEqual(dots.map(d => place(d.frames.at(-1))).sort(), dots.map(d => place(d.frames[0])).sort());
+  }
+  paint({ agent: 'codex' });
+  assert.strictEqual(box.querySelector('.dots'), null);
 });
 
 test('a file still uploading when the turn starts lands in the box on screen', async () => {

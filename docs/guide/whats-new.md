@@ -1,5 +1,20 @@
 # What's new
 
+## 4.27.1
+
+- **Background work is part of the working row on the web.** While Claude works, the row says for example *Working for
+  12m · 1 agent* and there is no second row under the chat. A click on it opens the list with **Stop**.
+
+## 4.27.0
+
+- **Moving dots show what Claude is doing on the web.** Three dots circle while Claude thinks or writes, and turn into a
+  square of four while a command runs.
+
+## 4.26.1
+
+- **One row while Claude works on the web.** The extra "thinking…" row is gone: the logo and the time say it, and a
+  running command shows above them with its own time.
+
 ## 4.26.0
 
 - **Charts, progress bars and diagrams inside an answer**, on the web and in the phone app. Ask for one and Claude makes

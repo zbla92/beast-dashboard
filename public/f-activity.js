@@ -53,14 +53,17 @@ FEAT.activity = (() => {
     return [...agents, ...described, ...extra];
   }
 
+  function countText(items) {
+    const parts = Object.keys(NOUN).map(k => [items.filter(i => i.kind === k).length, NOUN[k]]).filter(p => p[0]).map(p => plural(p[0], p[1]));
+    return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0];
+  }
+
   function headline(cl, items) {
     const holding = items.some(i => i.holds);
     const verb = holding ? statusTitle(cl) : 'Running';
     if (items.length === 1) return { verb, text: items[0].description };
     if (holding) return { verb, text: '' };
-    const parts = Object.keys(NOUN).map(k => [items.filter(i => i.kind === k).length, NOUN[k]]).filter(p => p[0]).map(p => plural(p[0], p[1]));
-    const list = parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0];
-    return { verb: 'Running ' + list, text: '' };
+    return { verb: 'Running ' + countText(items), text: '' };
   }
 
   const earliest = items => items.reduce((m, i) => i.startedAt && (!m || i.startedAt < m) ? i.startedAt : m, 0);
@@ -117,11 +120,16 @@ FEAT.activity = (() => {
       ...items.map(it => popItem(name, it, turnDone)));
   }
 
-  function toggle(name, strip) {
+  function toggle(name, box) {
     const open = !OPEN.has(name);
     if (open) OPEN.add(name); else OPEN.delete(name);
-    strip.querySelector('.bg-pop').classList.toggle('open', open);
-    strip.querySelector('.bg-more').setAttribute('aria-expanded', String(open));
+    box.querySelector('.bg-pop').classList.toggle('open', open);
+    box.querySelector('.bg-more').setAttribute('aria-expanded', String(open));
+  }
+
+  function liveButton(name, cl, items, box) {
+    const text = inBackground(cl) ? 'Details' : countText(items);
+    return h('button', { class: 'bg-more bg-in', title: 'background work', 'aria-expanded': String(OPEN.has(name)), onclick: ev => { ev.stopPropagation(); toggle(name, box); } }, '· ' + text, glyph('up'));
   }
 
   function build(name, cl, items) {
@@ -160,12 +168,14 @@ FEAT.activity = (() => {
     const name = box.dataset.chat;
     const cl = name ? claudeOf(name) : null;
     const items = cl && cl.mode === 'chat' ? itemsOf(name, cl) : [];
-    const found = box.querySelector(':scope > .act-strip');
+    const found = box.querySelector(':scope > .act-strip'), working = box.querySelector('.turn.live .lwork'), shown = box.querySelector('.bg-in');
     if (name) forgetStops(name, items);
-    if (!items.length) { if (found) found.remove(); return; }
-    const sig = signature(name, cl, items);
-    if (found && found.dataset.sig === sig) return;
-    const strip = build(name, cl, items);
+    if (!items.length) { found?.remove(); shown?.remove(); return; }
+    const sig = signature(name, cl, items) + (working ? '|live' : '');
+    if (found && found.dataset.sig === sig && (!working || shown)) return;
+    shown?.remove();
+    working?.after(liveButton(name, cl, items, box));
+    const strip = working ? h('div', { class: 'act-strip in' }, popover(name, items, inBackground(cl))) : build(name, cl, items);
     strip.dataset.sig = sig;
     if (found) { found.replaceWith(strip); return; }
     const scroller = box.querySelector(':scope > .cscroll');

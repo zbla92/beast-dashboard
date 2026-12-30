@@ -217,6 +217,22 @@ test('popover: a failed stop shows its error on the row for a few seconds and th
   assert.strictEqual(ui.calls.length, 2);
 });
 
+test('while the working row is on screen the background work is a count in that row, and its list keeps Stop', () => {
+  const live = { snap: { state: 'working', tasks: [task('a1', 'agent'), task('b1', 'shell')], stopTask: true } };
+  const ui = bootUi(live), find = ui.box.querySelector;
+  let shown = null;
+  const working = { after: n => { shown = n; n.remove = () => { shown = null; }; } };
+  ui.box.querySelector = sel => sel === '.turn.live .lwork' ? working : sel === '.bg-in' ? shown : find(sel);
+  ui.paint();
+  assert.strictEqual(textOf(shown), '· 1 agent and 1 command');
+  assert.deepStrictEqual(findAll(ui.box.strip, n => n.attrs.class === 'bg-rl'), []);
+  assert.deepStrictEqual(ui.stops().map(b => b.attrs['aria-label']), ['Stop agent', 'Stop command']);
+  live.snap = { ...live.snap, tasks: [] };
+  ui.paint();
+  assert.strictEqual(shown, null);
+  assert.strictEqual(ui.box.strip, null);
+});
+
 test('the strip of a chat held by its background work says what the status says', () => {
   const ui = bootUi({ snap: { state: 'idle', tasks: [task('a1', 'agent'), task('a2', 'agent')] } });
   Object.assign(ui.ctx, { claudeOf: () => ({ mode: 'chat', state: 'needs-you', waitingOn: { agents: [{ id: 'a1' }, { id: 'a2' }], shells: [] } }), inBackground: () => true, statusTitle: () => '2 agents working' });

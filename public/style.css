@@ -660,7 +660,7 @@ body.term-open { overflow: hidden; }
 .cscroll .cbar { margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
 .coff { color: var(--amber); font-size: var(--fs-xs); }
 .conv { display: flex; flex-direction: column; gap: 20px; padding-bottom: 8px; }
-.conv.focus .turn:not(.steps) > :is(.trow, .tgroup, .ttodo, .ltools) { display: none; }
+.conv.focus .turn:not(.steps) > :is(.trow, .tgroup, .ttodo, .ltools:not(:has(> .ltool:not(.done, .dim)))), .conv.focus .turn:not(.steps) > .ltools > .ltool:is(.done, .dim) { display: none; }
 .conv.focus .turn.assistant:not(.cmenu):not(:has(> .ttext, > .tqa, > .tfail, > .bot-call, > .mono)) { display: none; }
 .conv.focus .turn:not(.steps) > .ttext.tmid, .conv.focus .turn.folds > .who > .tdur { display: none; }
 .conv:not(.focus) :is(.tsteps, .tfold) { display: none; }   /* .cmenu: Allow / Deny and Claude's questions stay */
@@ -676,8 +676,6 @@ body.term-open { overflow: hidden; }
 .turn.live { padding: 12px 14px; border-radius: var(--r-lg); background: var(--panel); }
 .turn.live .who { display: flex; align-items: center; gap: 6px; } .turn.live .who .sp { flex: 1; }
 .turn.live .ag-now { font-size: var(--fs-sm); }
-.turn.live .ag-now .ag-t { flex: none; font-size: var(--fs-xs); }
-.turn.live .ag-now .ag-t:empty { display: none; }
 .turn.live .stopb { color: var(--red); }
 .turn.live .stopb:hover { background: color-mix(in srgb, var(--red) 13%, transparent); }
 .turn.user.queued { opacity: .9; background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--signal) 40%, transparent); }
