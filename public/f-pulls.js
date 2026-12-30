@@ -7,15 +7,13 @@ FEAT.pulls = (() => {
   const describe = card => `${card.label} pull request: ${card.title}`;
   const attrs = key => {
     const pull = known.get(key)?.pull;
-    return `data-pull="${esc(key)}"` + (pull ? ` data-state="${pull.state}" aria-description="${esc(describe(SHARED_CHAT.pullCard(pull)))}"` : '');
+    return `data-pull="${esc(key)}"` + (pull ? ` aria-description="${esc(describe(SHARED_CHAT.pullCard(pull)))}"` : '');
   };
 
   function paint(key) {
     const { pull } = known.get(key), card = SHARED_CHAT.pullCard(pull);
     for (const link of document.querySelectorAll(`a.mlink[data-pull="${key}"]`)) {
-      if (!card) { delete link.dataset.state; link.removeAttribute('aria-description'); continue; }
-      link.dataset.state = pull.state;
-      link.setAttribute('aria-description', describe(card));
+      if (card) link.setAttribute('aria-description', describe(card)); else link.removeAttribute('aria-description');
     }
     if (shown?.dataset.pull === key) show(shown);
   }
@@ -61,19 +59,15 @@ FEAT.pulls = (() => {
 
   function hide() {
     clearTimeout(timer);
-    if (shown?.dataset.tip) { shown.title = shown.dataset.tip; delete shown.dataset.tip; }
     shown = null;
     document.querySelector('.pullc-pop')?.remove();
   }
 
   function show(link) {
-    const inside = card(link.dataset.pull);
     hide();
     if (!link.isConnected) return;
     shown = link;
-    if (!inside) return;
-    if (link.title) { link.dataset.tip = link.title; link.removeAttribute('title'); }
-    const pop = h('div', { class: 'pullc-pop', 'aria-hidden': 'true' }, inside), at = link.getClientRects()[0], pad = 8;
+    const pop = h('div', { class: 'pullc-pop', 'aria-hidden': 'true' }, card(link.dataset.pull) || h('div', { class: 'pullc-url' }, link.href)), at = link.getClientRects()[0], pad = 8;
     document.body.append(pop);
     const { offsetWidth: w, offsetHeight: tall } = pop, above = at.top - tall - 6;
     pop.style.left = Math.max(pad, Math.min(at.left, innerWidth - w - pad)) + 'px';

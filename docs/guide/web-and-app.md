@@ -45,7 +45,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Picture viewer: zoom, next and previous, caption, copy, save | yes | yes | |
 | Links and file paths: icon, short name, menu with the full address | yes | yes, and Share | the share sheet belongs to the phone |
 | Charts and other pages Claude makes with `bd-show` | yes | yes | |
-| Pull request links: colour of the state, card with title and author | yes, on hover and in the menu | yes, in the long-press menu | a phone has no hover |
+| Pull request links: card with state, title and author | yes, on hover and in the menu | yes, in the long-press menu | a phone has no hover |
 | Thinking | partly: says it is thinking | partly: says it is working | the transcript stores thinking without its text |
 | Fold texts written while working into *Worked for…*, once the answer is in | yes | yes | |
 | Older messages load on scroll, jump to the latest | yes | yes | |
