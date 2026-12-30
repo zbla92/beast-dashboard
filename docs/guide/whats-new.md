@@ -1,5 +1,10 @@
 # What's new
 
+## 4.27.0
+
+- **Moving dots show what Claude is doing on the web.** Three dots circle while Claude thinks or writes, and turn into a
+  square of four while a command runs.
+
 ## 4.26.1
 
 - **One row while Claude works on the web.** The extra "thinking…" row is gone: the logo and the time say it, and a
