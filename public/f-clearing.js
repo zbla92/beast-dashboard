@@ -9,10 +9,9 @@ FEAT.clearing = (() => {
       api('schedule-remove', { id: job.id }).catch(e => { button.disabled = false; toast(e.message, 'err'); });
     };
     return h('div', { class: 'clearing', role: 'status', 'data-clearing': job.id },
-      h('div', { class: 'clr-orb ' + agent[0], 'aria-hidden': 'true' }, h('span', { class: 'clr-arc' }), h('span', { class: 'lmark ' + agent[0] }, agent[0] === 'claude' ? FEAT.dots.mark() : ico(agent[0], 26))),
-      h('div', { class: 'clr-t' }, 'Clearing the chat'),
-      h('div', { class: 'clr-s' }, agent[1] + ' then goes on with'),
-      h('div', { class: 'clr-n' }, job.prompts.slice(1).join('\n\n')),
+      h('div', { class: 'clr-orb ' + agent[0], 'aria-hidden': 'true' }, h('span', { class: 'clr-arc' }), h('span', { class: 'lmark ' + agent[0] }, agent[0] === 'claude' ? FEAT.dots.mark() : ico(agent[0], 18))),
+      h('div', { class: 'clr-b' }, h('div', { class: 'clr-t' }, 'Clearing the chat'),
+        h('div', { class: 'clr-n', title: job.prompts.slice(1).join('\n\n') }, 'Then: ' + job.prompts.slice(1).join(' '))),
       job.key ? null : h('button', { class: 'btn sm ghost', title: "clear the chat, but don't send the rest", onclick: cancel }, "Don't continue"));
   }
 

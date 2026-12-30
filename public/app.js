@@ -1734,7 +1734,6 @@ function renderConversation(box, name, t, o) {
   if (liveEl && lv) { liveEl.insertBefore(h('div', { class: 'ltools' }), liveEl.children[1]); liveEl.insertBefore(h('div', { class: 'ttext ltext hidden' }), liveEl.children[2]); fillLive(liveEl, lv.turn); }
   if (lv && lv.error && !busy) items.push(h('div', { class: 'turn assistant' }, h('div', { class: 'who' }, gl('⚠ chat runner')), h('div', { class: 'mono dim' }, lv.error)));
   items.push(requestTail(box, name, o.refresh), ...feat('convTail', name, lv, t));
-  conv.classList.toggle('wiping', !!clearing);
   syncChildren(conv, items);
   [...conv.children].forEach((el, i, all) => el.classList.toggle('near', i >= all.length - 8));
   feat('conversation', name, conv, box, o, t);
