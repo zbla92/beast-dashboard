@@ -265,7 +265,8 @@ body:not(.term-open) .fp2-scrim, body:not(.term-open) .fp2-panel.sheet { display
 .fp2-sepl { height: 1px; margin: 6px 8px; background: var(--line); }
 .fp2-lk { display: flex; justify-content: space-between; width: 100%; padding: 8px; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); font: inherit; font-size: var(--fs-md); cursor: pointer; }
 .fp2-lk:hover { background: var(--fill); color: var(--text); }
-.fp2-lk span { color: var(--dim); }
+.fp2-lk span { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); }
+.fp2-list { padding: 4px 0; }
 
 .menu.fp2-actm { background: var(--glass-solid); }
 .fp2-actm { position: absolute; top: 44px; right: 12px; width: 250px; max-width: calc(100% - 24px); padding: 5px; border-radius: var(--r); }

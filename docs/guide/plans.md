@@ -533,13 +533,12 @@ box; what you write goes out with a line that tells Claude how to change the pla
 a large request whether to make a plan*, which switches the question a chat asks before it starts large work (only
 while Plans is on).
 
-In the dashboard a session with no plan shows `No plan · Make a plan…`, then
-`{topic} {done}/{total} · Continue?` when it is offered one, which asks Claude to run `plan use`. The
+In the dashboard the **Plan** button of a chat opens the plan panel. A chat with no plan sees the list there: the
+open plans of its group, **New plan**, and under **Archived** the finished ones, to read or restore. A chat with a plan
+reaches the same list by a click on the plan's name. The
 ⋯ menu of the session's own plan has `Leave this plan`, which asks Claude to run `plan use --clear`;
-it is how a chat kept by `/clear` gets rid of an old plan. Both need a live session. On a phone there
-is no strip at the top of a session: the same things are in the session Options menu, as
-`Plan · {topic} {done}/{total}` with a plan, else `Make a plan…`, `Continue {topic}…` when offered and
-`Archived plans…`.
+it is how a chat kept by `/clear` gets rid of an old plan. It needs a live session. On a phone the
+panel opens from the session Options menu: `Plan · {topic} {done}/{total}` with a plan, else `Plans`.
 
 **Live updates**: the server watches the store (`fs.watch`, recursive) and broadcasts on the
 existing `/api/events` stream, debounced ~300 ms per plan:

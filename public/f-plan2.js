@@ -9,10 +9,10 @@
     } catch { return {}; }
   };
   const OPEN = readOpen();
-  const EXP = { phases: {}, menu: false, act: false };
+  const EXP = { phases: {}, menu: false, act: false, arch: false };
   const APV = { name: null, plan: null, restored: null };
   const TICKING = new Set();
-  const PV = { phone: false, ctx: null, rerender: null, seen: null };
+  const PV = { phone: false, ctx: null, rerender: null, seen: null, listed: null };
   const VIEW = {};
   const PH = { name: null };
   const ST = { sums: [], requests: [], busy: false, again: false, sig: '', skey: null, was: false, timer: 0, auto: '{}' };
@@ -25,7 +25,7 @@
   const SH = { close: null };
   const DEEP = { id: new URLSearchParams(location.search).get('plan') };
   const QS = { id: null, pick: null, sig: '', render: null, close: null };
-  const ARCH = { list: null, err: '', seq: 0, render: null };
+  const ARCH = { list: null, err: '', seq: 0 };
   const LS = { render: null, sig: '' };
   const TEXT_MAX = 2000;
   const RING_R = 11;
@@ -46,7 +46,6 @@
   const enabled = () => !!(S.settings && S.settings.plans);
   const isPhone = () => matchMedia('(max-width: 900px)').matches;
   const planFor = (sums, name) => sums.find(p => !p.archived && p.sessions.includes(name)) || null;
-  const offerFor = (sums, name) => sums.find(p => !p.archived && p.offered.includes(name)) || null;
   const clock = iso => iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
   const dayMonth = ts => new Date(ts).toLocaleDateString([], { day: 'numeric', month: 'short' });
   const finishedWhen = (iso, now = new Date()) => new Date(iso).toDateString() === now.toDateString() ? clock(iso) : `${dayMonth(iso)}, ${clock(iso)}`;
@@ -100,7 +99,7 @@
     if (!enabled()) return;
     if (ev.removed) { delete DET[ev.id]; STALE.delete(ev.id); } else STALE.add(ev.id);
     clearTimeout(ST.timer);
-    ST.timer = setTimeout(() => { load(); if (EXP.menu || ARCH.render || APV.plan) loadArchived(); }, 150);
+    ST.timer = setTimeout(() => { load(); if (EXP.menu || PV.listed || APV.plan) loadArchived(); }, 150);
   }
 
   async function loadArchived() {
@@ -116,8 +115,7 @@
       if (seq !== ARCH.seq) return;
       ARCH.err = e.message;
     }
-    if (ARCH.render) ARCH.render();
-    if (EXP.menu && PV.rerender && document.getElementById('fp2-panel')) PV.rerender();
+    if ((EXP.menu || PV.listed) && PV.rerender && document.getElementById('fp2-panel')) PV.rerender();
   }
 
   async function ensureDetail(p) {
@@ -980,18 +978,6 @@
     return first ? planGroup(first, projects) : groupKey(projectOf(projects, sessionProject(name)));
   }
 
-  function openArchived(name) {
-    const body = h('div', { class: 'fp2-sh-arch' });
-    const render = () => {
-      const rows = archivedOf(ARCH.list || [], S.projects || [], archiveKey(name));
-      body.replaceChildren(...(rows.length ? rows.map(p => archivedRow(name, p)) : [h('div', { class: 'dim fp2-anone' }, archivedNote('No archived plans.'))]));
-    };
-    render();
-    sheet({ title: 'Archived', body, onClose: () => { ARCH.render = null; } });
-    ARCH.render = render;
-    loadArchived();
-  }
-
   function clearPreview() {
     APV.name = null;
     APV.plan = null;
@@ -1017,9 +1003,15 @@
 
   function backToArchived() {
     const name = TERM.active;
+    const own = planFor(ST.sums, name);
     clearPreview();
+    EXP.menu = !!own;
+    EXP.arch = true;
+    delete VIEW[name];
+    if (isPhone()) PH.name = name;
+    else { OPEN[name] = true; persistOpen(); }
     panelChanged();
-    openArchived(name);
+    loadArchived();
   }
 
   const pickPlan = id => { VIEW[TERM.active] = id; EXP.menu = false; sync(true); };
@@ -1042,7 +1034,7 @@
     const nav = detailNav(p);
     const others = c.list.length - 1;
     const req = ST.requests.find(r => r.id === p.id);
-    const toggleList = () => { EXP.menu = !EXP.menu; EXP.act = false; if (EXP.menu) loadArchived(); rerender(); };
+    const toggleList = () => { EXP.menu = !EXP.menu; EXP.act = false; EXP.arch = false; if (EXP.menu) loadArchived(); rerender(); };
     const d = DET[p.id];
     const made = d && d.phases && bucketEvents(d.timeline, d.phases).created;
     return [
@@ -1058,8 +1050,16 @@
         allDone(p) ? h('span', { class: 'fp2-pstate' }, req ? 'Finished ' + finishedWhen(req.since) : 'All done')
           : p.phase ? h('button', { class: 'fp2-phase', title: `Phase ${p.phase.n} · ${p.phase.name}`, onclick: () => nav.phase(p.phase.n) }, `Phase ${p.phase.n} of ${p.phase.of}`) : null),
       c.own && c.own.id !== p.id ? h('button', { class: 'fp2-link back', onclick: () => pickPlan(c.own.id) }, gl('← this session’s plan')) : null,
+      c.own ? null : h('button', { class: 'fp2-link back', onclick: () => pickPlan(null) }, gl('← all plans')),
     ];
   }
+
+  const listHead = () => {
+    const can = isLive(TERM.active);
+    return [h('div', { class: 'fp2-row' }, h('span', { class: 'fp2-ptopic' }, 'Plans'), h('span', { class: 'fp2-sp' }),
+      h('button', { class: 'btn sm', disabled: !can, title: can ? 'Ask Claude to make a plan in this chat' : NOT_LIVE, onclick: () => openMake(TERM.active) }, ico('plus', 13), 'New plan'),
+      closeButton())];
+  };
 
   const previewHead = p => [
     h('div', { class: 'fp2-row' }, h('button', { class: 'fp2-pname', onclick: backToArchived }, '‹ Archived'), h('span', { class: 'fp2-sp' }), closeButton()),
@@ -1072,24 +1072,28 @@
     return `${p.done}/${p.total}${state ? ' · ' + state : ''}`;
   };
 
-  function planDrop(c) {
+  function planList(c) {
     const row = p => {
       const done = allDone(p);
-      return h('div', { class: 'fp2-it' + (p.id === c.shown.id ? ' sel' : '') },
+      return h('div', { class: 'fp2-it' + (c.shown && p.id === c.shown.id ? ' sel' : '') },
         h('button', { class: 'fp2-it-b', title: planLabel(p), onclick: () => pickPlan(p.id) },
           h('span', { class: 'fp2-it-l' + (done ? ' mini' : '') }, h('span', { class: 'fp2-cn' }, c.names[c.list.indexOf(p)]), p.waiting.length ? h('i', { class: 'fp2-wd' }) : null, done ? h('span', { class: 'fp2-tag g' }, 'all done') : h('small', null, rowStatus(p))),
           h('span', { class: 'fp2-bar thin' + (done ? ' full' : '') }, h('i', { style: `width:${p.pct}%` }))),
         done ? h('button', { class: 'fp2-mini', onclick: () => confirmComplete(p) }, 'Complete') : null);
     };
     const others = c.list.filter(p => !(c.own && p.id === c.own.id));
-    const archived = ARCH.list ? archivedOf(ARCH.list, S.projects || [], archiveKey(TERM.active)).length : '';
+    const archived = archivedOf(ARCH.list || [], S.projects || [], archiveKey(TERM.active));
+    const unfolded = EXP.arch || !c.list.length;
     const loose = looseNodes(c.list);
-    return h('div', { class: 'fp2-drop' },
-      loose.length ? [h('div', { class: 'fp2-gh' }, 'Loose ends'), loose, h('div', { class: 'fp2-sepl' })] : null,
+    return [
       c.own ? [h('div', { class: 'fp2-gh' }, 'This chat'), row(c.own)] : null,
-      others.length ? [h('div', { class: 'fp2-gh' }, 'Other plans'), others.map(row)] : null,
-      h('div', { class: 'fp2-sepl' }),
-      h('button', { class: 'fp2-lk', onclick: () => { EXP.menu = false; sync(true); openArchived(TERM.active); } }, 'Archived', h('span', null, `${archived} ›`)));
+      others.length ? [h('div', { class: 'fp2-gh' }, c.own ? 'Other plans' : 'Open plans'), others.map(row)] : null,
+      c.list.length ? [h('div', { class: 'fp2-sepl' }),
+        h('button', { class: 'fp2-lk', 'aria-expanded': String(unfolded), onclick: () => { EXP.arch = !EXP.arch; PV.rerender(); } }, 'Archived', h('span', null, ARCH.list ? String(archived.length) : '', ico(unfolded ? 'chevronUp' : 'chevronDown', 12)))]
+        : h('div', { class: 'fp2-gh' }, 'Archived'),
+      unfolded ? archived.length ? archived.map(p => archivedRow(TERM.active, p)) : h('div', { class: 'dim fp2-anone' }, archivedNote('No archived plans.')) : null,
+      loose.length ? [h('div', { class: 'fp2-sepl' }), h('div', { class: 'fp2-gh' }, 'Loose ends'), loose] : null,
+    ].flat(3).filter(Boolean);
   }
 
   function planFoot(p) {
@@ -1110,11 +1114,20 @@
       const scroll = body.scrollTop;
       const c = PV.ctx;
       const p = c.preview || c.shown;
+      if (!p) {
+        PV.shownId = null;
+        top.replaceChildren(...listHead());
+        drop.replaceChildren();
+        body.replaceChildren(h('div', { class: 'fp2-list' }, planList(c)));
+        foot.replaceChildren();
+        for (const el of [body, foot]) el.classList.remove('covered');
+        return;
+      }
       const same = PV.shownId === p.id;
       const covered = !c.preview && (EXP.menu || EXP.act);
       PV.shownId = p.id;
       top.replaceChildren(...(c.preview ? previewHead(p) : planHead(c, rerender)).filter(Boolean));
-      drop.replaceChildren(...(!c.preview && EXP.menu ? [planDrop(c)] : []));
+      drop.replaceChildren(...(!c.preview && EXP.menu ? [h('div', { class: 'fp2-drop' }, planList(c))] : []));
       body.replaceChildren(...panelBody(p, rerender, !!c.preview));
       foot.replaceChildren(...(c.preview ? [h('button', { class: 'btn fp2-wide', disabled: !!APV.restored, onclick: () => restorePlan(p) }, gl('↶ Restore this plan'))] : planFoot(p)));
       body.classList.toggle('covered', covered);
@@ -1148,10 +1161,10 @@
     ST.sig = '';
   }
 
-  const panelOpen = (name, own, list, phone) => {
+  const panelOpen = (name, own, phone) => {
     if (APV.plan) return true;
     if (!phone && filesOn()) return false;
-    return list.length ? isOpen(name, !!own) : false;
+    return isOpen(name, !!own);
   };
 
   function termBar(name) {
@@ -1159,13 +1172,12 @@
     const own = planFor(ST.sums, name);
     if (!own && !claudeOf(name)) return null;
     const list = orgPlans(ST.sums, S.projects || [], own, sessionProject(name));
-    if (!own && !list.length) return null;
-    const open = panelOpen(name, own, list, false);
+    const open = panelOpen(name, own, false);
     const n = own ? own.waiting.length : 0;
-    const title = own ? `Plan — ${planLabel(own)} · ${own.done}/${own.total}${n ? ` · ${n} waiting on you` : ''}` : `Plans in ${orgLabel(S.projects || [], sessionProject(name))} — ${list.length}`;
+    const title = own ? `Plan — ${planLabel(own)} · ${own.done}/${own.total}${n ? ` · ${n} waiting on you` : ''}` : 'Plans: the open ones of this group and the archive';
     return h('button', { class: 'btn sm ghost fp2-btn' + (open ? ' on' : ''), title, 'aria-pressed': open ? 'true' : 'false', onclick: toggle },
       own ? ring(own, 18) : ico('checkSquare', 14), h('span', { class: 'desk' }, 'Plan'),
-      h('span', { class: 'fp2-cnt' }, own ? `${own.done}/${own.total}` : String(list.length)));
+      own || list.length ? h('span', { class: 'fp2-cnt' }, own ? `${own.done}/${own.total}` : String(list.length)) : null);
   }
 
   function sync(force) {
@@ -1190,22 +1202,21 @@
       }
       clearPreview();
     }
-    const shown = list.find(x => x.id === VIEW[name]) || own || list[0] || null;
+    const shown = list.find(x => x.id === VIEW[name]) || own || null;
     const names = planNames(list, projects);
     const phone = isPhone();
-    if (phone && !list.length) PH.name = null;
     const preview = APV.plan;
     const filesWin = !phone && !preview && filesOn();
     if (filesWin && isOpen(name, !!own)) { OPEN[name] = false; persistOpen(); }
-    const open = panelOpen(name, own, list, phone);
+    const open = panelOpen(name, own, phone);
     const current = preview || shown;
     const dm = current && DET[current.id] ? DET[current.id].mtime : 0;
-    const sig = JSON.stringify([name, own, list, names, shown && shown.id, preview && preview.id, APV.restored, dm, current && STALE.has(current.id), open, phone, EXP, current && isLive(targetOf(current)), current && autoInfo(name, current), !!clearJob(name)]);
+    const sig = JSON.stringify([name, own, list, names, shown && shown.id, preview && preview.id, APV.restored, dm, current && STALE.has(current.id), open, phone, EXP, current ? isLive(targetOf(current)) : isLive(name), current && autoInfo(name, current), !!clearJob(name)]);
     if (sig === ST.sig && !force) return;
     ST.sig = sig;
     if (main.classList.contains('fp2-open') !== (open && !phone)) FEAT.pane.glide(() => main.classList.toggle('fp2-open'));
     const old = document.getElementById('fp2-panel');
-    if (!open) { remove('fp2-scrim'); slideOut(old); return; }
+    if (!open) { PV.listed = null; remove('fp2-scrim'); slideOut(old); return; }
     PV.ctx = { own, list, names, shown, preview };
     if (old && PV.phone === phone) { old.classList.remove('leaving'); PV.rerender(); }
     else {
@@ -1215,7 +1226,7 @@
       if (phone) document.body.append(h('div', { id: 'fp2-scrim', class: 'fp2-scrim', onclick: toggle }), el); else main.append(el);
       PV.phone = phone;
     }
-    ensureDetail(current);
+    if (current) { PV.listed = null; ensureDetail(current); } else if (PV.listed !== name) { PV.listed = name; loadArchived(); }
   }
 
   function toggle() {
@@ -1225,10 +1236,10 @@
     const own = planFor(ST.sums, name);
     const wasPreview = !!APV.plan;
     clearPreview();
-    if (wasPreview && !(orgPlans(ST.sums, S.projects || [], own, sessionProject(name)).length && isOpen(name, !!own))) { panelChanged(); return; }
+    if (wasPreview && !isOpen(name, !!own)) { panelChanged(); return; }
     if (isPhone()) PH.name = PH.name === name ? null : name;
     else {
-      OPEN[name] = !panelOpen(name, own, orgPlans(ST.sums, S.projects || [], own, sessionProject(name)), false);
+      OPEN[name] = !panelOpen(name, own, false);
       persistOpen();
       if (OPEN[name]) feat('rightOpen', 'plan');
     }
@@ -1266,7 +1277,7 @@
     const sums = ST.sums.map(p => [p.id, p.pct, p.done, p.total, p.waiting.length, p.sessions.join(',')].join(':')).join('|');
     const name = TERM.active;
     const own = name ? planFor(ST.sums, name) : null;
-    return [sums, name && !isPhone() && panelOpen(name, own, name ? orgPlans(ST.sums, S.projects || [], own, sessionProject(name)) : [], false)].join('#');
+    return [sums, name && !isPhone() && panelOpen(name, own, false)].join('#');
   }
 
   function termItem(name) {
@@ -1287,17 +1298,11 @@
       const n = own.waiting.length;
       return { label: `Plan · ${own.topic} ${own.done}/${own.total}`, sub: n ? `${n} open question${n > 1 ? 's' : ''}` : '', icon: ico('checkSquare', 15), onclick: () => { if (PH.name !== name) toggle(); } };
     }
-    const offer = offerFor(ST.sums, name);
     const can = isLive(name);
-    const hint = can ? '' : NOT_LIVE;
-    const projects = S.projects || [];
-    const projectId = sessionProject(name);
-    const others = orgPlans(ST.sums, projects, null, projectId);
+    const count = orgPlans(ST.sums, S.projects || [], null, sessionProject(name)).length;
     return [
-      { label: 'Make a plan…', sub: hint, icon: ico('plus', 15), disabled: !can, onclick: () => openMake(name) },
-      others.length ? { label: `${others.length} in ${orgLabel(projects, projectId)}…`, icon: ico('checkSquare', 15), onclick: () => { if (!panelOpen(name, null, others, isPhone())) toggle(); } } : null,
-      offer ? { label: `Continue ${offer.topic}`, sub: hint, icon: ico('play', 15), disabled: !can, onclick: () => sendOnce(name, continueMsg(offer.topic)) } : null,
-      { label: 'Archived plans…', icon: ico('archive', 15), onclick: () => openArchived(name) },
+      { label: 'Make a plan…', sub: can ? '' : NOT_LIVE, icon: ico('plus', 15), disabled: !can, onclick: () => openMake(name) },
+      isPhone() ? { label: 'Plans', sub: count ? `${count} open` : '', icon: ico('checkSquare', 15), onclick: () => { if (PH.name !== name) toggle(); } } : null,
     ].filter(Boolean);
   }
 
