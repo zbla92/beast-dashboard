@@ -1,5 +1,9 @@
 # What's new
 
+## 4.31.2
+
+- **App update 26123008.** The charts and bars in Mission Control of the phone app are purple for a while.
+
 ## 4.31.1
 
 - **App update 26123007.** A small version of the phone app with nothing else new, to try **Restart now** in
