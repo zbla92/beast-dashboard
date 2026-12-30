@@ -20,6 +20,10 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Queued messages: change the order | yes | no | not built yet |
 | Unconfirmed message: send again or discard | yes | yes | |
 | Stop Claude | yes | yes | |
+| While Claude works: dots that turn into a square for a tool step | yes | yes | |
+| Background tasks: how many in the working row, open for progress and time | yes | yes | |
+| Stop one background task | yes | yes | |
+| Open a subagent from the task list | yes | no | not built yet |
 | Bring back an earlier message with the up arrow | yes | no | not built yet |
 | Quote selected text into the message | yes | no | not built yet |
 | Run a shell command with `!` | yes | partly: shows the runs, has no shell mode | not built yet |
