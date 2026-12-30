@@ -423,6 +423,16 @@ async function walkThrough() {
   await open('GET hl-live/:session', { session: codex }).then(s => s.next('snapshot'));
   await call('GET state');
 
+  const { name: runner } = await call('POST chat-new', { body: { cwd: shop, text: 'longtool' } });
+  await until('the chat that works on the plan', () => chat(runner)?.state === 'working');
+  writeClaim(path.join(tmp, 'plans'), runner, 'shop', 'shop');
+  await call('POST plan-auto', { body: { session: runner, topic: 'shop', on: true } });
+  await until('the run in the state', () => state.claude.planAuto[runner]);
+  await call('GET state');
+  assert.strictEqual((await call('POST plan-auto', { body: { session: runner, topic: 'shop', on: false } })).told, true);
+  await until('the run that stops', () => state.claude.planAuto[runner]?.stopping);
+  await call('GET state');
+
   const signIn = account => state.claude.auth[account];
   await say('signed out'); await end();
   await until('the chat that waits for a sign-in', () => signIn('personal').retry.includes(main));

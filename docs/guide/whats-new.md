@@ -1,5 +1,11 @@
 # What's new
 
+## 4.33.0
+
+- **App update 26123014.** The plan screen in the phone app runs a plan **to the end**, clears the chat and continues, and
+  tells Claude what to change in the plan. While a plan runs by itself, its chat says so over the message box and has
+  **Turn off**. You can keep typing the next message while a file of the last one still uploads.
+
 ## 4.32.2
 
 - **New chat here opens the chat at once.** No New chat screen in between: you land in an empty chat with the same folder,

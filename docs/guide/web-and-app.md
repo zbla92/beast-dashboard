@@ -76,7 +76,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Plans: see progress, answer open questions | yes | yes | |
 | Plans: make a new one from a chat | yes | yes | |
 | Plans: archive a plan, with an undo | yes | yes, by a swipe in Mission Control | |
-| Plans: run to the end, clear and continue, update a plan | yes | no | not built yet |
+| Plans: run to the end, clear and continue, update a plan | yes | yes | |
 | Plans: read and restore archived ones | yes | no | not built yet |
 | Plans: all open plans in one view, drop, keep or continue an abandoned one, undo a Complete | yes | no | not built yet |
 

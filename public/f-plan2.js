@@ -137,11 +137,11 @@
     return n ? `${base} Note: ${n}` : base;
   };
 
-  const updateMsg = (topic, note) => withNote(`Update the plan ${topic} with the plan CLI: plan show --plan ${topic}, edit plan.md at the path from plan path --plan ${topic}, status changes only through plan start|done|fail|ask|answer|next|note. New work becomes new steps; if the plan was finished, run plan reopen --plan ${topic} after adding them. Do not change frozen contracts without asking me. Then tell me in a few lines what changed, and start on the new steps only if I said so.`, note);
+  const updateMsg = (topic, note) => withNote(SHARED_CHAT.planUpdate(topic), note);
 
   const makeMsg = note => withNote(SHARED_CHAT.MAKE_PLAN, note);
 
-  const continueMsg = topic => `Continue the plan ${topic}: run plan use ${topic}, then plan show, and carry on with it.`;
+  const continueMsg = SHARED_CHAT.planContinue;
 
   const leaveMsg = topic => `This chat no longer works on the plan ${topic}: run plan use --clear. The plan itself stays as it is. Do not work on it unless I ask.`;
 
@@ -184,7 +184,7 @@
     try { return await sendToSession({ sessions: [name] }, text); } finally { SENDING.delete(key); }
   }
 
-  const clearJob = name => ((S.claude && S.claude.schedule) || []).find(j => j.session === name && j.prompts[0] === '/clear' && j.state !== 'done' && j.state !== 'failed');
+  const jobsNow = () => (S.claude && S.claude.schedule) || [];
 
   async function clearAndContinue(name, p) {
     const key = name + '|/clear';
@@ -208,35 +208,21 @@
     } catch (e) { toast(e.message, 'err'); }
   }
 
-  const AUTO_TRIES = 5;
   const autoOf = name => ((S.claude && S.claude.planAuto) || {})[name] || null;
-  const autoStuck = (name, lv, auto) => auto.tries >= AUTO_TRIES && !(lv && lv.turn) && restingState(claudeOf(name) || {}) && !clearJob(name);
-
-  const stopsAfter = p => `Stops after ${p && p.now ? p.now.id : 'this step'}`;
-  const runsHere = (name, p) => p.sessions.includes(name) && !allDone(p) && !!stepsOpen(p) && isLive(name) && claudeOf(name).mode === 'chat';
+  const runsHere = (name, p) => SHARED_CHAT.planRunsIn(p, name, claudeOf(name));
+  const runOf = (name, plan, busy) => SHARED_CHAT.planRun({ plan, name, claude: claudeOf(name), auto: autoOf(name), jobs: jobsNow(), busy });
 
   function convTail(name, lv) {
     const auto = enabled() ? autoOf(name) : null;
     if (!auto) return [];
     const p = planFor(ST.sums, name);
-    const stuck = !auto.stopping && autoStuck(name, lv, auto);
-    const text = auto.stopping ? stopsAfter(p) : stuck ? `Stuck after ${AUTO_TRIES} tries` : 'Running to the end';
-    return [h('div', { class: 'fp2-auto' }, ico('play', 12), h('span', { class: 'fp2-auto-t' }, text + ' · ', h('b', null, auto.topic)),
-      stuck && p ? h('button', { class: 'btn sm', onclick: () => runToEnd(name, p) }, 'Try again') : null,
-      auto.stopping ? null : h('button', { class: 'btn sm', onclick: () => stopAuto(name) }, 'Turn off'))];
+    const run = runOf(name, p, !!(lv && lv.turn));
+    return [h('div', { class: 'fp2-auto' }, ico('play', 12), h('span', { class: 'fp2-auto-t' }, run.line + ' · ', h('b', null, auto.topic)),
+      run.stuck && p ? h('button', { class: 'btn sm', onclick: () => runToEnd(name, p) }, 'Try again') : null,
+      run.stopping ? null : h('button', { class: 'btn sm', onclick: () => stopAuto(name) }, 'Turn off'))];
   }
 
-  function autoInfo(name, p) {
-    if (!runsHere(name, p)) return null;
-    const auto = autoOf(name);
-    const left = p.total - p.done;
-    const steps = `${left} step${left > 1 ? 's' : ''} left`;
-    if (!auto) return { on: false, text: 'Clears and continues by itself, no questions' };
-    if (auto.stopping) return { on: false, text: stopsAfter(p) };
-    if (autoStuck(name, null, auto)) return { on: true, stuck: true, text: `Stuck after ${AUTO_TRIES} tries` };
-    if (clearJob(name)?.state === 'waiting' && !restingState(claudeOf(name))) return { on: true, text: 'Starts when Claude is free · ' + steps };
-    return { on: true, text: p.now ? `Working on ${p.now.id} · ${steps}` : steps };
-  }
+  const autoInfo = (name, p) => runsHere(name, p) ? runOf(name, p, false) : null;
 
   function autoSwitch(name, p, info) {
     const flip = async ev => {
@@ -715,7 +701,7 @@
     const item = (label, small, on, dis) => h('div', { class: 'mi' + (dis ? ' dis' : ''), role: 'menuitem', onclick: () => { EXP.act = null; rerender(); on(); } }, h('span', { class: 'fp2-mi-t' }, label, small ? h('small', null, small) : null));
     const on = EXP.act === at;
     const btn = h('button', { class: 'fp2-x fp2-act-b' + (on ? ' on' : ''), 'aria-label': 'plan actions', 'aria-expanded': String(on), onclick: () => { EXP.act = on ? null : at; rerender(); } }, ico('dots', 16));
-    const canClear = runsHere(TERM.active, p) && !autoOf(TERM.active) && !clearJob(TERM.active);
+    const canClear = runsHere(TERM.active, p) && !autoOf(TERM.active) && !SHARED_CHAT.planClearing(jobsNow(), TERM.active);
     const menu = on ? h('div', { class: 'menu fp2-actm', role: 'menu' },
       canClear ? item('Clear and continue', 'A clean chat goes on with this plan', () => clearAndContinue(TERM.active, p)) : null,
       item('Edit plan…', canEdit ? 'Tell Claude what to change' : NOT_LIVE, () => openUpdate(p), !canEdit),
@@ -1365,7 +1351,7 @@
     const done = DONE.get(name) || null;
     const current = done ? done.p : own;
     const dm = current && DET[current.id] ? DET[current.id].mtime : 0;
-    const sig = JSON.stringify([name, own, done && [done.p.id, done.restored], ST.requests, needsOf(inOrg(livePlans())).length, dm, current && STALE.has(current.id), open, phone, EXP, current ? isLive(targetOf(current)) : isLive(name), current && autoInfo(name, current), !!clearJob(name)]);
+    const sig = JSON.stringify([name, own, done && [done.p.id, done.restored], ST.requests, needsOf(inOrg(livePlans())).length, dm, current && STALE.has(current.id), open, phone, EXP, current ? isLive(targetOf(current)) : isLive(name), current && autoInfo(name, current), !!SHARED_CHAT.planClearing(jobsNow(), name)]);
     if (sig === ST.sig && !force) return;
     ST.sig = sig;
     if (main.classList.contains('fp2-open') !== (open && !phone)) FEAT.pane.glide(() => main.classList.toggle('fp2-open'));

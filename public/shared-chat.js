@@ -350,7 +350,30 @@ const SHARED_CHAT = (() => {
 
   const MAKE_PLAN = 'Make a plan for this session with the plan CLI (plan new <topic> --title "<title>", then phases and task cards as in plan help, contracts first). Show me the plan and wait for my go before starting work.';
 
-  const PACE_HOUR = 3600e3, PACE_DAY = 24 * PACE_HOUR;
+  const planContinue = topic => `Continue the plan ${topic}: run plan use ${topic}, then plan show, and carry on with it.`;
+  const planUpdate = topic => `Update the plan ${topic} with the plan CLI: plan show --plan ${topic}, edit plan.md at the path from plan path --plan ${topic}, status changes only through plan start|done|fail|ask|answer|next|note. New work becomes new steps; if the plan was finished, run plan reopen --plan ${topic} after adding them. Do not change frozen contracts without asking me. Then tell me in a few lines what changed, and start on the new steps only if I said so.`;
+
+  const PLAN_TRIES = 5;
+  const planResting = claude => !!claude && (['idle', 'needs-you'].includes(claude.state) || (claude.state === 'error' && claude.unseen === false));
+  const planClearing = (jobs, name) => (jobs || []).find(j => j.session === name && j.prompts[0] === '/clear' && j.state !== 'done' && j.state !== 'failed') || null;
+  const planRunsIn = (plan, name, claude) => plan.sessions.includes(name) && !plan.complete && !plan.finished && plan.total > plan.done && !!claude && claude.state !== 'ended' && claude.mode === 'chat';
+  function planRun({ plan, name, claude, auto, jobs, busy }) {
+    if (!auto) return { on: false, stuck: false, stopping: false, line: '', text: 'Clears and continues by itself, no questions' };
+    if (auto.stopping) {
+      const after = `Stops after ${plan && plan.now ? plan.now.id : 'this step'}`;
+      return { on: false, stuck: false, stopping: true, line: after, text: after };
+    }
+    const job = planClearing(jobs, name), resting = planResting(claude);
+    if (auto.tries >= PLAN_TRIES && !busy && resting && !job) {
+      const tries = `Stuck after ${PLAN_TRIES} tries`;
+      return { on: true, stuck: true, stopping: false, line: tries, text: tries };
+    }
+    const left = plan ? plan.total - plan.done : 0, steps = `${left} step${left > 1 ? 's' : ''} left`;
+    const text = job && job.state === 'waiting' && !resting ? 'Starts when Claude is free · ' + steps : plan && plan.now ? `Working on ${plan.now.id} · ${steps}` : steps;
+    return { on: true, stuck: false, stopping: false, line: 'Running to the end', text };
+  }
+
+  const PACE_HOUR = 3600e3,PACE_DAY = 24 * PACE_HOUR;
   const PACE_LEN = { session: 5 * PACE_HOUR, week: 7 * PACE_DAY };
   const PACE_MIN_SHARE = 0.05;   // under 5% of the window gone (8 h of a week) the pace is mostly noise: no outlook yet
   // w: { pct, resetsAt, reset }, len: window length (ms), asOf: when the % was read, now: the clock
@@ -387,6 +410,6 @@ const SHARED_CHAT = (() => {
     return { columns, gap: PICTURE_GAP, width, height: Math.round(width * 3 / 4), wideFirst: columns === 2 && shown % 2 === 1, shown, more: count - shown };
   }
 
-  return { MAKE_PLAN, PACE_LEN, pace, toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard };
+  return { MAKE_PLAN, planContinue, planUpdate, planClearing, planRunsIn, planRun, PACE_LEN, pace, toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;

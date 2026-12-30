@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { toolLook, modelName, applyOps, visibleText, commandOf, taskText, eventText, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, pictureText, pictureTile, pictureGrid, signInUrl, codeProblem, signInCard } = require('../public/shared-chat');
+const { toolLook, modelName, applyOps, visibleText, commandOf, taskText, eventText, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, pictureText, pictureTile, pictureGrid, signInUrl, codeProblem, signInCard, planContinue, planUpdate, planClearing, planRunsIn, planRun } = require('../public/shared-chat');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const between = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to));
@@ -353,6 +353,35 @@ test('more pictures make a grid that fits the message', () => {
   assert.deepStrictEqual(grid(3, 320), [2, 157, 118, true, 3, 0]);
   assert.deepStrictEqual(grid(4, 700), [2, 237, 178, false, 4, 0]);
   assert.deepStrictEqual(grid(12, 700), [3, 156, 117, false, 9, 3]);
+});
+
+const PLAN = { sessions: ['c'], complete: false, finished: false, total: 5, done: 2, now: { id: 'T3' } };
+const run = (over = {}) => planRun({ plan: PLAN, name: 'c', claude: { mode: 'chat', state: 'idle' }, auto: { topic: 'shop', tries: 0 }, jobs: [], ...over });
+
+test('a run of a plan says what it is doing', () => {
+  const clear = { session: 'c', prompts: ['/clear', 'x'], state: 'waiting' }, working = { mode: 'chat', state: 'working' };
+  const said = over => { const r = run(over); return [r.on, r.stuck, r.stopping, r.line, r.text]; };
+  assert.deepStrictEqual(said({ auto: null }), [false, false, false, '', 'Clears and continues by itself, no questions']);
+  assert.deepStrictEqual(said(), [true, false, false, 'Running to the end', 'Working on T3 · 3 steps left']);
+  assert.deepStrictEqual(said({ plan: { ...PLAN, now: null, done: 4 } }), [true, false, false, 'Running to the end', '1 step left']);
+  assert.deepStrictEqual(said({ jobs: [clear], claude: working }), [true, false, false, 'Running to the end', 'Starts when Claude is free · 3 steps left']);
+  assert.deepStrictEqual(said({ auto: { tries: 5 } }), [true, true, false, 'Stuck after 5 tries', 'Stuck after 5 tries']);
+  for (const busy of [{ busy: true }, { claude: working }, { jobs: [clear] }]) assert.strictEqual(run({ auto: { tries: 5 }, ...busy }).stuck, false);
+  assert.deepStrictEqual(said({ auto: { tries: 5, stopping: true } }), [false, false, true, 'Stops after T3', 'Stops after T3']);
+  assert.strictEqual(run({ auto: { tries: 0, stopping: true }, plan: null }).line, 'Stops after this step');
+  assert.strictEqual(run({ plan: null }).line, 'Running to the end');
+});
+
+test('a plan runs only in a live chat that works on it and has steps left', () => {
+  const chat = { mode: 'chat', state: 'idle' };
+  assert.strictEqual(planRunsIn(PLAN, 'c', chat), true);
+  for (const [plan, name, claude] of [[PLAN, 'other', chat], [{ ...PLAN, finished: true }, 'c', chat], [{ ...PLAN, done: 5 }, 'c', chat], [PLAN, 'c', null], [PLAN, 'c', { mode: 'chat', state: 'ended' }], [PLAN, 'c', { mode: 'term', state: 'idle' }]]) assert.strictEqual(planRunsIn(plan, name, claude), false);
+  assert.strictEqual(planClearing([{ session: 'c', prompts: ['/clear'], state: 'done' }, { session: 'd', prompts: ['/clear'], state: 'waiting' }, { session: 'c', prompts: ['hi'], state: 'waiting' }], 'c'), null);
+});
+
+test('the plan messages name the plan', () => {
+  assert.strictEqual(planContinue('shop'), 'Continue the plan shop: run plan use shop, then plan show, and carry on with it.');
+  assert.ok(planUpdate('shop').startsWith('Update the plan shop with the plan CLI: plan show --plan shop,'));
 });
 
 test('background work is named by its description, or by the step of the command that matters', () => {
