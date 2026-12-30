@@ -1,5 +1,10 @@
 # What's new
 
+## 4.26.1
+
+- **One row while Claude works on the web.** The extra "thinking…" row is gone: the logo and the time say it, and a
+  running command shows above them with its own time.
+
 ## 4.26.0
 
 - **Charts, progress bars and diagrams inside an answer**, on the web and in the phone app. Ask for one and Claude makes
