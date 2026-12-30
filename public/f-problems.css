@@ -12,4 +12,4 @@
 .prcard .ibx-acts .sp { flex: 1; }
 .unnote { margin-bottom: 6px; font-size: var(--fs-sm); }
 .unnote summary { cursor: pointer; color: rgba(222,232,255,.78); font-weight: 600; min-height: 24px; }
-.unnote-t { margin-top: 6px; padding: 8px 10px; border-radius: var(--r-sm); background: rgba(9,10,12,.3); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.unnote-t { margin-top: 6px; padding: 8px 10px; border-radius: var(--r-sm); background: rgba(10,10,11,.3); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }

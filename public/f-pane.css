@@ -24,8 +24,8 @@
   .chatpane > .qpin { --pin-side: max(20px, 3vw, calc((100% - var(--pane-gap) - var(--chat-col)) / 2)); max-width: calc(100% - var(--pane-gap) - var(--pin-side) * 2); margin-right: calc(var(--pin-side) + var(--pane-gap)); }
 
   :is(.fp2-panel, .side-panel):not(.sheet), .termframes:not(.ws-full) > #term-ws.pk {
-    border: 1px solid var(--line2); border-radius: var(--r-2xl); overflow: hidden;
-    background: rgba(19,20,25,.8); backdrop-filter: var(--blur-1); -webkit-backdrop-filter: var(--blur-1);
+    border: 1px solid var(--line); border-radius: var(--r-2xl); overflow: hidden;
+    background: var(--liquid-field); backdrop-filter: var(--liquid-field-blur); -webkit-backdrop-filter: var(--liquid-field-blur);
     box-shadow: var(--hl), 0 18px 48px -14px rgba(0,0,0,.7), 0 2px 10px rgba(0,0,0,.35);
   }
   :is(.fp2-panel, .side-panel):not(.sheet) { position: absolute; z-index: 5; top: calc(var(--tb-h) + 4px); right: 10px; width: var(--pane-w); max-height: calc(100% - var(--tb-h) - 14px); }

@@ -1,4 +1,4 @@
-.cpast { --chat-bubble: #1d1f25; --chat-user: #191b1f; display: flex; flex-direction: column; gap: inherit; min-width: 0; }
+.cpast { --chat-bubble: #202021; --chat-user: #1c1c1d; display: flex; flex-direction: column; gap: inherit; min-width: 0; }
 .cpast .turn.assistant > .ttext, .cpast .turn.user, .cpast .tqa, .cpast .ttodo { backdrop-filter: none; -webkit-backdrop-filter: none; color: var(--muted); }
 .cpast .tlab { color: var(--muted); }
 .cpast-line { display: flex; align-items: center; gap: 10px; color: var(--dim); font-size: var(--fs-xs); text-align: center; }

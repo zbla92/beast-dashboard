@@ -1,6 +1,6 @@
 :root {
-  --card-tint: rgba(150,160,172,.065);
-  --card-tint-hover: rgba(150,160,172,.11);
+  --card-tint: rgba(160,160,163,.065);
+  --card-tint-hover: rgba(160,160,163,.11);
   --card-sheen: none;
   --card-fill: var(--card-sheen), var(--card-tint);
   --card-fill-hover: var(--card-sheen), var(--card-tint-hover);
@@ -8,22 +8,22 @@
   --card-rim: inset 0 1px 0 rgba(255,255,255,.04);
   --card-lift: 0 0 transparent;
   --card-blur: blur(20px);
-  --bar-tint: rgba(15,17,23,.58);
+  --bar-tint: rgba(18,18,19,.58);
   --bar-blur: blur(24px);
   --tb-h: 47px;
   --chat-inset: 0px;
   --chat-foot: 0px;
   --pill: 36px;
-  --liquid: rgba(38,41,50,.5);
-  --liquid-blur: blur(14px) saturate(170%);
-  --liquid-field: linear-gradient(rgba(16,18,22,.82) 30%, rgba(16,18,22,.96));
-  --liquid-field-blur: blur(32px) saturate(170%);
-  --liquid-edge: inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(255,255,255,.04), 0 2px 10px rgba(0,0,0,.35);
+  --liquid: rgba(43,43,44,.5);
+  --liquid-blur: blur(18px) saturate(115%);
+  --liquid-field: rgba(34,34,35,.52);
+  --liquid-field-blur: blur(20px) saturate(115%);
+  --liquid-edge: inset 0 1px 0 rgba(255,255,255,.07), 0 2px 10px rgba(0,0,0,.35);
 }
 
 .drawer, .modal .box, .pal, .menu, .fp2-panel, .fp2-sh {
-  --card-tint: rgba(150,160,172,.065);
-  --card-tint-hover: rgba(150,160,172,.11);
+  --card-tint: rgba(160,160,163,.065);
+  --card-tint-hover: rgba(160,160,163,.11);
   --card-fill: var(--card-tint);
   --card-fill-hover: var(--card-tint-hover);
   --card-lift: 0 0 transparent;
@@ -134,10 +134,10 @@
   .termside-head > .btn { padding: 0 14px; }
 
   .maincol > .top { isolation: isolate; }
-  #term-bar::before, .maincol > .top::before, .termside-head::before { content: ''; position: absolute; inset: 0 0 -12px; z-index: -1; pointer-events: none; background: linear-gradient(to bottom, rgba(8,9,12,.72), rgba(8,9,12,.4) 70%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); mask-image: linear-gradient(to bottom, #000 65%, transparent); -webkit-mask-image: linear-gradient(to bottom, #000 65%, transparent); }
+  #term-bar::before, .maincol > .top::before, .termside-head::before { content: ''; position: absolute; inset: 0 0 -12px; z-index: -1; pointer-events: none; background: linear-gradient(to bottom, rgba(10,10,11,.72), rgba(10,10,11,.4) 70%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); mask-image: linear-gradient(to bottom, #000 65%, transparent); -webkit-mask-image: linear-gradient(to bottom, #000 65%, transparent); }
   .termside-head::before { top: calc(-1 * env(safe-area-inset-top, 0px)); }
-  body::after { content: ''; position: fixed; z-index: 39; left: 0; right: 0; bottom: 0; height: calc(var(--tab-h) + env(safe-area-inset-bottom) + 20px); pointer-events: none; background: linear-gradient(to top, rgba(8,9,12,.72), rgba(8,9,12,.4) 70%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); mask-image: linear-gradient(to top, #000 65%, transparent); -webkit-mask-image: linear-gradient(to top, #000 65%, transparent); }
-  body:not(.kb-open) .chatpane:has(> .qpin:not(.hidden))::before { content: ''; position: absolute; z-index: 1; top: var(--chat-inset); left: 0; right: 0; height: 54px; pointer-events: none; background: linear-gradient(to bottom, rgba(8,9,12,.72), rgba(8,9,12,.4) 70%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); mask-image: linear-gradient(to bottom, #000 65%, transparent); -webkit-mask-image: linear-gradient(to bottom, #000 65%, transparent); }
+  body::after { content: ''; position: fixed; z-index: 39; left: 0; right: 0; bottom: 0; height: calc(var(--tab-h) + env(safe-area-inset-bottom) + 20px); pointer-events: none; background: linear-gradient(to top, rgba(10,10,11,.72), rgba(10,10,11,.4) 70%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); mask-image: linear-gradient(to top, #000 65%, transparent); -webkit-mask-image: linear-gradient(to top, #000 65%, transparent); }
+  body:not(.kb-open) .chatpane:has(> .qpin:not(.hidden))::before { content: ''; position: absolute; z-index: 1; top: var(--chat-inset); left: 0; right: 0; height: 54px; pointer-events: none; background: linear-gradient(to bottom, rgba(10,10,11,.72), rgba(10,10,11,.4) 70%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); mask-image: linear-gradient(to bottom, #000 65%, transparent); -webkit-mask-image: linear-gradient(to bottom, #000 65%, transparent); }
   body.sess-list::after { z-index: 45; }
   body.term-open:not(.sess-list)::after { display: none; }
 
@@ -150,14 +150,14 @@
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root { --card-tint: #1f2229; --card-tint-hover: #292d35; --bar-tint: #191b20; --chat-bubble: #24262e; --liquid: #22252d; --liquid-field: #191b20; }
+  :root { --card-tint: #232324; --card-tint-hover: #2e2e2f; --bar-tint: #1c1c1d; --chat-bubble: #282829; --liquid: #272728; --liquid-field: #1c1c1d; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  :root { --card-tint: #1f2229; --card-tint-hover: #292d35; --card-blur: none; --bar-tint: #191b20; --bar-blur: none; --liquid: #22252d; --liquid-blur: none; --liquid-field: #191b20; --liquid-field-blur: none; }
+  :root { --card-tint: #232324; --card-tint-hover: #2e2e2f; --card-blur: none; --bar-tint: #1c1c1d; --bar-blur: none; --liquid: #272728; --liquid-blur: none; --liquid-field: #1c1c1d; --liquid-field-blur: none; }
 }
 
 .rm i b { background: var(--accent); }
-.fp2-panel, #term-ws { background: rgba(14,16,18,.42); backdrop-filter: var(--blur-1); -webkit-backdrop-filter: var(--blur-1); }
+.fp2-panel, #term-ws { background: rgba(16,16,17,.42); backdrop-filter: var(--blur-1); -webkit-backdrop-filter: var(--blur-1); }
 @media (prefers-reduced-transparency: reduce) {
   .fp2-panel, #term-ws { background: var(--bg2); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .fp2-drop, .fp2-sh, .rv-pill, .conn, .cupd, .qacts, .qchip-list, .qpin { background: var(--glass-solid); backdrop-filter: none; -webkit-backdrop-filter: none; }

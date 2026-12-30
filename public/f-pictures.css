@@ -7,20 +7,20 @@
 .cpic::after { content: ''; position: absolute; inset: 0; border: 1px solid var(--line); border-radius: inherit; pointer-events: none; }
 .cpic > img { display: block; width: 100%; height: 100%; margin: 0 auto; object-fit: cover; object-position: top; color: transparent; font-size: 0; }
 .cpic.clip > img { object-position: center; }
-.cfig[data-state="plain"] .cpic { background: #15171b; }
+.cfig[data-state="plain"] .cpic { background: #181819; }
 .cfig[data-state="plain"] .cpic > img { visibility: hidden; }
-.cplay { position: absolute; inset: 0; display: grid; place-items: center; width: 52px; height: 52px; margin: auto; border: 1px solid rgba(255,255,255,.22); border-radius: 50%; background: rgba(6,7,9,.66); color: #fff; transition: background .15s, transform .15s; pointer-events: none; }
+.cplay { position: absolute; inset: 0; display: grid; place-items: center; width: 52px; height: 52px; margin: auto; border: 1px solid rgba(255,255,255,.22); border-radius: 50%; background: rgba(7,7,8,.66); color: #fff; transition: background .15s, transform .15s; pointer-events: none; }
 .cplay svg { fill: currentColor; }
-.cpic:hover > .cplay { background: rgba(6,7,9,.86); transform: scale(1.06); }
+.cpic:hover > .cplay { background: rgba(7,7,8,.86); transform: scale(1.06); }
 .grid .cplay { width: 40px; height: 40px; }
 .cpic[data-more] > .cplay { display: none; }
-.cpic[data-more]::before { content: attr(data-more); position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; background: rgba(6,7,9,.62); color: #fff; font-size: 22px; font-weight: 600; }
+.cpic[data-more]::before { content: attr(data-more); position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; background: rgba(7,7,8,.62); color: #fff; font-size: 22px; font-weight: 600; }
 .ttext a.cpic:focus-visible, .timg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cfig figcaption { margin-top: 4px; overflow: hidden; color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; text-overflow: ellipsis; }
 .cfig > .cnote { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 @media (max-width: 900px) and (pointer: coarse) { .cpic, .cpic > img, .timg, .timg img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } }
 
-.pvx { position: fixed; inset: 0; background: rgba(5,6,8,.96); color: #fff; outline: 0; }
+.pvx { position: fixed; inset: 0; background: rgba(6,6,7,.96); color: #fff; outline: 0; }
 .pvx-stage { position: absolute; inset: calc(64px + env(safe-area-inset-top, 0px)) 0 env(safe-area-inset-bottom, 0px); overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .pvx-stage > img { position: absolute; top: 50%; left: 50%; max-width: none; cursor: zoom-in; -webkit-user-drag: none; }
 .pvx-stage > video { position: absolute; inset: 0; margin: auto; outline: 0; background: #000; }
@@ -36,12 +36,12 @@
 .pvx-name { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.3; }
 .pvx-name > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pvx-name span { color: rgba(255,255,255,.65); font-size: var(--fs-xs); }
-.pvx-tools { display: flex; gap: 2px; padding: 4px; border: 1px solid rgba(255,255,255,.14); border-radius: 999px; background: #17191d; pointer-events: auto; }
+.pvx-tools { display: flex; gap: 2px; padding: 4px; border: 1px solid rgba(255,255,255,.14); border-radius: 999px; background: #1a1a1b; pointer-events: auto; }
 .pvx-btn { display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer; }
 .pvx-btn:hover { background: rgba(255,255,255,.14); color: #fff; }
 .pvx-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.pvx-arrow { position: absolute; top: 50%; width: 44px; height: 44px; margin-top: -22px; border: 1px solid rgba(255,255,255,.16); background: rgba(23,25,29,.86); }
-.pvx-arrow:hover { background: #23262c; }
+.pvx-arrow { position: absolute; top: 50%; width: 44px; height: 44px; margin-top: -22px; border: 1px solid rgba(255,255,255,.16); background: rgba(26,26,27,.86); }
+.pvx-arrow:hover { background: #272728; }
 .pvx-arrow.hidden { display: none; }
 .pvx-prev { left: 12px; }
 .pvx-next { right: 12px; }

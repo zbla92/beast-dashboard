@@ -8,4 +8,4 @@
   .fnd .btn.sm.icon { width: 36px; }
 }
 ::highlight(bd-find) { background-color: rgba(230, 190, 80, .35); }
-::highlight(bd-find-on) { background-color: rgba(240, 150, 40, .85); color: #0c0d12; }
+::highlight(bd-find-on) { background-color: rgba(240, 150, 40, .85); color: #0e0e0f; }

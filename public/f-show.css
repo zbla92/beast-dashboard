@@ -2,7 +2,7 @@ bd-show { position: relative; display: block; margin: 8px 0; color-scheme: dark;
 bd-show + br { display: none; }
 bd-show > iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; color-scheme: dark; }
 bd-show.gone { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: var(--fs-sm); }
-.show-open { position: absolute; top: -30px; right: 0; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, #0e0f12 82%, transparent); color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .15s; }
+.show-open { position: absolute; top: -30px; right: 0; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, #101011 82%, transparent); color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .15s; }
 bd-show:hover > .show-open, .show-open:focus-visible { opacity: 1; }
 .show-open:hover { color: var(--text); }
 .turn.assistant > .ttext:has(bd-show) { align-self: stretch; }

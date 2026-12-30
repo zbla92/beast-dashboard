@@ -103,7 +103,7 @@ button.hm-nw:hover { background: var(--panel2); }
 .sa-tile .k .sp { flex: 1; }
 .sa-total { color: var(--text); font-size: var(--fs-md); }
 .sa-stack { height: 24px; border-radius: var(--r-sm); gap: 1px; }
-.sa-stack > i { display: flex; align-items: center; padding: 0 7px; min-width: 2px; overflow: hidden; white-space: nowrap; font-style: normal; font-size: var(--fs-2xs); font-weight: 600; color: #0b0d12; }
+.sa-stack > i { display: flex; align-items: center; padding: 0 7px; min-width: 2px; overflow: hidden; white-space: nowrap; font-style: normal; font-size: var(--fs-2xs); font-weight: 600; color: #0e0e0f; }
 .sa-grid { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px 22px; align-items: start; }
 .sa-ags { display: flex; flex-direction: column; gap: 3px; }
 

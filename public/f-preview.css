@@ -12,7 +12,7 @@
 
 .mcode-wrap { position: relative; margin: 4px 0 8px; }
 .mcode-wrap > .mcode { margin: 0; }
-.mcopy { position: absolute; top: 6px; right: 6px; z-index: 1; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, #0e0f12 82%, transparent); color: var(--muted); cursor: pointer; }
+.mcopy { position: absolute; top: 6px; right: 6px; z-index: 1; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, #101011 82%, transparent); color: var(--muted); cursor: pointer; }
 .mcopy:hover { color: var(--text); }
 .mcopy.ok { color: var(--green); }
 

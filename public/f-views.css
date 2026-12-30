@@ -1,5 +1,5 @@
 :root {
-  --code-fill: rgba(9,10,12,.82);
+  --code-fill: rgba(10,10,11,.82);
 }
 
 #view-home { gap: 12px; padding-top: 14px; }
@@ -19,14 +19,14 @@
 
 .seg { box-shadow: inset 0 0 0 1px var(--card-edge); }
 
-.ban { border-radius: var(--r-lg); background: color-mix(in srgb, var(--amber) 10%, rgba(22,24,28,.6)); border-color: color-mix(in srgb, var(--amber) 26%, transparent); box-shadow: var(--hl-soft); }
+.ban { border-radius: var(--r-lg); background: color-mix(in srgb, var(--amber) 10%, rgba(25,25,26,.6)); border-color: color-mix(in srgb, var(--amber) 26%, transparent); box-shadow: var(--hl-soft); }
 .tunnels { border-radius: var(--r-xl); padding: 16px 18px; }
 .tunnels .row { border-top-color: rgba(255,255,255,.06); }
 .tunnels input { background: rgba(8,8,10,.42); border-color: var(--line); }
 
 @media (max-width: 900px) {
-  :root { --code-fill: rgba(9,10,12,.88); }
-  .top { background: rgba(18,20,23,.84); }
+  :root { --code-fill: rgba(10,10,11,.88); }
+  .top { background: rgba(20,20,21,.84); }
   #view-home { gap: 10px; padding-top: 12px; }
 }
 
