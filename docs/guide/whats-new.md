@@ -1,5 +1,13 @@
 # What's new
 
+## 4.32.1
+
+- **App update 26123011.** While Claude works, the phone shows only the step it is on; the finished ones wait behind one
+  line at the top of the answer, as on the web. A step that did not work out is no longer red.
+- **Fixed: a side chat minds its own business.** Opened while the main chat works, it answers your question and no longer
+  takes over the main chat's work. Its time counts from your question. While it answers you see the same moving dots as in
+  the chat.
+
 ## 4.32.0
 
 - **Attached files are tiles.** Files show as pictures and named tiles over the text, with how far the upload is and × to
