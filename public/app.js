@@ -413,6 +413,7 @@ function fillLive(el, turn) {
   if (!turn && chatSelected(el)) return;
   const tx = el.querySelector('.ltext'), tl = el.querySelector('.ltools');
   const text = turn ? turn.text : '', tools = turn ? turn.tools : [];
+  el.querySelector('.lmark').classList.toggle('tool', tools.some(t => !t.done));
   if (tx._t !== text) {
     tx._t = text; tx.classList.toggle('hidden', !text);
     if (tx._d === undefined || !text.startsWith(tx._d)) { tx._d = ''; tx.replaceChildren(h('span', { class: 'ltail' })); }
@@ -1726,7 +1727,7 @@ function renderConversation(box, name, t, o) {
   let liveEl = null;
   const mark = cl.apiProvider ? ['sparkle', 'assistant'] : isCodexChat(cl) ? ['gpt', 'Codex'] : ['claude', 'Claude'];
   const step = busy && !lv && !inBackground(cl) ? (cl.state === 'working' ? cl.lastTool || t.pending : t.pending || cl.lastTool) : null;
-  if (busy || justSent) items.push(liveEl = h('div', { class: 'turn assistant live' }, h('div', { class: 'who' }, h('span', { class: 'lmark ' + mark[0], role: 'img', 'aria-label': mark[1] }, ico(mark[0], 15)), h('span', { class: 'lwork' }, inBackground(cl) ? statusTitle(cl) + ' · ' : (busy ? 'Working' : 'Starting') + (since ? ' for ' : ''), since ? h('span', { class: 'wtimer', 'data-since': since }, elapsedTxt(since)) : '…'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost stopb', title: cl.mode === 'chat' ? 'interrupt (Esc) — messages already sent stay with Claude and run next' : 'interrupt (Esc) — your message goes back into the box', onclick: C.stop }, gl('■ Stop'))), step ? h('div', { class: 'ag-now' }, h('span', { class: 'ic' }, workIcon()), h('span', { class: 'mono swp' }, sweepParts(step))) : null));
+  if (busy || justSent) items.push(liveEl = h('div', { class: 'turn assistant live' }, h('div', { class: 'who' }, h('span', { class: 'lmark ' + mark[0] + (step ? ' tool' : ''), role: 'img', 'aria-label': mark[1] }, mark[0] === 'claude' ? FEAT.dots.mark() : ico(mark[0], 15)), h('span', { class: 'lwork' }, inBackground(cl) ? statusTitle(cl) + ' · ' : (busy ? 'Working' : 'Starting') + (since ? ' for ' : ''), since ? h('span', { class: 'wtimer', 'data-since': since }, elapsedTxt(since)) : '…'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost stopb', title: cl.mode === 'chat' ? 'interrupt (Esc) — messages already sent stay with Claude and run next' : 'interrupt (Esc) — your message goes back into the box', onclick: C.stop }, gl('■ Stop'))), step ? h('div', { class: 'ag-now' }, h('span', { class: 'ic' }, workIcon()), h('span', { class: 'mono swp' }, sweepParts(step))) : null));
   if (liveEl && lv) { liveEl.insertBefore(h('div', { class: 'ltools' }), liveEl.children[1]); liveEl.insertBefore(h('div', { class: 'ttext ltext hidden' }), liveEl.children[2]); fillLive(liveEl, lv.turn); }
   if (lv && lv.error && !busy) items.push(h('div', { class: 'turn assistant' }, h('div', { class: 'who' }, gl('⚠ chat runner')), h('div', { class: 'mono dim' }, lv.error)));
   items.push(requestTail(box, name, o.refresh), ...feat('convTail', name, lv, t));

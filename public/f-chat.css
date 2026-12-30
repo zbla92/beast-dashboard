@@ -129,7 +129,10 @@ body.chat-wide { --chat-col: 100%; --chat-user-max: 100%; }
 .turn.live > .who > .lwork::first-letter { text-transform: uppercase; }
 .turn.live > .who > .stopb { height: 26px; }
 .lmark { flex: none; display: inline-grid; place-items: center; color: var(--text); animation: lmark 1.6s ease-in-out infinite; }
-.lmark.claude { color: #d97757; }
+.lmark.claude { width: 26px; height: 20px; margin-right: 2px; color: #d97757; animation: none; }
+.dots { grid-area: 1 / 1; display: grid; transition: transform .4s cubic-bezier(.2, .9, .3, 1.1) .3s; }
+.dots > i { grid-area: 1 / 1; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.lmark:not(.tool) > .square, .lmark.tool > .ring { transform: scale(0); transition: transform .3s cubic-bezier(.5, 0, .8, .4); }
 @keyframes lmark { 0%, 100% { opacity: .55; transform: scale(.88); } 50% { opacity: 1; transform: scale(1); } }
 .swp { position: relative; overflow: hidden; }
 .swp-t { display: block; overflow: hidden; text-overflow: ellipsis; }
@@ -139,7 +142,7 @@ body.chat-wide { --chat-col: 100%; --chat-user-max: 100%; }
 @keyframes swp { to { transform: translateX(100%); } }
 @keyframes swp-back { to { transform: translateX(-100%); } }
 body.unseen :is(.lmark, .swp-x, .swp-c) { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) { .lmark { animation: none; } .swp-x { display: none; } }
+@media (prefers-reduced-motion: reduce) { .lmark { animation: none; } .lmark > .dots { transition: none; } .swp-x { display: none; } }
 :has(> .cbox2 .cstop:not(.hidden)) > .cscroll .stopb { display: none; }
 .turn.live .ag-now { font-size: var(--fs-sm); color: var(--muted); }
 .turn.live .ag-now .ic { flex: none; display: inline-grid; place-items: center; width: 14px; }
