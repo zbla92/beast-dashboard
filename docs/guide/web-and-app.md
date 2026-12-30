@@ -21,7 +21,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Unconfirmed message: send again or discard | yes | yes | |
 | Stop Claude | yes | yes | |
 | While Claude works: dots that turn into a square for a tool step | yes | yes | |
-| Background tasks: how many in the working row, open for progress and time | yes | yes | |
+| Background tasks in the working row, open for progress and time | yes, named by what runs | yes, as a count | the name is not built in the app yet |
 | Stop one background task | yes | yes | |
 | Open a subagent from the task list | yes | no | not built yet |
 | Read a message from another chat behind its "Message from" line | yes | partly: shows the line, not the message | not built yet |

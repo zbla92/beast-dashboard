@@ -58,14 +58,6 @@ FEAT.activity = (() => {
     return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0];
   }
 
-  function headline(cl, items) {
-    const holding = items.some(i => i.holds);
-    const verb = holding ? statusTitle(cl) : 'Running';
-    if (items.length === 1) return { verb, text: items[0].description };
-    if (holding) return { verb, text: '' };
-    return { verb: 'Running ' + countText(items), text: '' };
-  }
-
   const earliest = items => items.reduce((m, i) => i.startedAt && (!m || i.startedAt < m) ? i.startedAt : m, 0);
   const elapsed = start => h('span', { class: 'bg-el mono', 'data-start': start ? String(start) : '' }, start ? clock(Date.now() - start) : '');
 
@@ -127,28 +119,21 @@ FEAT.activity = (() => {
     box.querySelector('.bg-more').setAttribute('aria-expanded', String(open));
   }
 
-  function liveButton(name, cl, items, box) {
-    const text = inBackground(cl) ? 'Details' : countText(items);
-    return h('button', { class: 'bg-more bg-in wtag', title: 'background work', 'aria-expanded': String(OPEN.has(name)), onclick: ev => { ev.stopPropagation(); toggle(name, box); } }, text, glyph('up', 12));
+  function taskButton(name, items, box, cls = '') {
+    const { text, more } = SHARED_CHAT.tasksText(items);
+    return h('button', { class: 'bg-more wtag' + cls, title: countText(items), 'aria-expanded': String(OPEN.has(name)), onclick: ev => { ev.stopPropagation(); toggle(name, box); } }, h('span', { class: 'bg-rd' }, text), more ? h('span', null, '+' + more) : null, glyph('up', 12));
   }
 
   function build(name, cl, items) {
     const turnDone = inBackground(cl);
     const holding = items.some(i => i.holds);
-    const head = headline(cl, items);
-    const only = items.length === 1 ? items[0] : null;
+    const since = earliest(items);
     const strip = h('div', { class: 'act-strip' });
-    const more = h('button', { class: 'bg-more', 'aria-label': 'Details', 'aria-expanded': String(OPEN.has(name)), onclick: ev => { ev.stopPropagation(); toggle(name, strip); } }, glyph('up'));
     const row = h('div', { class: 'bg-row ' + (holding ? 'hold' : 'soft') },
       h('div', { class: 'bg-main', onclick: () => toggle(name, strip) },
         h('span', { class: 'bg-spin' }),
-        h('b', { class: 'bg-rl' }, head.verb),
-        head.text ? h('span', { class: 'bg-sep' }, '·') : null,
-        head.text ? h('span', { class: 'bg-rd' }, head.text) : null,
-        h('span', { class: 'bg-grow' }),
-        elapsed(earliest(items)),
-        more),
-      only && only.progress ? h('div', { class: 'bg-prog' }, h('span', { class: 'mono' }, only.progress)) : null);
+        h('span', { class: 'bg-rl' }, since ? 'Running for ' : 'Running', since ? elapsed(since) : null),
+        taskButton(name, items, strip)));
     strip.append(popover(name, items, turnDone), row);
     return strip;
   }
@@ -174,7 +159,7 @@ FEAT.activity = (() => {
     const sig = signature(name, cl, items) + (working ? '|live' : '');
     if (found && found.dataset.sig === sig && (!working || shown)) return;
     shown?.remove();
-    working?.after(liveButton(name, cl, items, box));
+    working?.after(taskButton(name, items, box, ' bg-in'));
     const strip = working ? h('div', { class: 'act-strip in' }, popover(name, items, inBackground(cl))) : build(name, cl, items);
     strip.dataset.sig = sig;
     if (found) { found.replaceWith(strip); return; }

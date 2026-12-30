@@ -4,20 +4,18 @@
 .bg-main:hover { background: var(--fill2); }
 .bg-row.soft .bg-main { background: transparent; padding-left: 4px; }
 .bg-row.soft .bg-main:hover { background: var(--fill); }
-.bg-rl { font-weight: 500; white-space: nowrap; flex: none; color: var(--text); }
-.bg-row.soft .bg-rl { color: var(--muted); }
-.bg-sep { color: var(--dim); flex: none; }
-.bg-rd { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
-.bg-grow { width: 2px; flex: none; }
+.bg-rl { white-space: nowrap; flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bg-rd { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bg-el { flex: none; font-size: var(--fs-xs); color: var(--dim); }
 .bg-spin { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--t) 25%, transparent); border-top-color: var(--t); animation: rot 1.4s linear infinite; }
 .bg-row.soft .bg-spin { animation: none; border: 0; width: 6px; height: 6px; background: var(--dim); }
-.bg-prog { max-width: 100%; padding: 3px 12px 0 29px; font-size: var(--fs-xs); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bg-ico { display: inline-flex; flex: none; }
 .bg-more { flex: none; width: 24px; height: 24px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
 .bg-more:hover { color: var(--text); }
 .act-strip.in { padding-block: 0; }
-.bg-more.bg-in { width: auto; font-family: inherit; }
+.bg-more.wtag { flex: 0 1 auto; min-width: 0; max-width: 360px; width: auto; font-family: inherit; }
+.bg-rl .bg-el { font: inherit; color: inherit; }
+.turn.live > .who > .lwork:has(+ .bg-in) { flex: none; }
 .bg-more .bg-ico { transition: transform .15s; }
 .bg-more[aria-expanded="true"] .bg-ico { transform: rotate(180deg); }
 .bg-pop { display: none; position: absolute; left: max(20px, 3vw, calc((100% - var(--chat-col)) / 2)); right: max(20px, 3vw, calc((100% - var(--chat-col)) / 2)); bottom: calc(100% - 4px); max-width: 560px; background: var(--glass-solid); border: 1px solid var(--line2); border-radius: var(--r-lg); box-shadow: var(--shadow); padding: 6px; z-index: 30; }

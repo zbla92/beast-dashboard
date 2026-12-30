@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { toolLook, modelName, applyOps, visibleText, commandOf, eventText, trimLink, iconHost, linkOf, fileOf, fileAddress, pictureText, pictureTile, pictureGrid, signInUrl, codeProblem, signInCard } = require('../public/shared-chat');
+const { toolLook, modelName, applyOps, visibleText, commandOf, taskText, eventText, trimLink, iconHost, linkOf, fileOf, fileAddress, pictureText, pictureTile, pictureGrid, signInUrl, codeProblem, signInCard } = require('../public/shared-chat');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const between = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to));
@@ -341,4 +341,13 @@ test('more pictures make a grid that fits the message', () => {
   assert.deepStrictEqual(grid(3, 320), [2, 157, 118, true, 3, 0]);
   assert.deepStrictEqual(grid(4, 700), [2, 237, 178, false, 4, 0]);
   assert.deepStrictEqual(grid(12, 700), [3, 156, 117, false, 9, 3]);
+});
+
+test('background work is named by its description, or by the step of the command that matters', () => {
+  assert.strictEqual(taskText('Run the whole harness on both phones'), 'Run the whole harness on both phones');
+  assert.strictEqual(taskText('cd ~/dev/app; scripts/ios.sh harness > /tmp/full.log 2>&1; echo "exit $?"; grep -E "FAIL|x" /tmp/full.log'), 'scripts/ios.sh harness');
+  assert.strictEqual(taskText('export A=1 && B=2 npm test | tail -5'), 'npm test');
+  assert.strictEqual(taskText('npm run dev'), 'npm run dev');
+  assert.strictEqual(taskText('cd ~/dev/app'), 'cd ~/dev/app');
+  assert.strictEqual(taskText(''), '');
 });
