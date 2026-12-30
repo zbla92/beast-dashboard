@@ -1,5 +1,10 @@
 # What's new
 
+## 4.29.1
+
+- **Plans opens on the organization of the chat.** A switch at the top shows the plans of that organization or **All** of them,
+  and the number on the button counts only the ones of the organization that need you.
+
 ## 4.29.0
 
 - **All plans have their own window.** It opens from the plan panel and shows the plans that need you first, with
