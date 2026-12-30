@@ -5,27 +5,7 @@
 // overnight. Every bar in use gets a tick where an even pace would be by now (fill past the tick = spending faster than that);
 // the 7-day windows also get a line: "~80% at reset", or when they run out and how much to keep under per day.
 FEAT.pace = (() => {
-  const H = 3600e3, DAY = 24 * H;
-  const LEN = { session: 5 * H, week: 7 * DAY };
-  const MIN_SHARE = 0.05;   // under 5% of the window gone (8 h of a week) the pace is mostly noise: no outlook yet
-
-  // w: { pct, resetsAt, reset }, len: window length (ms), asOf: when the % was read, now: the clock
-  function calc(w, len, asOf, now) {
-    if (!w || w.reset || !w.resetsAt || w.pct == null || !len) return null;
-    const start = w.resetsAt - len; const at = Math.min(asOf || now, now);
-    const out = { tick: Math.min(1, Math.max(0, (now - start) / len)) };
-    const gone = at - start;
-    if (w.pct <= 0 || w.pct >= 100 || gone < len * MIN_SHARE || at >= w.resetsAt) return out;
-    const rate = w.pct / gone;   // % per ms
-    out.gone = gone;
-    out.perDay = rate * DAY;
-    out.atReset = w.pct + rate * (w.resetsAt - at);
-    if (out.atReset < 100) return out;
-    out.emptyAt = at + (100 - w.pct) / rate;
-    out.early = w.resetsAt - out.emptyAt;
-    out.budget = (100 - w.pct) / Math.max(H, w.resetsAt - now) * DAY;   // % a day from now on that just lasts
-    return out;
-  }
+  const { pace: calc, PACE_LEN: LEN } = SHARED_CHAT;
   // "35h"-style, like the reset countdown next to it: 40m, 5h 20m, 1d 11h
   const dur = ms => { const m = Math.round(Math.max(0, ms) / 60000); if (m < 60) return Math.max(1, m) + 'm'; if (m < 1440) return Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : ''); return Math.floor(m / 1440) + 'd ' + Math.floor(m % 1440 / 60) + 'h'; };
   const pc = v => Math.round(v) + '%';

@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'f-pace.js'), 'utf8');
 const fakeH = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat(Infinity).filter(k => k != null) });
 const text = el => el == null ? '' : typeof el === 'string' ? el : el.kids.map(text).join('');
-const boot = () => { const ctx = { FEAT: {}, h: fakeH, whenStr: ts => new Date(ts).toISOString().slice(5, 16), Date, Math }; vm.createContext(ctx); vm.runInContext(src, ctx); return ctx.FEAT.pace; };
+const boot = () => { const ctx = { FEAT: {}, SHARED_CHAT: require('../public/shared-chat'), h: fakeH, whenStr: ts => new Date(ts).toISOString().slice(5, 16), Date, Math }; vm.createContext(ctx); vm.runInContext(src, ctx); return ctx.FEAT.pace; };
 
 const H = 3600e3, DAY = 24 * H, WEEK = 7 * DAY;
 const reset = Date.UTC(2026, 10, 13, 15, 0);           // Fri 13 Nov 16:00 CET

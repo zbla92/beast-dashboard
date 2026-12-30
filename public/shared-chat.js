@@ -350,6 +350,27 @@ const SHARED_CHAT = (() => {
 
   const MAKE_PLAN = 'Make a plan for this session with the plan CLI (plan new <topic> --title "<title>", then phases and task cards as in plan help, contracts first). Show me the plan and wait for my go before starting work.';
 
+  const PACE_HOUR = 3600e3, PACE_DAY = 24 * PACE_HOUR;
+  const PACE_LEN = { session: 5 * PACE_HOUR, week: 7 * PACE_DAY };
+  const PACE_MIN_SHARE = 0.05;   // under 5% of the window gone (8 h of a week) the pace is mostly noise: no outlook yet
+  // w: { pct, resetsAt, reset }, len: window length (ms), asOf: when the % was read, now: the clock
+  function pace(w, len, asOf, now) {
+    if (!w || w.reset || !w.resetsAt || w.pct == null || !len) return null;
+    const start = w.resetsAt - len; const at = Math.min(asOf || now, now);
+    const out = { tick: Math.min(1, Math.max(0, (now - start) / len)) };
+    const gone = at - start;
+    if (w.pct <= 0 || w.pct >= 100 || gone < len * PACE_MIN_SHARE || at >= w.resetsAt) return out;
+    const rate = w.pct / gone;   // % per ms
+    out.gone = gone;
+    out.perDay = rate * PACE_DAY;
+    out.atReset = w.pct + rate * (w.resetsAt - at);
+    if (out.atReset < 100) return out;
+    out.emptyAt = at + (100 - w.pct) / rate;
+    out.early = w.resetsAt - out.emptyAt;
+    out.budget = (100 - w.pct) / Math.max(PACE_HOUR, w.resetsAt - now) * PACE_DAY;   // % a day from now on that just lasts
+    return out;
+  }
+
   const PICTURE_MAX = 480, PICTURE_MIN = 64, PICTURE_GAP = 6, PICTURES_SHOWN = 9;
   function pictureTile(size, available) {
     const room = Math.min(PICTURE_MAX, available);
@@ -366,6 +387,6 @@ const SHARED_CHAT = (() => {
     return { columns, gap: PICTURE_GAP, width, height: Math.round(width * 3 / 4), wideFirst: columns === 2 && shown % 2 === 1, shown, more: count - shown };
   }
 
-  return { MAKE_PLAN, toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard };
+  return { MAKE_PLAN, PACE_LEN, pace, toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;

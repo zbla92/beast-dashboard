@@ -99,7 +99,9 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Answer from the notification | partly: Allow, Deny, go on; not on iPhone | yes: Allow, Deny, question options | iOS ignores buttons on web notifications; question options: not built yet |
 | Notification kinds, quiet hours, mute | yes | partly: on or off | not built yet |
 | Usage limits and reset times | yes | yes | |
-| Spend, analytics, pace | yes | no | not built yet |
+| Pace: when a limit runs out | yes | yes | |
+| Spend at API prices | yes: up to a year | partly: up to 14 days | the older days need their own request, not built yet |
+| Analytics, cost by model and subagent | yes | no | not built yet |
 | Machine load | yes | yes | |
 | Ports, containers, stop services | yes | no | not built yet |
 | Open a file named in a chat | yes | yes | |
