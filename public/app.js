@@ -111,6 +111,8 @@ function portUrl(port) { return `http://${publicHost()}:${port}`; }
 // ---------- terminals panel (read-only view of the tmux pane, refreshed while it is shown) ----------
 // Line icons (SF-Symbols-ish, 1.8 stroke, currentColor) instead of emoji — one look on Mac, iPhone and Linux.
 const ICONS = {
+  github: '<path fill="currentColor" stroke="none" d="M12 .3C5.37.3 0 5.67 0 12.3c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58l-.02-2.04c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.09-.74.08-.73.08-.73 1.21.08 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5 1 .11-.78.42-1.31.76-1.6-2.67-.31-5.47-1.34-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.52.11-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.65 1.65.24 2.87.12 3.18.77.84 1.23 1.91 1.23 3.22 0 4.61-2.81 5.62-5.48 5.92.43.37.82 1.1.82 2.22l-.02 3.29c0 .32.22.69.83.57A12 12 0 0 0 24 12.3C24 5.67 18.63.3 12 .3z"/>',
+  gitlab: '<path fill="currentColor" stroke="none" d="m23.6 9.59-.03-.09L20.3.98a.85.85 0 0 0-1.63.08l-2.2 6.75H7.54l-2.21-6.75a.86.86 0 0 0-1.63-.08L.43 9.5l-.03.09a6.07 6.07 0 0 0 2.01 7.01l.04.03 4.98 3.73 2.46 1.86 1.5 1.13a1.01 1.01 0 0 0 1.22 0l1.5-1.13 2.46-1.86 5.01-3.75a6.07 6.07 0 0 0 2.02-7.02z"/>',
   terminal: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3M13 15h4"/>',
   chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.2A8 8 0 1 1 21 12z"/>',
   sideChat: '<path d="M16 10.5a2 2 0 0 1-2 2H7L3 16V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2z"/><path d="M19.5 9a1.5 1.5 0 0 1 1.5 1.5V21l-3.5-3H11a2 2 0 0 1-2-2"/>',
@@ -416,10 +418,10 @@ function fillLive(el, turn) {
   el.querySelector('.lmark').classList.toggle('tool', tools.some(t => !t.done));
   if (tx._t !== text) {
     tx._t = text; tx.classList.toggle('hidden', !text);
-    if (tx._d === undefined || !text.startsWith(tx._d)) { tx._d = ''; tx.replaceChildren(h('span', { class: 'ltail' })); }
+    if (tx._d === undefined || !text.startsWith(tx._d)) { tx._d = ''; tx._p = new Set(); tx.replaceChildren(h('span', { class: 'ltail' })); }
     const cut = liveCut(text, tx._d.length), tail = tx.lastElementChild;
-    if (cut > tx._d.length) { tail.insertAdjacentHTML('beforebegin', mdLite(text.slice(tx._d.length, cut))); tx._d = text.slice(0, cut); }
-    tail.innerHTML = mdLite(text.slice(cut));
+    if (cut > tx._d.length) { tail.insertAdjacentHTML('beforebegin', mdLite(text.slice(tx._d.length, cut), false, tx._p)); tx._d = text.slice(0, cut); }
+    tail.innerHTML = mdLite(text.slice(cut), true, new Set(tx._p));
   }
   const tk = tools.map(t => t.id + (t.done ? (t.error ? 'x' : 'd') : `:${t.what || ''}:${t.at || ''}`)).join(',');
   if (tl._k !== tk) {
@@ -479,7 +481,7 @@ function askCard(name, req, done) {
   if (req.kind === 'question' && req.tool === 'ExitPlanMode' && !(req.questions || []).length) {
     const planFile = req.input?.planFilePath;
     const planBody = planText ? h('div', { class: 'ttext askplan' }) : h('div', { class: 'cmenu-q' }, planFile ? `The plan is in ${shownText(planFile)}` : `${agent} did not write a plan. It starts without one if you approve.`);
-    if (planText) planBody.innerHTML = mdLite(shownText(planText));
+    if (planText) planBody.innerHTML = mdLite(shownText(planText), false, null);
     const { note, refuse } = refusal('What to change (optional)', 'The user wants to keep planning.');
     card = h('div', { class: 'turn assistant cmenu ask rq rq-q' }, requestHead('fileText', agent + ' has a plan ready', req.at), waits ? askWaiting({}, 'plan', 'Keep planning') : planBody, note,
       h('div', { class: 'askrow' }, h('button', { class: 'btn sm primary', disabled: waits, 'data-k': key(), onclick: () => reply('allow', {}) }, 'Approve and start'),
@@ -2248,16 +2250,30 @@ function chatFilePath(raw) {
   if (within(home + '/Downloads') || within(dev + '/.pasted')) return abs;
   return (S.projects || []).some(p => [p.path, ...(p.worktreePaths || [])].some(within)) ? abs : null;
 }
-const isPicturePath = p => /\.(png|jpe?g|gif|webp)$/i.test(p);
-function chatPicture(abs, alt, cls = 'mpath') {
-  const src = '/api/locate-file?image=1&amp;p=' + encodeURIComponent(abs.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
-  return `<a href="#" class="${cls}" data-path="${abs}" title="preview"><img class="chat-image" loading="lazy" src="${src}" alt="${alt}"></a>`;
+const isPicturePath = p => /\.(png|jpe?g|gif|webp)$/i.test(p) || SHARED_CHAT.isVideo(p);
+const unesc = s => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const SITE_ICONS = new Map();
+function siteIcon(host, ask) {
+  let img = SITE_ICONS.get(host);
+  if (!img && ask) {
+    SITE_ICONS.set(host, img = new Image());
+    img.alt = '';
+    img.onload = () => { for (const el of document.querySelectorAll(`.lico[data-host="${host}"]`)) el.innerHTML = siteIcon(host); };
+    img.src = '/api/site-icon?host=' + encodeURIComponent(host);
+  }
+  return img?.naturalWidth ? img.outerHTML : ico('globe', 14).outerHTML;
+}
+function chatPicture(path, alt) {
+  const name = path.split('/').pop(), caption = alt && alt !== name.replace(/[[\]\\]+/g, ' ') ? alt : '', label = esc(caption || name), video = SHARED_CHAT.isVideo(path);
+  return `<figure class="cfig"><a href="#" class="mpath cpic${video ? ' clip' : ''}" data-path="${esc(path)}"${caption ? ` data-alt="${label}"` : ''} title="${esc(SHARED_CHAT.visibleText(path))}" aria-label="${video ? 'Video' : 'Picture'}: ${label}"><img class="chat-image" loading="lazy" src="/api/locate-file?image=1&amp;p=${encodeURIComponent(path)}" alt="${label}">${video ? `<span class="cplay" aria-hidden="true">${ico('play', 22).outerHTML}</span>` : ''}</a>${caption ? `<figcaption>${label}</figcaption>` : ''}</figure>`;
 }
 const MD_BLOCKS = /(```[\s\S]*?```|^> [^\n]*(?:\n>(?: [^\n]*)?$)*\n*)/gm;
 // tiny markdown: code fences, inline code, bold, bullets, line breaks — enough for Claude's replies
-function mdLite(t) {
-  t = t.replace(/\0/g, '');
-  const shown = new Set();
+function mdLite(t, live, shown = new Set()) {
+  const { linkOf, fileOf, trimLink, visibleText, pictureText } = SHARED_CHAT;
+  t = t.replace(/[\0\u0001]/g, '');
+  if (shown) t = pictureText(t, chatFilePath, shown).text;
+  const tiled = shown || new Set();
   const parts = t.split(MD_BLOCKS);
   return parts.map((p, i) => {
     if (i % 2 && p.startsWith('```')) { const m = p.match(/^```(\w+)?\n?([\s\S]*?)```$/); const lang = m && m[1] ? (LANG[m[1]] || m[1]) : null; const code = m ? m[2] : p.slice(3, -3); return `<div class="mcode-wrap"><button type="button" class="mcopy" title="copy" aria-label="copy">${ico('copy', 14).outerHTML}</button><pre class="mcode hljs">${hlLines(code.replace(/\n$/, ''), lang).join('\n')}</pre></div>`; }
@@ -2267,44 +2283,48 @@ function mdLite(t) {
     x = x.replace(/(?:^|\n)((?:\|[^\n]*\|\s*(?:\n|$))+)/g, (m, block) => { const rows = block.trim().split('\n').map(r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim())); if (rows.length < 2 || !rows[1].every(c => /^:?-{2,}:?$/.test(c))) return m; const head = rows[0], body = rows.slice(2); return '\n<table class="mtbl"><thead><tr>' + head.map(c => '<th>' + c + '</th>').join('') + '</tr></thead><tbody>' + body.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>\n'; });
     // links: [text](url) and bare URLs, http(s) only so a link can't run script here; `code` spans are matched first and left for the rule below
     const links = [];
-    const pictures = new Set();
+    const tiles = [];
+    const tile = (path, alt) => '\u0001' + (tiles.push(chatPicture(path, alt)) - 1) + '\u0001';
     const named = new Map();
     const keep = html => '\u0000' + (links.push(html) - 1) + '\u0000';
     const inlineLabel = txt => txt.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
-    const fileLink = (raw, label) => {
-      const parts = raw.match(/^([\s\S]*?)(?::(\d+)(?::\d+)?)?$/); const abs = chatFilePath(parts[1]);
+    const linkIcon = (icon, html, host) => `<span class="lico"${host ? ` data-host="${esc(host)}"` : ''} aria-hidden="true">${html || ico(icon, 14).outerHTML}</span>`;
+    const fileLink = (href, text, html) => {
+      const file = fileOf(href, text); const abs = chatFilePath(file.path);
       if (!abs) return null;
-      if (isPicturePath(abs)) named.set(links.length, abs);
-      return keep(`<a href="#" class="mpath" data-path="${abs}"${parts[2] ? ` data-line="${parts[2]}"` : ''} title="preview">${fileIcon(abs.split('/').pop()).outerHTML}${label}</a>`);
+      const path = esc(abs);
+      if (isPicturePath(abs)) named.set(links.length, { path: abs, alt: text && text !== href ? text : '' });
+      return keep(`<a href="#" class="mpath mlink" data-path="${path}"${file.line ? ` data-line="${file.line}"` : ''} title="${esc(visibleText(abs))}">${linkIcon('file', fileIcon(abs.split('/').pop()).outerHTML)}${file.label === text ? html : esc(file.label)}</a>`);
     };
-    const trimUrlEnd = u => { while (/[.,;:!?'*\]]$/.test(u) || (u.endsWith(')') && (u.match(/\(/g) || []).length < (u.match(/\)/g) || []).length)) u = u.slice(0, -1); return u; };
+    const webLink = (url, text, html, ask = true) => {
+      const link = linkOf(url, text);
+      if (!link) return null;
+      const icon = link.icon === 'site' ? linkIcon(link.icon, siteIcon(link.host, ask), link.host) : linkIcon(link.icon);
+      return keep(`<a class="mlink" href="${esc(link.full)}" target="_blank" rel="noopener noreferrer" title="${esc(visibleText(link.full))}">${icon}${link.label === text ? html : esc(link.label)}</a>`);
+    };
     x = x.replace(/(`[^`\n]+`)|!\[([^\]\n]*)\]\((show:[^\s()<`]+)\)/g, (m, code, title, src) => { const show = !code && SHARED_CHAT.showOf(src); return show ? keep(`<bd-show show="${show.id}" heights="${show.heights.join(',')}" name="${title}"></bd-show>`) : m; });
-    x = x.replace(/(`[^`\n]+`)|\[([^\]\n]+)\]\((https?:\/\/[^\s()<`]+)\)|!?\[([^\]\n]*)\]\((~?\/[^\s()<`]+)\)|https?:\/\/(?:(?!&quot;|&gt;|&lt;)[^\s<`])+|(?<![\w/.~:#-])~?\/(?:(?!&quot;|&gt;|&lt;)[^\s<`|*,])+/g, (m, code, txt, url, fileTxt, filePath) => {
-      if (code) return fileLink(code.slice(1, -1), `<code>${code.slice(1, -1)}</code>`) || m;
-      if (txt) return keep(`<a href="${url}" target="_blank" rel="noopener noreferrer">${inlineLabel(txt)}</a>`);
-      const bang = filePath && m.startsWith('!') ? '!' : '';
-      const picture = bang && isPicturePath(filePath) && chatFilePath(filePath);
-      if (picture) {
-        pictures.add(links.length);
-        shown.add(picture);
-        return keep(chatPicture(picture, fileTxt || 'image'));
+    x = x.replace(/(`[^`\n]+`)|(?:!\[([^\]\n]*)|\[([^\]\n]+))\]\((https?:\/\/[^\s()<`]+)\)|(!?)\[([^\]\n]*)\]\((?:&lt;(~?\/(?:(?!&gt;)[^<`\n])+?)&gt;|(~?\/[^\s()<`]+))\)|https?:\/\/(?:(?!&quot;|&gt;|&lt;)[^\s<`])+|(?<![\w/.~:#-])~?\/(?:(?!&quot;|&gt;|&lt;)[^\s<`|*,])+/g, (m, code, imgAlt, txt, url, bang, fileTxt, spaced, plain, at) => {
+      if (code) return fileLink(unesc(code.slice(1, -1))) || m;
+      if (url) return webLink(unesc(url), unesc(txt || imgAlt || ''), inlineLabel(txt || imgAlt || '')) || m;
+      const filePath = spaced || plain;
+      if (filePath) {
+        const abs = bang && chatFilePath(unesc(filePath)), picture = abs && isPicturePath(abs);
+        if (picture && x.lastIndexOf('<table', at) <= x.lastIndexOf('</table>', at)) return tile(abs, unesc(fileTxt));
+        const link = fileLink(unesc(filePath), unesc(fileTxt) || undefined, inlineLabel(fileTxt));
+        return link ? (picture ? '' : bang) + link : m;
       }
-      if (filePath) { const link = fileLink(filePath, inlineLabel(fileTxt || filePath)); return link ? bang + link : m; }
-      const u = trimUrlEnd(m);
-      if (/^https?:/.test(m)) return keep(`<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`) + m.slice(u.length);
-      const link = fileLink(u, u);
-      return link ? link + m.slice(u.length) : m;
+      const u = trimLink(unesc(m));
+      const link = /^https?:/.test(m) ? webLink(u, undefined, '', !(live && t.endsWith(unesc(m)))) : fileLink(u);
+      return link ? link + m.slice(esc(u).length) : m;
     });
     x = x.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/^(#{1,4}) (.+)$/gm, '<b class="mh">$2</b>').replace(/^[-*] (.+)$/gm, '<span class="mli">• $1</span>').replace(/^(\d+)\. (.+)$/gm, '<span class="mli"><span class="mnum">$1.</span> $2</span>');
-    // Collapse whitespace only between adjacent image placeholders.
-    if (pictures.size) x = x.replace(/\u0000(\d+)\u0000(\s*)(?=\u0000(\d+)\u0000)/g,
-      (m, a, gap, b) => pictures.has(+a) && pictures.has(+b) ? '\u0000' + a + '\u0000 ' : m);
-    if (named.size) x = x.replace(/^(?!<table).*\u0000.*$/gm, line => {
-      const fresh = [...line.matchAll(/\u0000(\d+)\u0000/g)].map(m => named.get(+m[1])).filter(abs => abs && !shown.has(abs) && shown.add(abs));
-      if (!fresh.length) return line;
-      const row = `<span class="chat-shots">${fresh.map(abs => chatPicture(abs, abs.split('/').pop(), 'mpath chat-shot')).join('')}</span>`;
-      return line.replace(/(<\/span>)?$/, end => row + end);
+    if (named.size) x = x.replace(/<table[^\n]*<\/table>|(?:^(?!<table|<\/?blockquote|[^\S\n]*$).*(?:\n|$))+/gm, block => {
+      const fresh = [...block.matchAll(/\u0000(\d+)\u0000/g)].map(m => named.get(+m[1])).filter(p => p && !tiled.has(p.path) && tiled.add(p.path));
+      if (!fresh.length) return block;
+      const end = block.endsWith('\n') ? '\n' : '';
+      return block.slice(0, block.length - end.length) + '\n' + fresh.map(p => tile(p.path, p.alt)).join('') + end;
     });
+    x = x.replace(/\n?(\u0001\d+\u0001(?:\s*\u0001\d+\u0001)*)\n?/g, (m, run) => `<bd-pics class="cpics">${run.match(/\d+/g).map(i => tiles[i]).join('')}</bd-pics>`);
     x = x.replace(/\u0000(\d+)\u0000/g, (m, i) => links[i] ?? '');
     x = x.replace(/\n(?=<table)/g, '').replace(/(<\/table>)\n/g, '$1').replace(/<table class="mtbl">.*?<\/table>/g, table => `<div class="mtbl-wrap">${table}<button type="button" class="mtcopy" title="copy table" aria-label="copy table">${ico('copy', 14).outerHTML}</button></div>`);
     return x.replace(/^(<blockquote class="mquote">)\n/, '$1').replace(/\n<\/blockquote>$/, '</blockquote>').replace(/\n/g, '<br>');
@@ -3130,6 +3150,7 @@ function firstState() {
   else if (['home', 'bots'].includes(q.get('view'))) { history.replaceState(history.state, '', location.pathname); setView(q.get('view')); retop(); }
   else if (q.get('settings')) { history.replaceState(history.state, '', location.pathname); settingsModal(q.get('settings')); }
   else if (q.get('downloads')) { history.replaceState(history.state, '', location.pathname); downloadsModal(); }
+  else if (q.get('file') && !q.has('view')) { history.replaceState(history.state, '', location.pathname); FEAT.preview.openLink(q.get('file')); }
   else feat('deepLink', q);
   pushStatus();
   takePendingOpen();

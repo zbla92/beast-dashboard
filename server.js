@@ -42,6 +42,8 @@ const search = require('./lib/search');
 const history = require('./lib/history');
 const guess = require('./lib/guess');
 const icons = require('./lib/icons');
+const siteicons = require('./lib/siteicons');
+const videoposter = require('./lib/videoposter');
 const schedule = require('./lib/schedule');
 const msgid = require('./lib/msgid');
 const chatnotify = require('./lib/chatnotify');
@@ -1248,6 +1250,7 @@ async function api(req, res, url, device) {
     const r = files.info(root.path, hit.rel);
     if (r.error) return json(res, 404, { error: r.error });
     if (url.searchParams.get('image') === '1') {
+      if (videoposter.isVideo(r.path)) return videoposter.send(path.join(root.path, r.path), res, req.headers);
       if (!/\.(png|jpe?g|gif|webp)$/i.test(r.path)) return json(res, 400, { error: 'not an image' });
       return files.stream(root.path, r.path, res, true, req.headers);
     }
@@ -1415,6 +1418,10 @@ async function api(req, res, url, device) {
     let id; try { id = decodeURIComponent(parts[1]); } catch { return json(res, 400, { error: 'bad id' }); }
     const f = icons.file(id); if (!f) return json(res, 404, { error: 'no icon' });
     res.writeHead(200, { 'content-type': f.type, ...icons.HEADERS }); return fs.createReadStream(f.file).on('error', () => res.destroy()).pipe(res);
+  }
+  if (m === 'GET' && parts[0] === 'site-icon' && !parts[1]) {
+    const r = await siteicons.get(url.searchParams.get('host') || ''); if (r.status !== 200) return json(res, r.status, { error: r.error });
+    return send(res, 200, { 'content-type': r.type, ...icons.HEADERS, 'cache-control': 'private, max-age=604800' }, r.body);
   }
   if (m === 'GET' && parts[0] === 'history') {
     const q = url.searchParams, text = (q.get('q') || '').trim(), account = q.get('account') || '';

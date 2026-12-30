@@ -115,7 +115,7 @@ FEAT.side = (() => {
   function bodyItems() {
     const items = ST.turns.map((t, i) => t.role === 'assistant' && !(ST.busy && i === ST.turns.length - 1) ? answerBlock(t) : convTurn(t, ST.name));
     if (ST.asked) items.push(h('div', { class: 'turn user' }, h('div', { class: 'ttext', html: mdLite(ST.asked) })));
-    if (ST.text) items.push(h('div', { class: 'turn assistant' }, h('div', { class: 'ttext', html: mdLite(ST.text) })));
+    if (ST.text) items.push(h('div', { class: 'turn assistant' }, h('div', { class: 'ttext', html: mdLite(ST.text, true) })));
     if (ST.pending[0]) items.push(askEl(ST.pending[0]));
     else if (ST.busy || ST.asked) items.push(h('div', { class: 'side-meta' }, h('span', { class: 'spin' }), 'Answering…'));
     if (!items.length) items.push(h('div', { class: 'dim side-empty' }, 'Ask a quick question. It runs in a copy of this chat and nothing is written back to it.'));

@@ -9,7 +9,7 @@ const appSrc = pub('app.js');
 const mdLiteSrc = appSrc.slice(appSrc.indexOf('function chatFilePath('), appSrc.indexOf('// A past conversation from search'));
 const escSrc = appSrc.slice(appSrc.indexOf('const esc = s =>'), appSrc.indexOf('const fmtB ='));
 
-const mdCtx = vm.createContext({ LANG: {}, S: { host: { home: '/home/u', devRoot: '/home/u/dev' }, projects: [{ path: '/home/u/dev/acme/app', worktreePaths: ['/home/u/dev/acme/app-wt'] }] }, fileIcon: () => ({ outerHTML: '<i></i>' }), ico: () => ({ outerHTML: '<i></i>' }), hlLines: code => code.split('\n').map(l => l.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))) });
+const mdCtx = vm.createContext({ SHARED_CHAT: require('../public/shared-chat'), Image: class {}, LANG: {},S: { host: { home: '/home/u', devRoot: '/home/u/dev' }, projects: [{ path: '/home/u/dev/acme/app', worktreePaths: ['/home/u/dev/acme/app-wt'] }] }, fileIcon: () => ({ outerHTML: '<i></i>' }), ico: () => ({ outerHTML: '<i></i>' }), hlLines: code => code.split('\n').map(l => l.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))) });
 vm.runInContext(escSrc + mdLiteSrc + ';this.mdLite = mdLite;', mdCtx);
 const mdLite = mdCtx.mdLite;
 
@@ -264,10 +264,10 @@ test('mdLite: a literal blockquote tag in the text cannot open a real one', () =
 test('mdLite: inline formatting and links still work inside a quote', () => {
   const out = mdLite('> **bold** and `code` and [site](https://a.example/x)\n> - item');
   assert.ok(out.includes('<b>bold</b>') && out.includes('<code>code</code>'), out);
-  assert.ok(out.includes('<a href="https://a.example/x"'), out);
+  assert.ok(out.includes('<a class="mlink" href="https://a.example/x"'), out);
   assert.ok(out.includes('<span class="mli">• item</span>'), out);
   assert.ok(out.endsWith('</blockquote>'), out);
-  assert.ok(mdLite('> see https://a.example/x\n> next').includes('<a href="https://a.example/x" target="_blank" rel="noopener noreferrer">https://a.example/x</a><br>next'));
+  assert.ok(mdLite('> see https://a.example/x\n> next').includes('<a class="mlink" href="https://a.example/x" target="_blank" rel="noopener noreferrer" title="https://a.example/x"><span class="lico" aria-hidden="true"><i></i></span>a.example/x</a><br>next'));
 });
 
 test('mdLite: a code fence keeps its > lines as code, and fence markers inside a quote stay in the quote', () => {
@@ -295,7 +295,7 @@ test('mdLite: > in the middle of a line, or without a space, is not a quote', ()
   assert.strictEqual(mdLite('plain\ntext'), 'plain<br>text');
 });
 
-const fileLinks = text => [...mdLite(text).matchAll(/<a href="#" class="mpath" data-path="([^"]+)"(?: data-line="(\d+)")?/g)].map(m => m[2] ? `${m[1]}:${m[2]}` : m[1]);
+const fileLinks = text => [...new Set([...mdLite(text).matchAll(/<a href="#" class="mpath (?:mlink|cpic)" data-path="([^"]+)"(?: data-line="(\d+)")?/g)].map(m => m[2] ? `${m[1]}:${m[2]}` : m[1]))];
 
 test('mdLite: a file path in a known place becomes a preview link', () => {
   assert.deepStrictEqual(fileLinks('/home/u/Downloads/a.png'), ['/home/u/Downloads/a.png']);
@@ -318,20 +318,84 @@ test('mdLite: a path cannot break out of its link', () => {
   assert.ok(!html.includes('<img>'));
 });
 
-const shots = text => [...mdLite(text).matchAll(/class="mpath chat-shot" data-path="([^"]+)"/g)].map(m => m[1]);
+const shots = (text, ...args) => [...mdLite(text, ...args).matchAll(/class="mpath cpic" data-path="([^"]+)"/g)].map(m => m[1]);
+const groups = text => [...mdLite(text).matchAll(/<bd-pics class="cpics">(.*?)<\/bd-pics>/g)].map(m => m[1].split('<figure ').length - 1);
+const A = '/home/u/Downloads/a.png', B = '/home/u/Downloads/b.jpg';
 
-test('mdLite: a picture named by its path shows small under its line, once per message', () => {
-  const html = mdLite('- /home/u/Downloads/a.png\n- `~/Downloads/b.jpg`: the grid\n- /home/u/Downloads/notes.md');
-  assert.ok(/^<span class="mli">• <a [^>]+>.*?a\.png<\/a><span class="chat-shots"><a [^>]+><img [^>]+alt="a\.png"><\/a><\/span><\/span><br>/.test(html), html);
-  assert.ok(html.includes('the grid<span class="chat-shots">'), html);
-  assert.deepStrictEqual(shots('- /home/u/Downloads/a.png\n- `~/Downloads/b.jpg`\n- /home/u/Downloads/notes.md'), ['/home/u/Downloads/a.png', '/home/u/Downloads/b.jpg']);
-  assert.deepStrictEqual(shots('~/Downloads/a.png and ~/Downloads/b.png\n\nagain ~/Downloads/a.png'), ['/home/u/Downloads/a.png', '/home/u/Downloads/b.png']);
-  assert.deepStrictEqual(shots('~/Downloads/a.png\n```\ncode\n```\n~/Downloads/a.png'), ['/home/u/Downloads/a.png']);
-  assert.deepStrictEqual(shots('~/Downloads/a.png\n\n![a](~/Downloads/a.png)'), []);
+test('mdLite: every way of writing a picture gives the same tile', () => {
+  const tile = `<bd-pics class="cpics"><figure class="cfig"><a href="#" class="mpath cpic" data-path="${A}" title="${A}" aria-label="Picture: a.png"><img class="chat-image" loading="lazy" src="/api/locate-file?image=1&amp;p=%2Fhome%2Fu%2FDownloads%2Fa.png" alt="a.png"></a></figure></bd-pics>`;
+  for (const text of [A, `\`${A}\``, `- ${A}`, '![](~/Downloads/a.png)', '![a.png](~/Downloads/a.png)', '[a.png](~/Downloads/a.png)', `![](<${A}>)`, `${A}.`]) assert.strictEqual(mdLite(text), tile, text);
+  assert.ok(mdLite('![The **cart** page](~/Downloads/a.png)').includes('aria-label="Picture: The cart page"'));
+  assert.ok(mdLite('![The cart page](~/Downloads/a.png)').endsWith('</a><figcaption>The cart page</figcaption></figure></bd-pics>'));
 });
 
-test('mdLite: a picture path in a table, a code block or outside the known places gets no picture', () => {
-  for (const t of ['| file |\n|---|\n| ~/Downloads/a.png |\n', '```\n/home/u/Downloads/a.png\n```', '/etc/a.png', 'https://x.io/home/u/Downloads/a.png']) assert.deepStrictEqual(shots(t), [], t);
+test('mdLite: a video is a tile with a play button and never a player', () => {
+  const html = mdLite('![The demo](~/Downloads/a.mp4)');
+  for (const part of ['class="mpath cpic clip"', 'aria-label="Video: The demo"', 'src="/api/locate-file?image=1&amp;p=%2Fhome%2Fu%2FDownloads%2Fa.mp4"', '<span class="cplay" aria-hidden="true">']) assert.ok(html.includes(part), part);
+  assert.ok(!html.includes('<video'));
+});
+
+test('mdLite: a path with spaces is one picture in angle brackets or in code', () => {
+  const path = '/home/u/Downloads/My shot (1).png';
+  for (const text of [`![](<${path}>)`, `\`${path}\``, `See ![shot](<${path}>) here`]) assert.deepStrictEqual(shots(text), [path], text);
+  assert.ok(mdLite(`![](<${path}>)`).includes('p=%2Fhome%2Fu%2FDownloads%2FMy%20shot%20(1).png'));
+});
+
+test('mdLite: a picture shows once in a text, also when the text is drawn in parts', () => {
+  assert.deepStrictEqual(shots(`${A}\n\n![again](${A})\n\nSaved to ${A} too`), [A]);
+  assert.deepStrictEqual(shots(`Saved to ${A} now\n\n${A}`), [A]);
+  assert.deepStrictEqual(shots(`${A}\n\`\`\`\ncode\n\`\`\`\n${A}`), [A]);
+  const done = new Set();
+  assert.deepStrictEqual(shots(`Saved to ${A} now`, false, done), [A]);
+  for (let i = 0; i < 3; i++) assert.deepStrictEqual(shots(`${A}\n\nand ${B}`, true, new Set(done)), [B]);
+  assert.deepStrictEqual([...done], [A]);
+});
+
+test('mdLite: a path in a sentence stays a link and its tile follows the paragraph once', () => {
+  const html = mdLite(`Saved ${A} and ${B} now,\nwith more words.\n\nThen ${A} again.`);
+  assert.ok(/words\.<bd-pics [^]*<\/bd-pics><br>Then <a href="#" class="mpath mlink"[^>]+>.*?a\.png<\/a> again\.$/.test(html), html);
+  assert.deepStrictEqual(groups(`Saved ${A} and ${B} now.`), [2]);
+  assert.ok(mdLite(`- see [the chart](${A})\n- done`).includes('</span><bd-pics'));
+  assert.ok(mdLite(`> Saved ${A} now`).endsWith('</bd-pics></blockquote>'));
+});
+
+test('mdLite: a table cell holds a link, and the tile follows the table', () => {
+  const html = mdLite(`| What | File |\n|---|---|\n| Cart | ![the cart](${A}) |\n| Code | \`${B}\` |`);
+  assert.ok(/<td><a href="#" class="mpath mlink"[^>]+>.*?the cart<\/a><\/td>/.test(html), html);
+  assert.ok(!html.includes('!<a') && /<\/table><button[^]*?<\/button><\/div><bd-pics/.test(html), html);
+  assert.deepStrictEqual(shots(`| What |\n|---|\n| ![a](${A}) |`), [A]);
+});
+
+test('mdLite: pictures with only white space between them are one group', () => {
+  const names = n => Array.from({ length: n }, (_, i) => `/home/u/Downloads/${i}.png`);
+  for (const n of [1, 2, 3, 12]) {
+    assert.deepStrictEqual(groups(names(n).join('\n')), [n]);
+    assert.deepStrictEqual(groups(names(n).join('\n\n')), [n]);
+  }
+  assert.deepStrictEqual(groups(`${A}\n\nThe other one:\n\n${B}`), [1, 1]);
+});
+
+test('mdLite: a picture in a code block or outside the known places gets no tile and stays as written', () => {
+  for (const t of [`\`\`\`\n${A}\n\`\`\``, '/etc/a.png', '![x](/etc/a.png)', 'https://x.io/home/u/Downloads/a.png', `\`cat ${A}\``]) assert.deepStrictEqual(shots(t), [], t);
+  assert.strictEqual(mdLite('![x](/etc/a.png)'), '![x](/etc/a.png)');
+});
+
+test('mdLite: a picture on another site is a link without the exclamation mark and is never loaded', () => {
+  for (const text of ['![chart](https://acme.dev/x.png)', '![](https://acme.dev/x.png)']) {
+    const html = mdLite(text);
+    assert.ok(html.startsWith('<a class="mlink" href="https://acme.dev/x.png"') && !html.includes('chat-image') && !html.includes('src="https'), html);
+  }
+});
+
+test('mdLite: a hostile picture name or caption never becomes markup', () => {
+  for (const text of ['!["><img onerror=x>](~/Downloads/a.png)', '![x](<~/Downloads/a" onerror="x.png>)', '`~/Downloads/<b onclick=x>.png`', '![x](<javascript:alert(1).png>)', `\u00010\u0001 ${A}`]) {
+    const html = mdLite(text);
+    assert.ok(!/<img (?!class="chat-image")|<b onclick|"[^"<>]* onerror="/.test(html) && !html.includes('\u0001'), html);
+  }
+});
+
+test('mdLite: a text that must be shown whole keeps every line', () => {
+  assert.ok(mdLite(`${A}\n${A}`, false, null).includes('a.png</a>'));
 });
 
 test('mdLite: a code block gets a copy button beside it', () => {
@@ -417,22 +481,85 @@ test('a Markdown picture that is not an image file stays a link, and odd file na
     assert.ok(html.startsWith('!<a ') && html.endsWith('report</a>'));
     assert.deepStrictEqual(fileLinks(`![report](~/Downloads/${file})`), ['/home/u/Downloads/' + file]);
   }
-  assert.ok(mdLite('[](~/Downloads/a.pdf)').endsWith('~/Downloads/a.pdf</a>'));
+  assert.ok(mdLite('[](~/Downloads/a.pdf)').endsWith('</span>a.pdf</a>'));
   assert.ok(mdLite('![x](~/Downloads/a"b.png)').includes('p=%2Fhome%2Fu%2FDownloads%2Fa%22b.png"'));
   assert.ok(!mdLite('![x](~/Downloads/\ud83d.png)').includes('<a'));
   assert.ok(mdLite('![x](~/Downloads/😀.png)').includes('<img'));
 });
 
-test('adjacent image previews wrap naturally while prose retains line breaks', () => {
-  const pic = '![chart](~/Downloads/chart.png)';
-  const html = mdLite([pic, pic, pic, 'caption', pic].join('\n\n'));
-  assert.equal(html.split('</a> <a').length, 3);
-  assert.ok(html.includes('</a><br><br>caption<br><br><a'));
+test('pictures keep the blank lines of the prose around them', () => {
+  const html = mdLite('before\n\n![a](~/Downloads/a.png)\n\nafter');
+  assert.ok(html.startsWith('before<br><bd-pics') && html.endsWith('</bd-pics><br>after'), html);
 });
 
 test('a NUL in a message cannot stand in for a piece of the page', () => {
   const html = mdLite('a \u00000\u0000 [x](https://a.example) b');
   assert.ok(!html.includes('\0') && html.split('<a ').length === 2, html);
+});
+
+const linkCtx = () => {
+  const asked = [];
+  const ctx = vm.createContext({ ...mdCtx, asked, Image: class { set src(url) { asked.push(url); } get outerHTML() { return '<img ok>'; } }, ico: name => ({ outerHTML: `<i ${name}></i>` }), fileIcon: name => ({ outerHTML: `<i ${name}></i>` }), document: { querySelectorAll: () => [] } });
+  vm.runInContext(escSrc + mdLiteSrc + ';this.mdLite = mdLite; this.SITE_ICONS = SITE_ICONS;', ctx);
+  return ctx;
+};
+const icon = (name, host) => `<span class="lico"${host ? ` data-host="${host}"` : ''} aria-hidden="true"><i ${name}></i></span>`;
+const web = (url, mark, label, title = url) => `<a class="mlink" href="${url}" target="_blank" rel="noopener noreferrer" title="${title}">${mark}${label}</a>`;
+
+test('mdLite: each kind of web link has its icon, short name and full address', () => {
+  const { mdLite } = linkCtx();
+  for (const [url, mark, label] of [
+    ['https://github.com/acme/app/pull/12', 'github', 'app#12'],
+    ['https://github.com/acme/app/issues/7', 'github', 'app#7'],
+    ['https://github.com/acme/app/commit/1a2b3c4d5e6f', 'github', 'app@1a2b3c4'],
+    ['https://github.com/acme/app', 'github', 'acme/app'],
+    ['https://gitlab.com/acme/app', 'gitlab', 'gitlab.com/acme/app'],
+    ['http://localhost:3000/a', 'globe', 'localhost:3000/a'],
+  ]) assert.strictEqual(mdLite(url), web(url, icon(mark), label));
+  assert.strictEqual(mdLite('https://docs.acme.dev/guide.'), web('https://docs.acme.dev/guide', icon('globe', 'docs.acme.dev'), 'docs.acme.dev/guide') + '.');
+  assert.strictEqual(mdLite('[the **fix** in `a.js`](https://github.com/acme/app/pull/12)'), web('https://github.com/acme/app/pull/12', icon('github'), 'the <b>fix</b> in <code>a.js</code>'));
+  assert.strictEqual(mdLite('https://acme.dev/a?x=1&y=2&'), web('https://acme.dev/a?x=1&amp;y=2&amp;', icon('globe', 'acme.dev'), 'acme.dev/a?x=1&amp;y=2&amp;'));
+});
+
+test('mdLite: a file link has the file icon, name and line, and the full path as its tooltip', () => {
+  const { mdLite } = linkCtx();
+  const link = (label, line = ' data-line="12"') => `<a href="#" class="mpath mlink" data-path="/home/u/dev/acme/app/a.js"${line} title="/home/u/dev/acme/app/a.js">${icon('a.js')}${label}</a>`;
+  for (const text of ['~/dev/acme/app/a.js:12', '`~/dev/acme/app/a.js:12`', '[~/dev/acme/app/a.js](~/dev/acme/app/a.js:12)']) assert.strictEqual(mdLite(text), link('a.js:12'), text);
+  assert.strictEqual(mdLite('[the `store`](/home/u/dev/acme/app/a.js:12)'), link('the <code>store</code>'));
+  assert.strictEqual(mdLite('~/dev/acme/app/a.js'), link('a.js', ''));
+});
+
+test('mdLite: a hostile address or label never becomes markup', () => {
+  const { mdLite } = linkCtx();
+  for (const text of ['["><img onerror=x>](https://acme.dev/a)', 'https://acme.dev/"><img/onerror=x>', '[x](https://acme.dev/"onmouseover="x)', 'https://acme.dev/a"onmouseover="x']) {
+    const html = mdLite(text);
+    assert.ok(!html.includes('<img') && !/"on\w+=/.test(html), html);
+  }
+  for (const text of ['[x](javascript:alert(1))', 'javascript:alert(1)', '[x](data:text/html,y)', 'https://a.com:x/b']) assert.ok(!mdLite(text).includes('<a'), text);
+  assert.ok(mdLite('[https://github.com/login](https://github.com.evil.dev/login)').includes('>github.com.evil.dev/login</a>'));
+  assert.ok(mdLite('https://github.com@evil.dev/acme').includes(`${icon('globe', 'evil.dev')}evil.dev/acme</a>`));
+});
+
+test('mdLite: links work in a table, a list, a quote and a heading, and code stays code', () => {
+  const { mdLite } = linkCtx(), url = 'https://github.com/acme/app/pull/1', link = web(url, icon('github'), 'app#1');
+  assert.ok(mdLite(`| PR |\n|---|\n| ${url} |`).includes(`<td>${link}</td>`));
+  assert.ok(mdLite(`- ${url}`).includes(`<span class="mli">• ${link}</span>`));
+  assert.ok(mdLite(`> ${url}`).includes(`<blockquote class="mquote">${link}</blockquote>`));
+  assert.ok(mdLite(`## ${url}`).includes(`<b class="mh">${link}</b>`));
+  assert.strictEqual(mdLite(`\`${url}\``), `<code>${url}</code>`);
+  assert.ok(!mdLite('```\n' + url + '\n```').includes('<a'));
+});
+
+test('mdLite: a link that ends a streaming answer asks for no icon, a host is asked once and a loaded icon is there at once', () => {
+  const ctx = linkCtx(), { mdLite, asked } = ctx;
+  for (const text of ['see https://acme.de', 'see [a](https://acme.de', '`https://acme.de', '| a |\n|---|\n| https://acme.de', '> https://acme.de']) assert.ok(mdLite(text, true).includes(icon('globe', 'acme.de')), text);
+  assert.strictEqual(asked.length, 0);
+  mdLite('see https://acme.dev/a and more', true);
+  mdLite('[a](https://acme.dev/b)', true);
+  mdLite('https://acme.dev/c');
+  assert.deepStrictEqual(asked, ['/api/site-icon?host=acme.dev']);
+  vm.runInContext("SITE_ICONS.get('acme.dev').naturalWidth = 64", ctx);
+  assert.ok(mdLite('see https://acme.dev', true).includes('data-host="acme.dev" aria-hidden="true"><img ok></span>'));
 });
 
 const planUpdate = (topic = 'one') => ({ id: 'web/' + topic, topic, line: `Update ${topic} with the CLI.` });

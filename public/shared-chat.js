@@ -187,6 +187,154 @@ const SHARED_CHAT = (() => {
     return waiting.includes(name) ? { kind: 'retry', account, waiting } : null;
   }
 
-  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, loginLive, signInUrl, codeProblem, signInCard };
+  const LABEL_MAX = 60;
+  function middle(text, max) {
+    const chars = [...text];
+    if (chars.length <= max) return text;
+    const tail = Math.floor((max - 1) / 2);
+    return chars.slice(0, max - 1 - tail).join('') + '…' + chars.slice(-tail).join('');
+  }
+
+  function trimLink(raw) {
+    let end = raw.length, unopened = raw.split(')').length - raw.split('(').length;
+    while (end && (".,;:!?'*]".includes(raw[end - 1]) || (raw[end - 1] === ')' && unopened > 0))) {
+      if (raw[end - 1] === ')') unopened--;
+      end--;
+    }
+    return raw.slice(0, end);
+  }
+
+  const PRIVATE_NAME = /(?:^|\.)(?:local|localhost|localdomain|internal|intranet|private|corp|home|lan|test|example|invalid|onion|home\.arpa|ts\.net)$/;
+  function iconHost(host) {
+    const name = String(host).toLowerCase().replace(/\.$/, '');
+    if (name.length > 253 || !/^(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z](?:[a-z\d-]{0,61}[a-z\d])$/.test(name)) return null;
+    return PRIVATE_NAME.test(name) ? null : name;
+  }
+
+  function addressOf(url) {
+    const m = typeof url === 'string' && !/[\s\0-\x1f\x7f]/.test(url) && /^(https?):\/\/(?:[^/\\?#]*@)?(\[[\da-f:.]+\]|[^/\\?#:@[\]]+)(?::(\d*))?(?=[/\\?#]|$)([^]*)$/i.exec(url);
+    if (!m) return null;
+    const port = m[3] && m[3] !== (m[1].toLowerCase() === 'https' ? '443' : '80') ? ':' + m[3] : '';
+    return { host: m[2].toLowerCase().replace(/\.$/, ''), port, rest: m[4].replace(/^\\/, '/') };
+  }
+
+  const GITHUB_OWN = new Set(['about', 'account', 'apps', 'codespaces', 'collections', 'contact', 'customer-stories', 'enterprise', 'enterprises', 'events', 'explore', 'features', 'issues', 'login', 'marketplace', 'new', 'notifications', 'organizations', 'orgs', 'pricing', 'pulls', 'search', 'security', 'sessions', 'settings', 'site', 'solutions', 'sponsors', 'stars', 'topics', 'trending', 'users']);
+  function githubOf(rest) {
+    const m = /^\/([a-z\d][a-z\d-]{0,38})\/([\w.-]{1,100})(?:\/([^?#]*))?(?:[?#]|$)/i.exec(rest);
+    if (!m || GITHUB_OWN.has(m[1].toLowerCase()) || /^\.+$/.test(m[2])) return null;
+    const name = m[2].replace(/\.git$/, ''), repo = `${m[1]}/${name}`, page = (m[3] || '').replace(/\/$/, '');
+    if (!page) return { kind: 'repo', label: repo, repo, number: null };
+    const thread = /^(pull|issues)\/([1-9]\d{0,9})(?:\/|$)/.exec(page);
+    if (thread) return { kind: thread[1] === 'pull' ? 'pull' : 'issue', label: `${name}#${thread[2]}`, repo, number: Number(thread[2]) };
+    const commit = /^commit\/([\da-f]{7,40})$/i.exec(page);
+    return commit && { kind: 'commit', label: `${name}@${commit[1].slice(0, 7)}`, repo, number: null };
+  }
+
+  function readable(rest) {
+    try { return decodeURI(rest).replace(/\s/g, '%20'); } catch { return rest; }
+  }
+  function shortAddress({ host, port, rest }) {
+    const name = host.replace(/^www\./, '') + port, chars = [...name];
+    const site = chars.length > 40 ? '…' + chars.slice(-39).join('') : name;
+    return visibleText(site + middle(readable(rest.replace(/\/$/, '')), LABEL_MAX - [...site].length));
+  }
+
+  const GITHUB_HOSTS = ['github.com', 'www.github.com'];
+  const MARKS = { 'github.com': 'github', 'www.github.com': 'github', 'gist.github.com': 'github', 'gitlab.com': 'gitlab', 'www.gitlab.com': 'gitlab' };
+  const sameAddress = (a, b) => { const plain = url => url.replace(/^https?:\/\//i, '').replace(/\/$/, ''); return plain(a) === plain(b); };
+  function linkOf(url, text) {
+    const at = addressOf(url);
+    if (!at) return null;
+    const known = GITHUB_HOSTS.includes(at.host) && !at.port ? githubOf(at.rest) : null;
+    const named = addressOf(text), bare = !text || sameAddress(text, url) || (!!named && named.host !== at.host);
+    return {
+      kind: known ? known.kind : 'web',
+      label: !bare ? text : known ? known.label : shortAddress(at),
+      host: at.host,
+      icon: Object.hasOwn(MARKS, at.host) ? MARKS[at.host] : iconHost(at.host) ? 'site' : 'globe',
+      full: url,
+      repo: known ? known.repo : null,
+      number: known ? known.number : null,
+    };
+  }
+
+  const fileLabel = (path, line) => visibleText(middle(fileBase(path), LABEL_MAX)) + (line ? ':' + line : '');
+  function fileOf(href, text) {
+    const [, path, at] = /^([^]*?)(?::(\d+)(?::\d+)?)?$/.exec(href), line = Number(at) || null;
+    return { path, line, label: text && text !== href && text !== path ? text : fileLabel(path, line) };
+  }
+  const fileAddress = (path, line) => '/?file=' + encodeURIComponent(path + (line ? ':' + line : ''));
+
+  const isVideo = path => /\.(mp4|mov|webm)$/i.test(path);
+  const PICTURE_END = '\\.(?:png|jpe?g|gif|webp|mp4|mov|webm)';
+  const PICTURE_MARK = `\\[([^\\]\\n]*)\\]\\((?:<(~?/[^<>\`\\n]+?${PICTURE_END})>|(~?/[^\\s()<>\`]+?${PICTURE_END}))\\)`;
+  const PICTURE_ALONE = new RegExp(`!?${PICTURE_MARK}|\`(~?/[^<>\`\\n]+?${PICTURE_END})\`(?=[\\s,;·]|$)|(~?/[^\\s<>\`|*,;"'()[\\]]+?${PICTURE_END})(?=[\\s,;·]|$)`, 'iy');
+  const PICTURE_INSIDE = new RegExp(`\`[^\`\\n]+\`|!${PICTURE_MARK}`, 'gi');
+  const pictureDest = path => /[\s()]/.test(path) ? `<${path}>` : path;
+  const pictureAlt = (alt, path) => (alt || '').replace(/[[\]\\`*\s]+/g, ' ').trim() || fileBase(path).replace(/[[\]\\]+/g, ' ');
+
+  function picturesAlone(line) {
+    const text = line.replace(/[\s.:]+$/, ''), found = [];
+    PICTURE_ALONE.lastIndex = 0;
+    while (PICTURE_ALONE.lastIndex < text.length) {
+      const m = PICTURE_ALONE.exec(text);
+      if (!m || /\s(?:~?\/|--)/.test(m[4])) return [];
+      const path = m[2] || m[3] || m[4] || m[5];
+      found.push({ path, alt: pictureAlt(m[1], path) });
+      PICTURE_ALONE.lastIndex += /^[\s,;·]*/.exec(text.slice(PICTURE_ALONE.lastIndex))[0].length;
+    }
+    return found;
+  }
+
+  function pictureText(text, resolve, shown = new Set()) {
+    const out = [];
+    const fresh = path => { const file = resolve(path); return !shown.has(file) && !!shown.add(file); };
+    let fence = '', dropped = false;
+    for (const line of text.split('\n')) {
+      const quote = /^(?: {0,3}> ?)*/.exec(line)[0], inner = line.slice(quote.length);
+      const body = inner.replace(/^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?)?/, '');
+      const mark = /^(`{3,}|~{3,})/.exec(body)?.[1];
+      const afterDrop = dropped;
+      dropped = false;
+      if (fence) {
+        if (mark && mark[0] === fence[0] && mark.length >= fence.length && body.trim() === mark) fence = '';
+        out.push(line);
+        continue;
+      }
+      if (mark && !(mark[0] === '`' && body.slice(mark.length).includes('`'))) fence = mark;
+      if (fence || body.startsWith('|')) { out.push(line); continue; }
+      const alone = picturesAlone(body);
+      if (alone.length && alone.every(p => resolve(p.path))) {
+        const kept = alone.filter(p => fresh(p.path));
+        if (kept.length) out.push(quote + kept.map(p => `![${p.alt}](${pictureDest(p.path)})`).join(' '));
+        else dropped = !out.length || !out[out.length - 1].trim();
+        continue;
+      }
+      if (afterDrop && !line.trim()) continue;
+      out.push(line.replace(PICTURE_INSIDE, (m, alt, spaced, plain) => {
+        const path = spaced || plain;
+        return !path || !resolve(path) || fresh(path) ? m : `[${pictureAlt(alt, path)}](${pictureDest(path)})`;
+      }));
+    }
+    return { text: out.join('\n'), shown };
+  }
+
+  const PICTURE_MAX = 480, PICTURE_MIN = 64, PICTURE_GAP = 6, PICTURES_SHOWN = 9;
+  function pictureTile(size, available) {
+    const room = Math.min(PICTURE_MAX, available);
+    if (!size) return { width: room, height: Math.round(room * 9 / 16), picture: null };
+    const tall = size.width / size.height < 0.45;
+    const scale = Math.min(1, room / size.width, tall ? PICTURE_MAX * 0.45 / size.width : PICTURE_MAX / size.height);
+    const picture = { width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)) };
+    return { width: Math.max(PICTURE_MIN, picture.width), height: Math.max(PICTURE_MIN, Math.min(PICTURE_MAX, picture.height)), picture };
+  }
+  function pictureGrid(count, available) {
+    const room = Math.min(PICTURE_MAX, available), shown = Math.min(count, PICTURES_SHOWN);
+    const columns = count === 2 || count === 4 || room < 400 ? 2 : 3;
+    const width = Math.floor((room - PICTURE_GAP * (columns - 1)) / columns);
+    return { columns, gap: PICTURE_GAP, width, height: Math.round(width * 3 / 4), wideFirst: columns === 2 && shown % 2 === 1, shown, more: count - shown };
+  }
+
+  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;
