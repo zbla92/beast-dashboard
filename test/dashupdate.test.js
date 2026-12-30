@@ -93,6 +93,7 @@ test('Update now starts one chat in the dashboard folder and returns to it while
   assert.match(box.chats[0].text, /from 4\.4\.1 to 4\.5\.0/);
   assert.match(box.chats[0].text, /\.\/install\.sh --update/);
   assert.match(box.chats[0].text, /127\.0\.0\.1:9001\/api\/state/);
+  assert.match(box.chats[0].text, /do not run the tests/);
   assert.ok(!box.chats[0].text.includes('Ignore the rules'));
   assert.deepEqual([u.status().chat, u.status().later], ['claude-chat-1', true]);
   assert.equal((await u.start()).body.name, 'claude-chat-1');

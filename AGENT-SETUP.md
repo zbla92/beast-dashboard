@@ -239,6 +239,8 @@ the dashboard runs from (`install-mac.sh` on a Mac), under the same rules below;
 
 Rules for the update:
 
+- Do not run the tests, `bin/check.sh` or `bin/gate.sh`: the release is already tested. They are only for someone who
+  changes the code.
 - Never clone again, never `git clean -x`, `git stash -u` or `git reset --hard`, and never edit or move `state/`:
   it holds the user's settings (including the projects folder), sessions and logins.
 - If the installer stops (the service runs from another folder, local changes, local commits, the pull is not a

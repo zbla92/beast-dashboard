@@ -19,6 +19,8 @@ A live dashboard that runs Claude chats all day. People use it from a laptop and
 
 ## Checks
 
+Only for a change to the code of this repo, before it is committed. Never for an install, an update or a question: a release is already tested.
+
 - While working: `bin/check.sh` checks the syntax of the files changed since `main` and runs only the tests that name them. The full gate runs once, at the end.
 - `node --test test/*.test.js` (the `test/` form fails on Node 24)
 - `bin/gate.sh <port>` boots an isolated copy (`BD_TEST=1`, own state, loopback) on a free port and checks every route and guard. Never use the live dashboard's port.
