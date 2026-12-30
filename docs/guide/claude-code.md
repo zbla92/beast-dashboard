@@ -148,7 +148,8 @@ is all the chat knows afterwards. A line in front of it says that the chat wrote
 
 Until the turn ends the note is in the chat's queue, where you can read it, take it out or cancel it. **Stop** drops it
 too. A second `bd-clear` in the same turn replaces the first. The older messages stay in the chat: scroll up past the line
-that marks the `/clear`.
+that marks the `/clear`. While the clear runs, the web page dims them and shows a loader with the note; **Don't continue** there
+still clears the chat but does not send the note.
 
 It works in Claude and Codex chats, not in bots. Exit codes: 0 queued, 1 refused or dashboard unreachable, 2 usage.
 `./install.sh` links it next to `bd-chat`.

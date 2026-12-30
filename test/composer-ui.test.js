@@ -10,7 +10,7 @@ const pub = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8'
 const part = (from, to) => app.slice(app.indexOf(from), app.indexOf(to));
 const src = [
   part('const h = (tag', 'const esc = '),
-  'const FEAT = globalThis.FEAT;', pub('key-shapes.js'), pub('f-keys.js'), pub('f-suggest.js'), pub('f-outbox.js'), pub('f-dots.js'),
+  'const FEAT = globalThis.FEAT;', pub('key-shapes.js'), pub('f-keys.js'), pub('f-suggest.js'), pub('f-outbox.js'), pub('f-dots.js'), pub('f-clearing.js'),
   part('function syncChildren', 'const elapsedTxt'),
   part('function renderConversation', 'const trim1'),
 ].join('\n');
@@ -116,6 +116,36 @@ test('the dots of Claude end each loop where another dot of the same mark began'
   }
   paint({ agent: 'codex' });
   assert.strictEqual(box.querySelector('.dots'), null);
+});
+
+test('a chat that clears itself shows one loader with the note, and nothing about it in the message box', () => {
+  const { box, paint, ctx, calls } = boot();
+  const job = { id: 'j1', session: 'claude-a', state: 'running', idx: 1, prompts: ['/clear', 'Go on with step 3'] };
+  const words = () => box.walk().flatMap(el => el.kids.filter(k => typeof k === 'string')).join(' | ');
+  ctx.S.claude.schedule = [job];
+  paint({ state: 'working' });
+  const loader = box.querySelector('.clearing');
+  assert.strictEqual(loader.querySelector('.clr-n').kids[0], 'Go on with step 3');
+  assert.strictEqual(box.querySelector('.lwork'), null);
+  assert.strictEqual(box.querySelector('.wiping'), loader.parentElement);
+  assert.strictEqual(words().match(/Clearing the chat/g).length, 1);
+  assert.doesNotMatch(words(), /New conversation/);
+  paint({ state: 'idle' });
+  assert.strictEqual(box.querySelector('.clearing'), loader);
+  loader.querySelector('.btn').fire('click');
+  assert.deepStrictEqual(calls.map(c => [c.ep, c.body.id]), [['schedule-remove', 'j1']]);
+  ctx.S.claude.schedule = [{ ...job, state: 'sent', idx: 2 }];
+  paint({ state: 'working' });
+  assert.strictEqual(box.querySelector('.clearing'), null);
+  assert.strictEqual(box.querySelector('.wiping'), null);
+  assert.ok(box.querySelector('.lwork'));
+});
+
+test('a clear that belongs to a plan has no button, because the plan goes on by itself', () => {
+  const { box, paint, ctx } = boot();
+  ctx.S.claude.schedule = [{ id: 'j1', key: 'plan', session: 'claude-a', state: 'running', idx: 1, prompts: ['/clear', 'next task'] }];
+  paint({ state: 'idle' });
+  assert.strictEqual(box.querySelector('.clearing').querySelector('.btn'), null);
 });
 
 test('a file still uploading when the turn starts lands in the box on screen', async () => {
