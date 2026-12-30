@@ -15,7 +15,7 @@ FEAT.side = (() => {
   const SHOWN = readShown();
   const readWidth = () => { try { return Number(localStorage.getItem(WIDTH_KEY)) || null; } catch { return null; } };
   const SIZE = { w: readWidth() };
-  const ST = { parent: null, name: null, es: null, turns: [], pending: [], card: null, text: '', busy: false, asked: '', queued: '', confirm: false, put: new Set(), sig: '', view: null, composer: null, pop: null, seq: 0 };
+  const ST = { parent: null, name: null, es: null, turns: [], pending: [], card: null, text: '', busy: false, asked: '', askedAt: 0, queued: '', confirm: false, put: new Set(), sig: '', view: null, composer: null, pop: null, seq: 0 };
 
   const UNSENT = {}, SAME_MS = 120000;
 
@@ -104,7 +104,7 @@ FEAT.side = (() => {
   async function ask(text) {
     const parent = ST.parent, last = UNSENT[parent], id = last?.text === text && Date.now() - last.at < SAME_MS ? last.id : FEAT.outbox.newId();
     delete UNSENT[parent];
-    ST.asked = text;
+    ST.asked = text; ST.askedAt = Date.now();
     paint();
     try {
       if (sideOf(parent)) await api('send', { session: sideOf(parent).name, text, msgId: id });
@@ -162,12 +162,18 @@ FEAT.side = (() => {
     return ST.card.el;
   }
 
+  function workingRow() {
+    const since = ST.asked ? ST.askedAt : ST.turns.findLast(t => t.role === 'user')?.ts;
+    return h('div', { class: 'side-meta' }, h('span', { class: 'lmark claude', role: 'img', 'aria-label': 'Claude' }, FEAT.dots.mark()),
+      h('span', null, 'Working', since ? [' for ', h('span', { class: 'wtimer', 'data-since': since }, elapsedTxt(since))] : '…'));
+  }
+
   function bodyItems() {
     const items = ST.turns.map((t, i) => t.role === 'assistant' && !(ST.busy && i === ST.turns.length - 1) ? answerBlock(t) : convTurn(t, ST.name));
     if (ST.asked) items.push(h('div', { class: 'turn user' }, h('div', { class: 'ttext', html: mdLite(ST.asked) })));
     if (ST.text) items.push(h('div', { class: 'turn assistant' }, h('div', { class: 'ttext', html: mdLite(ST.text, true) })));
     if (ST.pending[0]) items.push(askEl(ST.pending[0]));
-    else if (ST.busy || ST.asked) items.push(h('div', { class: 'side-meta' }, h('span', { class: 'spin' }), 'Answering…'));
+    else if (ST.busy || ST.asked) items.push(workingRow());
     if (!items.length) items.push(h('div', { class: 'dim side-empty' }, 'Ask a quick question. It runs in a copy of this chat and nothing is written back to it.'));
     return items;
   }

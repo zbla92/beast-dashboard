@@ -115,7 +115,8 @@ Useful in the message box:
 - The button next to a table copies it as text or as an image.
 
 For a quick question that should not disturb the work, open a **side chat** (the fork button, or Ctrl/⌘+Shift+L). It
-knows the conversation but changes nothing. **Put into chat** brings its answer back.
+knows the conversation, answers at once and leaves the main chat's work alone; it changes files only when you ask it to.
+**Put into chat** brings its answer back.
 
 In the bottom row of the message box you choose the model and how hard it thinks. The short line next to the microphone shows
 how full Claude's memory of this chat is. When a piece of work is done, start a new

@@ -604,6 +604,19 @@ test('a send with a deadline keeps a clock file next to the socket until its res
   assert.ok(!fs.existsSync(clock));
 });
 
+test('--side tells Claude with every message that it is a side chat; a plain chat gets no such note', async t => {
+  const hooksOf = async args => {
+    const r = runner(t, 'new', {}, args); const k = await client(t, r.sock);
+    await k.op({ op: 'send', text: 'hi' }); await k.until(e => e.ev === 'result');
+    const argv = r.args().find(x => x.argv).argv;
+    return JSON.parse(argv[argv.indexOf('--settings') + 1]).hooks.UserPromptSubmit;
+  };
+  const note = path.join(__dirname, '..', 'bin', 'side-note.sh');
+  assert.deepStrictEqual(await hooksOf(['--side']), [{ hooks: [{ type: 'command', command: `'${note}'`, timeout: 5 }] }]);
+  assert.strictEqual(await hooksOf([]), undefined);
+  assert.match(require('child_process').execFileSync(note, { encoding: 'utf8' }), /side chat[^]*Do not continue/);
+});
+
 const logged = r => r.args().filter(x => x.argv).length;
 const inboxIds = k => k.evs.filter(e => e.ev === 'inbox').map(e => e.inbox.map(m => m.id).join(','));
 

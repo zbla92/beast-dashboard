@@ -22,7 +22,7 @@ const PERMISSION = arg('permission-mode') || 'bypassPermissions';
 const ADD_DIRS = process.argv.flatMap((a, i) => a === '--add-dir' && process.argv[i + 1] ? [process.argv[i + 1]] : []);
 const EXIT_AFTER_RESULT = process.argv.includes('--exit-after-result');
 const START_MODEL = arg('model') || null, START_EFFORT = arg('effort') || null;
-const SETTINGS = arg('settings') || null, ACCESSES = arg('accesses') || null, PLAN_ASK = arg('plan-ask') === 'on', MAC = arg('mac') === 'on', AGENT = arg('agent') || null;
+const SETTINGS = arg('settings') || null, ACCESSES = arg('accesses') || null, PLAN_ASK = arg('plan-ask') === 'on', MAC = arg('mac') === 'on', AGENT = arg('agent') || null, SIDE = process.argv.includes('--side');
 const SUGGEST_FROM = arg('suggest-from') || null, SUGGEST_SINCE = '2.1.356', SUGGEST_MAX = 500;
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}(\[1m\])?$/;
 if (!PERMISSION_MODES.includes(PERMISSION) || ADD_DIRS.some(d => !path.isAbsolute(d)) || (START_MODEL && !MODEL_ID.test(START_MODEL)) || (START_EFFORT && !['low', 'medium', 'high', 'xhigh', 'max'].includes(START_EFFORT))) {
@@ -38,12 +38,12 @@ if (AGENT && !/^[a-z0-9][a-z0-9-]{0,31}$/.test(AGENT)) {
   process.exit(2);
 }
 if (!SOCK || !/^[0-9a-f-]{36}$/.test(SID || '') || !['new', 'resume', 'fork'].includes(arg('start')) || (arg('start') === 'fork' && !/^[0-9a-f-]{36}$/.test(FORK || ''))) {
-  process.stderr.write('usage: headless-runner.js --sock <path> --cwd <dir> --session-id <uuid> --start new|resume|fork [--fork-from <uuid>] [--account personal|company|<id>] [--claude <bin>] [--name <tmux name>] [--permission-mode <mode>] [--add-dir <dir>]... [--model <model>] [--effort <level>] [--exit-after-result] [--settings <file>] [--accesses <profile>] [--agent <name>] [--plan-ask on] [--suggest-from <settings.json>]\n');
+  process.stderr.write('usage: headless-runner.js --sock <path> --cwd <dir> --session-id <uuid> --start new|resume|fork [--fork-from <uuid>] [--account personal|company|<id>] [--claude <bin>] [--name <tmux name>] [--permission-mode <mode>] [--add-dir <dir>]... [--model <model>] [--effort <level>] [--exit-after-result] [--settings <file>] [--accesses <profile>] [--agent <name>] [--plan-ask on] [--suggest-from <settings.json>] [--side]\n');
   process.exit(2);
 }
 
 const MAX_LINE = 4 * 1024 * 1024, MAX_TEXT = 200 * 1024, MAX_SEND = 100000;
-const CLOCK = path.join(path.dirname(SOCK), path.basename(SOCK, '.sock') + '.clock'), CLOCK_HOOK = path.join(__dirname, 'run-clock.sh');
+const CLOCK = path.join(path.dirname(SOCK), path.basename(SOCK, '.sock') + '.clock'), CLOCK_HOOK = path.join(__dirname, 'run-clock.sh'), SIDE_HOOK = path.join(__dirname, 'side-note.sh');
 const INHERITED = ['CLAUDECODE', 'CLAUDE_EFFORT', 'CLAUDE_PID'];
 const KEEP = ['CLAUDE_CODE_AUTO_COMPACT_WINDOW'];
 
@@ -113,7 +113,8 @@ function runSettings() {
   const base = SETTINGS ? (() => { try { return JSON.parse(fs.readFileSync(SETTINGS, 'utf8')); } catch { return null; } })() : {};
   if (!base) return SETTINGS;
   const hooks = base.hooks || {};
-  return JSON.stringify({ ...base, hooks: { ...hooks, PostToolUse: [...(hooks.PostToolUse || []), { hooks: [{ type: 'command', command: `${quoted(CLOCK_HOOK)} ${quoted(CLOCK)}`, timeout: 5 }] }] } });
+  const sideNote = SIDE ? { UserPromptSubmit: [...(hooks.UserPromptSubmit || []), { hooks: [{ type: 'command', command: quoted(SIDE_HOOK), timeout: 5 }] }] } : {};
+  return JSON.stringify({ ...base, hooks: { ...hooks, ...sideNote, PostToolUse: [...(hooks.PostToolUse || []), { hooks: [{ type: 'command', command: `${quoted(CLOCK_HOOK)} ${quoted(CLOCK)}`, timeout: 5 }] }] } });
 }
 function clockOn(deadline) { try { fs.writeFileSync(CLOCK, `${Math.floor(Date.now() / 1000)} ${Math.floor(deadline / 1000)}\n`, { mode: 0o600 }); } catch {} }
 function clockOff() { try { fs.unlinkSync(CLOCK); } catch {} }

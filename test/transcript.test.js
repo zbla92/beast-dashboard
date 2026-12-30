@@ -88,6 +88,16 @@ test('an interrupted turn says how long it ran', () => {
   assert.strictEqual(a.dur, undefined);
 });
 
+test('a question in a copy of a working chat is timed from the question, not from the turn that was copied', () => {
+  const f = file([
+    user('u1', null, 'long job', 0), toolUse('a1', 'u1', 't1', 5), toolResult('r1', 'a1', 't1', 6),
+    user('u2', 'r1', 'side question', 500), said('a2', 'u2', 'looking', 505),
+  ]);
+  assert.strictEqual(tail(f).since, T0 + 500 * 1000);
+  fs.appendFileSync(f, JSON.stringify(user('u3', 'a2', '[Request interrupted by user]', 520)) + '\n');
+  assert.deepStrictEqual(tail(f).turns.filter(x => x.role === 'assistant').map(x => x.stopped), [undefined, 20000]);
+});
+
 test('sig stays put on a re-read, moves when a turn changes, and appends are picked up', () => {
   const f = file([user('u1', null, 'hello', 0), said('a1', 'u1', 'hi', 1)]);
   const a = tail(f), b = tail(f);

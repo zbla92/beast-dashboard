@@ -601,7 +601,7 @@ const HELP = [
           'Open it from the chat menu (**Side chat**), the **Side** button in the chat bar, or **Ctrl/Cmd + Shift + L**. On a desktop it is a panel beside the chat; on a phone it is a full-screen sheet.',
           '',
           '- On a desktop, drag the left edge to make it wider or narrower. Double-click the edge for the normal width.',
-          '- Your question runs in a fork of the session, in plan mode, so it reads and answers but does not change files. Nothing is written back to the main chat.',
+          '- Your question runs in a fork of the session: a second Claude that knows the conversation so far and answers at once, without waiting for the main chat. It answers only what you ask and leaves the work of the main chat alone. It has the same permissions as the main chat, so it changes files only when you ask for that. Nothing is written back to the main chat.',
           '- **Put into chat** adds the whole answer to the main message box as a quote. Select text in the answer and **Put selection into chat** adds only that part.',
           '- **X** hides the side chat and keeps it; opening it again shows the same conversation. **Discard** deletes it after you confirm.',
           '- A side chat never appears in the session list or push notifications. Its cost still counts in usage.',
