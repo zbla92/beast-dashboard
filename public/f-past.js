@@ -35,7 +35,7 @@ FEAT.past = (() => {
       if (g.cut) items.push(cutLine());
       for (const turn of g.turns) {
         let row = old.get(turn.h);
-        if (!row) { row = convTurn(turn, st.name, { file: g.file }); row.dataset.h = turn.h; }
+        if (!row) { row = convTurn(turn, st.name, { file: g.file }); row.dataset.h = turn.h; row._turn = turn; }
         items.push(row);
       }
       const next = st.groups[i + 1], first = (next ? next.turns : [...st.own, ...st.win])[0];
@@ -114,12 +114,12 @@ FEAT.past = (() => {
     });
   }
 
-  async function load(box) {
+  async function load(box, n = PAGE) {
     const st = box._past; if (!st || st.loading || !st.more) return;
     const at = oldest(st), btn = box.querySelector('.colder');
     st.loading = true; if (btn) btn.textContent = 'loading…';
     try {
-      const page = await api(`transcript-past/${encodeURIComponent(st.name)}?sid=${encodeURIComponent(at.sid)}&before=${encodeURIComponent(at.before)}&ts=${at.ts}&n=${PAGE}`);
+      const page = await api(`transcript-past/${encodeURIComponent(st.name)}?sid=${encodeURIComponent(at.sid)}&before=${encodeURIComponent(at.before)}&ts=${at.ts}&n=${n}`);
       const now = oldest(st);
       if (box._past !== st || now.sid !== at.sid || now.before !== at.before || document.body.classList.contains('recording')) return;
       if (page.turns.length) add(st, at, page);
