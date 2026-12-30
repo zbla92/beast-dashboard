@@ -1,5 +1,12 @@
 # What's new
 
+## 4.31.0
+
+- **Updates in the phone app.** **Settings → Updates** shows the version of the app and the newest one, and restarts the app
+  into a downloaded update. When a version has to come from TestFlight or Google Play, the app says so and opens it. The
+  screen itself is the first update that comes through the dashboard: after this release, close the app, open it, and once
+  it has connected close and open it again.
+
 ## 4.30.0
 
 - **The phone app gets its updates from your dashboard.** Many changes in the app no longer wait for TestFlight or Google
