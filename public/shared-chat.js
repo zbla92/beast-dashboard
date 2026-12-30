@@ -245,7 +245,8 @@ const SHARED_CHAT = (() => {
   }
   const fileAddress = (path, line) => '/?file=' + encodeURIComponent(path + (line ? ':' + line : ''));
 
-  const PICTURE_END = '\\.(?:png|jpe?g|gif|webp)';
+  const isVideo = path => /\.(mp4|mov|webm)$/i.test(path);
+  const PICTURE_END = '\\.(?:png|jpe?g|gif|webp|mp4|mov|webm)';
   const PICTURE_MARK = `\\[([^\\]\\n]*)\\]\\((?:<(~?/[^<>\`\\n]+?${PICTURE_END})>|(~?/[^\\s()<>\`]+?${PICTURE_END}))\\)`;
   const PICTURE_ALONE = new RegExp(`!?${PICTURE_MARK}|\`(~?/[^<>\`\\n]+?${PICTURE_END})\`(?=[\\s,;·]|$)|(~?/[^\\s<>\`|*,;"'()[\\]]+?${PICTURE_END})(?=[\\s,;·]|$)`, 'iy');
   const PICTURE_INSIDE = new RegExp(`\`[^\`\\n]+\`|!${PICTURE_MARK}`, 'gi');
@@ -314,6 +315,6 @@ const SHARED_CHAT = (() => {
     return { columns, gap: PICTURE_GAP, width, height: Math.round(width * 3 / 4), wideFirst: columns === 2 && shown % 2 === 1, shown, more: count - shown };
   }
 
-  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, fileOf, fileAddress, pictureText, pictureTile, pictureGrid };
+  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;

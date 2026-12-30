@@ -228,6 +228,8 @@ Pictures:
 - `![chart](~/Downloads/chart.png)` in a reply shows as a small picture, from a project, Downloads or uploads. A picture
   named only by its path keeps the link and shows small under that line, in your own messages too; a path in a table or
   a code block stays text.
+- A video (MP4, MOV, WebM) written the same way shows one frame with a play button. It never plays in the chat: a click
+  opens it large and plays it there.
 
 Charts:
 

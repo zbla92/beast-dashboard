@@ -262,7 +262,12 @@ test('every way to write a picture alone on its line becomes the same picture, o
   assert.strictEqual(pictures('> /x/a.png'), '> ![a.png](/x/a.png)');
   assert.strictEqual(pictures('Look:\n\n![Home](/x/a.png)\n\n/x/a.png\n\nDone.'), 'Look:\n\n![Home](/x/a.png)\n\nDone.');
   assert.strictEqual(pictures('![Home](/x/a.png)\nand ![again](/x/a.png) here'), '![Home](/x/a.png)\nand [again](/x/a.png) here');
-  for (const same of ['Saved to /x/a.png now', 'Home: /x/a.png', '| /x/a.png |', '| ![a](/x/a.png) |', '```\n/x/a.png\n```', '- ```sh\n  /x/a.png', '~~~\n```\n/x/a.png\n~~~', '`cat /x/a.png /x/b.png`', '`/x/run --out a.png`', '/x/a.png.bak', '/x/a.png/b', '/x/clip.mp4', 'https://e.com/a.png', '![a](https://e.com/a.png)', 'x/a.png', '`![a](/x/a.png)` is code', 'a\n\n\nb', '']) assert.strictEqual(pictures(same), same, same);
+  for (const same of ['Saved to /x/a.png now', 'Home: /x/a.png', '| /x/a.png |', '| ![a](/x/a.png) |', '```\n/x/a.png\n```', '- ```sh\n  /x/a.png', '~~~\n```\n/x/a.png\n~~~', '`cat /x/a.png /x/b.png`', '`/x/run --out a.png`', '/x/a.png.bak', '/x/a.png/b', 'https://e.com/a.png', '![a](https://e.com/a.png)', 'x/a.png', '`![a](/x/a.png)` is code', 'a\n\n\nb', '']) assert.strictEqual(pictures(same), same, same);
+});
+
+test('a video alone on its line is written like a picture', () => {
+  assert.strictEqual(pictureText('/x/clip.mp4\n![Demo](/x/b.MOV) `/x/c.webm`', p => p).text, '![clip.mp4](/x/clip.mp4)\n![Demo](/x/b.MOV) ![c.webm](/x/c.webm)');
+  assert.strictEqual(pictureText('Saved to /x/clip.mp4 now', p => p).text, 'Saved to /x/clip.mp4 now');
 });
 
 test('a picture the reader may not open is left as it was written', () => {

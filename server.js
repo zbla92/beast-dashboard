@@ -43,6 +43,7 @@ const history = require('./lib/history');
 const guess = require('./lib/guess');
 const icons = require('./lib/icons');
 const siteicons = require('./lib/siteicons');
+const videoposter = require('./lib/videoposter');
 const schedule = require('./lib/schedule');
 const msgid = require('./lib/msgid');
 const chatnotify = require('./lib/chatnotify');
@@ -1249,6 +1250,7 @@ async function api(req, res, url, device) {
     const r = files.info(root.path, hit.rel);
     if (r.error) return json(res, 404, { error: r.error });
     if (url.searchParams.get('image') === '1') {
+      if (videoposter.isVideo(r.path)) return videoposter.send(path.join(root.path, r.path), res, req.headers);
       if (!/\.(png|jpe?g|gif|webp)$/i.test(r.path)) return json(res, 400, { error: 'not an image' });
       return files.stream(root.path, r.path, res, true, req.headers);
     }

@@ -35,7 +35,7 @@ FEAT.pictures = (() => {
 
   const menu = (path, url, at, open) => openMenu({ type: 'contextmenu', clientX: at.clientX, clientY: at.clientY }, [
     { label: 'Open', icon: 'ext', onclick: open },
-    { label: 'Copy picture', icon: 'image', onclick: () => copyPicture(url) },
+    ...(SHARED_CHAT.isVideo(path) ? [] : [{ label: 'Copy picture', icon: 'image', onclick: () => copyPicture(url) }]),
     { label: 'Copy link', icon: 'link', onclick: () => FEAT.preview.copy(location.origin + SHARED_CHAT.fileAddress(path)) },
     { label: 'Copy path', icon: 'copy', onclick: () => FEAT.preview.copy(path) },
     { label: 'Download', icon: 'download', onclick: () => FEAT.preview.download(path) },
@@ -80,14 +80,14 @@ FEAT.pictures = (() => {
       fig.style.gridColumn = grid && (wide || at < 0) ? '1 / -1' : '';
       fig.classList.toggle('over', !!grid && at >= grid.shown);
       if (more) link.dataset.more = '+' + more; else delete link.dataset.more;
-      link.setAttribute('aria-label', 'Picture: ' + img.alt + (more ? `, and ${more} more` : ''));
+      link.setAttribute('aria-label', (SHARED_CHAT.isVideo(link.dataset.path) ? 'Video: ' : 'Picture: ') + img.alt + (more ? `, and ${more} more` : ''));
       if (size) img.loading = 'eager';
       img.style.cssText = '';
       if (grid) { boxed(link, wide ? width : grid.width, grid.height); continue; }
       const tile = SHARED_CHAT.pictureTile(size || null, room);
       boxed(link, tile.width, tile.height);
       if (tile.picture) { boxed(img, tile.picture.width, tile.picture.height); img.style.marginTop = px(Math.max(0, (tile.height - tile.picture.height) / 2)); }
-      if (at === 0) width = fig.dataset.state ? room : Math.max(tile.width, fig.querySelector('figcaption') ? Math.min(room, 220) : 0);
+      if (at === 0) width = ['gone', 'failed'].includes(fig.dataset.state) ? room : Math.max(tile.width, fig.querySelector('figcaption') ? Math.min(room, 220) : 0);
     }
     box.style.width = px(width || room);
   }
@@ -122,7 +122,7 @@ FEAT.pictures = (() => {
     if (!ev.target.matches?.('.cpic > img')) return;
     const path = ev.target.parentElement.dataset.path;
     const gone = await fetch('/api/locate-file?p=' + encodeURIComponent(path)).then(r => r.status === 404, () => false);
-    failed.set(path, { state: gone ? 'gone' : 'failed', at: Date.now() });
+    failed.set(path, { state: gone ? 'gone' : SHARED_CHAT.isVideo(path) ? 'plain' : 'failed', at: Date.now() });
     layAll();
   }, true);
 
@@ -138,7 +138,7 @@ FEAT.pictures = (() => {
   async function viewPicture(first, path, gallery, opener) {
     closeOpen?.(false);
     const m = $('#modal'), from = document.activeElement, scope = opener?.closest('.turn, .ttext');
-    let list = gallery.includes(path) ? gallery : [path], shown = path, where = first, img = null, natural = null, view = { scale: 1, x: 0, y: 0 }, request = 0, gesture = null, tapped = null, held = false;
+    let list = gallery.includes(path) ? gallery : [path], shown = path, where = first, img = null, clip = null, natural = null, view = { scale: 1, x: 0, y: 0 }, request = 0, gesture = null, tapped = null, held = false;
     const points = new Map();
     const tileOf = p => [...(scope || document).querySelectorAll('.cpic, .timg')].find(tile => tile.dataset.path === p);
     const captionOf = p => tileOf(p)?.dataset.alt || '';
@@ -154,10 +154,10 @@ FEAT.pictures = (() => {
     const box = h('div', { class: 'pvx', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'picture viewer', tabindex: '-1' }, stage,
       h('div', { class: 'pvx-top' }, h('div', { class: 'pvx-name' }, name, count),
         h('div', { class: 'pvx-tools' },
-          button('copy picture', 'image', () => copyPicture(rawUrl(true))),
+          button('copy picture', 'image', () => copyPicture(rawUrl(true)), 'pvx-still'),
           button('copy link', 'link', () => FEAT.preview.copy(location.origin + SHARED_CHAT.fileAddress(shown))),
           saveLink,
-          FEAT.draw ? button('draw on this picture and attach it', 'pencil', () => FEAT.preview.drawOn(where)) : null,
+          FEAT.draw ? button('draw on this picture and attach it', 'pencil', () => FEAT.preview.drawOn(where), 'pvx-still') : null,
           tabLink, closer)),
       prev, next);
 
@@ -189,9 +189,39 @@ FEAT.pictures = (() => {
       saveLink.href = rawUrl(false); saveLink.download = where.name;
     }
 
+    function dropClip() {
+      if (!clip) return;
+      const old = clip;
+      clip = null;
+      old.pause(); old.removeAttribute('src'); old.load();
+    }
+    function fitClip() {
+      const size = clip.videoWidth ? { width: clip.videoWidth, height: clip.videoHeight } : sizes.get(shown) || { width: 16, height: 9 };
+      const scale = Math.min(room().width / size.width, room().height / size.height);
+      boxed(clip, size.width * scale, size.height * scale);
+    }
+    function play() {
+      const video = clip = h('video', { controls: true, autoplay: true, playsinline: true, poster: urlOf(shown), 'aria-label': captionOf(shown) || where.name });
+      const refuse = () => {
+        if (clip !== video) return;
+        dropClip();
+        stage.replaceChildren(h('div', { class: 'pvx-note' }, h('span', null, 'This browser cannot play this video. ', h('a', { href: rawUrl(false), download: where.name }, 'Download it'))));
+      };
+      video.addEventListener('loadedmetadata', () => { if (clip !== video) return; if (video.videoWidth) fitClip(); else refuse(); });
+      video.addEventListener('error', refuse);
+      video.src = rawUrl(true);
+      stage.classList.remove('wait', 'zoomed');
+      stage.replaceChildren(video);
+      fitClip();
+      video.focus({ preventScroll: true });
+    }
+
     async function load(step) {
       const run = ++request, pic = new Image();
+      dropClip();
       describe();
+      box.classList.toggle('clip', SHARED_CHAT.isVideo(where.name));
+      if (SHARED_CHAT.isVideo(where.name)) { play(); return; }
       pic.draggable = false; pic.alt = captionOf(shown) || where.name;
       stage.classList.add('wait');
       const ok = await new Promise(done => { pic.onload = () => done(true); pic.onerror = () => done(false); pic.src = rawUrl(true); });
@@ -235,6 +265,7 @@ FEAT.pictures = (() => {
     function close(animate = true) {
       request++;
       stop();
+      dropClip();
       if (UI.menuOpen) closeMenu();
       const tile = tileOf(shown), back = tile?.getClientRects().length ? tile : opener?.isConnected ? opener : from;
       const start = img?.getBoundingClientRect(), end = back === tile ? tile.getBoundingClientRect() : null;
@@ -253,18 +284,18 @@ FEAT.pictures = (() => {
       const take = () => { e.preventDefault(); e.stopPropagation(); };
       if (e.key === 'Escape') { take(); if (UI.menuOpen) closeMenu(); else close(); return; }
       if (e.key === 'Tab') {
-        const stops = [...box.querySelectorAll('a[href], button')].filter(el => el.getClientRects().length), at = stops.indexOf(document.activeElement);
+        const stops = [...box.querySelectorAll('a[href], button, video')].filter(el => el.getClientRects().length), at = stops.indexOf(document.activeElement);
         take();
         stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus();
         return;
       }
-      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || (clip && list.length < 2)) return;
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { take(); move(e.key === 'ArrowRight' ? 1 : -1); }
       else if (e.key === '+' || e.key === '=') { take(); zoom(view.scale * STEP); }
       else if (e.key === '-') { take(); zoom(view.scale / STEP); }
       else if (e.key === '0') { take(); if (img) fit(); }
     }
-    function onResize() { if (img) show(zoomed(view, natural, room()) ? zoomAt(view, view.scale, { x: 0, y: 0 }, natural, room()) : { scale: fitScale(natural, room()), x: 0, y: 0 }); }
+    function onResize() { if (clip) fitClip(); else if (img) show(zoomed(view, natural, room()) ? zoomAt(view, view.scale, { x: 0, y: 0 }, natural, room()) : { scale: fitScale(natural, room()), x: 0, y: 0 }); }
 
     const spread = () => {
       const [a, b] = [...points.values()];
@@ -272,7 +303,7 @@ FEAT.pictures = (() => {
     };
     const openMenuAt = ev => menu(shown, rawUrl(true), ev, () => window.open(rawUrl(true), '_blank', 'noopener'));
     stage.addEventListener('pointerdown', ev => {
-      if (ev.button !== 0) return;
+      if (ev.button !== 0 || ev.target.closest('video, a')) return;
       if (UI.menuOpen) { closeMenu(); return; }
       try { stage.setPointerCapture(ev.pointerId); } catch {}
       points.set(ev.pointerId, local(ev));

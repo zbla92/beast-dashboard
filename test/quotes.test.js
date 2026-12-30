@@ -329,6 +329,12 @@ test('mdLite: every way of writing a picture gives the same tile', () => {
   assert.ok(mdLite('![The cart page](~/Downloads/a.png)').endsWith('</a><figcaption>The cart page</figcaption></figure></bd-pics>'));
 });
 
+test('mdLite: a video is a tile with a play button and never a player', () => {
+  const html = mdLite('![The demo](~/Downloads/a.mp4)');
+  for (const part of ['class="mpath cpic clip"', 'aria-label="Video: The demo"', 'src="/api/locate-file?image=1&amp;p=%2Fhome%2Fu%2FDownloads%2Fa.mp4"', '<span class="cplay" aria-hidden="true">']) assert.ok(html.includes(part), part);
+  assert.ok(!html.includes('<video'));
+});
+
 test('mdLite: a path with spaces is one picture in angle brackets or in code', () => {
   const path = '/home/u/Downloads/My shot (1).png';
   for (const text of [`![](<${path}>)`, `\`${path}\``, `See ![shot](<${path}>) here`]) assert.deepStrictEqual(shots(text), [path], text);

@@ -25,6 +25,7 @@ Optional, each one unlocks a feature and is skipped cleanly when missing:
 | `socat` | automatic port forwarding onto the tailnet |
 | `rg` (ripgrep) | conversation search in under a second (falls back to `grep`, a few seconds on a large history) |
 | `docker` | container list, compose up/down, container logs |
+| `ffmpeg` | the frame shown for a video in a chat (without it a dark tile with the play button) |
 | `codex` 0.164 (`>= 0.164, < 0.165`) | chats on a Codex login, see [Codex logins](codex.md#setting-one-up). `./install.sh` does not install it; it only offers to link a Codex login's `AGENTS.md` and `skills` to your Claude rules and skills |
 | `jq` | smaller Claude hook payloads (falls back to a size cap) |
 | NVIDIA driver | the GPU tile (read through NVML by the Rust probe, `nvidia-smi` otherwise) |

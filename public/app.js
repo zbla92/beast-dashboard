@@ -2250,7 +2250,7 @@ function chatFilePath(raw) {
   if (within(home + '/Downloads') || within(dev + '/.pasted')) return abs;
   return (S.projects || []).some(p => [p.path, ...(p.worktreePaths || [])].some(within)) ? abs : null;
 }
-const isPicturePath = p => /\.(png|jpe?g|gif|webp)$/i.test(p);
+const isPicturePath = p => /\.(png|jpe?g|gif|webp)$/i.test(p) || SHARED_CHAT.isVideo(p);
 const unesc = s => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const SITE_ICONS = new Map();
 function siteIcon(host, ask) {
@@ -2264,8 +2264,8 @@ function siteIcon(host, ask) {
   return img?.naturalWidth ? img.outerHTML : ico('globe', 14).outerHTML;
 }
 function chatPicture(path, alt) {
-  const name = path.split('/').pop(), caption = alt && alt !== name.replace(/[[\]\\]+/g, ' ') ? alt : '', label = esc(caption || name);
-  return `<figure class="cfig"><a href="#" class="mpath cpic" data-path="${esc(path)}"${caption ? ` data-alt="${label}"` : ''} title="${esc(SHARED_CHAT.visibleText(path))}" aria-label="Picture: ${label}"><img class="chat-image" loading="lazy" src="/api/locate-file?image=1&amp;p=${encodeURIComponent(path)}" alt="${label}"></a>${caption ? `<figcaption>${label}</figcaption>` : ''}</figure>`;
+  const name = path.split('/').pop(), caption = alt && alt !== name.replace(/[[\]\\]+/g, ' ') ? alt : '', label = esc(caption || name), video = SHARED_CHAT.isVideo(path);
+  return `<figure class="cfig"><a href="#" class="mpath cpic${video ? ' clip' : ''}" data-path="${esc(path)}"${caption ? ` data-alt="${label}"` : ''} title="${esc(SHARED_CHAT.visibleText(path))}" aria-label="${video ? 'Video' : 'Picture'}: ${label}"><img class="chat-image" loading="lazy" src="/api/locate-file?image=1&amp;p=${encodeURIComponent(path)}" alt="${label}">${video ? `<span class="cplay" aria-hidden="true">${ico('play', 22).outerHTML}</span>` : ''}</a>${caption ? `<figcaption>${label}</figcaption>` : ''}</figure>`;
 }
 const MD_BLOCKS = /(```[\s\S]*?```|^> [^\n]*(?:\n>(?: [^\n]*)?$)*\n*)/gm;
 // tiny markdown: code fences, inline code, bold, bullets, line breaks — enough for Claude's replies

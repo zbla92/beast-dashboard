@@ -31,7 +31,6 @@ FEAT.preview = (() => {
   async function fillBody(body, where, line, showCopy) {
     const url = rawUrl(where, true), media = mediaOf(where.name);
     if (media === 'pdf') { body.replaceChildren(keysStayOnPage(h('iframe', { class: 'fmedia pdf', src: url, title: where.name }))); return; }
-    if (media === 'video') { body.replaceChildren(h('div', { class: 'fmedia' }, h('video', { src: url, controls: true }))); return; }
     if (isHtml(where.name)) { body.replaceChildren(sandboxedFrame(url, where.name)); return; }
     body.replaceChildren(h('div', { class: 'dim fpv-note' }, 'loading…'));
     const read = await api(`read/${where.id}?path=${encodeURIComponent(where.rel)}`).catch(e => ({ error: e.message }));
@@ -62,7 +61,7 @@ FEAT.preview = (() => {
     if (request !== current.request) return;
     if (where.error) { toast(where.error, 'err'); return; }
     current.close?.();
-    if (mediaOf(where.name) === 'img') { FEAT.pictures.viewPicture(where, abs, gallery, opener); return; }
+    if (['img', 'video'].includes(mediaOf(where.name))) { FEAT.pictures.viewPicture(where, abs, gallery, opener); return; }
     const m = $('#modal'); m.classList.remove('hidden');
     const stopListening = () => { document.removeEventListener('keydown', onKey, true); current.close = null; };
     const close = () => { current.request++; stopListening(); m.replaceChildren(); m.classList.add('hidden'); };
