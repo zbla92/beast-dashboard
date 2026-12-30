@@ -701,6 +701,16 @@ body.term-open { overflow: hidden; }
 .tevent.bad { align-items: flex-start; } .tevent.bad .ic { margin-top: 3px; }
 .tevent.bad .tx { white-space: normal; overflow-wrap: anywhere; }
 .tevent .mono { flex: none; font-family: inherit; font-variant-numeric: tabular-nums; }
+.tpeer { position: relative; align-self: flex-start; min-width: 0; max-width: 100%; }
+.tpeer > .tevent { border: 0; background: none; font-family: inherit; text-align: left; cursor: pointer; }
+.tpeer > .tevent:hover, .tpeer.open > .tevent { color: var(--text); }
+.tpeer-m { display: none; max-width: 560px; padding: 10px 14px; background: var(--glass-solid); border: 1px solid var(--line2); border-radius: var(--r-lg); font-size: var(--fs-sm); color: var(--text); overflow-wrap: anywhere; }
+.tpeer.open > .tpeer-m { display: block; margin-top: 8px; }
+@media (hover: hover) {
+  .tpeer:not(.open):hover { z-index: 5; }
+  .tpeer:not(.open):hover > .tpeer-m { display: block; position: absolute; left: 0; bottom: 100%; width: max-content; max-width: min(560px, 100cqw); max-height: 280px; overflow: auto; box-shadow: var(--shadow); }
+  .tpeer.under:not(.open):hover > .tpeer-m { bottom: auto; top: 100%; }
+}
 /* Claude's tool calls: quiet rows that fold */
 .ttools { margin-top: 8px; font-size: var(--fs-sm); }
 .ttools summary { cursor: pointer; color: var(--muted); user-select: none; }

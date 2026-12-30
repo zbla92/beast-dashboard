@@ -70,6 +70,14 @@ test('messages sent while Claude works show up, task notifications become events
   assert.ok(t.turns.some(x => x.role === 'event' && x.status === 'completed' && x.text.includes('finished')));
 });
 
+test('a message from another chat names the chat and keeps its text apart', () => {
+  const wrapped = '<cross-session-message from="uds:/run/x.sock" from-name="shop-04" from-mode="bypass">\nThe API is merged.\n\nPull first.\n</cross-session-message>';
+  const t = tail(file([user('u1', null, 'start', 0), said('a1', 'u1', 'ok', 1), queued('q1', 'a1', wrapped, 'peer', 2)]));
+  const event = t.turns.find(x => x.role === 'event');
+  assert.deepStrictEqual([event.text, event.body], ['Message from shop-04', 'The API is merged.\n\nPull first.']);
+  assert.deepStrictEqual(users(t), ['start']);
+});
+
 test('an interrupted turn says how long it ran', () => {
   const t = tail(file([
     user('u1', null, 'long job', 0), said('a1', 'u1', 'working on it', 5),
