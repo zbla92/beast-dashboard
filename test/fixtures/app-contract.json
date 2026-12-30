@@ -79,7 +79,8 @@
     "GET read/:id": { "query": ["path"], "reply": "FileContent" },
     "GET tree/:id": { "query": ["path"], "reply": "Tree" },
     "GET download/:id": { "query": ["path", "inline"], "reply": "bytes" },
-    "GET icon/:project": { "reply": "bytes" }
+    "GET icon/:project": { "reply": "bytes" },
+    "GET site-icon": { "query": ["host"], "reply": "bytes" }
   },
   "errors": {
     "401": "NotPaired",
