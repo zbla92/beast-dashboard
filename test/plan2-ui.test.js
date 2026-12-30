@@ -462,7 +462,7 @@ const lifeBoot = async ({ sums, archived = [], files = false, stored = null, pho
     feat: (hook, ...a) => { calls.feat.push([hook, ...a]); return []; },
     localStorage: { getItem: () => stored, setItem: (k, v) => calls.saved.push(JSON.parse(v)) },
     TERM, matchMedia: () => ({ matches: phone }), openTerm: name => { calls.opened.push(name); TERM.showList = false; }, renderChatPane: force => calls.chat.push(force),
-    window: { dispatchEvent() {} }, Event: class {}, setTimeout, clearTimeout,
+    window: { dispatchEvent() {} }, Event: class {}, setTimeout: (fn, ms) => ms >= 8000 ? setTimeout(fn, ms).unref() : setTimeout(fn, ms), clearTimeout,
     $: sel => sel === '#modal' ? modalRoot : sel === '.termmain' ? main : sel === '#toasts' ? { append: el => calls.undo.push(el) } : { after() {} },
     claudeOf: name => (S.runtime.sessions.find(x => x.name === name) || {}).claude || null,
     restingState: cl => ['idle', 'needs-you'].includes(cl.state),

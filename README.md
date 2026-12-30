@@ -121,11 +121,11 @@ It is a starting point, not a finished box. Open a chat in the dashboard, descri
 Small, focused fixes are the easiest to merge. For anything bigger, open an [issue](https://github.com/zbla92/beast-dashboard/issues) first. Please don't add npm packages: having none is the point.
 
 ```bash
-node --test test/*.test.js
+bin/check.sh
 bin/gate.sh 4999
 ```
 
-The first runs the tests. The second boots an isolated copy on a free port and checks every route.
+The first checks the changed files and runs the tests. The second boots an isolated copy on a free port and checks every route.
 `bin/stress.sh` is a separate check under load: requests per second, latency, memory and open files after dropped connections.
 
 ## License

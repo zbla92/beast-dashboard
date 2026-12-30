@@ -18,7 +18,7 @@ echo "== syntax"
 if (cd "$REPO" && find server.js lib public bin test -name '*.js' -not -path '*/node_modules/*' -print0 | xargs -0 -P8 -n1 node --check) 2>/tmp/gate-$$.err; then ok "node --check"; else fail "node --check"; head -20 /tmp/gate-$$.err | sed 's/^/      /'; fi
 
 echo "== unit tests"
-if (cd "$REPO" && node --test test/*.test.js > /tmp/gate-$$.unit 2>&1); then ok "node --test ($(sed -n 's/^ℹ pass //p' /tmp/gate-$$.unit) passed)"; else fail "node --test"; grep -E '^✖|Error|expected|actual' /tmp/gate-$$.unit | head -20 | sed 's/^/      /'; fi
+if (cd "$REPO" && node bin/tests.js > /tmp/gate-$$.unit 2>&1); then ok "$(tail -1 /tmp/gate-$$.unit)"; grep '^FLAKY' /tmp/gate-$$.unit | sed 's/^/      /'; else fail "unit tests"; grep -E '^✖|^FLAKY|Error|expected|actual|^tests:' /tmp/gate-$$.unit | head -20 | sed 's/^/      /'; fi
 
 echo "== boot isolated copy on 127.0.0.1:$PORT"
 TMP="$(mktemp -d /tmp/bd-gate-XXXX)"

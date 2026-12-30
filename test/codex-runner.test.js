@@ -24,9 +24,9 @@ function runner(t, flow, start = 'new', extraArgs = [], dir = workdir(), env = {
   t.after(() => { try { p.kill('SIGKILL'); } catch {} });
   const transcript = () => {
     const file = path.join(dir, '.bd', 'conversations', SID + '.jsonl');
-    return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
+    return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').slice(0, -1).filter(Boolean).map(l => JSON.parse(l)) : [];
   };
-  return { p, sock, dir, log: () => log, transcript, sent: () => fs.existsSync(sent) ? fs.readFileSync(sent, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [] };
+  return { p, sock, dir, log: () => log, transcript, sent: () => fs.existsSync(sent) ? fs.readFileSync(sent, 'utf8').split('\n').slice(0, -1).filter(Boolean).map(l => JSON.parse(l)) : [] };
 }
 
 async function eventually(read, ok) {
@@ -230,7 +230,7 @@ test('workspace-write modes send the writable roots of the folder and the added 
 });
 
 const idle = async (k, op = 'hello') => { k.c.write(`{"op":"${op}"}\n`); await k.until(e => (e.ev === 'state' || e.ev === 'snapshot') && e.state === 'idle'); };
-const exited = (k, p) => new Promise(resolve => { p.once('exit', resolve); setTimeout(() => resolve(null), 5000); });
+const exited = (k, p) => new Promise(resolve => { p.once('exit', resolve); setTimeout(() => resolve(null), 5000).unref(); });
 
 test('a send to a chat whose app-server exited starts it again and resumes the thread', async t => {
   const r = runner(t, null); const k = await client(t, r.sock);

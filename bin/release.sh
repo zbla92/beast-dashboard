@@ -13,7 +13,7 @@ fail() { echo "release: $*" >&2; exit 1; }
 
 if [ "${1:-}" = status ]; then
   TAG="$(git describe --tags --abbrev=0 --match 'v[0-9]*')"
-  LEFT="$(git log --no-merges --format='  %h %s' "$TAG..HEAD" -- . ':!test' ':!CLAUDE.md' ':!bin/release.sh' ':!bin/gate.sh' ':!bin/check.sh')"
+  LEFT="$(git log --no-merges --format='  %h %s' "$TAG..HEAD" -- . ':!test' ':!CLAUDE.md' ':!bin/release.sh' ':!bin/gate.sh' ':!bin/check.sh' ':!bin/tests.js')"
   if [ -n "$LEFT" ]; then printf 'Not released yet (since %s):\n%s\n' "$TAG" "$LEFT"; else echo "Everything is released: $TAG"; fi
   exit
 fi
@@ -41,7 +41,7 @@ LOG="$(mktemp)"
 trap 'rm -f "$LOG"' EXIT
 PORT="$(node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })')"
 bin/gate.sh "$PORT" > "$LOG" 2>&1 || { tail -40 "$LOG"; fail "the gate is red, nothing is pushed"; }
-tail -1 "$LOG"
+sed -n '/FLAKY/p; $p' "$LOG"
 
 if [ -n "$(git status --porcelain)" ]; then git commit -qam "Release $VERSION"; fi
 export BEAST_RELEASING=1
