@@ -149,10 +149,10 @@ you already talk — the recording is buffered), and it exits a minute after the
   the first such recording; `WHISPER_MODEL='small'` makes those faster and less accurate. Parakeet and TinyASR don't use
   the prompts; the regex fixes still apply. `WHISPER_ENGINE='whisper'` in `whisper/whisper.env` turns both off. An
   install from before 4.15 gets them by running `bin/setup-whisper.sh` again.
-- The recording sheet covers the page: *Starting mic…* until the microphone is really live, then a beep —
+- The message box becomes the recording bar: *Starting mic…* until the microphone is really live, then a beep —
   iOS takes a moment (and home-screen apps ask for the mic again after being killed). While you talk, a
-  level wave moves with your voice.
-- No streaming: the whole recording goes to Whisper once, on **Stop**, and the text lands in the message
+  wave moves with your voice. The **X** throws the recording away.
+- No streaming: the whole recording goes to Whisper once, on the **check mark**, and the text lands in the message
   box for you to fix and send. One pass over the full audio is more accurate than re-transcribing a
   half-finished recording, and the GPU only works for that one pass.
 
