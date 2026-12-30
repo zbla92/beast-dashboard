@@ -543,22 +543,29 @@ test('Complete anyway says one step in the singular and is gone with nothing ope
 
 test('a finished plan shows a green bar and All done, without a badge or a finished footer', async () => {
   const t = await lifeBoot({ sums: [finishedPlan('web/one', 'web', { sessions: ['claude-a'] })] });
-  assert.strictEqual(t.byClass('fp2-bar')[0].attrs.class, 'fp2-bar full');
   assert.strictEqual(t.dom.text(t.byClass('fp2-pstate')[0]), 'All done');
   assert.strictEqual(t.byClass('fp2-badge-h').length, 0);
   assert.strictEqual(t.byClass('fp2-fin').length, 0);
   assert.ok(!t.panelText().includes('Finished'));
   assert.ok(!t.byClass('fp2-chip').length);
   const complete = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'], done: 2, total: 2, pct: 100, complete: true })] });
-  assert.strictEqual(complete.byClass('fp2-bar')[0].attrs.class, 'fp2-bar full');
   assert.strictEqual(complete.dom.text(complete.byClass('fp2-pstate')[0]), 'All done');
 });
 
 test('an open plan shows its steps and phase, and no All done', async () => {
   const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'], done: 3, total: 7, pct: 43, phase: { n: 2, of: 4, name: 'Build' } })] });
-  assert.strictEqual(t.byClass('fp2-bar')[0].attrs.class, 'fp2-bar');
-  assert.strictEqual(t.dom.text(t.byClass('fp2-pmeta')[0]), '3/7 stepsPhase 2 of 4');
+  assert.strictEqual(t.dom.text(t.byClass('fp2-pmeta')[0]), '3 of 7 stepsPhase 2 of 4');
   assert.strictEqual(t.byClass('fp2-pstate').length, 0);
+});
+
+test('the head bar has one segment per task with its status, and a gap between phases', async () => {
+  const task = (id, status) => ({ id, title: id, status, model: null, body: '', by: [], gate: null });
+  const detail = { phases: [
+    { n: 1, name: 'A', done: 1, total: 1, tasks: [task('T1', 'done')] },
+    { n: 2, name: 'B', done: 0, total: 3, tasks: [task('T2', 'failed'), task('T3', 'doing'), task('T4', 'todo')] },
+  ], timeline: [], waiting: [], mtime: 1 };
+  const t = await lifeBoot({ detail, sums: [plan('web/one', 'web', { sessions: ['claude-a'], done: 1, total: 4 })] });
+  assert.deepStrictEqual(t.byClass('fp2-segs')[0].kids.map(n => n.attrs.class), ['done', 'gap', 'failed', 'doing', 'todo']);
 });
 
 test('an open plan has no Complete button at the bottom, a done one has it in green', async () => {
@@ -1189,13 +1196,14 @@ test('a finished plan with open tasks shows no next chip; an unfinished one show
   assert.strictEqual(fin.byClass('fp2-nx').length, 0);
 });
 
-test('the Steps header shows the date of an old plan start, and only the clock for today', async () => {
+test('the topic button tells the date of an old plan start, and only the clock for today', async () => {
+  const started = t => t.byClass('fp2-pname')[0].attrs.title;
   const old = await lifeBoot({ detail: TWO, sums: [plan('web/one', 'web', { sessions: ['claude-a'] })] });
-  assert.ok(old.dom.text(old.panel()).includes(`started ${dateOf('2026-10-04T11:00:00.000Z')}, ${clockOf('2026-10-04T11:00:00.000Z')}`));
+  assert.ok(started(old).includes(`started ${dateOf('2026-10-04T11:00:00.000Z')}, ${clockOf('2026-10-04T11:00:00.000Z')}`));
   const now = new Date().toISOString();
   const today = await lifeBoot({ detail: { ...TWO, timeline: [{ ts: now, type: 'create', text: 'x' }] }, sums: [plan('web/one', 'web', { sessions: ['claude-a'] })] });
-  assert.ok(today.dom.text(today.panel()).includes(`started ${clockOf(now)}`));
-  assert.ok(!today.dom.text(today.panel()).includes(`started ${dateOf(now)}`));
+  assert.ok(started(today).includes(`started ${clockOf(now)}`));
+  assert.ok(!started(today).includes(`started ${dateOf(now)}`));
 });
 
 test('oneLine drops control characters from a message', () => {
@@ -1404,14 +1412,26 @@ test('a finished phase folds unless it holds the current task, and its chevron o
   assert.deepStrictEqual(t.byClass('fp2-task-t').map(n => t.dom.text(n)), ['One', 'Two']);
 });
 
-test('the step id opens its card and the round mark only flags the step', async () => {
-  const t = await lifeBoot({ detail: stepDetail(), sums: [plan('web/one', 'web', { sessions: ['claude-a'] })] });
-  assert.strictEqual(t.byClass('fp2-task-b').length, 0);
-  t.byClass('fp2-task-tg')[1].attrs.onclick();
-  assert.strictEqual(t.byClass('fp2-task-b').length, 1);
+test('the step title opens its card in the task sheet and the round mark only flags the step', async () => {
+  const d = stepDetail();
+  d.phases[0].tasks[1].body = 'Card two';
+  const t = await lifeBoot({ detail: d, post: okPost, sums: [plan('web/one', 'web', { sessions: ['claude-a'] })] });
+  assert.ok(!t.panelText().includes('Card two'));
+  await t.byClass('fp2-task-t')[1].attrs.onclick();
+  await tick();
+  assert.ok(t.dom.text(t.dialog()).includes('Card two'));
   assert.strictEqual(t.paths().filter(x => x === 'plan-step').length, 0);
   await ticks(t)[1].attrs.onclick();
   assert.strictEqual(t.paths().filter(x => x === 'plan-step').length, 1);
+});
+
+test('the next note is in the task sheet and not in the list', async () => {
+  const t = await lifeBoot({ detail: stepDetail(), sums: [plan('web/one', 'web', { sessions: ['claude-a'], next: NEXT2, nextNote: 'Run the gate first' })] });
+  assert.ok(!t.panelText().includes('Run the gate first'));
+  assert.strictEqual(t.byClass('fp2-nx').length, 1);
+  await t.byClass('fp2-task-t')[1].attrs.onclick();
+  await tick();
+  assert.ok(t.dom.text(t.dialog()).includes('NoteRun the gate first'));
 });
 
 const previewAt = '2026-10-12T09:00:00.000Z';
@@ -1420,7 +1440,7 @@ const expectReadOnly = (t, date) => {
   assert.strictEqual(t.topic(), 'old-web');
   assert.strictEqual(t.dom.text(t.byClass('fp2-tag')[0]), 'read only');
   assert.strictEqual(t.dom.text(t.byClass('fp2-pname')[0]), '‹ Archived');
-  assert.ok(t.dom.text(t.byClass('fp2-pmeta')[0]).startsWith('5/5 steps'));
+  assert.ok(t.dom.text(t.byClass('fp2-pmeta')[0]).startsWith('5 of 5 steps'));
   assert.ok(t.dom.text(t.byClass('fp2-pstate')[0]) === `Archived ${date}`);
   assert.strictEqual(ticks(t).length, 0);
   assert.strictEqual(t.byClass('fp2-act-b').length, 0);
@@ -1502,12 +1522,19 @@ test('the detail sheet greys its row arrow, never the check inside a step mark',
 const ownPlan = () => [plan('web/own', 'web', { sessions: ['claude-a'] })];
 
 test('the event, phase, task and gate lines of the panel are buttons', async () => {
-  const t = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'], lastGate: { ok: true, task: 'T1', text: 'npm test all green' } })], detail: JSON.parse(JSON.stringify(detail)) });
-  for (const cls of ['fp2-ev', 'fp2-pn', 'fp2-task-t', 'fp2-gate']) {
+  const d = JSON.parse(JSON.stringify(detail));
+  d.phases[0].tasks.push({ id: 'T3', title: 'Ship it', status: 'failed', model: null, body: '', by: [], gate: null });
+  d.timeline.push({ ts: '2026-10-04T12:00:00.000Z', type: 'fail', task: 'T3', text: 'two tests are red' });
+  const t = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'], lastGate: { ok: true, task: 'T1', text: 'npm test all green' } })], detail: d });
+  for (const cls of ['fp2-why', 'fp2-pn', 'fp2-task-t', 'fp2-gate']) {
     const lines = t.byClass(cls);
     assert.ok(lines.length, cls);
     for (const n of lines) assert.ok(n.tag === 'button' && n.attrs.onclick, cls);
   }
+  assert.deepStrictEqual(t.byClass('fp2-why').map(n => [n.attrs.class, t.dom.text(n)]), [['fp2-why ask', 'Pin the SDK to v14 or v15 for the checkout flow?'], ['fp2-why fail', 'two tests are red']]);
+  await t.byClass('fp2-why')[1].attrs.onclick();
+  await tick();
+  assert.ok(t.dom.text(t.dialog()).includes('two tests are red'));
 });
 
 test('opening the plan tells the other panels, closing it does not', async () => {
@@ -1846,11 +1873,12 @@ test('Keep open posts plan-keep', async () => {
   assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-keep'), ['plan-keep', { id: 'web/one' }]);
 });
 
-test('open questions show in their own row, not again in the header, and the last gate has its own line', async () => {
+test('open questions show in their own row, not again in the header, and the last gate is a chip beside the step count', async () => {
   const t = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-a'], waiting: [{ id: 'q1', q: 'x', blocks: [] }], lastGate: { ok: true, text: 'review: 0 high, 3 medium' } })] });
   assert.ok(!t.panelText().includes('waiting on you'));
   assert.strictEqual(t.byClass('fp2-qrow').length, 1);
-  assert.ok(!t.dom.text(t.byClass('fp2-pmeta')[0]).includes('review'));
+  assert.ok(!t.dom.text(t.byClass('fp2-pmeta')[0]).includes('question'));
+  assert.strictEqual(find(t.byClass('fp2-pmeta')[0], n => n.attrs.class === 'fp2-gate ok').length, 1);
   assert.strictEqual(t.dom.text(t.byClass('fp2-gate')[0]), '✓ review: 0 high, 3 medium');
 });
 
