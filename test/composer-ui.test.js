@@ -94,6 +94,15 @@ test('a turn starting and ending keeps the same message box with its text', () =
   assert.strictEqual(box.querySelector('.csend').classList.contains('hidden'), false);
 });
 
+test('a working turn is one row with the logo and the time, and a second row only names a real step', () => {
+  const { box, paint } = boot();
+  paint({ state: 'working' });
+  assert.ok(box.querySelector('.lwork'));
+  assert.strictEqual(box.querySelector('.ag-now'), null);
+  paint({ lastTool: 'npm test' });
+  assert.strictEqual(box.querySelector('.ag-now').querySelector('.swp-t').kids[0], 'npm test');
+});
+
 test('a file still uploading when the turn starts lands in the box on screen', async () => {
   const { box, paint, ta, uploads } = boot();
   box.querySelector('.cbox2')._c.attachFiles([{ name: 'a.txt', type: 'text/plain', size: 1 }]);

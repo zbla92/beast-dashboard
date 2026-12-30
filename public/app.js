@@ -411,7 +411,7 @@ function paintLive() {
 }
 function fillLive(el, turn) {
   if (!turn && chatSelected(el)) return;
-  const tx = el.querySelector('.ltext'), tl = el.querySelector('.ltools'), now = el.querySelector('.ag-now .mono');
+  const tx = el.querySelector('.ltext'), tl = el.querySelector('.ltools');
   const text = turn ? turn.text : '', tools = turn ? turn.tools : [];
   if (tx._t !== text) {
     tx._t = text; tx.classList.toggle('hidden', !text);
@@ -420,21 +420,11 @@ function fillLive(el, turn) {
     if (cut > tx._d.length) { tail.insertAdjacentHTML('beforebegin', mdLite(text.slice(tx._d.length, cut))); tx._d = text.slice(0, cut); }
     tail.innerHTML = mdLite(text.slice(cut));
   }
-  const tk = tools.map(t => t.id + (t.done ? (t.error ? 'x' : 'd') : '')).join(',');
+  const tk = tools.map(t => t.id + (t.done ? (t.error ? 'x' : 'd') : `:${t.what || ''}:${t.at || ''}`)).join(',');
   if (tl._k !== tk) {
     tl._k = tk; const shown = tools.slice(-6);
     tl.replaceChildren(...(tools.length > shown.length ? [h('div', { class: 'ltool dim' }, `+${tools.length - shown.length} earlier`)] : []),
-      ...shown.map(t => h('div', { class: 'ltool' + (t.done ? ' done' : '') + (t.error ? ' bad' : '') }, h('span', { class: 'ic' }, t.done ? ico(t.error ? 'x' : 'check', 12) : workIcon(t)), h('span', { class: t.done ? 'mono' : 'mono swp' }, t.done ? t.what || t.name : sweepParts(t.what || t.name)))));
-  }
-  if (now) {
-    const running = tools.filter(t => !t.done); const cur = running[running.length - 1];
-    const label = cur ? (cur.what || cur.name) + (running.length > 1 ? `  +${running.length - 1} more` : '') : text ? 'writing…' : 'thinking…';
-    const key = (cur ? cur.name : '') + ':' + label;
-    if (now._k !== key) { now._k = key; now.replaceChildren(...sweepParts(label)); now.previousElementSibling.replaceChildren(workIcon(cur)); }
-    let tm = now.parentElement.querySelector('.ag-t'); if (!tm) now.parentElement.append(tm = h('span', { class: 'dim mono ag-t' }));
-    if (cur && cur.at) { if (tm.dataset.since !== String(cur.at)) { tm.dataset.since = cur.at; tm.classList.add('wtimer'); tm.textContent = elapsedTxt(cur.at); } }
-    else if (tm.dataset.since || tm.textContent) { delete tm.dataset.since; tm.classList.remove('wtimer'); tm.textContent = ''; }
-    now.parentElement.classList.remove('hidden');
+      ...shown.map(t => h('div', { class: 'ltool' + (t.done ? ' done' : '') + (t.error ? ' bad' : '') }, h('span', { class: 'ic' }, t.done ? ico(t.error ? 'x' : 'check', 12) : workIcon(t)), h('span', { class: t.done ? 'mono' : 'mono swp' }, t.done ? t.what || t.name : sweepParts(t.what || t.name)), !t.done && t.at ? h('span', { class: 'lt-t wtimer', 'data-since': t.at }, elapsedTxt(t.at)) : null)));
   }
 }
 const requestHead = (icon, text, at) => h('div', { class: 'who rq-h' }, ico(icon, 14), h('span', { class: 'rq-t' }, text), h('span', { class: 'sp' }), at ? h('span', { class: 'rq-age' }, ago(at)) : null);
@@ -1735,7 +1725,8 @@ function renderConversation(box, name, t, o) {
   const since = (lv && ((lv.turn && lv.turn.startedAt) || (lv.state === 'working' && lv.since))) || t.since || (justSent ? going.at : null);
   let liveEl = null;
   const mark = cl.apiProvider ? ['sparkle', 'assistant'] : isCodexChat(cl) ? ['gpt', 'Codex'] : ['claude', 'Claude'];
-  if (busy || justSent) items.push(liveEl = h('div', { class: 'turn assistant live' }, h('div', { class: 'who' }, h('span', { class: 'lmark ' + mark[0], role: 'img', 'aria-label': mark[1] }, ico(mark[0], 15)), h('span', { class: 'lwork' }, inBackground(cl) ? statusTitle(cl) + ' · ' : (busy ? 'Working' : 'Starting') + (since ? ' for ' : ''), since ? h('span', { class: 'wtimer', 'data-since': since }, elapsedTxt(since)) : '…'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost stopb', title: cl.mode === 'chat' ? 'interrupt (Esc) — messages already sent stay with Claude and run next' : 'interrupt (Esc) — your message goes back into the box', onclick: C.stop }, gl('■ Stop'))), h('div', { class: 'ag-now' }, h('span', { class: 'ic' }, workIcon()), h('span', { class: 'mono swp' }, sweepParts(inBackground(cl) ? 'waiting on a background task' : busy ? (cl.state === 'working' ? cl.lastTool || t.pending || 'thinking…' : t.pending || cl.lastTool || 'working…') : 'sending to Claude…')))));
+  const step = busy && !lv && !inBackground(cl) ? (cl.state === 'working' ? cl.lastTool || t.pending : t.pending || cl.lastTool) : null;
+  if (busy || justSent) items.push(liveEl = h('div', { class: 'turn assistant live' }, h('div', { class: 'who' }, h('span', { class: 'lmark ' + mark[0], role: 'img', 'aria-label': mark[1] }, ico(mark[0], 15)), h('span', { class: 'lwork' }, inBackground(cl) ? statusTitle(cl) + ' · ' : (busy ? 'Working' : 'Starting') + (since ? ' for ' : ''), since ? h('span', { class: 'wtimer', 'data-since': since }, elapsedTxt(since)) : '…'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost stopb', title: cl.mode === 'chat' ? 'interrupt (Esc) — messages already sent stay with Claude and run next' : 'interrupt (Esc) — your message goes back into the box', onclick: C.stop }, gl('■ Stop'))), step ? h('div', { class: 'ag-now' }, h('span', { class: 'ic' }, workIcon()), h('span', { class: 'mono swp' }, sweepParts(step))) : null));
   if (liveEl && lv) { liveEl.insertBefore(h('div', { class: 'ltools' }), liveEl.children[1]); liveEl.insertBefore(h('div', { class: 'ttext ltext hidden' }), liveEl.children[2]); fillLive(liveEl, lv.turn); }
   if (lv && lv.error && !busy) items.push(h('div', { class: 'turn assistant' }, h('div', { class: 'who' }, gl('⚠ chat runner')), h('div', { class: 'mono dim' }, lv.error)));
   items.push(requestTail(box, name, o.refresh), ...feat('convTail', name, lv, t));

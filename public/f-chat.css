@@ -95,7 +95,7 @@ body.chat-wide { --chat-col: 100%; --chat-user-max: 100%; }
 .turn.user .tqa { background: none; }
 
 .turn.assistant > .trow, .turn.assistant > .tgroup, .turn.live .ltools, .turn.live .ag-now { margin-left: 3px; padding-left: 12px; border-left: 1px solid var(--line2); border-radius: 0; }
-.turn.assistant > .trow + .trow, .turn.assistant > .trow + .tgroup, .turn.assistant > .tgroup + .trow, .turn.assistant > .tgroup + .tgroup, .turn.live .ltools + .ltext.hidden + .ag-now { margin-top: -8px; }
+.turn.assistant > .trow + .trow, .turn.assistant > .trow + .tgroup, .turn.assistant > .tgroup + .trow, .turn.assistant > .tgroup + .tgroup { margin-top: -8px; }
 .tr-sum, .tg-sum { gap: 8px; padding: 5px 6px; border-radius: 8px; font-size: 13.5px; line-height: 1.45; }
 .tr-sum:hover, .tg-sum:hover { background: var(--fill); }
 .ti { width: 18px; height: 18px; background: none; color: var(--chat-tool); }
@@ -143,8 +143,9 @@ body.unseen :is(.lmark, .swp-x, .swp-c) { animation-play-state: paused; }
 :has(> .cbox2 .cstop:not(.hidden)) > .cscroll .stopb { display: none; }
 .turn.live .ag-now { font-size: var(--fs-sm); color: var(--muted); }
 .turn.live .ag-now .ic { flex: none; display: inline-grid; place-items: center; width: 14px; }
-.turn.live .ag-now .mono:not(.ag-t), .ltool .mono { min-width: 0; font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.turn.live .ag-now .mono, .ltool .mono { min-width: 0; font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .turn.live .ltools { gap: 5px; }
+.lt-t { flex: none; color: var(--dim); font-size: var(--fs-xs); }
 .ltool .ic { color: var(--chat-tool); }
 .ltool:not(.done) .ic { color: var(--muted); }
 
