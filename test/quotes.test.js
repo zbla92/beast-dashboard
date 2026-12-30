@@ -9,7 +9,7 @@ const appSrc = pub('app.js');
 const mdLiteSrc = appSrc.slice(appSrc.indexOf('function chatFilePath('), appSrc.indexOf('// A past conversation from search'));
 const escSrc = appSrc.slice(appSrc.indexOf('const esc = s =>'), appSrc.indexOf('const fmtB ='));
 
-const mdCtx = vm.createContext({ SHARED_CHAT: require('../public/shared-chat'), Image: class {}, LANG: {},S: { host: { home: '/home/u', devRoot: '/home/u/dev' }, projects: [{ path: '/home/u/dev/acme/app', worktreePaths: ['/home/u/dev/acme/app-wt'] }] }, fileIcon: () => ({ outerHTML: '<i></i>' }), ico: () => ({ outerHTML: '<i></i>' }), hlLines: code => code.split('\n').map(l => l.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))) });
+const mdCtx = vm.createContext({ FEAT: { pulls: { link: () => '' } }, SHARED_CHAT: require('../public/shared-chat'), Image: class {}, LANG: {},S: { host: { home: '/home/u', devRoot: '/home/u/dev' }, projects: [{ path: '/home/u/dev/acme/app', worktreePaths: ['/home/u/dev/acme/app-wt'] }] }, fileIcon: () => ({ outerHTML: '<i></i>' }), ico: () => ({ outerHTML: '<i></i>' }), hlLines: code => code.split('\n').map(l => l.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))) });
 vm.runInContext(escSrc + mdLiteSrc + ';this.mdLite = mdLite;', mdCtx);
 const mdLite = mdCtx.mdLite;
 
@@ -567,6 +567,24 @@ test('mdLite: a link that ends a streaming answer asks for no icon, a host is as
   assert.deepStrictEqual(asked, ['/api/site-icon?host=react.dev']);
   vm.runInContext("SITE_ICONS.get('react.dev').naturalWidth = 64", ctx);
   assert.ok(mdLite('see https://react.dev', true).includes('data-host="react.dev" aria-hidden="true"><img ok></span>'));
+});
+
+test('mdLite: a pull request is asked about once, not while it is written, and has its state from then on', async () => {
+  const asked = [], FEAT = {}, replies = { 3: { repo: 'acme/shop', number: 3, title: 'Say "hi" <b>', author: 'ann', state: 'merged' }, 4: { state: 'constructor' } };
+  const api = async url => { const n = url.split('=').pop(); asked.push(url); if (!replies[n]) throw Object.assign(new Error('no pull request'), { status: 404 }); return replies[n]; };
+  const ctx = vm.createContext({ ...mdCtx, FEAT, api, document: { querySelectorAll: () => [], addEventListener: () => {} } });
+  vm.runInContext(escSrc + pub('f-pulls.js') + mdLiteSrc + ';this.mdLite = mdLite;', ctx);
+  const url = n => `https://github.com/acme/shop/pull/${n}`, settle = () => new Promise(resolve => setImmediate(resolve));
+  assert.ok(ctx.mdLite('see ' + url(3), true).includes('class="mlink" data-pull="acme/shop#3" href='));
+  assert.strictEqual(asked.length, 0);
+  for (let i = 0; i < 2; i++) ctx.mdLite(`${url(3)} and ${url(3)}/files`);
+  await settle();
+  assert.deepStrictEqual(asked, ['pull?repo=acme%2Fshop&number=3']);
+  assert.ok(ctx.mdLite(url(3)).includes('data-pull="acme/shop#3" data-state="merged" aria-description="Merged pull request: Say &quot;hi&quot; &lt;b&gt;" href='));
+  ctx.mdLite(`${url(4)} ${url(5)} https://github.com/acme/shop/issues/6`);
+  await settle();
+  for (const n of [4, 5]) assert.ok(ctx.mdLite(url(n)).includes(`data-pull="acme/shop#${n}" href=`), String(n));
+  assert.strictEqual(asked.length, 3);
 });
 
 const planUpdate = (topic = 'one') => ({ id: 'web/' + topic, topic, line: `Update ${topic} with the CLI.` });

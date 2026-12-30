@@ -43,6 +43,7 @@ const history = require('./lib/history');
 const guess = require('./lib/guess');
 const icons = require('./lib/icons');
 const siteicons = require('./lib/siteicons');
+const pulls = require('./lib/pulls');
 const videoposter = require('./lib/videoposter');
 const schedule = require('./lib/schedule');
 const msgid = require('./lib/msgid');
@@ -1422,6 +1423,10 @@ async function api(req, res, url, device) {
   if (m === 'GET' && parts[0] === 'site-icon' && !parts[1]) {
     const r = await siteicons.get(url.searchParams.get('host') || ''); if (r.status !== 200) return json(res, r.status, { error: r.error });
     return send(res, 200, { 'content-type': r.type, ...icons.HEADERS, 'cache-control': 'private, max-age=604800' }, r.body);
+  }
+  if (m === 'GET' && parts[0] === 'pull' && !parts[1]) {
+    const r = await pulls.get(url.searchParams.get('repo') || '', url.searchParams.get('number') || '');
+    return json(res, r.status, r.pull || { error: r.error });
   }
   if (m === 'GET' && parts[0] === 'history') {
     const q = url.searchParams, text = (q.get('q') || '').trim(), account = q.get('account') || '';

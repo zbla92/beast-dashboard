@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { toolLook, modelName, applyOps, visibleText, commandOf, taskText, eventText, trimLink, iconHost, linkOf, fileOf, fileAddress, pictureText, pictureTile, pictureGrid, signInUrl, codeProblem, signInCard } = require('../public/shared-chat');
+const { toolLook, modelName, applyOps, visibleText, commandOf, taskText, eventText, trimLink, iconHost, linkOf, pullCard, fileOf, fileAddress, pictureText, pictureTile, pictureGrid, signInUrl, codeProblem, signInCard } = require('../public/shared-chat');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const between = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to));
@@ -242,6 +242,13 @@ test('a GitHub address gets its short name, and only on github.com itself', () =
   assert.strictEqual(linkOf('https://github.com@evil.tld/acme').label, 'evil.tld/acme');
   assert.strictEqual(linkOf('https://github.com\\@evil.tld/acme').host, 'github.com');
   assert.strictEqual(linkOf('https://github.acme.com/team/app/pull/12').label, 'github.acme.com/team/app/pull/12');
+});
+
+test('the card of a pull request says where, what, who and the state, and nothing for an answer it cannot read', () => {
+  const pull = { repo: 'acme/shop', number: 12, title: 'Add a card', author: 'ann', state: 'merged' };
+  assert.deepStrictEqual(pullCard(pull), { label: 'Merged', where: 'acme/shop #12', title: 'Add a card', by: 'by ann' });
+  assert.strictEqual(pullCard({ ...pull, author: null }).by, null);
+  for (const bad of [null, undefined, {}, { ...pull, state: 'constructor' }, { ...pull, state: 'locked' }]) assert.strictEqual(pullCard(bad), null);
 });
 
 test('a bare address is shortened, and a link with its own text keeps it', () => {

@@ -259,7 +259,8 @@ async function boot() {
   const at = (...p) => path.join(tmp, ...p), shop = path.join(home, 'dev', 'demo', 'web', 'shop'), plans = at('plans');
   for (const d of [at('bin'), at('run'), at('tmux', `tmux-${process.getuid()}`), path.join(app, 'state'), path.join(shop, 'src'), path.join(home, '.claude-work'), path.join(home, '.codex'), path.join(home, 'Downloads')]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   const script = (name, body) => fs.writeFileSync(at('bin', name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-  for (const name of ['tailscale', 'docker', 'gh', 'systemctl', 'loginctl', 'mise']) script(name, 'exit 1');
+  for (const name of ['tailscale', 'docker', 'systemctl', 'loginctl', 'mise']) script(name, 'exit 1');
+  script('gh', `echo '{"title":"Add a card","author":"ann","state":"open","draft":false,"merged":false}'`);
   script('nvidia-smi', '[ "$1" = pmon ] || echo "Demo card, 5, 100, 1000, 40, 9"');
   script('claude', `[ "$1" = --version ] && echo '9.9.9 (Claude Code)' && exit 0\nexec '${process.execPath}' '${path.join(app, 'test', 'fixtures', 'fake-claude.js')}' "$@"`);
   script('codex', `exec '${process.execPath}' '${path.join(app, 'test', 'fixtures', 'fake-codex-rpc.js')}' "$@"`);
@@ -468,6 +469,7 @@ async function walkThrough() {
   assert.match(project.icon, /^\/api\/icon\//);
   await call('GET icon/:project', { params: { project: project.id } });
   await call('GET site-icon', { query: { host: 'npmjs.com' } });
+  await call('GET pull', { query: { repo: 'acme/shop', number: '12' } });
   await Promise.all([dash.next('stats'), dash.next('history'), dash.next('patch')]);
 
   const quietLive = await open('GET hl-live/:session', { session: quietChat });

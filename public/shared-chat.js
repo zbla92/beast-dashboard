@@ -271,6 +271,12 @@ const SHARED_CHAT = (() => {
     };
   }
 
+  const PULL_STATES = { open: 'Open', draft: 'Draft', merged: 'Merged', closed: 'Closed' };
+  function pullCard(pull) {
+    if (!pull || !Object.hasOwn(PULL_STATES, pull.state)) return null;
+    return { label: PULL_STATES[pull.state], where: `${pull.repo} #${pull.number}`, title: pull.title, by: pull.author ? `by ${pull.author}` : null };
+  }
+
   const fileLabel = (path, line) => visibleText(middle(fileBase(path), LABEL_MAX)) + (line ? ':' + line : '');
   function fileOf(href, text) {
     const [, path, at] = /^([^]*?)(?::(\d+)(?::\d+)?)?$/.exec(href), line = Number(at) || null;
@@ -350,6 +356,6 @@ const SHARED_CHAT = (() => {
     return { columns, gap: PICTURE_GAP, width, height: Math.round(width * 3 / 4), wideFirst: columns === 2 && shown % 2 === 1, shown, more: count - shown };
   }
 
-  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, tasksText, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard };
+  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, tasksText, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;

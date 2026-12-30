@@ -119,13 +119,14 @@ FEAT.preview = (() => {
   }
 
   function linkMenu(link, at) {
-    const { path } = link.dataset, line = +link.dataset.line || 0;
+    const { path, pull } = link.dataset, line = +link.dataset.line || 0, card = pull && FEAT.pulls.card(pull);
     openMenu({ type: 'contextmenu', clientX: at.clientX, clientY: at.clientY }, path ? [
       { label: 'Open', icon: 'ext', onclick: () => openPath(path, line) },
       { label: 'Copy path', icon: 'copy', onclick: () => copy(path) },
       { label: 'Copy link', icon: 'link', onclick: () => copy(location.origin + SHARED_CHAT.fileAddress(path, line)) },
       { label: 'Download', icon: 'download', onclick: () => download(path) },
     ] : [
+      ...(card ? [{ el: card }] : []),
       { label: 'Open', icon: 'ext', onclick: () => link.click() },
       { label: 'Copy link', icon: 'link', onclick: () => copy(link.getAttribute('href')) },
     ]);
