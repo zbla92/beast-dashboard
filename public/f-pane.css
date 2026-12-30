@@ -15,7 +15,6 @@
     .cline > .recbar { margin-bottom: 14px; }
     .cline > .creply { width: 100%; min-height: 56px; padding: 4px 6px 8px; }
     .cline > .ckeys { grid-area: 3 / 1; padding: 0; }
-    .cline > .ckeys .qk { width: 32px; height: 32px; border-radius: 50%; }
     .cline > .cacts { grid-area: 3 / 3; align-self: center; padding: 0; }
     .cfield > .cfoot { grid-area: 3 / 2; margin: 0; }
   }

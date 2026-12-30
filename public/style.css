@@ -625,16 +625,18 @@ body.focus .termpanel { left: 0; }
 .termbar .tdot { position: absolute; top: -2px; right: -2px; width: var(--sp-2); height: var(--sp-2); border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 2px var(--bg2); }
 .termbar .tmore:hover { background: var(--fill2); border-color: color-mix(in srgb, var(--line2) 60%, var(--muted)); }
 .termbar .tmore svg ~ svg { color: var(--muted); }
-.ctxm { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px 0 7px; border-radius: 999px; border: 1px solid var(--line2); background: var(--fill); color: var(--muted); font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s; }
-.ctxm:hover { background: var(--fill2); border-color: color-mix(in srgb, var(--line2) 60%, var(--muted)); color: var(--text); }
-.ctxm b { font-weight: 600; color: var(--text); }
+.ctxm { display: inline-flex; align-items: center; gap: 8px; height: 26px; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 11.5px; font-variant-numeric: tabular-nums; cursor: pointer; white-space: nowrap; transition: background .15s; }
+.ctxm:hover { background: var(--fill); }
+.ctxm b { font-weight: 500; color: var(--muted); }
 .ctxm .of { color: var(--dim); }
-.ctxm .ring { flex: none; }
-.ctxm .rg-bg { fill: none; stroke: var(--fill2); stroke-width: 2.6; }
-.ctxm .rg-fg { fill: none; stroke: var(--green); stroke-width: 2.6; stroke-linecap: round; }
-.ctxm .rg-mk { stroke: var(--text); stroke-width: 1.4; }
-.ctxm.warn .rg-fg { stroke: var(--amber); } .ctxm.warn b { color: var(--amber); }
-.ctxm.hot .rg-fg { stroke: var(--red); } .ctxm.hot b { color: var(--red); } .ctxm.hot { border-color: color-mix(in srgb, var(--red) 40%, transparent); }
+.cx-line { position: relative; flex: none; width: 64px; height: 4px; }
+.cx-t { position: absolute; inset: 0; overflow: hidden; border-radius: 2px; background: rgba(255,255,255,.13); }
+.cx-f { position: absolute; inset: 0; border-radius: 2px; background: var(--muted); transform: translateX(calc(var(--p) * 1% - 100%)); transition: transform .4s var(--ease), background .2s; }
+.cx-m { position: absolute; top: -3px; width: 2px; height: 10px; margin-left: -1px; border-radius: 1px; background: var(--text); opacity: .75; }
+.ctxm.warn .cx-f { background: var(--amber); } .ctxm.warn b { color: var(--amber); }
+.ctxm.hot .cx-f { background: var(--red); } .ctxm.hot b { color: var(--red); }
+.termbar .ctxm { padding: 0 13px; font-size: 12.5px; }
+.termbar .ctxm b { font-weight: 600; }
 .menu .mi .ico svg { display: block; margin: 0 auto; }
 .termframes { position: relative; flex: 1; min-height: 0; background: #0e0e0f; }
 .termpane { position: absolute; inset: 0; margin: 0; padding: 12px 14px; overflow: auto; display: none; background: #0e0e0f; color: var(--text); font: var(--fs-sm)/1.45 var(--mono); white-space: pre; -webkit-user-select: text; user-select: text; }
@@ -775,14 +777,10 @@ body.recording .ckeys > :not(.mic) { pointer-events: none; opacity: .4; }
 .cfield .creply { flex: none; display: block; width: 100%; box-sizing: border-box; min-height: 56px; max-height: 252px; padding: 16px 18px 4px; border: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; background: transparent; box-shadow: none; font-size: var(--fs-lg); }
 .cdrop .cscroll { outline: 2px dashed color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: -8px; border-radius: var(--r-lg); }
 .cdrop .cfield { border-color: var(--accent); }
-.csend { flex: none; width: 28px; height: 28px; padding: 0; border-radius: 50%; justify-content: center; }
-.csend .ico { width: 14px; height: 14px; stroke-width: 2.6; }
-.cfield .csend.primary { background: var(--primary); border: 0; box-shadow: none; color: var(--on-primary); }
-.cfield .csend.primary:hover { background: var(--primary-hover); box-shadow: none; }
-.cstop { background: var(--red); border: 0; }
-.cstop:hover { background: color-mix(in srgb, var(--red) 85%, #fff); }
-.cstop-sq { display: block; width: 9px; height: 9px; border-radius: 2px; background: var(--on-primary); }
-.csend { transition: background .15s, transform .1s; }
+.csend { flex: none; padding: 0; border: 0; border-radius: 50%; justify-content: center; cursor: pointer; transition: background .16s ease, color .16s ease, transform .12s var(--ease), box-shadow .16s ease; }
+.csend .ico { width: 16px; height: 16px; stroke-width: 2.2; }
+.cfield .csend.primary { background: var(--primary); box-shadow: 0 1px 2px rgba(0,0,0,.5), 0 6px 14px -6px rgba(0,0,0,.7); color: var(--on-primary); }
+.cfield .csend.primary:hover { background: var(--primary-hover); }
 .csend:active { transform: scale(.92); }
 .mpick { display: inline-flex; gap: 6px; flex: none; }
 .mpill { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 9px; border-radius: 999px; border: 1px solid var(--line2); background: var(--fill); color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: 500; cursor: pointer; transition: background .15s, border-color .15s; }
@@ -907,7 +905,7 @@ body.recording .ckeys > :not(.mic) { pointer-events: none; opacity: .4; }
   .termbar > .av, .termbar .tname, .termbar .btn.danger { display: none !important; }
   .termbar .seg { padding: 2px; } .termbar .segb { height: 30px; padding: 0 9px; }
   .termbar .btn.sm { height: 36px; }
-  .termbar .ctxm { height: 32px; padding: 0 4px; gap: 5px; border: 0; background: none; font-size: var(--fs-sm); } .termbar .ctxm .of { display: none; }
+  .termbar .ctxm .of, .termbar > [title^="you are looking at the runner log"] ~ .ctxm .cx-line { display: none; }
   .termbar .msess .nm { flex: 1 1 auto; min-width: 44px; }
   .termbar .msess .tacc { display: none; }
   .termbar .tmore { width: 36px; padding: 0; justify-content: center; border-color: transparent; background: transparent; color: var(--muted); } .termbar .tmore svg ~ svg { display: none; }
@@ -935,8 +933,6 @@ body.recording .ckeys > :not(.mic) { pointer-events: none; opacity: .4; }
   .ckeys .qk { width: 38px; height: 40px; border-radius: var(--r); } .ckeys .qk .ico { width: 21px; height: 21px; }
   .ckeys .qk.mic { min-width: 38px; height: 40px; padding: 0 8px; border-radius: var(--r); }
   .cfield .mpick { gap: 0; } .cfield .mpill { padding: 0 7px; }
-  .csend { width: 32px; height: 32px; } .csend .ico { width: 15px; height: 15px; }
-  .cstop-sq { width: 10px; height: 10px; }
   .tr-sum, .tg-sum { padding: 8px 6px; font-size: var(--fs-md); } .trow.open > .tr-body { padding-left: 4px; } .tgroup.open > .tg-body { margin-left: 8px; padding-left: 6px; }
 }
 @media (max-width: 380px) {
