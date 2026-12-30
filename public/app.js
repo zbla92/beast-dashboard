@@ -2141,7 +2141,7 @@ function voiceButton(ta, chatKey) {
       if (!calm.matches) time += dt;
       shown += (level - shown) * (1 - Math.exp(-dt * (level > shown ? 22 : 5)));
       const width = wave.clientWidth, height = wave.clientHeight, d = window.devicePixelRatio || 1;
-      if (wave.width !== Math.round(width * d)) { wave.width = Math.round(width * d); wave.height = Math.round(height * d); }
+      if (wave.width !== Math.round(width * d) || wave.height !== Math.round(height * d)) { wave.width = Math.round(width * d); wave.height = Math.round(height * d); }
       g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, width, height);
       g.lineCap = g.lineJoin = 'round'; g.strokeStyle = color;
       for (const [turns, speed, gain, opacity, stroke] of lines) {
@@ -2171,7 +2171,7 @@ function voiceButton(ta, chatKey) {
     if (active && my === gen) note('Whisper did not wake up');
   }
   async function stopWhisper() {
-    const my = gen; stopWave(); if (!mr) { whisperOn = false; return null; }
+    const my = gen; stopWave(); if (!mr) { stream && stream.getTracks().forEach(t => t.stop()); stream = null; whisperOn = false; return null; }
     await new Promise(res => { mr.onstop = res; try { mr.state !== 'inactive' ? mr.stop() : res(); } catch { res(); } });
     if (my !== gen) return null;
     stream && stream.getTracks().forEach(t => t.stop()); stream = null; mr = null;
