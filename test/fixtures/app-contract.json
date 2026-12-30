@@ -164,7 +164,7 @@
       "sessionId": "string|null",
       "ask?": "Ask|null"
     },
-    "ChatStatus": { "key": "string", "since": "number|null", "agents": "number", "commands": "number" },
+    "ChatStatus": { "key": "string", "since": "number|null", "agents": "number", "commands": "number", "servers?": "number" },
     "WaitingOn": { "agents": "Waiting[]", "shells": "Waiting[]" },
     "Waiting": { "description": "string" },
     "Ctx": { "used": "number", "window": "number", "compactAt?": "number|null" },
