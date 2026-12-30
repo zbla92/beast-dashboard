@@ -1,5 +1,20 @@
 # What's new
 
+## 4.29.0
+
+- **All plans have their own window.** It opens from the plan panel and shows the plans that need you first, with
+  **Answer**, **Complete** and **Continue** in the row. The archived ones are in a second tab, to read or restore.
+- **Ticks beside the chat show your messages.** Hover one to read it, click it to go there, also when that part of the chat
+  is not loaded yet.
+- **A pull request link shows a card** with its title, author and state when you hover it.
+- **The working row counts the background work**, for example *3 agents* or *2 agents and 1 command*. A single one still
+  goes by its name.
+- **New chat here closes the chat you open it from**, and asks first when that chat is still busy.
+- **A shorter Options menu.** *Settle*, *Show all steps* and the list of subagents are gone from it. *Snooze* stays, and the
+  **Code** button lists the changes by turn.
+- **An update is quicker**, because Claude no longer runs the tests for it.
+- **Fixed: the first question in a side chat** stays on screen while Claude answers it.
+
 ## 4.28.0
 
 - **Sign in again when a login expires, from the web or the phone app.** The chat shows a card: open the sign-in page, paste
@@ -7,7 +22,7 @@
   build 26123002 for this.
 - **Links, files, pictures and videos read better in a chat.** A link has an icon and a short name, and a menu to open or
   copy it. Pictures are bigger and open in a viewer with zoom, copy and a link. A video plays in the same viewer.
-- **Background work says what it is doing.** A small tag names the command or agent, or counts them (*3 agents*), and it
+- **Background work says what it is doing.** A small tag names the command or agent, *+2* stands for the others, and it
   looks the same whether or not Claude is writing. A click opens the list with **Stop**.
 - **Calmer look.** The message box, the plan panel and the menus are dark grey glass. Working chats in the list show three
   breathing dots, and the context is a short line with the token count.
