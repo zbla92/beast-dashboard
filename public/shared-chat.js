@@ -263,11 +263,15 @@ const SHARED_CHAT = (() => {
     return addressOf(sure ? 'https://' + plain : plain)?.host;
   }
   const sameHost = (a, b) => a.replace(/^www\./, '') === b.replace(/^www\./, '');
+  function misnamed(url, text) {
+    const at = addressOf(url), named = hostIn(text);
+    return !!at && !!named && !sameHost(named, at.host);
+  }
   function linkOf(url, text) {
     const at = addressOf(url);
     if (!at) return null;
     const known = GITHUB_HOSTS.includes(at.host) && !at.port ? githubOf(at.rest) : null;
-    const named = hostIn(text), bare = !text || sameAddress(text, url) || (!!named && !sameHost(named, at.host));
+    const bare = !text || sameAddress(text, url) || misnamed(url, text);
     return {
       kind: known ? known.kind : 'web',
       label: !bare ? text.replace(TURNING, visibleText) : known ? known.label : shortAddress(at),
@@ -364,6 +368,6 @@ const SHARED_CHAT = (() => {
     return { columns, gap: PICTURE_GAP, width, height: Math.round(width * 3 / 4), wideFirst: columns === 2 && shown % 2 === 1, shown, more: count - shown };
   }
 
-  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, tasksText, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard };
+  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, tasksText, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;

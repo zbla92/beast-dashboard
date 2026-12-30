@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { toolLook, modelName, applyOps, visibleText, commandOf, taskText, eventText, trimLink, iconHost, linkOf, pullCard, fileOf, fileAddress, pictureText, pictureTile, pictureGrid, signInUrl, codeProblem, signInCard } = require('../public/shared-chat');
+const { toolLook, modelName, applyOps, visibleText, commandOf, taskText, eventText, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, pictureText, pictureTile, pictureGrid, signInUrl, codeProblem, signInCard } = require('../public/shared-chat');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const between = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to));
@@ -272,6 +272,7 @@ test('a bare address is shortened, and a link with its own text keeps it', () =>
   assert.strictEqual(linkOf('https://github.com/acme/app/pull/1', 'https://github.com/acme/app/pull/1').label, 'app#1');
   assert.strictEqual(linkOf('http://www.example.com', 'www.example.com').label, 'example.com');
   assert.strictEqual(linkOf('https://evil.tld/login', 'https://github.com/login').label, 'evil.tld/login');
+  assert.deepStrictEqual([['https://evil.tld/x', 'github.com/login'], ['https://www.github.com/a', 'github.com/a'], ['https://evil.tld/x', 'the fix'], ['/x/a.md', 'github.com/a']].map(([url, text]) => misnamed(url, text)), [true, false, false, false]);
 });
 
 test('only a whole web address is a link', () => {
