@@ -1,5 +1,16 @@
 # What's new
 
+## 4.32.0
+
+- **Attached files are tiles.** Files show as pictures and named tiles over the text, with how far the upload is and × to
+  stop it. You can send while a file uploads: the message goes out once the file is in. A failed upload has **Try again**.
+  On the phone the tiles are one row that you swipe.
+- **Side chat as wide as you want.** Drag the handle on its left edge; a double-click brings the usual width back.
+- **Settings, Sleep and Shut down in the palette.** They sit in a row at the bottom of **Ctrl+K**. The last two show only
+  when they are turned on in Settings, and ask first.
+- **App update 26123010.** Swipe a chat to the left to end it and a plan to archive it, with **Undo**. Notifications and
+  automatic sending are switches now, and a built-in command leaves your attached files alone.
+
 ## 4.31.3
 
 - **App update 26123009.** The charts and bars in Mission Control of the phone app have their usual colour again.
