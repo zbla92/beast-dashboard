@@ -1,5 +1,10 @@
 # What's new
 
+## 4.31.1
+
+- **App update 26123007.** A small version of the phone app with nothing else new, to try **Restart now** in
+  **Settings → Updates**.
+
 ## 4.31.0
 
 - **Updates in the phone app.** **Settings → Updates** shows the version of the app and the newest one, and restarts the app
