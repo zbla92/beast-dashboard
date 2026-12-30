@@ -27,6 +27,26 @@ test('a side question that failed keeps its message id for a short while only', 
   assert.deepStrictEqual(sent, ['id1', 'id1', 'id2', 'id3']);
 });
 
+test('the first side question stays on screen while the side chat opens and answers', async () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'f-side.js'), 'utf8');
+  const heard = {};
+  const reply = { turns: [] };
+  const ST = { parent: 'claude-a', put: new Set(), turns: [], asked: 'why?' };
+  const ctx = vm.createContext({ ST, sideOf: () => ({ at: 0 }), paint() {}, api: async () => reply, EventSource: class { addEventListener(ev, fn) { heard[ev] = o => fn({ data: JSON.stringify(o) }); } close() {} } });
+  vm.runInContext(src.slice(src.indexOf('  function closeStream('), src.indexOf('  async function ask(')), ctx);
+  const settled = () => new Promise(setImmediate);
+  ctx.stream('claude-a-side');
+  heard.snapshot({ state: 'needs-you' });
+  await settled();
+  heard.state({ state: 'working' });
+  assert.strictEqual(ST.asked, 'why?');
+  reply.turns = [{ role: 'user', text: 'why?', ts: 1 }, { role: 'assistant', steps: [], ts: 2 }];
+  heard.result({});
+  await settled();
+  assert.strictEqual(ST.asked, '');
+  assert.strictEqual(ST.turns.length, 2);
+});
+
 const claude = require('../lib/claude');
 const history = require('../lib/history');
 const side = require('../lib/side');
