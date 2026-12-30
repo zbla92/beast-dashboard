@@ -441,6 +441,8 @@ async function walkThrough() {
   const { plans } =await call('GET plans');
   for (const { id } of plans) await call('GET plan/:repo/:topic', { params: { repo: id.split('/')[0], topic: id.split('/').slice(1).join('/') } });
   await call('POST plan-answer', { body: { id: 'shop/shop', q: 'q1', text: 'Yes' } });
+  const { id: archivedId } = await call('POST plan-archive', { body: { id: 'shop/shop' } });
+  await call('POST plan-restore', { body: { id: archivedId } });
   await dash.next('plan');
   await call('POST watching', { body: { id: 'phone-demo', session: main, active: true } });
   await call('POST paste-image', { query: { ext: 'png', name: 'a.png', session: main }, body: PNG });
