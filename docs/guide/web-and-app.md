@@ -41,7 +41,10 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Diffs inside tool steps | yes | yes | |
 | Tables: copy as text | yes | yes | |
 | Tables: copy as an image | yes | no | not built yet |
-| Images and video | yes | yes | |
+| Images and video, several side by side as a grid | yes | yes | |
+| Picture menu: open, copy the picture, its link or its path, save | yes | yes, and Share | the share sheet belongs to the phone |
+| Picture viewer: zoom, next and previous, caption, copy, save | yes | yes | |
+| Links and file paths: icon, short name, menu with the full address | yes | yes, and Share | the share sheet belongs to the phone |
 | Charts and other pages Claude makes with `bd-show` | yes | yes | |
 | Pull request links: colour of the state, card with title and author | yes, on hover and in the menu | yes, in the long-press menu | a phone has no hover |
 | Thinking | partly: says it is thinking | partly: says it is working | the transcript stores thinking without its text |
