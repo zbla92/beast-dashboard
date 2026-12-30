@@ -54,12 +54,12 @@ icon, the name, and either a word or how long it has been in that state.
 | **Answer** or **Allow** | Claude has a question, or needs your yes |
 | **Done** | finished, and you have not looked yet |
 | **Failed** or **Limit** | it stopped: something failed, or the usage limit was reached |
-| **Working** and a turning ring around the icon | Claude is working, and for how long |
+| three breathing dots (with **Working** on the phone) | Claude is working, and for how long |
 | **2 agents** or **Command** | its turn ended and it still waits for subagents or a command |
 | **Queued** | a message of yours is waiting to go out |
 | **Waiting** | its turn ended and it goes on by itself later, for example in a loop |
 | no dot, only the time | quiet |
-| a green ring that fills up around a circle (laptop) | how far the chat's plan is; an amber dot on it means the plan waits for you |
+| a small ring that fills up (laptop), green when the plan is complete | how far the chat's plan is; an amber dot on it means the plan waits for you |
 | **Plan question** (phone) | the chat is quiet, and its plan waits for your answer |
 
 On the phone a session has two lines: the name and the time, then the word and what matters now, such as what needs
@@ -117,7 +117,7 @@ Useful in the message box:
 For a quick question that should not disturb the work, open a **side chat** (the fork button, or Ctrl/⌘+Shift+L). It
 knows the conversation but changes nothing. **Put into chat** brings its answer back.
 
-In the bottom row of the message box you choose the model and how hard it thinks. The ring next to the microphone shows
+In the bottom row of the message box you choose the model and how hard it thinks. The short line next to the microphone shows
 how full Claude's memory of this chat is. When a piece of work is done, start a new
 chat for the next one: it is faster and cheaper than one endless chat.
 

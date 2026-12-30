@@ -102,7 +102,7 @@
   #term-bar > .tid + .tline { height: var(--pill); margin-left: -12px; padding: 0 16px 0 8px; background: var(--lg-fill); box-shadow: var(--lg-edge); backdrop-filter: var(--lg-blur); -webkit-backdrop-filter: var(--lg-blur); border-radius: 0 calc(var(--pill) / 2) calc(var(--pill) / 2) 0; clip-path: inset(-12px -12px -12px 2px); }
   #term-bar > .btn:not(.icon, .tmore) { padding: 0 14px; }
   #term-bar > .cvfiles, #term-bar > .fp2-btn { padding: 0 12px; }
-  #term-bar > .ctxm { padding: 0 12px 0 8px; }
+  #term-bar > .ctxm { padding: 0 13px; }
 
   .maincol > .top { padding: 0 10px; gap: 8px; }
   .maincol > .top > .vtitle { font-size: var(--fs-md); }
