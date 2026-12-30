@@ -204,11 +204,11 @@ const SHARED_CHAT = (() => {
     return raw.slice(0, end);
   }
 
-  const PRIVATE_NAME = /(?:^|\.)(?:local|localhost|localdomain|internal|intranet|private|corp|home|lan|test|example|invalid|onion|home\.arpa|ts\.net)$/;
+  const ICON_SITES = new Set(['amazon.com', 'anthropic.com', 'apple.com', 'appstoreconnect.apple.com', 'arxiv.org', 'atlassian.com', 'atlassian.net', 'aws.amazon.com', 'bitbucket.org', 'calendar.google.com', 'caniuse.com', 'chatgpt.com', 'claude.ai', 'claude.com', 'cloudflare.com', 'codepen.io', 'coolify.io', 'dev.to', 'developer.android.com', 'developer.apple.com', 'developer.mozilla.org', 'discord.com', 'docker.com', 'docs.google.com', 'drive.google.com', 'expo.dev', 'facebook.com', 'figma.com', 'google.com', 'graphql.org', 'hetzner.com', 'huggingface.co', 'instagram.com', 'jira.com', 'jsdelivr.com', 'kotlinlang.org', 'learn.microsoft.com', 'linear.app', 'linkedin.com', 'loom.com', 'mail.google.com', 'maps.google.com', 'medium.com', 'meet.google.com', 'microsoft.com', 'mongodb.com', 'netlify.com', 'news.ycombinator.com', 'nextjs.org', 'nodejs.org', 'notion.so', 'npmjs.com', 'openai.com', 'paypal.com', 'play.google.com', 'postgresql.org', 'posthog.com', 'prisma.io', 'pypi.org', 'python.org', 'react.dev', 'reactnative.dev', 'reddit.com', 'redis.io', 'sentry.io', 'slack.com', 'spotify.com', 'sqlite.org', 'stackoverflow.com', 'stripe.com', 'supabase.com', 'swift.org', 't3.chat', 't3.gg', 'tailscale.com', 'tailwindcss.com', 'telegram.org', 'trello.com', 'twitter.com', 'typescriptlang.org', 'unpkg.com', 'vercel.com', 'vimeo.com', 'whatsapp.com', 'wikipedia.org', 'x.com', 'youtube.com']);
   function iconHost(host) {
-    const name = String(host).toLowerCase().replace(/\.$/, '');
-    if (name.length > 253 || !/^(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z](?:[a-z\d-]{0,61}[a-z\d])$/.test(name)) return null;
-    return PRIVATE_NAME.test(name) ? null : name;
+    const labels = String(host).toLowerCase().replace(/\.$/, '').split('.');
+    if (labels.length > 10 || !labels.every(label => /^[a-z\d-]{1,63}$/.test(label))) return null;
+    return labels.map((_, i) => labels.slice(i).join('.')).find(name => ICON_SITES.has(name)) || null;
   }
 
   function addressOf(url) {

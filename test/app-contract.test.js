@@ -287,7 +287,7 @@ async function boot() {
   write('settings.json', { port, autoExpose: false, devRoot: path.join(home, 'dev'), serverName: 'Demo', accounts: [{ id: 'work', dir: path.join(home, '.claude-work') }, { id: 'codex', dir: path.join(home, '.codex'), provider: 'codex' }], accountLabels: { work: 'Work' }, folderAccounts: [{ path: path.join(home, 'dev', 'demo'), account: 'personal', accounts: ['personal', 'work', 'codex'] }] });
   write('pairing.json', { require: true, devices: [] });
   fs.mkdirSync(path.join(app, 'state', 'site-icons'));
-  fs.writeFileSync(path.join(app, 'state', 'site-icons', crypto.createHash('sha256').update('example.com').digest('hex')), PNG);
+  fs.writeFileSync(path.join(app, 'state', 'site-icons', crypto.createHash('sha256').update('npmjs.com').digest('hex')), PNG);
   write('limits.json', { accounts: {
     personal: { plan: 'max', session: window(12, now + 3600e3), weekly: window(40, now - 1000), scoped: [{ ...window(5, now + 86400e3), name: 'Demo model' }, { ...window(6, now - 1000), name: 'Other model' }], fetchedAt: now, error: null },
     work: { plan: 'pro', session: null, weekly: null, scoped: [], fetchedAt: now, error: 'token expired' } }, lastFetch: now, lastCodexFetch: now });
@@ -451,7 +451,7 @@ async function walkThrough() {
   await call('GET show/:id', { params: { id } });
   assert.match(project.icon, /^\/api\/icon\//);
   await call('GET icon/:project', { params: { project: project.id } });
-  await call('GET site-icon', { query: { host: 'example.com' } });
+  await call('GET site-icon', { query: { host: 'npmjs.com' } });
   await Promise.all([dash.next('stats'), dash.next('history'), dash.next('patch')]);
 
   const quietLive = await open('GET hl-live/:session', { session: quietChat });

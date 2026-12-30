@@ -273,10 +273,10 @@ test('what follows an address in a sentence is not a part of it', () => {
   assert.strictEqual(trimLink('a' + ')'.repeat(200000)), 'a');
 });
 
-test('a site icon is asked for only with a public host name', () => {
-  assert.deepStrictEqual(['Example.com', 'a.b.co.uk.', 'xn--e1afmkfd.xn--p1ai'].map(iconHost), ['example.com', 'a.b.co.uk', 'xn--e1afmkfd.xn--p1ai']);
-  for (const host of ['localhost', 'nas', 'box.tail1234.ts.net', 'nas.local', 'x.internal', 'x.lan', 'x.home.arpa', '10.0.0.1', '8.8.8.8', '127.1', '0x7f.0x1', '[::1]', 'a..com', '-a.com', 'a.com/b', 'a.com:80', 'user@a.com', 'gіthub.com', '', `${'a.'.repeat(130)}com`, null, undefined]) assert.strictEqual(iconHost(host), null, String(host));
-  assert.deepStrictEqual(['https://example.com', 'https://gitlab.com/a/b', 'http://10.0.0.1/a', 'http://box.tail1.ts.net', 'http://[::1]:3000/a'].map(url => linkOf(url).icon), ['site', 'gitlab', 'globe', 'globe', 'globe']);
+test('a site icon is asked for only with a name from the list', () => {
+  assert.deepStrictEqual(['NPMjs.com', 'www.npmjs.com.', 'a-secret.atlassian.net', 'docs.google.com', 'x.docs.google.com'].map(iconHost), ['npmjs.com', 'npmjs.com', 'atlassian.net', 'docs.google.com', 'docs.google.com']);
+  for (const host of ['example.com', 'google.com.evil.tld', 'evilgoogle.com', 'com', 'localhost', 'nas', 'box.tail1234.ts.net', 'nas.local', 'x.internal', 'x.lan', 'x.home.arpa', '10.0.0.1', '8.8.8.8', '127.1', '0x7f.0x1', '[::1]', 'a..com', '-a.com', 'a.com/b', 'a.com:80', 'user@a.com', 'gіthub.com', '', `${'a.'.repeat(130)}com`, null, undefined]) assert.strictEqual(iconHost(host), null, String(host));
+  assert.deepStrictEqual(['https://example.com', 'https://www.npmjs.com/package/a', 'https://gitlab.com/a/b', 'http://10.0.0.1/a', 'http://box.tail1.ts.net', 'http://[::1]:3000/a'].map(url => linkOf(url).icon), ['globe', 'site', 'gitlab', 'globe', 'globe', 'globe']);
 });
 
 test('a file is named by its name and line, and its address opens on the dashboard', () => {

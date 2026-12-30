@@ -381,9 +381,9 @@ test('mdLite: a picture in a code block or outside the known places gets no tile
 });
 
 test('mdLite: a picture on another site is a link without the exclamation mark and is never loaded', () => {
-  for (const text of ['![chart](https://acme.dev/x.png)', '![](https://acme.dev/x.png)']) {
+  for (const text of ['![chart](https://react.dev/x.png)', '![](https://react.dev/x.png)']) {
     const html = mdLite(text);
-    assert.ok(html.startsWith('<a class="mlink" href="https://acme.dev/x.png"') && !html.includes('chat-image') && !html.includes('src="https'), html);
+    assert.ok(html.startsWith('<a class="mlink" href="https://react.dev/x.png"') && !html.includes('chat-image') && !html.includes('src="https'), html);
   }
 });
 
@@ -523,9 +523,9 @@ test('mdLite: each kind of web link has its icon, short name and full address', 
     ['https://gitlab.com/acme/app', 'gitlab', 'gitlab.com/acme/app'],
     ['http://localhost:3000/a', 'globe', 'localhost:3000/a'],
   ]) assert.strictEqual(mdLite(url), web(url, icon(mark), label));
-  assert.strictEqual(mdLite('https://docs.acme.dev/guide.'), web('https://docs.acme.dev/guide', icon('globe', 'docs.acme.dev'), 'docs.acme.dev/guide') + '.');
+  assert.strictEqual(mdLite('https://docs.react.dev/guide.'), web('https://docs.react.dev/guide', icon('globe', 'docs.react.dev'), 'docs.react.dev/guide') + '.');
   assert.strictEqual(mdLite('[the **fix** in `a.js`](https://github.com/acme/app/pull/12)'), web('https://github.com/acme/app/pull/12', icon('github'), 'the <b>fix</b> in <code>a.js</code>'));
-  assert.strictEqual(mdLite('https://acme.dev/a?x=1&y=2&'), web('https://acme.dev/a?x=1&amp;y=2&amp;', icon('globe', 'acme.dev'), 'acme.dev/a?x=1&amp;y=2&amp;'));
+  assert.strictEqual(mdLite('https://react.dev/a?x=1&y=2&'), web('https://react.dev/a?x=1&amp;y=2&amp;', icon('globe', 'react.dev'), 'react.dev/a?x=1&amp;y=2&amp;'));
 });
 
 test('mdLite: a file link has the file icon, name and line, and the full path as its tooltip', () => {
@@ -538,13 +538,13 @@ test('mdLite: a file link has the file icon, name and line, and the full path as
 
 test('mdLite: a hostile address or label never becomes markup', () => {
   const { mdLite } = linkCtx();
-  for (const text of ['["><img onerror=x>](https://acme.dev/a)', 'https://acme.dev/"><img/onerror=x>', '[x](https://acme.dev/"onmouseover="x)', 'https://acme.dev/a"onmouseover="x']) {
+  for (const text of ['["><img onerror=x>](https://react.dev/a)', 'https://react.dev/"><img/onerror=x>', '[x](https://react.dev/"onmouseover="x)', 'https://react.dev/a"onmouseover="x']) {
     const html = mdLite(text);
     assert.ok(!html.includes('<img') && !/"on\w+=/.test(html), html);
   }
   for (const text of ['[x](javascript:alert(1))', 'javascript:alert(1)', '[x](data:text/html,y)', 'https://a.com:x/b']) assert.ok(!mdLite(text).includes('<a'), text);
   assert.ok(mdLite('[https://github.com/login](https://github.com.evil.dev/login)').includes('>github.com.evil.dev/login</a>'));
-  assert.ok(mdLite('https://github.com@evil.dev/acme').includes(`${icon('globe', 'evil.dev')}evil.dev/acme</a>`));
+  assert.ok(mdLite('https://github.com@evil.dev/acme').includes(`${icon('globe')}evil.dev/acme</a>`));
 });
 
 test('mdLite: links work in a table, a list, a quote and a heading, and code stays code', () => {
@@ -559,14 +559,14 @@ test('mdLite: links work in a table, a list, a quote and a heading, and code sta
 
 test('mdLite: a link that ends a streaming answer asks for no icon, a host is asked once and a loaded icon is there at once', () => {
   const ctx = linkCtx(), { mdLite, asked } = ctx;
-  for (const text of ['see https://acme.de', 'see [a](https://acme.de', '`https://acme.de', '| a |\n|---|\n| https://acme.de', '> https://acme.de']) assert.ok(mdLite(text, true).includes(icon('globe', 'acme.de')), text);
+  for (const text of ['see https://react.dev', 'see [a](https://react.dev', '`https://react.dev', '| a |\n|---|\n| https://react.dev', '> https://react.dev']) assert.ok(mdLite(text, true).includes(icon('globe', 'react.dev')), text);
   assert.strictEqual(asked.length, 0);
-  mdLite('see https://acme.dev/a and more', true);
-  mdLite('[a](https://acme.dev/b)', true);
-  mdLite('https://acme.dev/c');
-  assert.deepStrictEqual(asked, ['/api/site-icon?host=acme.dev']);
-  vm.runInContext("SITE_ICONS.get('acme.dev').naturalWidth = 64", ctx);
-  assert.ok(mdLite('see https://acme.dev', true).includes('data-host="acme.dev" aria-hidden="true"><img ok></span>'));
+  mdLite('see https://react.dev/a and more', true);
+  mdLite('[a](https://react.dev/b)', true);
+  mdLite('https://react.dev/c');
+  assert.deepStrictEqual(asked, ['/api/site-icon?host=react.dev']);
+  vm.runInContext("SITE_ICONS.get('react.dev').naturalWidth = 64", ctx);
+  assert.ok(mdLite('see https://react.dev', true).includes('data-host="react.dev" aria-hidden="true"><img ok></span>'));
 });
 
 const planUpdate = (topic = 'one') => ({ id: 'web/' + topic, topic, line: `Update ${topic} with the CLI.` });

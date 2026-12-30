@@ -5,30 +5,31 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const siteicons = require('../lib/siteicons');
+const { iconHost } = require('../public/shared-chat');
 const { chatPrompt } = require('../lib/chatprompt');
 
 const DAY = 86400000;
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
-function setup(t, reply) {
+function setup(t, reply, nameOf = host => host) {
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'site-icons-')), 'icons');
   t.after(() => fs.rmSync(path.dirname(dir), { recursive: true, force: true }));
   const calls = [], clock = { ms: Date.now() };
-  siteicons.init({ dir, now: () => clock.ms, ask: async (url, opts) => { calls.push({ url, opts }); return reply(url, calls.length); } });
+  siteicons.init({ dir, now: () => clock.ms, nameOf, ask: async (url, opts) => { calls.push({ url, opts }); return reply(url, calls.length); } });
   return { dir, calls, clock };
 }
 
-test('only the fixed address is asked, with nothing but the host name', async t => {
-  const { calls } = setup(t, () => new Response(PNG));
-  const got = await siteicons.get('Example.com.');
+test('only the fixed address is asked, with nothing but a name from the list', async t => {
+  const { calls } = setup(t, () => new Response(PNG), iconHost);
+  const got = await siteicons.get('A-Secret.Atlassian.net.');
   assert.deepStrictEqual([got.status, got.type, got.body.equals(PNG)], [200, 'image/png', true]);
-  assert.deepStrictEqual(calls.map(c => c.url), ['https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&nfrp=2&size=64&url=http%3A%2F%2Fexample.com']);
+  assert.deepStrictEqual(calls.map(c => c.url), ['https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&nfrp=2&size=64&url=http%3A%2F%2Fatlassian.net']);
   assert.deepStrictEqual([calls[0].opts.redirect, calls[0].opts.headers, calls[0].opts.signal instanceof AbortSignal], ['error', undefined, true]);
 });
 
-test('a private host or anything that is not a host never leaves the machine', async t => {
-  const { calls } = setup(t, () => new Response(PNG));
-  for (const host of ['localhost', 'nas', 'nas.local', 'box.tail12.ts.net', '10.0.0.1', '[::1]', 'a.com/path', 'a.com?x', 'user@a.com', '../a.com', '', null]) assert.strictEqual((await siteicons.get(host)).status, 400, String(host));
+test('a host that is not on the list or anything that is not a host never leaves the machine', async t => {
+  const { calls } = setup(t, () => new Response(PNG), iconHost);
+  for (const host of ['a-secret.example.com', 'google.com.evil.tld', 'evilgoogle.com', 'localhost', 'nas', 'nas.local', 'box.tail12.ts.net', '10.0.0.1', '[::1]', 'google.com/path', 'google.com?x', 'user@google.com', '../google.com', 'x/y.google.com', '', null]) assert.strictEqual((await siteicons.get(host)).status, 400, String(host));
   assert.strictEqual(calls.length, 0);
 });
 
@@ -60,7 +61,7 @@ test('no answer is not remembered, and an old icon is better than none', async t
   clock.ms += 31 * DAY;
   assert.strictEqual((await siteicons.get('a.com')).status, 200);
   assert.strictEqual(calls.length, 3);
-  siteicons.init({ dir: path.join(os.tmpdir(), 'site-icons-none'), ask: async () => new Response(null, { status: 429 }) });
+  siteicons.init({ dir: path.join(os.tmpdir(), 'site-icons-none'), nameOf: host => host, ask: async () => new Response(null, { status: 429 }) });
   assert.strictEqual((await siteicons.get('a.com')).status, 503);
 });
 
