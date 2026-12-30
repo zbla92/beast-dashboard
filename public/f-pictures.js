@@ -172,7 +172,7 @@ FEAT.pictures = (() => {
     };
     const fit = () => show({ scale: fitScale(natural, room()), x: 0, y: 0 });
     const zoom = (scale, point = { x: 0, y: 0 }) => { if (img) show(zoomAt(view, scale, point, natural, room())); };
-    const toggle = point => zoom(zoomed(view, natural, room()) ? 0 : 1, point);
+    const toggle = point => { if (img) zoom(zoomed(view, natural, room()) ? 0 : 1, point); };
     const local = ev => { const r = stage.getBoundingClientRect(); return { x: ev.clientX - r.left - r.width / 2, y: ev.clientY - r.top - r.height / 2 }; };
     const toTile = (rect, size) => {
       const middle = stage.getBoundingClientRect();
@@ -243,9 +243,11 @@ FEAT.pictures = (() => {
       if (list.length < 2) return;
       const run = ++request, target = list[(list.indexOf(shown) + step + list.length) % list.length];
       stage.classList.add('wait');
-      const found = await api('locate-file?p=' + encodeURIComponent(target)).catch(e => ({ error: e.message }));
+      const found = await api('locate-file?p=' + encodeURIComponent(target)).catch(e => ({ error: e.message, gone: e.status === 404 }));
       if (run !== request || !box.isConnected) return;
       if (found.error) {
+        show(view);
+        if (!found.gone) { stage.classList.remove('wait'); toast('Could not load the picture: ' + found.error, 'err'); return; }
         list = list.filter(p => p !== target);
         describe();
         stage.classList.remove('wait');

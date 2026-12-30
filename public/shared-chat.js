@@ -246,7 +246,7 @@ const SHARED_CHAT = (() => {
     const at = addressOf(url);
     if (!at) return null;
     const known = GITHUB_HOSTS.includes(at.host) && !at.port ? githubOf(at.rest) : null;
-    const named = addressOf(text), bare = !text || sameAddress(text, url) || (!!named && named.host !== at.host);
+    const named = addressOf(text?.replace(/[*_`~]/g, '').trim()), bare = !text || sameAddress(text, url) || (!!named && named.host !== at.host);
     return {
       kind: known ? known.kind : 'web',
       label: !bare ? text : known ? known.label : shortAddress(at),
@@ -274,7 +274,9 @@ const SHARED_CHAT = (() => {
   const pictureAlt = (alt, path) => (alt || '').replace(/[[\]\\`*\s]+/g, ' ').trim() || fileBase(path).replace(/[[\]\\]+/g, ' ');
 
   function picturesAlone(line) {
-    const text = line.replace(/[\s.:]+$/, ''), found = [];
+    let end = line.length;
+    while (end && /[\s.:]/.test(line[end - 1])) end--;
+    const text = line.slice(0, end), found = [];
     PICTURE_ALONE.lastIndex = 0;
     while (PICTURE_ALONE.lastIndex < text.length) {
       const m = PICTURE_ALONE.exec(text);
