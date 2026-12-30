@@ -1255,18 +1255,13 @@ const fmtTok = n => n >= 1e6 ? (Math.round(n / 1e5) / 10).toString().replace(/\.
 const ctxPct = c => c && c.window ? Math.min(100, Math.round(c.used / c.window * 100)) : null;
 const ctxLvl = p => p == null ? '' : p >= 80 ? 'hot' : p >= 50 ? 'warn' : 'ok';
 const ctxMark = c => c.compactAt && c.window ? Math.min(100, Math.round(c.compactAt / c.window * 100)) : null;
-function ctxRing(pct, size = 18, mark = null) {
-  const ns = 'http://www.w3.org/2000/svg'; const e = document.createElementNS(ns, 'svg'); const r = 7; const C = 2 * Math.PI * r;
-  e.setAttribute('viewBox', '0 0 18 18'); e.setAttribute('width', size); e.setAttribute('height', size); e.setAttribute('class', 'ring');
-  e.innerHTML = `<circle cx="9" cy="9" r="${r}" class="rg-bg"/><circle cx="9" cy="9" r="${r}" class="rg-fg" stroke-dasharray="${(C * Math.max(pct, 2) / 100).toFixed(2)} ${C.toFixed(2)}" transform="rotate(-90 9 9)"/>${mark == null ? '' : `<line x1="9" x2="9" y1="0.2" y2="3.8" class="rg-mk" transform="rotate(${(mark * 3.6).toFixed(1)} 9 9)"/>`}`;
-  return e;
-}
 const fillCtx = box => { const slot = box.querySelector(':scope > .cbox2 .cctx'); if (slot) slot.replaceChildren(...[ctxMeter(box.dataset.chat, claudeOf(box.dataset.chat))].filter(Boolean)); };
 function ctxMeter(name, cl) {
-  const c = cl && cl.ctx; if (!c || !c.used) return null; const p = ctxPct(c);
+  const c = cl && cl.ctx; if (!c || !c.used) return null; const p = ctxPct(c), mark = ctxMark(c);
   const lines = [`Context: ${c.used.toLocaleString()} of ${c.window.toLocaleString()} tokens (${p}%)`, c.compactAt ? `Auto-compact at about ${c.compactAt.toLocaleString()}.` : null, c.modelWindow > c.window ? `Model limit: ${c.modelWindow.toLocaleString()}.` : null, 'Click for compact, clear or a new chat.'];
   return h('button', { class: 'ctxm ' + ctxLvl(p), 'data-s': name, title: lines.filter(Boolean).join('\n'), onclick: ev => ctxMenu(ev, name) },
-    ctxRing(p, 18, ctxMark(c)), h('b', null, fmtTok(c.used)), h('span', { class: 'of' }, '/ ' + fmtTok(c.window)), ...feat('ctxChip', cl));
+    h('span', { class: 'cx-line', style: `--p:${Math.max(p, 2)}` }, h('span', { class: 'cx-t' }, h('span', { class: 'cx-f' })), mark == null ? null : h('i', { class: 'cx-m', style: `left:${mark}%` })),
+    h('b', null, fmtTok(c.used)), h('span', { class: 'of' }, '/ ' + fmtTok(c.window)), ...feat('ctxChip', cl));
 }
 const restingState = cl => ['idle', 'needs-you'].includes(cl.state) || (cl.state === 'error' && cl.unseen === false);
 const canCompact = cl => !!cl && cl.mode === 'chat' && restingState(cl);
@@ -1819,8 +1814,8 @@ function composer(box, name, conv, scroller, prevDraft) {
     await deliver(FEAT.outbox.add(name, { text: v, typed, chips, prompts: [v] }), `queued — goes out when ${isCodexChat(cl) ? 'Codex' : 'Claude'} is free`); };
   ta.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); (pick && ev.altKey ? second : first)(); } else if (ev.key === 'Escape' && (busy || justSent)) { ev.preventDefault(); stop(); } });
   const keepFocus = ev => ev.preventDefault();
-  const sendBtn = h('button', { class: 'btn primary csend', onmousedown: keepFocus, onclick: () => first() }, ico('send', 16));
-  const stopBtn = h('button', { class: 'btn csend cstop', onmousedown: keepFocus, onclick: stop }, h('i', { class: 'cstop-sq' }));
+  const sendBtn = h('button', { class: 'btn primary csend', 'aria-label': 'Send', onmousedown: keepFocus, onclick: () => first() }, ico('send', 16));
+  const stopBtn = h('button', { class: 'btn csend cstop', 'aria-label': 'Stop', onmousedown: keepFocus, onclick: stop }, h('i', { class: 'cstop-sq' }));
   syncAct = () => { el.classList.toggle('shellmode', !!shBar && shBar.sync(ta.value)); const empty = live && !ta.value.trim() && !FEAT.quotes?.has(name); stopBtn.classList.toggle('hidden', !empty); sendBtn.classList.toggle('hidden', empty); feat('boxChanged', el); };
   // 📎 attach: any file (photo / screenshot downscaled, everything else as-is) -> ~/dev/.pasted -> its path goes into the message (Claude reads it)
   const fileIn = h('input', { type: 'file', multiple: true, style: 'display:none' });
@@ -2014,7 +2009,7 @@ function voiceButton(ta, chatKey) {
   // iOS ends a recognition on its own after a pause or ~1 min while the button still looks live: onend restarts it
   // for as long as we are recording, keeping what was already recognised. One recogniser is reused per page so
   // iOS asks for the microphone as rarely as it lets us (a home-screen app still forgets it on every launch).
-  const b = h('button', { class: 'btn sm ghost qk mic', title: 'record — tap, talk, then Stop (the text lands in the message box; you send it)' }, ico('mic', 18));
+  const b = h('button', { class: 'btn sm ghost qk mic', 'aria-label': 'Record', title:'record — tap, talk, then Stop (the text lands in the message box; you send it)' }, ico('mic', 18));
   let rec = null, final = '', interim = '', active = false, restarts = [], settle = null;
   let ov = null, ovText = null, ovTime = null, ovTimer = null, t0 = 0, ovStatus = null;
   const lk = 'bd.vlang.' + (chatKey || '_');

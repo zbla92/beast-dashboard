@@ -186,21 +186,20 @@ body.unseen :is(.lmark, .swp-x, .swp-c) { animation-play-state: paused; }
 .cbox2:not(.shellmode) > .cfield:focus-within { border-color: rgba(255,255,255,.13); }
 .cline { display: flex; align-items: flex-start; gap: 10px; cursor: text; }
 .ckeys { flex: none; display: flex; gap: 4px; padding-top: 6px; }
-.cfield .ckeys .qk { width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 9px; background: var(--fill); box-shadow: var(--hl-soft); }
-.cfield .ckeys .qk .ico { width: 16px; height: 16px; }
-.cfield .ckeys .qk:hover { background: var(--fill2); border-color: var(--line2); }
+.cfield .ckeys .qk, .cacts .qk, .cacts .csend { display: grid; place-items: center; width: 34px; height: 34px; min-width: 34px; padding: 0; border: 0; border-radius: 50%; }
+.cfield .ckeys .qk, .cacts .qk { transition: background .16s ease, color .16s ease, transform .12s var(--ease), box-shadow .16s ease; }
+.cfield .ckeys .qk .ico, .cacts .qk .ico { width: 18px; height: 18px; }
+.cfield .ckeys .qk:hover, .cacts .qk:hover { background: var(--quiet); color: var(--text); }
+.cfield .ckeys .qk:active, .cacts .qk:active { transform: scale(.92); }
 .cfield .creply { flex: 1 1 auto; width: auto; min-width: 0; padding: 8px 2px 4px; border-radius: 0; font-size: 15px; line-height: 24px; }
 .cfield .creply::placeholder { color: var(--dim); }
-.cacts { flex: none; align-self: flex-end; display: flex; align-items: center; gap: 8px; padding-bottom: 4px; }
-.cacts .qk, .cacts .csend { width: 32px; height: 32px; min-width: 32px; padding: 0; justify-content: center; border-radius: 50%; }
-.cacts .qk { border: 1px solid var(--line2); background: var(--fill); box-shadow: var(--hl-soft); }
-.cacts .qk .ico { width: 16px; height: 16px; color: var(--text); }
-.cacts .qk:hover { background: var(--fill2); }
-.cfield:has(.creply:placeholder-shown) .csend.primary { border: 1px solid var(--line2); background: var(--fill); box-shadow: var(--hl-soft); color: var(--text); }
-.cfield:has(.creply:placeholder-shown) .csend.primary:hover { background: var(--fill2); }
-.cfield .cstop { border: 1px solid color-mix(in srgb, var(--red) 70%, transparent); background: color-mix(in srgb, var(--red) 24%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 12%, transparent); }
-.cfield .cstop:hover { background: color-mix(in srgb, var(--red) 38%, transparent); }
-.cfield .cstop-sq { width: 10px; height: 10px; background: #fff; }
+.cacts { flex: none; align-self: flex-end; display: flex; align-items: center; gap: 6px; padding-bottom: 4px; }
+.cfield:has(.creply:placeholder-shown) .csend.primary { background: var(--quiet); box-shadow: none; color: var(--dim); }
+.cfield .cstop { background: var(--quiet); }
+.cfield .cstop:hover { background: color-mix(in srgb, var(--red) 16%, transparent); }
+.cstop::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid transparent; border-top-color: var(--red); border-right-color: color-mix(in srgb, var(--red) 35%, transparent); animation: rot 1.1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .cstop::after { animation: none; border-color: color-mix(in srgb, var(--red) 45%, transparent); } }
+.cstop-sq { display: block; width: 10px; height: 10px; border-radius: 2.5px; background: var(--red); }
 body.recording .cfield .qk:not(.mic) { pointer-events: none; opacity: .4; }
 .recbar { --rec: color-mix(in srgb, var(--red) 82%, #fff); box-sizing: border-box; flex: 1 1 100%; align-self: stretch; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; border: 1px solid color-mix(in srgb, var(--red) 32%, var(--line)); border-radius: 16px; background: color-mix(in srgb, var(--red) 7%, var(--fill)); box-shadow: var(--hl-soft); cursor: default; clip-path: inset(0 round 16px); transition: clip-path .22s cubic-bezier(.4,0,.2,1), opacity .22s ease; }
 @starting-style { .recbar { clip-path: inset(0 0 0 calc(100% - 46px) round 16px); opacity: .4; } }
@@ -261,12 +260,7 @@ body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .
 .csvc.claude { color: #d97757; }
 .csvc + .tacc { margin-left: -4px; }
 .cctx { flex: none; margin-left: auto; display: inline-flex; }
-.cctx .ctxm { height: 26px; padding: 0 2px 0 4px; border: 0; background: none; font-size: var(--fs-xs); }
-.cctx .ctxm:hover { background: var(--fill); }
 .cctx .ctxm .of { display: none; }
-.cctx .ctxm b { font-weight: 500; color: var(--muted); }
-.cctx .ctxm.warn b { color: var(--amber); }
-.cctx .ctxm.hot b { color: var(--red); }
 .cdrop .cfield { outline: 1px dashed var(--accent); outline-offset: 4px; }
 
 .cshell { padding: 0 0 6px; }
@@ -325,16 +319,12 @@ body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .
   body.kb-open .cfield .creply { max-height: max(72px, calc(var(--layer-h, 480px) / 3)); }
   .cline { gap: 6px; }
   .ckeys { padding-top: 4px; }
-  .cfield .ckeys .qk { width: 40px; height: 40px; border-radius: 12px; }
-  .cfield .ckeys .qk .ico { width: 19px; height: 19px; }
   .cfield .creply { min-height: 48px; padding: 12px 2px 4px; font-size: var(--fs-lg); }
-  .cacts { gap: 6px; padding-bottom: 4px; }
-  .cacts .qk, .cacts .csend { width: 40px; height: 40px; min-width: 40px; }
-  .cacts .qk .ico { width: 18px; height: 18px; }
-  .cacts .csend .ico { width: 16px; height: 16px; }
+  .cfield .ckeys .qk, .cacts .qk, .cacts .csend { width: 40px; height: 40px; min-width: 40px; }
   .cfoot { gap: 4px; margin-top: 4px; }
   .cfield .cfoot .mpill { height: 32px; padding: 0 10px; font-size: var(--fs-sm); }
-  .cctx .ctxm { height: 32px; font-size: var(--fs-sm); }
+  .cctx .ctxm { height: 40px; font-size: 12.5px; }
+  .cx-line { width: 48px; }
   .qstack, .qchips { padding: 6px 10px 0; }
   .qpin { --pin-side: 12px; font-size: 14px; }
   .conv .reqs > .rq { padding: 12px; }

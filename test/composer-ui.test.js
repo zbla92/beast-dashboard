@@ -226,6 +226,20 @@ test('a refused send takes its echo out even while a selection holds the chat re
   assert.strictEqual(echoes().length, 0);
 });
 
+test('the context meter is a line filled to the used share, with a notch only for an auto-compact point', () => {
+  const document = { createElement: tag => new El(tag), createTextNode: t => t };
+  const ctx = vm.createContext({ document, feat: () => [] });
+  vm.runInContext(part('const h = (tag', 'const esc = ') + part('const fmtTok', 'const restingState') + ';this.ctxMeter = ctxMeter;', ctx);
+  const meter = c => ctx.ctxMeter('claude-a', { ctx: c });
+  const el = meter({ used: 130000, window: 200000, compactAt: 184000 });
+  assert.ok(el.classList.contains('warn'));
+  assert.strictEqual(el.querySelector('.cx-line').style.cssText, '--p:65');
+  assert.strictEqual(el.querySelector('.cx-m').style.cssText, 'left:92%');
+  assert.strictEqual(meter({ used: 1000, window: 200000 }).querySelector('.cx-line').style.cssText, '--p:2');
+  assert.strictEqual(meter({ used: 1000, window: 200000 }).querySelector('.cx-m'), null);
+  assert.strictEqual(meter({ used: 0, window: 200000 }), null);
+});
+
 test('the placeholder and the send button name the agent of the chat', () => {
   for (const [agent, name, reads] of [['claude', 'Claude', 'right away'], ['codex', 'Codex', 'when the turn ends']]) {
     const { box, paint, ta } = boot({ agent, follow: 'steer' });
