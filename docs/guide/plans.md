@@ -469,8 +469,8 @@ The task in `now` may carry `steps: [{ c, s }]` — the mapped session's latest 
   These run `bin/plan` the way `plan-answer` does, in the same queue, with the same exit code
   mapping and guards. Unknown or malformed `id` → `404 no such plan`; an archived id for finish,
   archive, step or complete, or a live id for restore → `400`; no `.repo` marker → `409`. Errors are
-  `{ ok: false, error }`. Agents use the CLI; the panel only presses `plan-step`, `plan-complete`,
-  `plan-restore` and `plan-answer`.
+  `{ ok: false, error }`. Agents use the CLI; the dashboard presses `plan-step`, `plan-complete`,
+  `plan-archive`, `plan-restore`, `plan-keep`, `plan-answer` and `plan-continue`.
 
 **No auto-archive**: no timer archives anything. A plan is archived only when the user presses
 Archive or says so. A plan with `status: active` and every task done stays as it is; `summarize`
@@ -479,7 +479,7 @@ reports it as `finished`.
 **Plan finished**: when the server first sees a live plan that is finished and not yet asked about
 (its last task was just ticked, or it was already finished when the server started), it sends one push
 (`kind: 'plan'`, `plan: <id>`, tag `plan-<id>`, opening `/?view=home&plan=<id>`) asking whether to
-archive it, and the plan stays in `requests` until the user archives it (`plan-archive`) or keeps it
+archive it, and the plan stays in `requests` until the user completes it (`plan-complete`) or keeps it
 open (`plan-keep`). The push follows the notification settings and quiet hours; while they hold it
 back the plan stays unasked. The asked mark is kept in the dashboard's state (`plan-asked.json`)
 for as long as the plan stays finished: reopening it with an open task, archiving it or restoring it
@@ -533,13 +533,28 @@ box; what you write goes out with a line that tells Claude how to change the pla
 a large request whether to make a plan*, which switches the question a chat asks before it starts large work (only
 while Plans is on).
 
-In the dashboard the **Plan** button of a chat opens the plan panel. A chat with no plan sees the list there: the
-open plans of its group, **New plan**, and under **Archived** the finished ones, to read or restore. A chat with a plan
-reaches the same list by a click on the plan's name. The
-⋯ menu of the session's own plan has `Leave this plan`, which asks Claude to run `plan use --clear`;
-it is how a chat kept by `/clear` gets rid of an old plan. It needs a live session. On a phone the
-panel opens from the session Options menu: `Plan · {topic} {done}/{total}` with a plan, else `Plans`.
+In the dashboard the **Plan** button of a chat opens the plan panel. It shows only the plan of that chat, never another
+chat's plan or an archived one; a chat with no plan sees *No plan in this chat* and **New plan**. The ⋯ menu of the
+session's own plan has `Leave this plan`, which asks Claude to run `plan use --clear`; it is how a chat kept by `/clear`
+gets rid of an old plan. It needs a live session. On a phone the panel opens from the session Options menu:
+`Plan · {topic} {done}/{total}` with a plan. Without one the menu has `Plans`, which opens All plans.
 
+**All plans** is a dialog (a full-height sheet on a phone), opened by the button in the panel header that carries the
+number of plans that need you. The **Open** tab lists every open plan once, as a compact row with its name, project and
+steps done, under two counted titles. *Needs you* holds, in this order, the plans with an open question (**Answer**
+unfolds the field in the row, one at a time), the finished ones (**Complete** / **Keep open**) and the abandoned ones
+with a short reason (**Continue** / **Drop** / **Keep**; a nearly done one offers **Archive** instead of **Drop**). *In
+progress* holds the rest. In both, the plans of the current chat's project group come first. The plan of this chat is
+tagged *this chat*, and a click on it closes the dialog and shows the panel. Any other row opens that plan inside the
+dialog, with a back button to the list. The **Archived** tab lists every archived plan, newest first, with a filter by
+name, title or project; one opens read only, with **Restore this plan**. Esc and the Back button go one level: the
+unfolded answer field or the plan, then the list, then the closed dialog. The Home tile for plans to close and a
+`?plan=` link open the same dialog.
+
+**Complete** on a finished plan asks nothing. The panel then shows *Completed · archived* with **Undo** until it is
+closed or the chat gets another plan, the card in the chat turns into the same state, and from All plans the row leaves
+the list with an Undo toast. Undo restores the plan; archiving removed its claims, so no chat holds it until one picks it
+again. **Complete anyway**, with steps still open, asks first, and so does **Drop**.
 **Live updates**: the server watches the store (`fs.watch`, recursive) and broadcasts on the
 existing `/api/events` stream, debounced ~300 ms per plan:
 

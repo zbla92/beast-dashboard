@@ -76,11 +76,12 @@ const HELP = [
       {
         h: 'Plans in the dashboard',
         md: [
-          '- A chat that works on a plan gets a **Plan** button in its bar with a progress ring. It opens the panel beside the conversation: phases, tasks ticking off, Next, the last gate and open questions.',
-          '- **Answer** a question in the panel. In a chat the answer joins the stack above the message box and goes out with your next Send, asking Claude to record it with `plan answer`. With no live session it is saved to the plan directly.',
-          '- The tick box of a step marks it done or open again. **Edit plan…** in the ⋯ menu, and **Update plan** on a finished plan, put the plan in the message box: write what to change or add and send. **Complete plan** finishes and archives it; **Keep open** leaves a finished plan where it is.',
-          '- In a chat with no plan the **Plan** button opens the list of open plans, with **New plan** on top. The ⋯ menu has **Leave this plan**.',
-          '- **Archived**, at the end of the plan list, opens finished plans to read or restore. Click the name of a plan to get the list.',
+          '- A chat that works on a plan gets a **Plan** button in its bar with a progress ring. It opens the panel beside the conversation: phases, tasks ticking off, Next, the last gate and open questions. It shows only the plan of that chat.',
+          '- **Answer** a question in the panel or in All plans. In a chat the answer joins the stack above the message box and goes out with your next Send, asking Claude to record it with `plan answer`. With no live session it is saved to the plan directly.',
+          '- The tick box of a step marks it done or open again. **Edit plan…** in the ⋯ menu, and **Update plan** on a finished plan, put the plan in the message box: write what to change or add and send. **Complete plan** finishes and archives it, with **Undo**; **Keep open** leaves a finished plan where it is.',
+          '- **All plans**, in the panel header, counts the plans that need you: open questions, finished plans and ones nobody works on (**Continue**, **Drop** or **Keep**). **Answer** opens the field in the row. The rest are under *In progress*, and your chat\'s project group comes first. A click opens a plan, **Back** or Esc returns one level.',
+          '- The **Archived** tab of All plans has every finished plan, with a filter, to read or restore.',
+          '- In a chat with no plan the panel offers **New plan**. The ⋯ menu has **Leave this plan**.',
           '- On a phone the same things are in the session\'s Options menu.',
           '- The panel updates live: the server watches the store and pushes every change.',
         ].join('\n'),

@@ -9,11 +9,9 @@
     } catch { return {}; }
   };
   const OPEN = readOpen();
-  const EXP = { phases: {}, menu: false, act: false, arch: false };
-  const APV = { name: null, plan: null, restored: null };
+  const EXP = { phases: {}, act: null };
   const TICKING = new Set();
-  const PV = { phone: false, ctx: null, rerender: null, seen: null, listed: null };
-  const VIEW = {};
+  const PV = { phone: false, ctx: null, rerender: null, seen: null };
   const PH = { name: null };
   const ST = { sums: [], requests: [], busy: false, again: false, sig: '', skey: null, was: false, timer: 0, auto: '{}' };
   const DET = {};
@@ -26,22 +24,18 @@
   const DEEP = { id: new URLSearchParams(location.search).get('plan') };
   const QS = { id: null, pick: null, sig: '', render: null, close: null };
   const ARCH = { list: null, err: '', seq: 0 };
-  const LS = { render: null, sig: '' };
+  const AP = { box: null, body: null, onKey: null, tab: 'open', detail: null, ask: null, filter: '', focus: null, shown: '', scroll: {}, sig: '' };
+  const DONE = new Map();
+  const CARDS = new Map();
+  const GONE = new Map();
+  const ANSWERED = new Map();
   const TEXT_MAX = 2000;
   const RING_R = 11;
   const RING_C = 2 * Math.PI * RING_R;
   const UNDO_MS = 8000;
+  const ANSWERED_MS = 1500;
+
   const LOOSE_SHORT = { waiting: 'waiting', stuck: 'step unchanged', idle: 'quiet', gone: 'chat gone', released: 'no chat', nearly: 'nearly done', replaced: 'replaced', quiet: 'quiet' };
-  const LOOSE_TEXT = {
-    waiting: () => 'A question is waiting for your answer.',
-    stuck: p => `${p.stuck.map(t => t.id).join(', ')} ${p.stuck.length > 1 ? 'have' : 'has'} been in progress for over a day. The plan may be behind the work.`,
-    idle: () => 'A chat still has it, but nothing has happened for a while.',
-    gone: () => 'The chat that worked on it is gone.',
-    released: () => 'No chat works on it any more.',
-    nearly: p => `Nearly done, ${stepsOpen(p)}.`,
-    replaced: () => 'A newer plan in this repo took over.',
-    quiet: () => 'Nothing has happened for a while.',
-  };
 
   const enabled = () => !!(S.settings && S.settings.plans);
   const isPhone = () => matchMedia('(max-width: 900px)').matches;
@@ -55,22 +49,8 @@
   };
   const ring = (p, size) => h('span', { class: 'fp2-ring' + (p.complete ? ' full' : ''), html: ringMarkup(p.pct, size) }, p.waiting.length ? h('i', { class: 'fp2-dot' }) : null);
   const projectOf = (projects, id) => projects.find(x => x.id === id) || null;
-  const groupKey = pr => pr ? (pr.org ? 'org:' + pr.org : 'proj:' + pr.id) : null;
-  const planGroup = (p, projects) => groupKey(projectOf(projects, p.projectId)) || 'dir:' + p.id.split('/')[0];
-  const orgPlans = (sums, projects, own, projectId) => {
-    const key = own ? planGroup(own, projects) : groupKey(projectOf(projects, projectId));
-    if (!key) return own ? [own] : [];
-    const rest = sums.filter(p => !p.archived && !(own && p.id === own.id) && planGroup(p, projects) === key).sort((a, b) => a.topic.localeCompare(b.topic));
-    return own ? [own, ...rest] : rest;
-  };
-  const planNames = (list, projects) => {
-    const count = {};
-    for (const p of list) count[p.topic] = (count[p.topic] || 0) + 1;
-    return list.map(p => { if (count[p.topic] < 2) return p.topic; const pr = projectOf(projects, p.projectId); return pr ? pr.name : p.id.split('/')[0]; });
-  };
-  const archivedOf = (all, projects, key) => all.filter(p => p.archived && (!key || planGroup(p, projects) === key)).sort((a, b) => String(b.archived).localeCompare(String(a.archived)));
-  const sessionProject = name => { const s = ((S.runtime && S.runtime.sessions) || []).find(x => x.name === name); return s ? s.project : null; };
-  const orgLabel = (projects, projectId) => { const pr = projectOf(projects, projectId); return pr ? pr.org || pr.name : ''; };
+  const projectName = p => projectOf(S.projects || [], p.projectId)?.name || p.id.split('/')[0];
+  const orgOf = id => { const pr = projectOf(S.projects || [], id); return pr ? pr.org || pr.id : null; };
   const isOpen = (name, hasOwn) => isPhone() ? PH.name === name : name in OPEN ? !!OPEN[name] : hasOwn;
 
   async function load() {
@@ -85,7 +65,7 @@
       pruneAnswers();
       sync();
       paintRequests();
-      if (DEEP.id) openLoose(DEEP.id);
+      if (DEEP.id) openAll(DEEP.id);
       DEEP.id = null;
       if (TERM.open) renderTermPanel();
     } catch {
@@ -99,7 +79,7 @@
     if (!enabled()) return;
     if (ev.removed) { delete DET[ev.id]; STALE.delete(ev.id); } else STALE.add(ev.id);
     clearTimeout(ST.timer);
-    ST.timer = setTimeout(() => { load(); if (EXP.menu || PV.listed || APV.plan) loadArchived(); }, 150);
+    ST.timer = setTimeout(() => { load(); if (modalShown()) loadArchived(); }, 150);
   }
 
   async function loadArchived() {
@@ -110,12 +90,11 @@
       if (seq !== ARCH.seq) return;
       ARCH.list = d.plans || [];
       ARCH.err = '';
-      if (APV.plan && !APV.restored && !ARCH.list.some(p => p.id === APV.plan.id)) { clearPreview(); panelChanged(); }
     } catch (e) {
       if (seq !== ARCH.seq) return;
       ARCH.err = e.message;
     }
-    if ((EXP.menu || PV.listed) && PV.rerender && document.getElementById('fp2-panel')) PV.rerender();
+    paintAll();
   }
 
   async function ensureDetail(p) {
@@ -375,6 +354,7 @@
   }
 
   function showChat(name) {
+    closeAll();
     if (isPhone() && PH.name) { PH.name = null; panelChanged(); }
     if (TERM.active !== name || !TERM.open || TERM.showList) openTerm(name);
     if (TERM.view[name] === 'term') setMode('chat');
@@ -579,35 +559,52 @@
 
   async function completePlan(p) {
     const name = TERM.active;
-    if (!await planOp('plan-complete', p)) return;
-    const own = planFor(ST.sums, name);
-    delete VIEW[name];
-    for (const k of Object.keys(VIEW)) if (VIEW[k] === p.id) delete VIEW[k];
-    EXP.menu = false;
-    ARCH.list = null;
-    if (!own || own.id === p.id) {
-      if (isPhone()) PH.name = null;
-      else { delete OPEN[name]; persistOpen(); }
+    const inPanel = TERM.open && p.sessions.includes(name) && !!document.getElementById('fp2-panel');
+    const req = ST.requests.find(r => r.id === p.id);
+    const d = DET[p.id];
+    const detail = AP.detail;
+    GONE.set(p.id, p.mtime);
+    if (detail && detail.id === p.id) AP.detail = null;
+    paintAll(true);
+    const r = await planOp('plan-complete', p);
+    if (!r) {
+      GONE.delete(p.id);
+      AP.detail = detail;
+      paintAll(true);
+      return;
     }
+    if (req) {
+      CARDS.set(p.id, { req, sessions: p.sessions, archived: r.id });
+      ST.requests = ST.requests.filter(x => x !== req);
+    }
+    if (inPanel) DONE.set(name, { p, d, archived: r.id, restored: false });
+    if (modalShown()) { undoToast(`${p.topic} completed`, p.id, r.id); loadArchived(); }
+    paintRequests();
+    sync(true);
+    load();
+  }
+
+  async function undoArchive(id, archived) {
+    if (!await planOp('plan-restore', { id: archived })) return;
+    GONE.delete(id);
+    CARDS.delete(id);
+    for (const done of DONE.values()) if (done.p.id === id) done.restored = true;
+    if (modalShown()) loadArchived();
+    paintRequests();
+    sync(true);
     load();
   }
 
   async function restorePlan(p) {
     const r = await planOp('plan-restore', p);
     if (!r) return;
-    APV.restored = r.id;
-    ARCH.list = null;
-    sync(true);
+    if (AP.detail) Object.assign(AP, { tab: 'open', detail: { ...AP.detail, restored: r.id } });
+    paintAll(true);
     load();
   }
 
-  function undoToast(msg, id) {
-    const undo = h('button', { class: 'fp2-undo', onclick: async () => {
-      el.remove();
-      try { await api('plan-restore', { id }); } catch (e) { toast(e.message, 'err'); return; }
-      ARCH.list = null;
-      load();
-    } }, 'Undo');
+  function undoToast(msg, id, archived) {
+    const undo = h('button', { class: 'fp2-undo', onclick: () => { el.remove(); undoArchive(id, archived); } }, 'Undo');
     const el = h('div', { class: 'toast ok' }, msg, undo);
     $('#toasts').append(el);
     setTimeout(() => el.remove(), UNDO_MS);
@@ -616,8 +613,10 @@
   async function archivePlan(p, outcome) {
     const r = await planOp('plan-archive', p, outcome && { outcome });
     if (!r) return;
-    ARCH.list = null;
-    undoToast(`${p.topic} archived`, r.id);
+    GONE.set(p.id, p.mtime);
+    undoToast(`${p.topic} ${outcome || 'archived'}`, p.id, r.id);
+    if (modalShown()) loadArchived();
+    paintAll(true);
     load();
   }
 
@@ -630,11 +629,11 @@
   async function continuePlan(p) {
     const r = await planOp('plan-continue', p);
     if (!r) return;
-    if (SH.close) SH.close();
+    closeAll();
     openTerm(r.session);
   }
 
-  const loosePlans = list => list.filter(p => !p.archived && p.loose && p.loose.reason !== 'finished').sort((a, b) => a.loose.since.localeCompare(b.loose.since));
+  const loosePlans = list => list.filter(p => !p.archived && p.loose && p.loose.reason !== 'finished');
   const closing = () => {
     if (!enabled()) return null;
     const finished = ST.requests.length;
@@ -642,92 +641,47 @@
     return n ? { n, finished } : null;
   };
 
+  const fcHead = (label, when) => h('div', { class: 'fp2-fc-h' }, ico('check', 14), h('b', null, label), h('span', { class: 'fp2-sp' }), h('span', { class: 'fp2-cc' }, finishedWhen(when)));
+  const fcName = req => h('div', { class: 'fp2-fc-t' }, h('span', { class: 'fp2-cn' }, req.topic), req.title && req.title !== req.topic ? h('span', { class: 'fp2-fc-n' }, req.title) : null);
+
   function finishedCard(req) {
     const p = ST.sums.find(x => x.id === req.id);
     return h('div', { class: 'fp2-fc', 'data-id': req.id },
-      h('div', { class: 'fp2-fc-h' }, ico('check', 14), h('b', null, 'Plan finished'), h('span', { class: 'fp2-sp' }), h('span', { class: 'fp2-cc' }, finishedWhen(req.since))),
-      h('div', { class: 'fp2-fc-t' }, h('span', { class: 'fp2-cn' }, req.topic), req.title && req.title !== req.topic ? h('span', { class: 'fp2-fc-n' }, req.title) : null),
-      h('div', { class: 'fp2-fc-m' }, `${req.done}/${req.total} steps. Archive it, add to it, or keep it open?`),
+      fcHead('Plan finished', req.since),
+      fcName(req),
+      h('div', { class: 'fp2-fc-m' }, `${req.done}/${req.total} steps. Complete it, add to it, or keep it open?`),
       h('div', { class: 'fp2-lr-b' },
-        h('button', { class: 'btn primary', onclick: () => archivePlan(req) }, 'Archive'),
+        h('button', { class: 'btn grn', onclick: () => completePlan(p) }, 'Complete'),
         p && isLive(targetOf(p)) ? h('button', { class: 'btn', onclick: () => openUpdate(p) }, 'Update plan') : null,
         h('button', { class: 'btn', onclick: () => keepPlan(req) }, 'Keep open')));
   }
 
+  const completedCard = c => h('div', { class: 'fp2-fc', 'data-id': c.req.id },
+    fcHead('Completed · archived', c.req.since),
+    fcName(c.req),
+    h('div', { class: 'fp2-lr-b' }, h('button', { class: 'btn', onclick: () => undoArchive(c.req.id, c.archived) }, 'Undo')));
+
   function requests(name) {
     if (!enabled()) return [];
-    return ST.requests.filter(r => ST.sums.some(p => p.id === r.id && p.sessions.includes(name))).map(r => ({
+    const item = (r, sig, make) => ({
       id: 'plan:' + r.id,
       at: Date.parse(r.since) || 0,
-      sig: JSON.stringify(r),
-      card: () => { const el = finishedCard(r); el.classList.add('rq', 'rq-ok'); return el; },
-    }));
+      sig,
+      card: () => { const el = make(); el.classList.add('rq', 'rq-ok'); return el; },
+    });
+    const asked = ST.requests.filter(r => ST.sums.some(p => p.id === r.id && p.sessions.includes(name)));
+    const done = [...CARDS.values()].filter(c => c.sessions.includes(name) && !ST.requests.some(r => r.id === c.req.id));
+    return [...asked.map(r => item(r, JSON.stringify(r), () => finishedCard(r))), ...done.map(c => item(c.req, c.archived, () => completedCard(c)))];
   }
 
-  const keepButton = p => h('button', { class: 'btn ghost', title: 'Hide it for a week', onclick: () => keepPlan(p) }, 'Keep');
+  const keepButton = p => h('button', { class: 'btn sm ghost', title: 'Hide it for a week', onclick: () => keepPlan(p) }, 'Keep');
 
-  function inlineAnswer(p) {
-    const w = p.waiting[0];
-    const key = p.id + '|' + w.id;
-    const ta = h('textarea', { class: 'fp2-sh-ta fp2-lr-ta', rows: 2, placeholder: 'Your answer…', autocomplete: 'off', autocapitalize: 'sentences', spellcheck: true });
-    ta.value = DRAFT[key] || '';
-    const go = h('button', { class: 'btn primary', disabled: !oneLine(ta.value), onclick: async () => {
-      if (!await saveAnswer(p.id, w.id, oneLine(ta.value))) return;
-      delete DRAFT[key];
-    } }, 'Answer');
-    ta.addEventListener('input', () => { DRAFT[key] = ta.value; go.disabled = !oneLine(ta.value) || oneLine(ta.value).length > TEXT_MAX; });
-    return h('div', { class: 'fp2-lr-ans' },
-      h('div', { class: 'fp2-lr-q' }, w.q),
-      ta,
-      h('div', { class: 'fp2-lr-b' }, go, p.waiting.length > 1 ? h('button', { class: 'btn ghost', onclick: () => openQuestions(p.id) }, `All ${p.waiting.length} questions`) : null, keepButton(p)));
-  }
-
-  function looseActions(p) {
-    const r = p.loose.reason;
-    if (r === 'nearly') return [h('button', { class: 'btn primary', onclick: () => continuePlan(p) }, 'Continue'), h('button', { class: 'btn ghost', onclick: () => archivePlan(p) }, 'Archive'), keepButton(p)];
-    return [h('button', { class: 'btn primary', onclick: () => continuePlan(p) }, 'Continue'), h('button', { class: 'btn ghost', onclick: () => archivePlan(p, 'dropped') }, 'Drop'), keepButton(p)];
-  }
-
-  function looseRow(p) {
-    const L = p.loose;
-    return h('div', { class: 'fp2-lr ' + L.reason, 'data-id': p.id },
-      h('div', { class: 'fp2-lr-h' }, h('span', { class: 'fp2-cn' }, p.topic), h('span', { class: 'fp2-cc' }, `${p.done}/${p.total}`), h('span', { class: 'fp2-sp' }), h('span', { class: 'fp2-cc' }, `${LOOSE_SHORT[L.reason]} ${ago(Date.parse(L.since))}`)),
-      h('div', { class: 'fp2-lr-t' }, LOOSE_TEXT[L.reason](p)),
-      p.waiting.length && L.reason === 'waiting' ? inlineAnswer(p) : h('div', { class: 'fp2-lr-b' }, ...looseActions(p)));
-  }
-
-  const looseNodes = list => {
-    const ids = new Set(list.map(p => p.id));
-    return [...ST.requests.filter(r => ids.has(r.id)).map(finishedCard), ...loosePlans(list).map(looseRow)];
-  };
-
-  function renderLoose() {
-    if (!LS.render) return;
-    const sig = JSON.stringify([loosePlans(ST.sums), ST.requests]);
-    if (sig === LS.sig) return;
-    LS.sig = sig;
-    LS.render();
-  }
-
-  function openLoose(focus) {
-    const body = h('div', { class: 'fp2-sh-list' });
-    LS.render = () => {
-      const nodes = looseNodes(ST.sums);
-      body.replaceChildren(...(nodes.length ? nodes : [h('div', { class: 'dim fp2-sh-empty' }, 'Nothing to close. Every plan is moving or has been looked at.')]));
-      const on = focus && [...body.children].find(el => el.dataset.id === focus);
-      if (on) { on.classList.add('on'); on.scrollIntoView({ block: 'nearest' }); }
-    };
-    LS.sig = '';
-    sheet({ title: 'Plans to close', body, onClose: () => { LS.render = null; } });
-    renderLoose();
-  }
-
-  const openFromLink = u => {
+  function openFromLink(u) {
     try {
       const id = new URL(u, location.origin).searchParams.get('plan');
-      if (id) openLoose(id);
+      if (id) openAll(id);
     } catch {}
-  };
+  }
 
   const allDone = p => p.complete || p.finished;
 
@@ -745,14 +699,24 @@
     return close;
   }
 
-  function actionsMenu(p, rerender) {
+  function confirmDrop(p) {
+    const close = sheet({ title: `Drop ${p.topic}?`, body: h('div', { class: 'fp2-sh-confirm' },
+      h('div', { class: 'fp2-sh-intro' }, 'It moves to Archived as dropped. You can restore it any time.'),
+      h('div', { class: 'fp2-sh-foot fp2-sh-btns' },
+        h('button', { class: 'btn', onclick: () => close() }, 'Cancel'),
+        h('button', { class: 'btn danger solid', onclick: () => { close(); archivePlan(p, 'dropped'); } }, 'Drop'))) });
+    return close;
+  }
+
+  function actionsMenu(p, rerender, at = 'panel') {
     const canMake = isLive(TERM.active);
     const canEdit = isLive(targetOf(p));
     const open = stepsOpen(p);
-    const item = (label, small, on, dis) => h('div', { class: 'mi' + (dis ? ' dis' : ''), role: 'menuitem', onclick: () => { EXP.act = false; rerender(); on(); } }, h('span', { class: 'fp2-mi-t' }, label, small ? h('small', null, small) : null));
-    const btn = h('button', { class: 'fp2-x fp2-act-b' + (EXP.act ? ' on' : ''), 'aria-label': 'plan actions', 'aria-expanded': EXP.act ? 'true' : 'false', onclick: () => { EXP.act = !EXP.act; EXP.menu = false; rerender(); } }, ico('dots', 16));
+    const item = (label, small, on, dis) => h('div', { class: 'mi' + (dis ? ' dis' : ''), role: 'menuitem', onclick: () => { EXP.act = null; rerender(); on(); } }, h('span', { class: 'fp2-mi-t' }, label, small ? h('small', null, small) : null));
+    const on = EXP.act === at;
+    const btn = h('button', { class: 'fp2-x fp2-act-b' + (on ? ' on' : ''), 'aria-label': 'plan actions', 'aria-expanded': String(on), onclick: () => { EXP.act = on ? null : at; rerender(); } }, ico('dots', 16));
     const canClear = runsHere(TERM.active, p) && !autoOf(TERM.active) && !clearJob(TERM.active);
-    const menu = EXP.act ? h('div', { class: 'menu fp2-actm', role: 'menu' },
+    const menu = on ? h('div', { class: 'menu fp2-actm', role: 'menu' },
       canClear ? item('Clear and continue', 'A clean chat goes on with this plan', () => clearAndContinue(TERM.active, p)) : null,
       item('Edit plan…', canEdit ? 'Tell Claude what to change' : NOT_LIVE, () => openUpdate(p), !canEdit),
       item('New plan…', canMake ? 'Ask Claude to make a plan' : NOT_LIVE, () => openMake(TERM.active), !canMake),
@@ -939,20 +903,19 @@
       const fold = () => {
         EXP.phases[key] = { folded: !folded, at: current };
         rerender();
-        const again = document.getElementById(`fp2-ph-tg-${ph.n}`);
+        const again = document.getElementById(`fp2-ph-tg-${p.id}-${ph.n}`);
         if (again) again.focus({ preventScroll: true });
       };
       const head = h('div', { class: 'fp2-ph-h' + (complete ? ' done' : '') }, title,
         complete ? h('span', { class: 'fp2-ph-ok' }, ico('check', 14)) : null,
-        readOnly ? count : h('button', { id: `fp2-ph-tg-${ph.n}`, class: 'fp2-ph-tg', 'aria-label': `${folded ? 'show' : 'hide'} phase ${ph.n} tasks`, 'aria-expanded': String(!folded), onclick: fold }, count, ico(folded ? 'chevronRight' : 'chevronDown', 14)));
+        readOnly ? count : h('button', { id: `fp2-ph-tg-${p.id}-${ph.n}`, class: 'fp2-ph-tg', 'aria-label': `${folded ? 'show' : 'hide'} phase ${ph.n} tasks`, 'aria-expanded': String(!folded), onclick: fold }, count, ico(folded ? 'chevronRight' : 'chevronDown', 14)));
       wrap.append(h('div', { class: 'fp2-ph' }, head,
         folded ? null : h('div', null, ph.tasks.map(t => taskRow(p, t, b.task[t.id] || [], nav, readOnly)))));
     }
     return wrap;
   }
 
-  function panelBody(p, rerender, readOnly) {
-    const d = DET[p.id] || p;
+  function panelBody(p, rerender, readOnly, d = DET[p.id] || p) {
     const nav = detailNav(p);
     const out = [];
     if (!readOnly && p.waiting.length) out.push(questionsRow(p));
@@ -963,58 +926,13 @@
     return out;
   }
 
-  const archivedRow = (name, p) => h('button', { class: 'fp2-arow', title: planLabel(p), onclick: () => openPreview(name, p) },
-    h('span', { class: 'fp2-arow-t' }, h('span', { class: 'fp2-cn' }, p.topic), ' ', h('span', { class: 'fp2-cc' }, `${p.done}/${p.total}`), outcomePill(p), h('small', null, 'archived ' + dayMonth(p.archived))),
-    ico('chevronRight', 14));
-
   const outcomePill = p => p.outcome ? h('span', { class: 'fp2-oc ' + p.outcome, title: p.supersededBy ? 'replaced by ' + p.supersededBy : null }, p.outcome) : null;
-
-  const archivedNote = empty => ARCH.err || (ARCH.list ? empty : 'loading…');
-
-  function archiveKey(name) {
-    const projects = S.projects || [];
-    const own = planFor(ST.sums, name);
-    const first = own || orgPlans(ST.sums, projects, null, sessionProject(name))[0];
-    return first ? planGroup(first, projects) : groupKey(projectOf(projects, sessionProject(name)));
-  }
-
-  function clearPreview() {
-    APV.name = null;
-    APV.plan = null;
-    APV.restored = null;
-  }
 
   function panelChanged() {
     sync(true);
     if (TERM.open) renderTermPanel();
     window.dispatchEvent(new Event('resize'));
   }
-
-  function openPreview(name, p) {
-    if (SH.close) SH.close();
-    EXP.menu = false;
-    EXP.act = false;
-    APV.name = name;
-    APV.plan = p;
-    APV.restored = null;
-    if (!isPhone()) feat('rightOpen', 'plan');
-    panelChanged();
-  }
-
-  function backToArchived() {
-    const name = TERM.active;
-    const own = planFor(ST.sums, name);
-    clearPreview();
-    EXP.menu = !!own;
-    EXP.arch = true;
-    delete VIEW[name];
-    if (isPhone()) PH.name = name;
-    else { OPEN[name] = true; persistOpen(); }
-    panelChanged();
-    loadArchived();
-  }
-
-  const pickPlan = id => { VIEW[TERM.active] = id; EXP.menu = false; sync(true); };
 
   const closeButton = () => h('button', { class: 'fp2-x', 'aria-label': 'close plan', onclick: toggle }, ico('x', 16));
 
@@ -1029,110 +947,92 @@
     return p.loose ? h('span', { class: 'fp2-st dim' }, `${LOOSE_SHORT[p.loose.reason]} ${ago(Date.parse(p.loose.since))}`) : null;
   };
 
-  function planHead(c, rerender) {
-    const p = c.shown;
+  function liveSummary(p) {
     const nav = detailNav(p);
-    const others = c.list.length - 1;
     const req = ST.requests.find(r => r.id === p.id);
-    const toggleList = () => { EXP.menu = !EXP.menu; EXP.act = false; EXP.arch = false; if (EXP.menu) loadArchived(); rerender(); };
+    return planSummary(p,
+      gateChip(p.lastGate, () => { if (p.lastGate.task) nav.task(p.lastGate.task); else sheet(gateSheet(p)); }),
+      statePill(p),
+      allDone(p) ? h('span', { class: 'fp2-pstate' }, req ? 'Finished ' + finishedWhen(req.since) : 'All done')
+        : p.phase ? h('button', { class: 'fp2-phase', title: `Phase ${p.phase.n} · ${p.phase.name}`, onclick: () => nav.phase(p.phase.n) }, `Phase ${p.phase.n} of ${p.phase.of}`) : null);
+  }
+
+  function allButton() {
+    const n = needsOf(livePlans()).length;
+    return h('button', { class: 'fp2-allb', title: n ? `${n} plan${n > 1 ? 's need' : ' needs'} you` : 'Every open and archived plan', onclick: () => openAll() },
+      'All plans', n ? h('span', { class: 'fp2-sh-n' }, n) : null);
+  }
+
+  function planHead(p, rerender) {
     const d = DET[p.id];
     const made = d && d.phases && bucketEvents(d.timeline, d.phases).created;
     return [
       h('div', { class: 'fp2-row' },
-        h('button', { class: 'fp2-pname' + (EXP.menu ? ' on' : ''), 'aria-expanded': String(EXP.menu), title: planLabel(p) + (made ? ' · started ' + finishedWhen(made.ts) : ''), onclick: toggleList }, h('span', { class: 'fp2-ptopic' }, p.topic), h('small', null, ico(EXP.menu ? 'chevronUp' : 'chevronDown', 12), others > 0 ? ` +${others}` : '')),
+        h('span', { class: 'fp2-ptopic', title: planLabel(p) + (made ? ' · started ' + finishedWhen(made.ts) : '') }, p.topic),
         h('span', { class: 'fp2-sp' }),
+        allButton(),
         typeof helpTip === 'function' ? helpTip('plans') : null,
         actionsMenu(p, rerender),
         closeButton()),
-      ...planSummary(p,
-        gateChip(p.lastGate, () => { if (p.lastGate.task) nav.task(p.lastGate.task); else sheet(gateSheet(p)); }),
-        statePill(p),
-        allDone(p) ? h('span', { class: 'fp2-pstate' }, req ? 'Finished ' + finishedWhen(req.since) : 'All done')
-          : p.phase ? h('button', { class: 'fp2-phase', title: `Phase ${p.phase.n} · ${p.phase.name}`, onclick: () => nav.phase(p.phase.n) }, `Phase ${p.phase.n} of ${p.phase.of}`) : null),
-      c.own && c.own.id !== p.id ? h('button', { class: 'fp2-link back', onclick: () => pickPlan(c.own.id) }, gl('← this session’s plan')) : null,
-      c.own ? null : h('button', { class: 'fp2-link back', onclick: () => pickPlan(null) }, gl('← all plans')),
+      ...liveSummary(p),
     ];
   }
 
-  const listHead = () => {
-    const can = isLive(TERM.active);
-    return [h('div', { class: 'fp2-row' }, h('span', { class: 'fp2-ptopic' }, 'Plans'), h('span', { class: 'fp2-sp' }),
-      h('button', { class: 'btn sm', disabled: !can, title: can ? 'Ask Claude to make a plan in this chat' : NOT_LIVE, onclick: () => openMake(TERM.active) }, ico('plus', 13), 'New plan'),
-      closeButton())];
-  };
-
-  const previewHead = p => [
-    h('div', { class: 'fp2-row' }, h('button', { class: 'fp2-pname', onclick: backToArchived }, '‹ Archived'), h('span', { class: 'fp2-sp' }), closeButton()),
-    h('div', { class: 'fp2-row fp2-pvname' }, h('span', { class: 'fp2-ptopic' }, p.topic), outcomePill(p), h('span', { class: 'fp2-tag' }, 'read only')),
-    ...planSummary(p, h('span', { class: 'fp2-pstate' }, 'Archived ' + dayMonth(p.archived))),
+  const doneHead = done => [
+    h('div', { class: 'fp2-row' }, h('span', { class: 'fp2-ptopic', title: planLabel(done.p) }, done.p.topic), h('span', { class: 'fp2-sp' }), allButton(), closeButton()),
+    ...planSummary(done.p, h('span', { class: 'fp2-pstate' }, done.restored ? 'Open' : 'Completed')),
   ];
 
-  const rowStatus = p => {
-    const state = p.waiting.length ? 'waiting on you' : p.sessions.length && !p.sessions.includes(TERM.active) ? 'other chat' : p.now ? 'now ' + p.now.id : '';
-    return `${p.done}/${p.total}${state ? ' · ' + state : ''}`;
-  };
+  function doneFoot(done) {
+    const name = TERM.active;
+    if (!done.restored) return [h('div', { class: 'fp2-did' }, h('span', null, ico('check', 14), 'Completed · archived'), h('button', { class: 'btn', onclick: () => undoArchive(done.p.id, done.archived) }, 'Undo'))];
+    return [h('div', { class: 'fp2-did' }, h('span', null, 'Open again. No chat holds it now.'), isLive(name) ? h('button', { class: 'btn', onclick: () => sendOnce(name, continueMsg(done.p.topic)) }, 'Continue here') : null)];
+  }
 
-  function planList(c) {
-    const row = p => {
-      const done = allDone(p);
-      return h('div', { class: 'fp2-it' + (c.shown && p.id === c.shown.id ? ' sel' : '') },
-        h('button', { class: 'fp2-it-b', title: planLabel(p), onclick: () => pickPlan(p.id) },
-          h('span', { class: 'fp2-it-l' + (done ? ' mini' : '') }, h('span', { class: 'fp2-cn' }, c.names[c.list.indexOf(p)]), p.waiting.length ? h('i', { class: 'fp2-wd' }) : null, done ? h('span', { class: 'fp2-tag g' }, 'all done') : h('small', null, rowStatus(p))),
-          h('span', { class: 'fp2-bar thin' + (done ? ' full' : '') }, h('i', { style: `width:${p.pct}%` }))),
-        done ? h('button', { class: 'fp2-mini', onclick: () => confirmComplete(p) }, 'Complete') : null);
-    };
-    const others = c.list.filter(p => !(c.own && p.id === c.own.id));
-    const archived = archivedOf(ARCH.list || [], S.projects || [], archiveKey(TERM.active));
-    const unfolded = EXP.arch || !c.list.length;
-    const loose = looseNodes(c.list);
-    return [
-      c.own ? [h('div', { class: 'fp2-gh' }, 'This chat'), row(c.own)] : null,
-      others.length ? [h('div', { class: 'fp2-gh' }, c.own ? 'Other plans' : 'Open plans'), others.map(row)] : null,
-      c.list.length ? [h('div', { class: 'fp2-sepl' }),
-        h('button', { class: 'fp2-lk', 'aria-expanded': String(unfolded), onclick: () => { EXP.arch = !EXP.arch; PV.rerender(); } }, 'Archived', h('span', null, ARCH.list ? String(archived.length) : '', ico(unfolded ? 'chevronUp' : 'chevronDown', 12)))]
-        : h('div', { class: 'fp2-gh' }, 'Archived'),
-      unfolded ? archived.length ? archived.map(p => archivedRow(TERM.active, p)) : h('div', { class: 'dim fp2-anone' }, archivedNote('No archived plans.')) : null,
-      loose.length ? [h('div', { class: 'fp2-sepl' }), h('div', { class: 'fp2-gh' }, 'Loose ends'), loose] : null,
-    ].flat(3).filter(Boolean);
+  const emptyHead = () => [h('div', { class: 'fp2-row' }, h('span', { class: 'fp2-ptopic' }, 'Plan'), h('span', { class: 'fp2-sp' }), allButton(), closeButton())];
+
+  function emptyBody() {
+    const can = isLive(TERM.active);
+    return h('div', { class: 'fp2-none' }, h('span', null, 'No plan in this chat'),
+      h('button', { class: 'btn', disabled: !can, title: can ? 'Ask Claude to make a plan in this chat' : NOT_LIVE, onclick: () => openMake(TERM.active) }, ico('plus', 13), 'New plan'));
   }
 
   function planFoot(p) {
     const info = autoInfo(TERM.active, p);
     if (info) return [autoSwitch(TERM.active, p, info)];
     if (!allDone(p) && stepsOpen(p)) return [];
-    const complete = h('button', { class: 'btn fp2-wide grn', onclick: () => confirmComplete(p) }, gl('✓ Complete plan'));
+    const complete = h('button', { class: 'btn fp2-wide grn', onclick: () => allDone(p) ? completePlan(p) : confirmComplete(p) }, gl('✓ Complete plan'));
     const req = ST.requests.find(r => r.id === p.id);
     return req ? [h('div', { class: 'fp2-foot-b' }, h('button', { class: 'btn', onclick: () => keepPlan(req) }, 'Keep open'), complete)] : [complete];
   }
 
   function panel(phone) {
     const top = h('div', { class: 'fp2-top' });
-    const drop = h('div', { class: 'fp2-drop-s' });
     const body = h('div', { class: 'fp2-pbody' });
     const foot = h('div', { class: 'fp2-foot' });
     const rerender = () => {
       const scroll = body.scrollTop;
-      const c = PV.ctx;
-      const p = c.preview || c.shown;
-      if (!p) {
-        PV.shownId = null;
-        top.replaceChildren(...listHead());
-        drop.replaceChildren();
-        body.replaceChildren(h('div', { class: 'fp2-list' }, planList(c)));
+      const { own, done } = PV.ctx;
+      const p = done ? done.p : own;
+      const id = p ? p.id : null;
+      const same = PV.shownId === id;
+      PV.shownId = id;
+      if (done) {
+        top.replaceChildren(...doneHead(done).filter(Boolean));
+        body.replaceChildren(...(done.d && done.d.phases ? panelBody(p, rerender, true, done.d) : []));
+        foot.replaceChildren(...doneFoot(done));
+      } else if (p) {
+        top.replaceChildren(...planHead(p, rerender).filter(Boolean));
+        body.replaceChildren(...panelBody(p, rerender, false));
+        foot.replaceChildren(...planFoot(p));
+      } else {
+        top.replaceChildren(...emptyHead());
+        body.replaceChildren(emptyBody());
         foot.replaceChildren();
-        for (const el of [body, foot]) el.classList.remove('covered');
-        return;
       }
-      const same = PV.shownId === p.id;
-      const covered = !c.preview && (EXP.menu || EXP.act);
-      PV.shownId = p.id;
-      top.replaceChildren(...(c.preview ? previewHead(p) : planHead(c, rerender)).filter(Boolean));
-      drop.replaceChildren(...(!c.preview && EXP.menu ? [h('div', { class: 'fp2-drop' }, planList(c))] : []));
-      body.replaceChildren(...panelBody(p, rerender, !!c.preview));
-      foot.replaceChildren(...(c.preview ? [h('button', { class: 'btn fp2-wide', disabled: !!APV.restored, onclick: () => restorePlan(p) }, gl('↶ Restore this plan'))] : planFoot(p)));
-      body.classList.toggle('covered', covered);
-      foot.classList.toggle('covered', covered);
+      for (const el of [body, foot]) el.classList.toggle('covered', !!p && !done && EXP.act === 'panel');
       body.scrollTop = same ? scroll : 0;
+      if (!p || done) return;
       const cur = body.querySelector('.fp2-task.cur');
       const seen = p.id + '|' + currentId(p);
       if (cur && PV.seen !== seen && !p.waiting.length) { PV.seen = seen; requestAnimationFrame(() => { body.scrollTop += cur.getBoundingClientRect().top - body.getBoundingClientRect().top - 48; }); }
@@ -1140,7 +1040,264 @@
     PV.seen = null;
     PV.rerender = rerender;
     return h('div', { id: 'fp2-panel', class: 'fp2-panel' + (phone ? ' sheet' : '') },
-      phone ? h('div', { class: 'fp2-grab' }) : null, top, drop, body, foot);
+      phone ? h('div', { class: 'fp2-grab' }) : null, top, body, foot);
+  }
+
+  const livePlans = () => ST.sums.filter(p => !p.archived && GONE.get(p.id) !== p.mtime);
+  const openAsks = p => {
+    const target = targetOf(p);
+    return p.waiting.filter(w => !['sent', 'queued'].includes(tagOf(p, w, target)));
+  };
+  const KINDS = ['question', 'finished', 'abandoned'];
+  const needKind = p => {
+    if (ANSWERED.has(p.id) || openAsks(p).length) return 'question';
+    if ((p.loose && p.loose.reason === 'finished') || ST.requests.some(r => r.id === p.id)) return 'finished';
+    return p.loose && p.loose.reason !== 'waiting' ? 'abandoned' : null;
+  };
+  const hereOrg = () => {
+    if (!TERM.open || !TERM.active) return null;
+    const s = ((S.runtime && S.runtime.sessions) || []).find(x => x.name === TERM.active);
+    return orgOf(s?.project);
+  };
+  const nearFirst = () => {
+    const here = hereOrg();
+    const far = p => here && orgOf(p.projectId) === here ? 0 : 1;
+    return (a, b) => far(a) - far(b);
+  };
+  const needsOf = list => {
+    const near = nearFirst();
+    return list.map(p => ({ p, kind: needKind(p) })).filter(n => n.kind)
+      .sort((a, b) => near(a.p, b.p) || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || String((a.p.loose || {}).since || '').localeCompare(String((b.p.loose || {}).since || '')) || a.p.topic.localeCompare(b.p.topic));
+  };
+  const ownId = () => { const p = TERM.open && TERM.active ? planFor(ST.sums, TERM.active) : null; return p ? p.id : null; };
+  const chatTag = p => p.id === ownId() ? h('span', { class: 'fp2-tag g' }, 'this chat') : null;
+  const modalShown = () => !!AP.box && AP.box.isConnected && !$('#modal').classList.contains('hidden');
+
+  function pickPlan(p) {
+    if (p.id !== ownId()) {
+      delete AP.scroll[p.id];
+      AP.detail = p.archived ? { id: p.id, snap: p } : { id: p.id };
+      paintAll();
+      return;
+    }
+    const name = TERM.active;
+    closeAll();
+    if (isPhone()) PH.name = name;
+    else { OPEN[name] = true; persistOpen(); feat('rightOpen', 'plan'); }
+    panelChanged();
+  }
+
+  function backToList() {
+    AP.detail = null;
+    EXP.act = null;
+    paintAll();
+  }
+
+  function showAnswered(p, text) {
+    ANSWERED.set(p.id, text);
+    paintAll();
+    setTimeout(() => { ANSWERED.delete(p.id); sync(); }, ANSWERED_MS);
+  }
+
+  function unfold(id) {
+    AP.ask = id;
+    paintAll();
+    AP.box.querySelector('.fp2-lr-ta')?.focus();
+  }
+
+  const rowLine = (p, ...text) => h('button', { class: 'fp2-lr-l', tabindex: '-1', onclick: () => pickPlan(p) }, ...text);
+  const rowActions = (...buttons) => h('div', { class: 'fp2-lr-a' }, ...buttons);
+
+  function answerPart(p) {
+    const target = targetOf(p);
+    const said = (label, text) => rowLine(p, h('b', null, label), text);
+    if (ANSWERED.has(p.id)) return [said('Answered: ', ANSWERED.get(p.id))];
+    const asks = openAsks(p);
+    const w = asks.find(x => !stagedOf(p, x, target)) || asks[0];
+    const staged = stagedOf(p, w, target);
+    const all = () => p.waiting.length > 1 ? h('button', { class: 'btn sm ghost', onclick: () => openQuestions(p.id) }, `All ${p.waiting.length} questions`) : null;
+    if (staged) return [said('Answered, not sent yet: ', staged.ask), rowActions(
+      h('button', { class: 'btn sm', title: `In the message box of ${sessLabel(target)}`, onclick: () => reviewInChat(target) }, 'Review in chat'),
+      all() || h('button', { class: 'btn sm ghost', onclick: () => openQuestions(p.id) }, 'Change'))];
+    const line = rowLine(p, w.q);
+    if (AP.ask !== p.id) return [line, rowActions(h('button', { class: 'btn sm', onclick: () => unfold(p.id) }, 'Answer'))];
+    const key = p.id + '|' + w.id;
+    const live = isLive(target);
+    const stacks = stacksAnswers(target);
+    const ta = h('textarea', { class: 'fp2-sh-ta fp2-lr-ta', 'data-key': key, rows: 2, placeholder: 'Your answer…', autocomplete: 'off', autocapitalize: 'sentences', spellcheck: true });
+    ta.value = DRAFT[key] || '';
+    const usable = () => !SENDING.has(key) && !!answerChip(p, w, ta.value);
+    const go = h('button', { class: 'btn sm primary', disabled: !usable(), onclick: async () => {
+      if (!usable()) return;
+      const text = oneLine(ta.value);
+      if (stacks) { AP.ask = null; stageAnswer(target, p, w, text); paintAll(); return; }
+      SENDING.add(key);
+      const ok = live ? await sendToSession(p, answerMsg(p.topic, w, text)) : await saveAnswer(p.id, w.id, text);
+      SENDING.delete(key);
+      if (!ok) return;
+      delete DRAFT[key];
+      SENT.add(key);
+      if (AP.ask === p.id) AP.ask = null;
+      showAnswered(p, text);
+    } }, 'Answer');
+    ta.addEventListener('input', () => { DRAFT[key] = ta.value; go.disabled = !usable(); });
+    ta.addEventListener('keydown', ev => { if (ev.key !== 'Escape') ev.stopPropagation(); });
+    const hint = stacks ? ['Goes into the message box of ', h('b', null, sessLabel(target))] : live ? ['Goes to ', h('b', null, sessLabel(target)), ' as a message'] : ['Saved into the plan'];
+    return [line, ta, h('div', { class: 'fp2-lr-t' }, ...hint), rowActions(all(), go)];
+  }
+
+  function needPart(p, kind) {
+    if (kind === 'question') return answerPart(p);
+    if (kind === 'finished') {
+      const req = ST.requests.find(r => r.id === p.id);
+      return [rowLine(p, 'All steps done'), rowActions(
+        h('button', { class: 'btn sm grn', onclick: () => completePlan(p) }, 'Complete'),
+        h('button', { class: 'btn sm ghost', onclick: () => keepPlan(req || p) }, 'Keep open'))];
+    }
+    const reason = p.loose.reason;
+    return [rowLine(p, `${LOOSE_SHORT[reason]} ${ago(Date.parse(p.loose.since))}`), rowActions(
+      h('button', { class: 'btn sm', onclick: () => continuePlan(p) }, 'Continue'),
+      reason === 'nearly' ? h('button', { class: 'btn sm ghost', onclick: () => archivePlan(p) }, 'Archive') : h('button', { class: 'btn sm ghost', onclick: () => confirmDrop(p) }, 'Drop'),
+      keepButton(p))];
+  }
+
+  const projectLabel = p => h('span', { class: 'fp2-pj' }, projectName(p));
+  const countLine = p => [h('span', { class: 'fp2-sp' }), h('span', { class: 'fp2-cc' }, `${p.done}/${p.total}`), ico('chevronRight', 14)];
+
+  const needCard = (p, kind) => h('div', { class: `fp2-lr ${kind}` + (AP.ask === p.id ? ' open' : '') + (AP.focus === p.id ? ' on' : ''), 'data-id': p.id },
+    h('button', { class: 'fp2-lr-h', title: planLabel(p), onclick: () => pickPlan(p) },
+      h('span', { class: 'fp2-cn' }, p.topic), projectLabel(p), chatTag(p), ...countLine(p)),
+    ...needPart(p, kind));
+
+  const progressRow = p => h('button', { class: 'fp2-it', title: planLabel(p), 'data-id': p.id, onclick: () => pickPlan(p) },
+    h('span', { class: 'fp2-it-l' }, h('span', { class: 'fp2-cn' }, p.topic), projectLabel(p), chatTag(p), ...countLine(p)),
+    h('span', { class: 'fp2-bar thin' + (p.complete ? ' full' : '') }, h('i', { style: `width:${p.pct}%` })));
+
+  const groupHead = (label, n) => h('div', { class: 'fp2-gh' }, label, h('span', null, n));
+
+  function openRows(plans) {
+    const needs = needsOf(plans);
+    const near = nearFirst();
+    const rest = plans.filter(p => !needs.some(n => n.p === p)).sort((a, b) => near(a, b) || a.topic.localeCompare(b.topic));
+    if (!plans.length) return [h('div', { class: 'fp2-anone dim' }, 'No open plans.')];
+    return [
+      needs.length ? groupHead('Needs you', needs.length) : null,
+      ...needs.map(n => needCard(n.p, n.kind)),
+      rest.length ? groupHead('In progress', rest.length) : null,
+      ...rest.map(progressRow),
+    ].filter(Boolean);
+  }
+  const archivedPlans = () => (ARCH.list || []).filter(p => p.archived).sort((a, b) => String(b.archived).localeCompare(String(a.archived)));
+
+  function archivedRows() {
+    const all = archivedPlans();
+    const q = AP.filter.trim().toLowerCase();
+    const found = all.filter(p => !q || `${p.topic} ${p.title || ''} ${projectName(p)}`.toLowerCase().includes(q));
+    if (!found.length) return [h('div', { class: 'fp2-anone dim' }, ARCH.err || (!ARCH.list ? 'loading…' : q ? 'No archived plan matches.' : 'No archived plans.'))];
+    return found.map(p => h('button', { class: 'fp2-arow', title: planLabel(p), 'data-id': p.id, onclick: () => pickPlan(p) },
+      h('span', { class: 'fp2-arow-t' },
+        h('span', { class: 'fp2-it-l' }, h('span', { class: 'fp2-cn' }, p.topic), projectLabel(p), outcomePill(p)),
+        h('small', null, [p.title && p.title !== p.topic ? p.title : null, `${p.done}/${p.total}`, 'archived ' + dayMonth(p.archived)].filter(Boolean).join(' · '))),
+      ico('chevronRight', 14)));
+  }
+
+  const modalClose = () => h('button', { class: 'btn sm ghost icon', title: 'close (Esc)', 'aria-label': 'close', onclick: closeAll }, ico('x', 15));
+
+  function listParts(plans) {
+    const tab = (key, label) => h('button', { class: 'segb' + (AP.tab === key ? ' on' : ''), 'aria-pressed': String(AP.tab === key), onclick: () => { AP.tab = key; AP.ask = null; paintAll(); } }, label);
+    const rows = h('div', { class: 'fp2-rows' }, AP.tab === 'open' ? openRows(plans) : archivedRows());
+    const filter = AP.tab === 'open' ? null : h('input', { class: 'txt fp2-filter', 'data-key': 'filter', type: 'search', placeholder: 'Filter by name, title or project', 'aria-label': 'Filter archived plans', autocomplete: 'off' });
+    if (filter) {
+      filter.value = AP.filter;
+      filter.addEventListener('input', () => { AP.filter = filter.value; rows.replaceChildren(...archivedRows()); });
+    }
+    AP.body = h('div', { class: 'fp2-ab' }, filter, rows);
+    return [
+      h('div', { class: 'sh' }, h('h3', null, 'All plans'), h('div', { class: 'seg' }, tab('open', 'Open'), tab('archived', ARCH.list ? `Archived ${archivedPlans().length}` : 'Archived')), h('span', { class: 'sp' }), modalClose()),
+      AP.body,
+    ];
+  }
+
+  function detailParts(p) {
+    const { snap, restored } = AP.detail;
+    const rerender = () => paintAll(true);
+    AP.body = h('div', { class: 'fp2-pbody' }, panelBody(p, rerender, !!snap));
+    const foot = h('div', { class: 'fp2-foot' }, snap ? h('button', { class: 'btn fp2-wide', disabled: !!restored, onclick: () => restorePlan(p) }, gl('↶ Restore this plan')) : planFoot(p));
+    if (!snap && EXP.act === 'modal') for (const el of [AP.body, foot]) el.classList.add('covered');
+    return [
+      h('div', { class: 'sh' }, h('button', { class: 'btn sm ghost fp2-back', onclick: backToList }, AP.tab === 'archived' ? '‹ Archived' : '‹ All plans'), h('span', { class: 'sp' }), snap ? null : actionsMenu(p, rerender, 'modal'), modalClose()),
+      h('div', { class: 'fp2-top' },
+        h('div', { class: 'fp2-row fp2-pvname' }, h('span', { class: 'fp2-ptopic' }, p.topic), snap ? outcomePill(p) : null, snap ? h('span', { class: 'fp2-tag' }, 'read only') : null),
+        snap ? planSummary(p, h('span', { class: 'fp2-pstate' }, 'Archived ' + dayMonth(p.archived))) : liveSummary(p)),
+      AP.body,
+      foot,
+    ];
+  }
+
+  function detailPlan(plans) {
+    if (!AP.detail) return null;
+    if (AP.detail.restored && plans.some(x => x.id === AP.detail.restored)) AP.detail = { id: AP.detail.restored };
+    const { id, snap, restored } = AP.detail;
+    const gone = snap && !restored && ARCH.list && !ARCH.list.some(x => x.id === id);
+    const p = snap ? gone ? null : snap : plans.find(x => x.id === id) || null;
+    if (!p) AP.detail = null;
+    return p;
+  }
+
+  function paintAll(force) {
+    if (!AP.box) return;
+    if (!modalShown() || !enabled()) { closeAll(); return; }
+    const plans = livePlans();
+    const p = detailPlan(plans);
+    const asks = plans.map(x => x.waiting.map(w => { const staged = stagedOf(x, w, targetOf(x)); return [tagOf(x, w, targetOf(x)), staged && staged.ask]; }));
+    const sig = JSON.stringify([AP.tab, AP.detail, AP.ask, plans, asks, plans.map(x => isLive(targetOf(x))), ST.requests, ARCH.list, ARCH.err, ownId(), [...ANSWERED], EXP, p && DET[p.id] && DET[p.id].mtime, p && STALE.has(p.id), p && autoInfo(TERM.active, p)]);
+    if (sig === AP.sig && !force) return;
+    AP.sig = sig;
+    if (AP.body) AP.scroll[AP.shown] = AP.body.scrollTop;
+    const held = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.key;
+    AP.shown = p ? p.id : AP.tab;
+    AP.box.replaceChildren(...(p ? detailParts(p) : listParts(plans)));
+    AP.body.scrollTop = AP.scroll[AP.shown] || 0;
+    const again = held && AP.box.querySelector(`[data-key="${held}"]`);
+    if (again) again.focus({ preventScroll: true });
+    if (p) ensureDetail(p);
+  }
+
+  function openAll(focus) {
+    if (!enabled()) return;
+    if (SH.close) SH.close();
+    closeAll();
+    const m = $('#modal');
+    const box = h('div', { class: 'box fp2-all' + (isPhone() ? ' phone' : '') });
+    const onKey = e => {
+      if (!modalShown()) { closeAll(); return; }
+      if (e.key !== 'Escape' || SH.close) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (EXP.act === 'modal') { EXP.act = null; paintAll(); }
+      else if (AP.detail) backToList();
+      else if (AP.ask) { AP.ask = null; paintAll(); }
+      else closeAll();
+    };
+    Object.assign(AP, { box, body: null, onKey, tab: 'open', detail: null, ask: null, filter: '', focus: focus || null,
+ shown: '', scroll: {}, sig: '' });
+    EXP.act = null;
+    m.classList.remove('hidden');
+    m.replaceChildren(box);
+    m.onclick = e => { if (e.target === m) closeAll(); };
+    document.addEventListener('keydown', onKey, true);
+    paintAll();
+    loadArchived();
+    const on = focus && box.querySelector(`[data-id="${focus}"]`);
+    if (on) on.scrollIntoView({ block: 'nearest' });
+  }
+
+  function closeAll() {
+    if (!AP.box) return;
+    document.removeEventListener('keydown', AP.onKey, true);
+    if (AP.box.isConnected) $('#modal').classList.add('hidden');
+    Object.assign(AP, { box: null, body: null, onKey: null, detail: null });
+    EXP.act = null;
   }
 
   function remove(...ids) { for (const id of ids) { const el = document.getElementById(id); if (el) el.remove(); } }
@@ -1154,7 +1311,7 @@
   }
 
   function teardown() {
-    if (SH.close && !LS.render) SH.close();
+    if (SH.close && !modalShown()) SH.close();
     remove('fp2-panel', 'fp2-scrim');
     const main = $('.termmain');
     if (main) main.classList.remove('fp2-open');
@@ -1162,62 +1319,47 @@
   }
 
   const panelOpen = (name, own, phone) => {
-    if (APV.plan) return true;
-    if (!phone && filesOn()) return false;
-    return isOpen(name, !!own);
+    if (phone) return isOpen(name, !!own);
+    return !filesOn() && (DONE.has(name) || isOpen(name, !!own));
   };
 
   function termBar(name) {
     if (!enabled() || isPhone()) return null;
     const own = planFor(ST.sums, name);
     if (!own && !claudeOf(name)) return null;
-    const list = orgPlans(ST.sums, S.projects || [], own, sessionProject(name));
     const open = panelOpen(name, own, false);
     const n = own ? own.waiting.length : 0;
-    const title = own ? `Plan — ${planLabel(own)} · ${own.done}/${own.total}${n ? ` · ${n} waiting on you` : ''}` : 'Plans: the open ones of this group and the archive';
+    const title = own ? `Plan — ${planLabel(own)} · ${own.done}/${own.total}${n ? ` · ${n} waiting on you` : ''}` : 'Plan of this chat';
     return h('button', { class: 'btn sm ghost fp2-btn' + (open ? ' on' : ''), title, 'aria-pressed': open ? 'true' : 'false', onclick: toggle },
       own ? ring(own, 18) : ico('checkSquare', 14), h('span', { class: 'desk' }, 'Plan'),
-      own || list.length ? h('span', { class: 'fp2-cnt' }, own ? `${own.done}/${own.total}` : String(list.length)) : null);
+      own ? h('span', { class: 'fp2-cnt' }, `${own.done}/${own.total}`) : null);
   }
 
   function sync(force) {
     renderQuestions();
-    renderLoose();
+    paintAll(force);
     const main = $('.termmain');
     const panelEl = () => document.getElementById('fp2-panel');
-    if (!enabled() || !main || !TERM.open || !TERM.active) { PH.name = null; clearPreview(); if (panelEl() || SH.close) teardown(); return; }
+    if (!enabled() || !main || !TERM.open || !TERM.active) { PH.name = null; if (panelEl() || SH.close) teardown(); return; }
     const name = TERM.active;
-    if (PH.name && PH.name !== name) PH.name = null;
-    if (APV.name !== name) clearPreview();
+    if (PH.name && PH.name !== name) { DONE.delete(PH.name); PH.name = null; }
     const own = planFor(ST.sums, name);
-    const projects = S.projects || [];
-    const projectId = sessionProject(name);
-    const list = orgPlans(ST.sums, projects, own, projectId);
-    if (!own && !claudeOf(name)) { PH.name = null; clearPreview(); if (panelEl() || SH.close) teardown(); return; }
-    if (APV.restored && ST.sums.some(x => x.id === APV.restored)) {
-      VIEW[name] = APV.restored;
-      if (list.some(x => x.id === APV.restored)) {
-        if (isPhone()) PH.name = name;
-        else { OPEN[name] = true; persistOpen(); feat('rightOpen', 'plan'); }
-      }
-      clearPreview();
-    }
-    const shown = list.find(x => x.id === VIEW[name]) || own || null;
-    const names = planNames(list, projects);
+    if (!own && !claudeOf(name)) { PH.name = null; DONE.delete(name); if (panelEl() || SH.close) teardown(); return; }
+    const kept = DONE.get(name);
+    if (kept && own && (kept.restored || own.id !== kept.p.id || own.mtime !== kept.p.mtime)) DONE.delete(name);
     const phone = isPhone();
-    const preview = APV.plan;
-    const filesWin = !phone && !preview && filesOn();
-    if (filesWin && isOpen(name, !!own)) { OPEN[name] = false; persistOpen(); }
+    if (!phone && filesOn() && (DONE.has(name) || isOpen(name, !!own))) { DONE.delete(name); OPEN[name] = false; persistOpen(); }
     const open = panelOpen(name, own, phone);
-    const current = preview || shown;
+    const done = DONE.get(name) || null;
+    const current = done ? done.p : own;
     const dm = current && DET[current.id] ? DET[current.id].mtime : 0;
-    const sig = JSON.stringify([name, own, list, names, shown && shown.id, preview && preview.id, APV.restored, dm, current && STALE.has(current.id), open, phone, EXP, current ? isLive(targetOf(current)) : isLive(name), current && autoInfo(name, current), !!clearJob(name)]);
+    const sig = JSON.stringify([name, own, done && [done.p.id, done.restored], ST.requests, needsOf(livePlans()).length, dm, current && STALE.has(current.id), open, phone, EXP, current ? isLive(targetOf(current)) : isLive(name), current && autoInfo(name, current), !!clearJob(name)]);
     if (sig === ST.sig && !force) return;
     ST.sig = sig;
     if (main.classList.contains('fp2-open') !== (open && !phone)) FEAT.pane.glide(() => main.classList.toggle('fp2-open'));
     const old = document.getElementById('fp2-panel');
-    if (!open) { PV.listed = null; remove('fp2-scrim'); slideOut(old); return; }
-    PV.ctx = { own, list, names, shown, preview };
+    if (!open) { remove('fp2-scrim'); slideOut(old); return; }
+    PV.ctx = { own, done };
     if (old && PV.phone === phone) { old.classList.remove('leaving'); PV.rerender(); }
     else {
       remove('fp2-panel', 'fp2-scrim');
@@ -1226,20 +1368,18 @@
       if (phone) document.body.append(h('div', { id: 'fp2-scrim', class: 'fp2-scrim', onclick: toggle }), el); else main.append(el);
       PV.phone = phone;
     }
-    if (current) { PV.listed = null; ensureDetail(current); } else if (PV.listed !== name) { PV.listed = name; loadArchived(); }
+    if (current && !done) ensureDetail(current);
   }
 
   function toggle() {
     const name = TERM.active; if (!name) return;
-    EXP.menu = false;
-    EXP.act = false;
+    EXP.act = null;
     const own = planFor(ST.sums, name);
-    const wasPreview = !!APV.plan;
-    clearPreview();
-    if (wasPreview && !isOpen(name, !!own)) { panelChanged(); return; }
+    const was = panelOpen(name, own, isPhone());
+    DONE.delete(name);
     if (isPhone()) PH.name = PH.name === name ? null : name;
     else {
-      OPEN[name] = !panelOpen(name, own, false);
+      OPEN[name] = !was;
       persistOpen();
       if (OPEN[name]) feat('rightOpen', 'plan');
     }
@@ -1251,9 +1391,7 @@
   function rightOpen(which) {
     const name = TERM.active;
     if (which === 'plan' || !name || isPhone() || !enabled()) return;
-    const hadPreview = !!APV.plan;
-    clearPreview();
-    if (hadPreview || isOpen(name, !!planFor(ST.sums, name))) {
+    if (DONE.delete(name) || isOpen(name, !!planFor(ST.sums, name))) {
       OPEN[name] = false;
       persistOpen();
       panelChanged();
@@ -1299,21 +1437,18 @@
       return { label: `Plan · ${own.topic} ${own.done}/${own.total}`, sub: n ? `${n} open question${n > 1 ? 's' : ''}` : '', icon: ico('checkSquare', 15), onclick: () => { if (PH.name !== name) toggle(); } };
     }
     const can = isLive(name);
-    const count = orgPlans(ST.sums, S.projects || [], null, sessionProject(name)).length;
+    const count = livePlans().length;
     return [
       { label: 'Make a plan…', sub: can ? '' : NOT_LIVE, icon: ico('plus', 15), disabled: !can, onclick: () => openMake(name) },
-      isPhone() ? { label: 'Plans', sub: count ? `${count} open` : '', icon: ico('checkSquare', 15), onclick: () => { if (PH.name !== name) toggle(); } } : null,
+      isPhone() ? { label: 'Plans', sub: count ? `${count} open` : '', icon: ico('checkSquare', 15), onclick: () => openAll() } : null,
     ].filter(Boolean);
   }
 
   document.addEventListener('click', ev => {
-    const outside = sel => !(ev.target.closest && ev.target.closest(sel));
-    const act = EXP.act && outside('.fp2-act');
-    const menu = EXP.menu && outside('.fp2-drop') && outside('.fp2-pname');
-    if (!act && !menu) return;
-    if (act) EXP.act = false;
-    if (menu) EXP.menu = false;
+    if (!EXP.act || (ev.target.closest && ev.target.closest('.fp2-act'))) return;
+    EXP.act = null;
     if (PV.rerender && document.getElementById('fp2-panel')) PV.rerender();
+    paintAll();
   }, true);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
   setInterval(() => { if (!document.hidden) load(); }, 60000);
@@ -1322,5 +1457,5 @@
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.open) openFromLink(ev.data.open); });
   try { new BroadcastChannel('bd-nav').onmessage = ev => { if (ev.data && ev.data.open) openFromLink(ev.data.open); }; } catch {}
 
-  FEAT.plan2 = { requests, convTail, rightOpen, onState, termShown, termBar, termBarKey, termItem, plan: onPlan, live, sessMenu, planFor, planOf, readOpen, ringMarkup, bucketEvents, orgPlans, planNames, answerMsg, answerChip, finishedCard, openLoose, closing, answersSent, answersBack, updateMsg, makeMsg, continueMsg, leaveMsg, finishedWhen, openMake, actionsMenu, questionsRow, sheet, sendToSession, saveAnswer, phaseSheet, taskSheet, archivedOf };
+  FEAT.plan2 = { requests, convTail, rightOpen, onState, termShown, termBar, termBarKey, termItem, plan: onPlan, live, sessMenu, planFor, planOf, readOpen, ringMarkup, bucketEvents,  answerMsg, answerChip, finishedCard, openAll, closing, answersSent, answersBack, updateMsg, makeMsg, continueMsg, leaveMsg, finishedWhen, openMake, actionsMenu, questionsRow, sheet, sendToSession, saveAnswer, phaseSheet, taskSheet };
 })();

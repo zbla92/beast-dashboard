@@ -40,7 +40,7 @@
   --card-blur: none;
 }
 
-.tile, .hm-now, .hm-mach, .hm-cl, .an, .runwrap, .tunnels, .wtx-card, .fp2-qrow,.chfile, .ibx-row, .sa-row, .sa-result, .rail-card, .ban, .tcard, .hp-ver, .su-card, .pr-offer, .fr-card, .fp2-auto, .nc-set, .nc-list, .nc-find, .nx, .sugline, .kcard, .cfield, .qlist, .qchip-list {
+.tile, .hm-now, .hm-mach, .hm-cl, .an, .runwrap, .tunnels, .wtx-card, .fp2-qrow, .fp2-lr, .fp2-it,.chfile, .ibx-row, .sa-row, .sa-result, .rail-card, .ban, .tcard, .hp-ver, .su-card, .pr-offer, .fr-card, .fp2-auto, .nc-set, .nc-list, .nc-find, .nx, .sugline, .kcard, .cfield, .qlist, .qchip-list {
   background: var(--card-fill); border-color: var(--card-edge); box-shadow: var(--card-rim), var(--card-lift);
   backdrop-filter: var(--card-blur); -webkit-backdrop-filter: var(--card-blur);
 }
@@ -174,13 +174,13 @@
 @media (prefers-reduced-transparency: reduce) {
   .fp2-panel, #term-ws { background: var(--bg2); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .fp2-panel.sheet { background: #151516; }
-  .fp2-drop, .fp2-sh, .rv-pill, .conn, .cupd, .qacts, .qchip-list, .qpin { background: var(--glass-solid); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .fp2-sh, .rv-pill, .conn, .cupd, .qacts, .qchip-list, .qpin { background: var(--glass-solid); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .cv-main { background: var(--glass-solid); }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .fp2-panel, #term-ws, .cv-main { background: var(--glass-solid); }
   .fp2-panel.sheet { background: #151516; }
-  .fp2-drop, .fp2-sh, .rv-pill, .conn, .cupd, .qacts, .qchip-list, .qpin { background: var(--glass-solid); }
+  .fp2-sh, .rv-pill, .conn, .cupd, .qacts, .qchip-list, .qpin { background: var(--glass-solid); }
 }
 #term-list { padding: 58px 12px 14px; scroll-padding-top: 58px; }
 .tsec { padding: 10px 6px 8px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }

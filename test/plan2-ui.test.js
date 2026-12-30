@@ -130,9 +130,9 @@ test('a finished plan is a request only in the chat that holds the plan', async 
   p.onState();
   await new Promise(r => setImmediate(r));
   assert.strictEqual(painted.length, 1);
-  assert.deepStrictEqual(p.requests('claude-a').map(r => r.id), ['plan:r/done']);
-  assert.deepStrictEqual(p.requests('claude-b'), []);
-  assert.deepStrictEqual(p.requests('claude-c'), []);
+  assert.deepStrictEqual([...p.requests('claude-a').map(r => r.id)], ['plan:r/done']);
+  assert.deepStrictEqual([...p.requests('claude-b')], []);
+  assert.deepStrictEqual([...p.requests('claude-c')], []);
   assert.deepStrictEqual(p.requests('claude-a')[0].card().classList.added, ['rq', 'rq-ok']);
 });
 
@@ -143,27 +143,6 @@ const projects = [
   { id: 'other', name: 'other', org: 'zed' },
 ];
 const mk = (id, projectId, extra = {}) => ({ id, topic: id.split('/')[1], projectId, archived: null, sessions: [], offered: [], ...extra });
-
-test('orgPlans lists the own plan first, then the other active plans of the same org by topic', () => {
-  const own = mk('web/checkout', 'web');
-  const sums = [mk('api/zeta', 'api'), own, mk('api/alpha', 'api'), mk('api/old', 'api', { archived: '2026-11-01' }), mk('other/x', 'other'), mk('solo/s', 'solo')];
-  assert.deepStrictEqual([...plan2.orgPlans(sums, projects, own, 'web').map(p => p.id)], ['web/checkout', 'api/alpha', 'api/zeta']);
-});
-
-test('orgPlans without an own plan uses the session project org, and groups project-less plans by repo dir', () => {
-  const sums = [mk('api/a', 'api'), mk('web/b', 'web'), mk('other/x', 'other')];
-  assert.deepStrictEqual([...plan2.orgPlans(sums, projects, null, 'web').map(p => p.id)], ['api/a', 'web/b']);
-  assert.strictEqual(plan2.orgPlans(sums, projects, null, 'nope').length, 0);
-  const loose = [mk('dir/a', null), mk('dir/b', null), mk('else/c', null)];
-  assert.deepStrictEqual([...plan2.orgPlans(loose, projects, loose[0], undefined).map(p => p.id)], ['dir/a', 'dir/b']);
-  const solo = [mk('solo/s', 'solo'), mk('solo/t', 'solo'), mk('api/a', 'api')];
-  assert.deepStrictEqual([...plan2.orgPlans(solo, projects, solo[0], 'solo').map(p => p.id)], ['solo/s', 'solo/t']);
-});
-
-test('planNames uses the topic, or the project name when topics clash', () => {
-  const list = [mk('api/auth', 'api'), mk('web/auth', 'web'), mk('web/ui', 'web')];
-  assert.deepStrictEqual([...plan2.planNames(list, projects)], ['storefront-api', 'storefront-web', 'ui']);
-});
 
 const W = { id: 'q3', q: 'Pin the SDK to v14 or v15?', blocks: ['T9'] };
 
@@ -208,6 +187,7 @@ const fakeDom = () => {
     n.addEventListener = (type, fn) => { n.listeners[type] = fn; };
     n.replaceChildren = (...k) => { if (k.some(x => x == null || x === false || Array.isArray(x))) throw new Error('replaceChildren would print this as text'); n.kids = k; };
     n.querySelector = () => null;
+    n.isConnected = true;
     n.focus = () => { document.activeElement = n; };
     return n;
   };
@@ -469,7 +449,9 @@ const lifeBoot = async ({ sums, archived = [], files = false, stored = null, pho
   dom.document.getElementById = id => reg[id] || null;
   const main = { style: { setProperty() {} }, classList: { contains: () => false, toggle() {}, remove() {} }, append() {}, prepend() {} };
   const calls = { api: [], toast: [], feat: [], saved: [], opened: [], undo: [], chat: [] };
-  const store = { sums, archived };
+  const store = { sums, archived, requests };
+  const modalRoot = dom.h('div', { id: 'modal' });
+  modalRoot.classList.add('hidden');
   const filesState = { on: files };
   const FEAT = { peek: { filesOn: () => filesState.on }, pane: { glide: change => change() } };
   const S = { settings: { plans: true }, projects, runtime: { sessions: [{ name: active, project, claude }] } };
@@ -481,13 +463,13 @@ const lifeBoot = async ({ sums, archived = [], files = false, stored = null, pho
     localStorage: { getItem: () => stored, setItem: (k, v) => calls.saved.push(JSON.parse(v)) },
     TERM, matchMedia: () => ({ matches: phone }), openTerm: name => { calls.opened.push(name); TERM.showList = false; }, renderChatPane: force => calls.chat.push(force),
     window: { dispatchEvent() {} }, Event: class {}, setTimeout, clearTimeout,
-    $: sel => sel === '.termmain' ? main : sel === '#toasts' ? { append: el => calls.undo.push(el) } : { after() {} },
+    $: sel => sel === '#modal' ? modalRoot : sel === '.termmain' ? main : sel === '#toasts' ? { append: el => calls.undo.push(el) } : { after() {} },
     claudeOf: name => (S.runtime.sessions.find(x => x.name === name) || {}).claude || null,
     restingState: cl => ['idle', 'needs-you'].includes(cl.state),
     sessTitle: x => x.name, ago: () => '3d', toast: (msg, kind) => calls.toast.push([msg, kind]),
     api: async (path, body) => {
       calls.api.push(body ? [path, JSON.parse(JSON.stringify(body))] : [path]);
-      if (path === 'plans?v=2') return { plans: store.sums, requests };
+      if (path === 'plans?v=2') return { plans: store.sums, requests: store.requests };
       if (path === 'plans?v=2&archived=1') {
         if (failList) throw new Error(failList);
         return { plans: [...store.sums, ...store.archived] };
@@ -509,13 +491,20 @@ const lifeBoot = async ({ sums, archived = [], files = false, stored = null, pho
   const dialog = () => dom.body.find(n => n.attrs.role === 'dialog') || null;
   const dialogButton = label => find(dialog(), n => n.tag === 'button' && dom.text(n) === label)[0];
   const scrim = () => dom.body.find(n => n.attrs.class === 'fp2-sh-scrim');
-  const openList = () => byClass('fp2-pname')[0].attrs.onclick();
-  const listRow = label => byClass('fp2-it-b').find(n => dom.text(n).includes(label));
-  const pressArchived = () => byClass('fp2-lk')[0].attrs.onclick();
+  const modal = () => modalRoot.classList.contains('hidden') ? null : modalRoot;
+  const inModal = cls => find(modal(), n => n.attrs.class && n.attrs.class.split(' ').includes(cls));
+  const modalButton = label => find(modal(), n => n.tag === 'button' && dom.text(n) === label)[0];
+  const openAll = async () => { p.openAll(); await tick(); };
+  const press = async n => { n.attrs.onclick(); await tick(); };
+  const card = label => inModal('fp2-lr').find(n => dom.text(n).includes(label));
+  const progress = label => inModal('fp2-it').find(n => dom.text(n).includes(label));
+  const arows = () => inModal('fp2-arow');
+  const openArchived = async () => { await openAll(); await press(inModal('segb')[1]); };
+  const heading = () => dom.text(inModal('fp2-ptopic')[0]);
   const footButton = () => find(byClass('fp2-foot')[0], n => n.tag === 'button')[0];
   const closeBtn = () => byClass('fp2-x').find(n => n.attrs['aria-label'] === 'close plan');
   const panelText = () => dom.text(panel());
-  return { dom, p, S, TERM, FEAT, filesState, calls, store, panel, byClass, button, topic, paths, openActions, menuItems, reg, dialog, dialogButton, scrim, openList, listRow, pressArchived, footButton, closeBtn, panelText };
+  return { dom, p, S, TERM, FEAT, filesState, calls, store, panel, byClass, button, topic, paths, openActions, menuItems, reg, dialog, dialogButton, scrim, footButton, closeBtn, panelText, modalRoot, modal, inModal, modalButton, openAll, press, card, progress, arows, openArchived, heading };
 };
 
 const optItems = t => [].concat(t.p.sessMenu(t.TERM.active, {}, t.S.runtime.sessions[0].claude) || []);
@@ -580,41 +569,95 @@ test('an open plan has no Complete button at the bottom, a done one has it in gr
 
 const archivePost = (store, path, body) => {
   store.sums = store.sums.filter(x => x.id !== body.id);
+  store.requests = store.requests.filter(x => x.id !== body.id);
   return { ok: true, id: body.id.replace('/', '/_archive/2026-11-04-') };
 };
 
-test('Complete on the viewed plan falls back to the session plan and does not come back to the old id', async () => {
-  const own = plan('web/own', 'web', { sessions: ['claude-a'] });
-  const t = await lifeBoot({ sums: [own, finishedPlan('api/other', 'api')], post: archivePost });
-  t.openList();
-  t.listRow('other').attrs.onclick();
-  await tick();
-  assert.strictEqual(t.topic(), 'other');
-  t.footButton().attrs.onclick();
+const footTexts = t => find(t.byClass('fp2-foot')[0], n => n.tag === 'button').map(n => t.dom.text(n));
+const completeAnyway = async t => {
+  t.openActions();
+  t.menuItems()[3].attrs.onclick();
   t.dialogButton('Complete').attrs.onclick();
   await tick();
-  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-complete'), ['plan-complete', { id: 'api/other' }]);
-  assert.deepStrictEqual(t.calls.toast, []);
+};
+
+test('Complete on a finished plan asks nothing, keeps the panel open and shows Undo, which restores it', async () => {
+  const own = finishedPlan('web/own', 'web', { sessions: ['claude-a'] });
+  const t = await lifeBoot({ sums: [own], post: (store, path, body) => {
+    if (path === 'plan-restore') { store.sums = [plan('web/own', 'web', { done: 2, total: 2, complete: true })]; return { ok: true, id: 'web/own' }; }
+    return archivePost(store, path, body);
+  } });
+  await t.press(t.footButton());
+  assert.strictEqual(t.dialog(), null);
+  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-complete'), ['plan-complete', { id: 'web/own' }]);
   assert.strictEqual(t.topic(), 'own');
-  t.store.sums = [own, finishedPlan('api/other', 'api')];
+  assert.strictEqual(t.dom.text(t.byClass('fp2-did')[0]), 'Completed · archivedUndo');
+  assert.strictEqual(t.byClass('fp2-act-b').length, 0);
+  assert.strictEqual(t.calls.undo.length, 0);
+  await t.press(t.button('Undo')[0]);
+  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-restore'), ['plan-restore', { id: 'web/_archive/2026-11-04-own' }]);
+  assert.ok(t.panelText().includes('Open again. No chat holds it now.'));
+  assert.deepStrictEqual(t.calls.toast, []);
+});
+
+test('the Completed panel stays until it is closed', async () => {
+  const t = await lifeBoot({ sums: [finishedPlan('web/own', 'web', { sessions: ['claude-a'] })], post: archivePost });
+  await t.press(t.footButton());
+  t.p.onState();
+  await tick();
+  assert.ok(t.panelText().includes('Completed · archived'));
+  await t.press(planBtn(t));
+  assert.strictEqual(t.panel(), null);
+  await t.press(planBtn(t));
+  assert.ok(t.panelText().includes('No plan in this chat'));
+});
+
+test('the Completed panel gives way when the chat gets another plan', async () => {
+  const t = await lifeBoot({ sums: [finishedPlan('web/own', 'web', { sessions: ['claude-a'] })], post: archivePost });
+  await t.press(t.footButton());
+  t.store.sums = [plan('web/next', 'web', { sessions: ['claude-a'] })];
   t.p.live();
   await tick();
-  assert.strictEqual(t.topic(), 'own');
+  assert.strictEqual(t.topic(), 'next');
+  assert.ok(!t.panelText().includes('Completed'));
 });
 
-test('Complete from a list row asks without switching the plan', async () => {
-  const t = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'] }), finishedPlan('api/other', 'api')], post: archivePost });
-  t.openList();
-  t.byClass('fp2-mini')[0].attrs.onclick();
+test('completing from the modal removes the row, keeps the modal open and offers Undo', async () => {
+  const own = plan('web/own', 'web', { sessions: ['claude-a'] });
+  const other = finishedPlan('api/other', 'api', { loose: { reason: 'finished', since: FIN_AT } });
+  const t = await lifeBoot({ sums: [own, other], requests: [request('api/other')], post: archivePost });
+  await t.openAll();
+  await t.press(find(t.card('other'), n => n.tag === 'button' && t.dom.text(n) === 'Complete')[0]);
+  assert.strictEqual(t.dialog(), null);
+  assert.ok(t.modal());
+  assert.strictEqual(t.card('other'), undefined);
   assert.strictEqual(t.topic(), 'own');
-  assert.ok(t.dom.text(find(t.dialog(), n => n.attrs.class === 'fp2-sh-top')[0]).startsWith('Complete other?'));
-  t.dialogButton('Complete').attrs.onclick();
-  await tick();
-  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-complete'), ['plan-complete', { id: 'api/other' }]);
-  assert.strictEqual(t.topic(), 'own');
-  assert.strictEqual(t.byClass('fp2-drop').length, 0);
+  assert.ok(!t.panelText().includes('Completed'));
+  assert.strictEqual(t.dom.text(t.calls.undo[0]), 'other completedUndo');
 });
 
+test('the finished card in the chat turns into a completed one and its Undo restores', async () => {
+  const sums = [finishedPlan('web/one', 'web', { sessions: ['claude-a'] })];
+  const t = await lifeBoot({ sums, requests: [request('web/one')], post: (store, path, body) => path === 'plan-restore' ? { ok: true, id: 'web/one' } : archivePost(store, path, body) });
+  const before = t.p.requests('claude-a')[0];
+  await t.press(find(before.card(), n => n.tag === 'button' && t.dom.text(n) === 'Complete')[0]);
+  const after = t.p.requests('claude-a');
+  assert.deepStrictEqual([...after.map(r => [r.id, r.at])], [[before.id, before.at]].map(x => [...x]));
+  const done = after[0].card();
+  assert.strictEqual(t.dom.text(find(done, n => n.attrs.class === 'fp2-fc-h')[0]).startsWith('Completed · archived'), true);
+  await t.press(find(done, n => n.tag === 'button')[0]);
+  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-restore'), ['plan-restore', { id: 'web/_archive/2026-11-04-one' }]);
+  assert.strictEqual(t.p.requests('claude-a').length, 0);
+});
+
+test('a refused Complete brings the row back with the error', async () => {
+  const other = finishedPlan('api/other', 'api', { loose: { reason: 'finished', since: FIN_AT } });
+  const t = await lifeBoot({ sums: [other], fail: 'no such plan' });
+  await t.openAll();
+  await t.press(t.modalButton('Complete'));
+  assert.ok(t.card('other'));
+  assert.deepStrictEqual(t.calls.toast, [['no such plan', 'err']]);
+});
 test('closing the panel slides it out before removing it, and reopening in time keeps the same panel', async () => {
   const t = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'] })] });
   const el = t.reg['fp2-panel'];
@@ -635,28 +678,22 @@ test('closing the panel slides it out before removing it, and reopening in time 
   assert.strictEqual(t.reg['fp2-panel'], undefined);
 });
 
-test('Complete on the only plan of the org closes the panel and leaves the no-plan row', async () => {
+test('Complete anyway keeps its confirm and then keeps the panel open', async () => {
   const t = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'] })], post: archivePost });
-  t.openActions();
-  t.menuItems()[3].attrs.onclick();
-  t.dialogButton('Complete').attrs.onclick();
-  await tick();
-  assert.strictEqual(t.panel(), null);
-  assert.strictEqual(planBtnText(t), 'Plan');
+  await completeAnyway(t);
+  assert.ok(t.panelText().includes('Completed · archived'));
   assert.ok(optItem(t, 'Make a plan'));
 });
 
-test('phone: Complete on the session plan closes the panel', async () => {
+test('phone: Complete on the session plan keeps the sheet with Undo', async () => {
   const t = await lifeBoot({ phone: true, sums: [finishedPlan('web/own', 'web', { sessions: ['claude-a'] })], post: archivePost });
   t.p.sessMenu('claude-a', {}, { state: 'idle' }).onclick();
   await tick();
-  t.footButton().attrs.onclick();
-  t.dialogButton('Complete').attrs.onclick();
-  await tick();
+  await t.press(t.footButton());
   assert.deepStrictEqual(t.calls.toast, []);
-  assert.strictEqual(t.panel(), null);
+  assert.ok(t.panel().attrs.class.includes('sheet'));
+  assert.ok(t.panelText().includes('Completed · archived'));
 });
-
 test('Complete refused by the server keeps the plan and shows the error as it is', async () => {
   const t = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'] })], fail: 'no such plan' });
   t.openActions();
@@ -669,8 +706,7 @@ test('Complete refused by the server keeps the plan and shows the error as it is
 
 test('a second press while Complete is running sends nothing', async () => {
   const t = await lifeBoot({ sums: [finishedPlan('web/own', 'web', { sessions: ['claude-a'] })], post: archivePost });
-  t.footButton().attrs.onclick();
-  const btn = t.dialogButton('Complete');
+  const btn = t.footButton();
   btn.attrs.onclick();
   btn.attrs.onclick();
   await tick();
@@ -680,8 +716,7 @@ test('a second press while Complete is running sends nothing', async () => {
 const POSTS = ['plan-finish', 'plan-archive', 'plan-complete', 'plan-step', 'plan-restore', 'plan-answer'];
 const posted = t => t.paths().filter(x => POSTS.includes(x));
 const ENTRIES = {
-  'bottom button': { sums: () => [finishedPlan('web/one', 'web', { sessions: ['claude-a'] })], open: t => t.footButton().attrs.onclick() },
-  'list row': { sums: () => [plan('web/own', 'web', { sessions: ['claude-a'] }), finishedPlan('web/one', 'web')], open: t => { if (!t.byClass('fp2-drop').length) t.openList(); t.byClass('fp2-mini')[0].attrs.onclick(); } },
+  'bottom button of a plan with no steps': { sums: () => [plan('web/one', 'web', { sessions: ['claude-a'], done: 0, total: 0 })], open: t => t.footButton().attrs.onclick() },
   'Complete anyway': { sums: () => [plan('web/one', 'web', { sessions: ['claude-a'] })], open: t => { t.openActions(); t.menuItems()[3].attrs.onclick(); } },
 };
 const okPost = (store, path, body) => ({ ok: true, id: body.id });
@@ -726,13 +761,12 @@ test('New plan… is in the menu of every plan and opens the Make a plan sheet f
   for (const [sums, view] of [[[own], null], [[finishedPlan('web/one', 'web', { sessions: ['claude-a'] })], null], [[own, other], 'other']]) {
     const t = await lifeBoot({ sums });
     if (view) {
-      t.openList();
-      t.listRow(view).attrs.onclick();
-      await tick();
-      assert.strictEqual(t.topic(), view);
-    }
-    t.openActions();
-    const item = t.menuItems().find(n => t.dom.text(n).startsWith('New plan…'));
+      await t.openAll();
+      await t.press(t.progress(view));
+      assert.strictEqual(t.heading(), view);
+      await t.press(t.inModal('fp2-act-b')[0]);
+    } else t.openActions();
+    const item = (view ? t.inModal('mi') : t.menuItems()).find(n => t.dom.text(n).startsWith('New plan…'));
     assert.strictEqual(item.attrs.class, 'mi');
     item.attrs.onclick();
     assert.strictEqual(t.dom.text(find(t.dialog(), n => n.attrs.class === 'fp2-sh-top')[0]), 'Make a plan');
@@ -757,12 +791,12 @@ test('a shell session gets nothing without its own plan, even when its org has p
   assert.strictEqual(planBtn(empty), null);
 });
 
-test('a shell session that a plan is mapped to keeps its Plan button; a Claude session with org plans gets the count button and no ring', async () => {
+test('a shell session that a plan is mapped to keeps its Plan button; a Claude session without one gets a plain button', async () => {
   const mapped = await lifeBoot({ active: 'sh-1', claude: null, sums: [plan('web/one', 'web', { sessions: ['sh-1'] })] });
   assert.ok(planBtn(mapped));
   assert.strictEqual(mapped.p.sessMenu('sh-1', {}, null), null);
   const claude = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-other'] })] });
-  assert.strictEqual(planBtnText(claude), 'Plan1');
+  assert.strictEqual(planBtnText(claude), 'Plan');
   assert.strictEqual(find(planBtn(claude), n => n.attrs.class && n.attrs.class.includes('fp2-ring')).length, 0);
 });
 
@@ -797,218 +831,6 @@ test('the Plan button is not drawn on a phone, and the bar key follows the panel
   assert.notStrictEqual(t.p.termBarKey(), closed);
 });
 
-const arch = (id, projectId, at, extra = {}) => plan(id, projectId, { topic: id.split('/').pop().slice(11), archived: at, done: 5, total: 5, pct: 100, ...extra });
-
-test('archivedOf keeps the archived plans of one org group, newest first', () => {
-  const list = [
-    plan('web/live', 'web'),
-    arch('web/_archive/2026-10-12-old-web', 'web', '2026-10-12T09:00:00.000Z'),
-    arch('api/_archive/2026-10-28-new-api', 'api', '2026-10-28T09:00:00.000Z'),
-    arch('other/_archive/2026-11-01-zed-one', 'other', '2026-11-01T09:00:00.000Z'),
-    arch('dir/_archive/2026-11-02-loose-one', null, '2026-11-02T09:00:00.000Z'),
-  ];
-  assert.deepStrictEqual([...plan2.archivedOf(list, projects, 'org:acme').map(x => x.topic)], ['new-api', 'old-web']);
-  assert.deepStrictEqual([...plan2.archivedOf(list, projects, 'dir:dir').map(x => x.topic)], ['loose-one']);
-});
-
-const archRows = t => find(t.panel(), n => n.attrs.class === 'fp2-arow');
-const openPlans = async t => { planBtn(t).attrs.onclick(); await tick(); };
-const ARCHIVED_ONE = arch('web/_archive/2026-10-12-old-web', 'web', '2026-10-12T09:00:00.000Z');
-
-test('desktop: Archived N loads the list only when the plan list opens, also with one plan, and a press unfolds its rows in place', async () => {
-  const at = '2026-10-28T09:00:00.000Z';
-  const t = await lifeBoot({
-    sums: [plan('web/own', 'web', { sessions: ['claude-a'] })],
-    archived: [ARCHIVED_ONE, arch('api/_archive/2026-10-28-new-api', 'api', at, { done: 6, total: 8 }), arch('other/_archive/2026-11-01-zed-one', 'other', '2026-11-01T09:00:00.000Z')],
-  });
-  assert.ok(!t.paths().includes('plans?v=2&archived=1'));
-  assert.strictEqual(t.byClass('fp2-drop').length, 0);
-  t.openList();
-  await tick();
-  assert.strictEqual(t.paths().filter(x => x === 'plans?v=2&archived=1').length, 1);
-  assert.strictEqual(t.dom.text(t.byClass('fp2-lk')[0]), 'Archived2');
-  assert.strictEqual(archRows(t).length, 0);
-  t.pressArchived();
-  assert.strictEqual(t.dialog(), null);
-  assert.deepStrictEqual(archRows(t).map(n => t.dom.text(n)), [
-    `new-api 6/8archived ${dateOf(at)}`,
-    `old-web 5/5archived ${dateOf('2026-10-12T09:00:00.000Z')}`,
-  ]);
-});
-
-test('phone: the plan list groups this chat and other plans, and Archived says so when it is empty', async () => {
-  const t = await lifeBoot({ phone: true, sums: [finishedPlan('web/own', 'web', { sessions: ['claude-a'] }), plan('web/two', 'web')] });
-  t.p.sessMenu('claude-a', {}, { state: 'idle' }).onclick();
-  await tick();
-  assert.strictEqual(t.byClass('fp2-drop').length, 0);
-  t.openList();
-  await tick();
-  assert.deepStrictEqual(t.byClass('fp2-gh').map(n => t.dom.text(n)), ['This chat', 'Other plans']);
-  assert.strictEqual(t.dom.text(t.byClass('fp2-lk')[0]), 'Archived0');
-  t.pressArchived();
-  assert.strictEqual(t.dom.text(t.byClass('fp2-anone')[0]), 'No archived plans.');
-});
-
-test('a failed archived list shows the error instead of staying on loading', async () => {
-  const t = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'] })], failList: 'list failed' });
-  t.openList();
-  await tick();
-  t.pressArchived();
-  await tick();
-  assert.ok(t.panelText().includes('list failed'));
-});
-
-const openArchivedRow = async t => {
-  t.openList();
-  await tick();
-  t.pressArchived();
-  await tick();
-  archRows(t)[0].attrs.onclick();
-  await tick();
-};
-
-test('Restore in the preview posts the archived id with no question and shows the restored plan under its returned id', async () => {
-  const own = plan('web/own', 'web', { sessions: ['claude-a'] });
-  const t = await lifeBoot({
-    sums: [own], archived: [ARCHIVED_ONE],
-    post: store => {
-      store.archived = [];
-      store.sums = [own, plan('web/old-web', 'web')];
-      return { ok: true, id: 'web/old-web' };
-    },
-  });
-  await openArchivedRow(t);
-  assert.strictEqual(t.dom.text(t.footButton()), '↶ Restore this plan');
-  t.footButton().attrs.onclick();
-  await tick();
-  assert.strictEqual(t.dialog(), null);
-  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-restore'), ['plan-restore', { id: 'web/_archive/2026-10-12-old-web' }]);
-  assert.deepStrictEqual(t.calls.toast, []);
-  assert.strictEqual(t.topic(), 'old-web');
-  assert.strictEqual(t.byClass('fp2-tag').length, 0);
-  assert.strictEqual(t.byClass('fp2-act-b').length, 1);
-});
-
-test('Restore refused by the server keeps the preview and shows the error as it is', async () => {
-  const err = 'plan old-web already exists for /r/web';
-  const t = await lifeBoot({ fail: err, sums: [plan('web/own', 'web', { sessions: ['claude-a'] })], archived: [ARCHIVED_ONE] });
-  await openArchivedRow(t);
-  t.footButton().attrs.onclick();
-  await tick();
-  assert.deepStrictEqual(t.calls.toast, [[err, 'err']]);
-  assert.strictEqual(t.topic(), 'old-web');
-  assert.ok(t.panelText().includes('read only'));
-  assert.ok(!t.footButton().attrs.disabled);
-});
-
-const ARCHIVED_ORG = [
-  arch('web/_archive/2026-10-12-old-web', 'web', '2026-10-12T09:00:00.000Z'),
-  arch('api/_archive/2026-10-28-new-api', 'api', '2026-10-28T09:00:00.000Z', { done: 6, total: 8 }),
-  arch('other/_archive/2026-11-01-zed-one', 'other', '2026-11-01T09:00:00.000Z'),
-];
-
-test('a chat with no plan: the panel lists the archived plans of the org, newest first, and loads them only when it opens', async () => {
-  const t = await lifeBoot({ sums: [], archived: ARCHIVED_ORG });
-  assert.ok(!t.paths().includes('plans?v=2&archived=1'));
-  planBtn(t).attrs.onclick();
-  assert.ok(t.panelText().includes('loading…'));
-  await tick();
-  assert.strictEqual(t.paths().filter(x => x === 'plans?v=2&archived=1').length, 1);
-  assert.strictEqual(t.topic(), 'Plans');
-  assert.deepStrictEqual(archRows(t).map(n => t.dom.text(n)), [
-    `new-api 6/8archived ${dateOf('2026-10-28T09:00:00.000Z')}`,
-    `old-web 5/5archived ${dateOf('2026-10-12T09:00:00.000Z')}`,
-  ]);
-});
-
-test('a chat with no plan: a session with no project lists every archived plan, newest first', async () => {
-  const t = await lifeBoot({ sums: [], archived: ARCHIVED_ORG, project: null });
-  await openPlans(t);
-  assert.deepStrictEqual(archRows(t).map(n => t.dom.text(find(n, x => x.attrs.class === 'fp2-cn')[0])), ['zed-one', 'new-api', 'old-web']);
-});
-
-test('a chat with no plan: the panel says so when nothing is archived, and shows a failed list as its error', async () => {
-  const empty = await lifeBoot({ sums: [], archived: [ARCHIVED_ORG[2]] });
-  await openPlans(empty);
-  assert.strictEqual(archRows(empty).length, 0);
-  assert.strictEqual(empty.dom.text(empty.byClass('fp2-anone')[0]), 'No archived plans.');
-  const failed = await lifeBoot({ sums: [], failList: 'list failed' });
-  await openPlans(failed);
-  assert.ok(failed.panelText().includes('list failed'));
-});
-
-test('a chat with no plan: the archive opens on an ended session too, where New plan is disabled', async () => {
-  const t = await lifeBoot({ sums: [], archived: ARCHIVED_ORG, claude: { state: 'ended' } });
-  assert.strictEqual(optItem(t, 'Make a plan').disabled, true);
-  await openPlans(t);
-  assert.strictEqual(archRows(t).length, 2);
-  assert.strictEqual(t.button('New plan')[0].attrs.disabled, true);
-});
-
-test('a chat with no plan: a row opens the preview and Restore opens the panel on the restored plan', async () => {
-  const t = await lifeBoot({
-    sums: [], archived: [ARCHIVED_ORG[0]],
-    post: store => {
-      store.archived = [];
-      store.sums = [plan('web/old-web', 'web')];
-      return { ok: true, id: 'web/old-web' };
-    },
-  });
-  await openPlans(t);
-  archRows(t)[0].attrs.onclick();
-  await tick();
-  assert.strictEqual(t.dialog(), null);
-  assert.ok(t.panelText().includes('read only'));
-  t.footButton().attrs.onclick();
-  await tick();
-  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-restore'), ['plan-restore', { id: 'web/_archive/2026-10-12-old-web' }]);
-  assert.deepStrictEqual(t.calls.toast, []);
-  assert.ok(planBtn(t));
-  assert.strictEqual(t.topic(), 'old-web');
-  assert.ok(!t.panelText().includes('read only'));
-});
-
-test('a chat with no plan: a refused Restore keeps the preview and shows the error as it is', async () => {
-  const err = 'plan old-web already exists for /r/web';
-  const t = await lifeBoot({ fail: err, sums: [], archived: [ARCHIVED_ORG[0]] });
-  await openPlans(t);
-  archRows(t)[0].attrs.onclick();
-  await tick();
-  t.footButton().attrs.onclick();
-  await tick();
-  assert.deepStrictEqual(t.calls.toast, [[err, 'err']]);
-  assert.ok(t.panelText().includes('read only'));
-});
-
-test('a chat with no plan: a plan event while the panel is open refreshes the list in place', async () => {
-  const t = await lifeBoot({ sums: [], archived: [ARCHIVED_ORG[0]] });
-  await openPlans(t);
-  assert.strictEqual(archRows(t).length, 1);
-  t.store.archived = [ARCHIVED_ORG[0], ARCHIVED_ORG[1]];
-  t.p.plan({ id: 'api/_archive/2026-10-28-new-api', mtime: 2 });
-  await new Promise(r => setTimeout(r, 200));
-  assert.strictEqual(archRows(t).length, 2);
-});
-
-test('a shell session gets no Archived entry and no Plan button at all', async () => {
-  const t = await lifeBoot({ sums: [], archived: ARCHIVED_ORG, active: 'sh-1', claude: null });
-  assert.strictEqual(planBtn(t), null);
-  assert.ok(!t.paths().includes('plans?v=2&archived=1'));
-});
-
-test('a click outside the plan list closes it, a click inside or on the name keeps it', async () => {
-  const t = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'] })] });
-  t.openList();
-  await tick();
-  const click = t.dom.listeners.find(l => l.type === 'click').fn;
-  click({ target: { closest: sel => sel === '.fp2-drop' ? {} : null } });
-  assert.strictEqual(t.byClass('fp2-drop').length, 1);
-  click({ target: { closest: sel => sel === '.fp2-pname' ? {} : null } });
-  assert.strictEqual(t.byClass('fp2-drop').length, 1);
-  click({ target: { closest: () => null } });
-  assert.strictEqual(t.byClass('fp2-drop').length, 0);
-});
-
 test('the timeline names finish, reopen, restore and undo', () => {
   const { dom, p } = detailBoot();
   const { nav } = navStub();
@@ -1041,11 +863,12 @@ test('Leave this plan sends without asking, and is only there for the plan of th
   assert.strictEqual(t.dialog(), null);
   assert.deepStrictEqual(sent(t), [['send', { session: 'claude-a', text: 'This chat no longer works on the plan one: run plan use --clear. The plan itself stays as it is. Do not work on it unless I ask.' }]]);
   const other = await lifeBoot({ sums: [plan('web/one', 'web', { sessions: ['claude-z'] })] });
-  await openPlans(other);
-  other.listRow('one').attrs.onclick();
+  await planBtn(other).attrs.onclick();
   await tick();
-  other.openActions();
-  assert.ok(!other.menuItems().some(n => other.dom.text(n).startsWith('Leave this plan')));
+  await other.openAll();
+  await other.press(other.progress('one'));
+  await other.press(other.inModal('fp2-act-b')[0]);
+  assert.ok(!other.inModal('mi').some(n => other.dom.text(n).startsWith('Leave this plan')));
 });
 
 test('phone: no Plan button at the top of a session, ever', async () => {
@@ -1080,7 +903,7 @@ test('session Options with a plan: the topic and count, the open questions as a 
   assert.strictEqual(two.p.sessMenu('claude-a', {}, { state: 'idle' }).sub, '2 open questions');
 });
 
-test('session Options without a plan: Make a plan, and on a phone the item that opens the plan list', async () => {
+test('session Options without a plan: Make a plan, and on a phone the item that opens All plans', async () => {
   const labels = t => optItems(t).map(i => [i.label, i.sub, !!i.disabled]);
   const sums = [plan('web/one', 'web', { offered: ['claude-a'] })];
   assert.deepStrictEqual(labels(await lifeBoot({ sums })), [['Make a plan…', '', false]]);
@@ -1088,31 +911,24 @@ test('session Options without a plan: Make a plan, and on a phone the item that 
   assert.deepStrictEqual(labels(await lifeBoot({ phone: true, sums: [], claude: { state: 'ended' } })), [['Make a plan…', 'No live session runs this plan', true], ['Plans', '', false]]);
 });
 
-test('a chat with no plan: the list opens a plan of the org, and the link goes back to the list', async () => {
+test('phone: the Plans item opens All plans with every open plan', async () => {
   const t = await lifeBoot({ phone: true, sums: [plan('web/one', 'web')] });
   t.p.sessMenu('claude-a', {}, { state: 'idle' })[1].onclick();
   await tick();
-  assert.strictEqual(t.topic(), 'Plans');
-  assert.deepStrictEqual(t.byClass('fp2-gh').map(n => t.dom.text(n)), ['Open plans']);
-  t.listRow('one').attrs.onclick();
-  await tick();
-  assert.strictEqual(t.topic(), 'one');
-  t.button('all plans')[0].attrs.onclick();
-  await tick();
-  assert.strictEqual(t.topic(), 'Plans');
+  assert.strictEqual(t.panel(), null);
+  assert.ok(t.modal().kids[0].attrs.class.includes('phone'));
+  assert.ok(t.progress('one'));
 });
 
-test('phone: a panel whose plan is gone shows the plan list', async () => {
+test('phone: a panel whose plan is gone says there is no plan', async () => {
   const t = await lifeBoot({ phone: true, sums: [plan('web/one', 'web', { sessions: ['claude-a'] })] });
   t.p.sessMenu('claude-a', {}, { state: 'idle' }).onclick();
   await tick();
-  assert.ok(t.panel());
   t.store.sums = [];
   t.p.plan({ id: 'web/one', mtime: 2, removed: true });
   await new Promise(r => setTimeout(r, 200));
-  assert.strictEqual(t.topic(), 'Plans');
+  assert.ok(t.panelText().includes('No plan in this chat'));
 });
-
 const TWO = { phases: [{ n: 1, name: 'A', done: 0, total: 2, tasks: [
   { id: 'T1', title: 'One', status: 'done', model: null, body: '', by: [], gate: null },
   { id: 'T2', title: 'Two', status: 'todo', model: null, body: '', by: [], gate: null },
@@ -1127,7 +943,7 @@ test('a finished plan with open tasks shows no next chip; an unfinished one show
 });
 
 test('the topic button tells the date of an old plan start, and only the clock for today', async () => {
-  const started = t => t.byClass('fp2-pname')[0].attrs.title;
+  const started = t => t.byClass('fp2-ptopic')[0].attrs.title;
   const old = await lifeBoot({ detail: TWO, sums: [plan('web/one', 'web', { sessions: ['claude-a'] })] });
   assert.ok(started(old).includes(`started ${dateOf('2026-10-04T11:00:00.000Z')}, ${clockOf('2026-10-04T11:00:00.000Z')}`));
   const now = new Date().toISOString();
@@ -1157,8 +973,12 @@ test('phone: closing the terminal clears the open panel, so it does not reopen w
 });
 
 test('phone: Claude going away clears the open panel, so it does not reopen when Claude is back', async () => {
-  const t = await lifeBoot({ phone: true, sums: [plan('web/one', 'web')] });
-  t.p.sessMenu('claude-a', {}, { state: 'idle' })[1].onclick();
+  const t = await lifeBoot({ phone: true, sums: [plan('web/one', 'web', { sessions: ['claude-a'] })] });
+  t.p.sessMenu('claude-a', {}, { state: 'idle' }).onclick();
+  await tick();
+  assert.ok(t.panel());
+  t.store.sums = [];
+  t.p.live();
   await tick();
   assert.ok(t.panel());
   const claude = t.S.runtime.sessions[0].claude;
@@ -1212,56 +1032,14 @@ test('Edit plan with no live session stays in the menu, disabled with the hint',
   assert.strictEqual(t.dom.text(edit), 'Edit plan…No live session runs this plan');
 });
 
-test('the header shows the plan name with the number of other plans', async () => {
+test('the header shows only this chat plan name, and All plans carries the count of plans that need the owner', async () => {
   const one = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'] })] });
-  assert.strictEqual(one.dom.text(one.byClass('fp2-pname')[0]), 'own');
-  const three = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'] }), plan('web/two', 'web'), plan('api/three', 'api')] });
-  assert.strictEqual(three.dom.text(three.byClass('fp2-pname')[0]), 'own +2');
-  three.openList();
-  assert.strictEqual(three.dom.text(three.byClass('fp2-pname')[0]), 'own +2');
+  assert.strictEqual(one.topic(), 'own');
+  assert.strictEqual(one.dom.text(one.byClass('fp2-allb')[0]), 'All plans');
+  const three = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'] }), plan('web/two', 'web'), finishedPlan('api/three', 'api', { loose: { reason: 'finished', since: FIN_AT } })] });
+  assert.strictEqual(three.topic(), 'own');
+  assert.strictEqual(three.dom.text(three.byClass('fp2-allb')[0]), 'All plans1');
 });
-
-test('the plan list has its groups, row states, All done rows with Complete, and Archived N', async () => {
-  const t = await lifeBoot({
-    archived: [ARCHIVED_ONE],
-    sums: [
-      plan('web/own', 'web', { sessions: ['claude-a'], done: 6, total: 12, pct: 50, now: { id: 'T7', title: 'x', steps: [] } }),
-      plan('web/wait', 'web', { done: 2, total: 5, waiting: [{ id: 'q1', q: 'x', blocks: [] }] }),
-      plan('web/chat', 'web', { sessions: ['claude-z'], done: 1, total: 2 }),
-      plan('web/idle', 'web', { done: 0, total: 3 }),
-      finishedPlan('web/fin', 'web'),
-    ],
-  });
-  t.openList();
-  await tick();
-  assert.deepStrictEqual(t.byClass('fp2-gh').map(n => t.dom.text(n)), ['This chat', 'Other plans']);
-  assert.strictEqual(t.dom.text(t.byClass('fp2-drop')[0].kids[1]).startsWith('own6/12 · now T7'), true);
-  assert.ok(t.dom.text(t.listRow('wait')).includes('2/5 · waiting on you'));
-  assert.strictEqual(find(t.listRow('wait'), n => n.attrs.class === 'fp2-wd').length, 1);
-  assert.ok(t.dom.text(t.listRow('chat')).includes('1/2 · other chat'));
-  assert.ok(t.dom.text(t.listRow('idle')).endsWith('0/3'));
-  assert.ok(t.dom.text(t.listRow('fin')).includes('all done'));
-  assert.strictEqual(t.byClass('fp2-mini').length, 1);
-  assert.strictEqual(t.dom.text(t.byClass('fp2-mini')[0]), 'Complete');
-  assert.strictEqual(t.byClass('fp2-wd').length, 1);
-  assert.strictEqual(t.byClass('sel').length, 1);
-  assert.strictEqual(t.dom.text(t.byClass('fp2-lk')[0]), 'Archived1');
-});
-
-test('picking another plan closes the list and offers the way back to this session plan', async () => {
-  const t = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'] }), plan('web/two', 'web')] });
-  t.openList();
-  t.listRow('two').attrs.onclick();
-  await tick();
-  assert.strictEqual(t.topic(), 'two');
-  assert.strictEqual(t.byClass('fp2-drop').length, 0);
-  const back = t.button('this session')[0];
-  back.attrs.onclick();
-  await tick();
-  assert.strictEqual(t.topic(), 'own');
-  assert.strictEqual(t.button('this session').length, 0);
-});
-
 const stepDetail = () => JSON.parse(JSON.stringify(TWO));
 const ticks = t => t.byClass('fp2-tick');
 const markOf = (t, i) => find(ticks(t)[i], n => n.attrs.class && n.attrs.class.startsWith('fp2-si'))[0];
@@ -1364,80 +1142,289 @@ test('the next note is in the task sheet and not in the list', async () => {
   assert.ok(t.dom.text(t.dialog()).includes('NoteRun the gate first'));
 });
 
-const previewAt = '2026-10-12T09:00:00.000Z';
+const arch = (id, projectId, at, extra = {}) => plan(id, projectId, { topic: id.split('/').pop().slice(11), archived: at, done: 5, total: 5, pct: 100, ...extra });
+const ARCHIVED_ONE = arch('web/_archive/2026-10-12-old-web', 'web', '2026-10-12T09:00:00.000Z');
+const ARCHIVED_ORG = [
+  ARCHIVED_ONE,
+  arch('api/_archive/2026-10-28-new-api', 'api', '2026-10-28T09:00:00.000Z', { done: 6, total: 8 }),
+  arch('other/_archive/2026-11-01-zed-one', 'other', '2026-11-01T09:00:00.000Z', { title: 'Search index' }),
+];
+const names = (t, nodes) => nodes.map(n => t.dom.text(find(n, x => x.attrs.class === 'fp2-cn')[0]));
+const mixed = () => [
+  plan('web/own', 'web', { sessions: ['claude-a'], done: 6, total: 12, pct: 50 }),
+  plan('web/ask', 'web', { waiting: [{ id: 'q1', q: 'Copy or re-index?', blocks: [] }], loose: { reason: 'finished', since: FIN_AT } }),
+  finishedPlan('web/fin', 'web', { loose: { reason: 'finished', since: FIN_AT } }),
+  plan('web/old', 'web', { loose: { reason: 'quiet', since: '2026-12-01T10:00:00Z' } }),
+  plan('api/run', 'api', { sessions: ['claude-z'], done: 1, total: 2, pct: 50 }),
+];
 
-const expectReadOnly = (t, date) => {
-  assert.strictEqual(t.topic(), 'old-web');
-  assert.strictEqual(t.dom.text(t.byClass('fp2-tag')[0]), 'read only');
-  assert.strictEqual(t.dom.text(t.byClass('fp2-pname')[0]), '‹ Archived');
-  assert.ok(t.dom.text(t.byClass('fp2-pmeta')[0]).startsWith('100% · 5 of 5 steps'));
-  assert.ok(t.dom.text(t.byClass('fp2-pstate')[0]) === `Archived ${date}`);
-  assert.strictEqual(ticks(t).length, 0);
-  assert.strictEqual(t.byClass('fp2-act-b').length, 0);
-  assert.strictEqual(t.byClass('fp2-si').length, 2);
-  assert.strictEqual(t.byClass('fp2-si').filter(n => n.attrs.class.includes('done')).length, 1);
-  assert.strictEqual(t.byClass('fp2-tick').length, 0);
-  assert.strictEqual(t.dom.text(t.footButton()), '↶ Restore this plan');
-  assert.ok(t.paths().includes('plan/web/_archive/2026-10-12-old-web'));
-};
-
-test('desktop list: an archived row opens the read-only preview; the back link returns to the list', async () => {
-  const t = await lifeBoot({ detail: stepDetail(), sums: [plan('web/own', 'web', { sessions: ['claude-a'] })], archived: [ARCHIVED_ONE] });
-  await openArchivedRow(t);
-  assert.strictEqual(t.dialog(), null);
-  expectReadOnly(t, dateOf(previewAt));
-  t.byClass('fp2-pname')[0].attrs.onclick();
-  assert.strictEqual(t.topic(), 'own');
-  assert.strictEqual(archRows(t).length, 1);
+test('All plans lists each plan once: questions, then finished, then abandoned, then in progress', async () => {
+  const t = await lifeBoot({ sums: mixed(), requests: [request('web/fin'), request('web/ask')] });
+  assert.strictEqual(t.dom.text(t.byClass('fp2-allb')[0]), 'All plans3');
+  await t.openAll();
+  assert.deepStrictEqual(t.inModal('fp2-gh').map(n => t.dom.text(n)), ['Needs you3', 'In progress2']);
+  assert.deepStrictEqual(names(t, t.inModal('fp2-lr')), ['ask', 'fin', 'old']);
+  assert.deepStrictEqual(names(t, t.inModal('fp2-it')), ['own', 'run']);
+  assert.ok(t.dom.text(t.progress('own')).includes('this chat'));
+  assert.ok(!t.dom.text(t.progress('run')).includes('this chat'));
+  assert.ok(t.dom.text(t.progress('own')).includes('6/12'));
+  const buttons = label => find(t.card(label), n => n.tag === 'button' && !/fp2-lr-[hl]/.test(n.attrs.class)).map(n => t.dom.text(n));
+  const line = label => t.dom.text(find(t.card(label), n => n.attrs.class === 'fp2-lr-l')[0]);
+  assert.strictEqual(line('ask'), 'Copy or re-index?');
+  assert.strictEqual(line('fin'), 'All steps done');
+  assert.strictEqual(line('old'), 'quiet 3d');
+  assert.strictEqual(t.dom.text(find(t.card('old'), n => n.attrs.class === 'fp2-pj')[0]), 'storefront-web');
+  assert.strictEqual(t.inModal('fp2-lr-ta').length, 0);
+  assert.deepStrictEqual(buttons('ask'), ['Answer']);
+  assert.deepStrictEqual(buttons('fin'), ['Complete', 'Keep open']);
+  assert.deepStrictEqual(buttons('old'), ['Continue', 'Drop', 'Keep']);
 });
 
-test('phone Options: Plans opens the preview with no plan, Restore needs no question and closing ends it', async () => {
-  const t = await lifeBoot({ phone: true, detail: stepDetail(), sums: [], archived: [ARCHIVED_ONE], post: store => {
+test('the panel never shows another chat plan or an archived one', async () => {
+  const t = await lifeBoot({ sums: [plan('web/other', 'web', { sessions: ['claude-z'] })], archived: ARCHIVED_ORG });
+  await t.press(planBtn(t));
+  assert.strictEqual(t.topic(), 'Plan');
+  assert.ok(t.panelText().includes('No plan in this chat'));
+  assert.ok(!t.panelText().includes('other'));
+  assert.ok(!t.paths().includes('plans?v=2&archived=1'));
+  await t.press(t.byClass('fp2-allb')[0]);
+  assert.ok(t.modal());
+  t.dom.key('Escape');
+  await t.press(t.button('New plan')[0]);
+  assert.strictEqual(t.dom.text(find(t.dialog(), n => n.attrs.class === 'fp2-sh-top')[0]), 'Make a plan');
+});
+
+test('New plan in an empty panel is disabled on an ended session, All plans still opens', async () => {
+  const t = await lifeBoot({ sums: [], archived: ARCHIVED_ORG, claude: { state: 'ended' } });
+  await t.press(planBtn(t));
+  assert.strictEqual(t.button('New plan')[0].attrs.disabled, true);
+  await t.openAll();
+  assert.ok(t.modal());
+  assert.strictEqual(t.dom.text(t.inModal('fp2-anone')[0]), 'No open plans.');
+});
+
+test('clicking this chat plan closes the modal and shows the panel', async () => {
+  const t = await lifeBoot({ sums: mixed(), stored: JSON.stringify({ 'claude-a': false }) });
+  assert.strictEqual(t.panel(), null);
+  t.p.openAll();
+  await tick();
+  await t.press(t.progress('own'));
+  assert.strictEqual(t.modal(), null);
+  assert.strictEqual(t.topic(), 'own');
+});
+
+test('back from a plan returns to the same tab', async () => {
+  const t = await lifeBoot({ sums: mixed(), archived: ARCHIVED_ORG });
+  await t.openArchived();
+  await t.press(t.arows()[1]);
+  assert.strictEqual(t.heading(), 'new-api');
+  assert.strictEqual(t.dom.text(t.inModal('fp2-back')[0]), '‹ Archived');
+  await t.press(t.inModal('fp2-back')[0]);
+  assert.strictEqual(t.arows().length, 3);
+  assert.strictEqual(t.dom.text(t.inModal('segb').find(n => n.attrs.class.includes('on'))), 'Archived 3');
+  await t.press(t.inModal('segb')[0]);
+  await t.press(t.progress('run'));
+  assert.strictEqual(t.dom.text(t.inModal('fp2-back')[0]), '‹ All plans');
+  await t.press(t.inModal('fp2-back')[0]);
+  assert.ok(t.progress('run'));
+});
+
+test('Esc goes one level: the menu, the plan, the list, and the panel below stays', async () => {
+  const t = await lifeBoot({ sums: mixed() });
+  await t.openAll();
+  await t.press(t.progress('run'));
+  await t.press(t.inModal('fp2-act-b')[0]);
+  assert.strictEqual(t.inModal('fp2-actm').length, 1);
+  t.dom.key('Escape');
+  assert.strictEqual(t.inModal('fp2-actm').length, 0);
+  assert.strictEqual(t.heading(), 'run');
+  t.dom.key('Escape');
+  assert.ok(t.modal());
+  assert.ok(t.progress('run'));
+  t.dom.key('Escape');
+  assert.strictEqual(t.modal(), null);
+  assert.strictEqual(t.topic(), 'own');
+  assert.strictEqual(t.dom.listeners.filter(l => l.type === 'keydown').length, 0);
+});
+
+test('Esc on a sheet over the modal closes only the sheet', async () => {
+  const t = await lifeBoot({ sums: mixed() });
+  await t.openAll();
+  await t.press(find(t.card('old'), n => n.tag === 'button' && t.dom.text(n) === 'Drop')[0]);
+  assert.ok(t.dialog());
+  t.dom.key('Escape');
+  assert.strictEqual(t.dialog(), null);
+  assert.ok(t.modal());
+  assert.deepStrictEqual(t.paths().filter(x => x === 'plan-archive'), []);
+});
+
+test('Drop asks by name, archives as dropped and offers Undo', async () => {
+  const t = await lifeBoot({ sums: mixed(), post: restorePost });
+  await t.openAll();
+  await t.press(find(t.card('old'), n => n.tag === 'button' && t.dom.text(n) === 'Drop')[0]);
+  assert.strictEqual(t.dom.text(find(t.dialog(), n => n.attrs.class === 'fp2-sh-top')[0]).startsWith('Drop old?'), true);
+  await t.press(t.dialogButton('Drop'));
+  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-archive'), ['plan-archive', { id: 'web/old', outcome: 'dropped' }]);
+  assert.strictEqual(t.card('old'), undefined);
+  assert.strictEqual(t.dom.text(t.calls.undo[0]), 'old droppedUndo');
+});
+
+test('an answer in All plans reaches the plan, shows as Answered and the plan moves to In progress', async () => {
+  const sums = [plan('web/ask', 'web', { waiting: [{ id: 'q1', q: 'Copy or re-index?', blocks: [] }] })];
+  const t = await lifeBoot({ sums, post: store => { store.sums = [plan('web/ask', 'web')]; return { ok: true }; } });
+  await t.openAll();
+  await t.press(t.modalButton('Answer'));
+  const ta = find(t.card('ask'), n => n.tag === 'textarea')[0];
+  ta.value = 'copy them';
+  ta.listeners.input();
+  await t.press(t.modalButton('Answer'));
+  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-answer'), ['plan-answer', { id: 'web/ask', q: 'q1', text: 'copy them' }]);
+  assert.ok(t.dom.text(t.card('ask')).includes('Answered: copy them'));
+  await new Promise(r => setTimeout(r, 1600));
+  assert.strictEqual(t.card('ask'), undefined);
+  assert.ok(t.progress('ask'));
+});
+
+const asking = (id, projectId) => plan(id, projectId, { waiting: [{ id: 'q1', q: `Which way for ${id}?`, blocks: [] }] });
+
+test('one question is open at a time, Esc folds it first and typed text survives', async () => {
+  const t = await lifeBoot({ sums: [asking('web/one', 'web'), asking('web/two', 'web')] });
+  await t.openAll();
+  const answer = label => find(t.card(label), n => n.tag === 'button' && t.dom.text(n) === 'Answer')[0];
+  const field = () => t.inModal('fp2-lr-ta');
+  await t.press(answer('one'));
+  assert.strictEqual(field().length, 1);
+  field()[0].value = 'the short way';
+  field()[0].listeners.input();
+  await t.press(answer('two'));
+  assert.strictEqual(field().length, 1);
+  assert.strictEqual(field()[0].attrs['data-key'], 'web/two|q1');
+  await t.press(answer('one'));
+  assert.strictEqual(field()[0].value, 'the short way');
+  t.dom.key('Escape');
+  assert.strictEqual(field().length, 0);
+  assert.ok(t.modal());
+  t.dom.key('Escape');
+  assert.strictEqual(t.modal(), null);
+});
+
+test('the chat project group comes first in both groups and the badge counts the rows', async () => {
+  const sums = [asking('other/zed-ask', 'other'), plan('api/api-old', 'api', { loose: { reason: 'quiet', since: '2026-12-01T10:00:00Z' } }), plan('other/a-run', 'other'), plan('web/z-run', 'web')];
+  const t = await lifeBoot({ sums });
+  await t.openAll();
+  assert.deepStrictEqual(t.inModal('fp2-gh').map(n => t.dom.text(n)), ['Needs you2', 'In progress2']);
+  assert.deepStrictEqual(names(t, t.inModal('fp2-lr')), ['api-old', 'zed-ask']);
+  assert.deepStrictEqual(names(t, t.inModal('fp2-it')), ['z-run', 'a-run']);
+});
+
+test('archived rows show the project and the filter matches it', async () => {
+  const t = await lifeBoot({ sums: [], archived: ARCHIVED_ORG });
+  await t.openArchived();
+  assert.deepStrictEqual(t.inModal('fp2-pj').map(n => t.dom.text(n)), ['other', 'storefront-api', 'storefront-web']);
+  const filter = t.inModal('fp2-filter')[0];
+  filter.value = 'storefront-w';
+  filter.listeners.input();
+  assert.deepStrictEqual(names(t, t.arows()), ['old-web']);
+});
+
+test('the Archived tab counts every archived plan, lists the newest first and filters by name or title', async () => {
+
+  const t = await lifeBoot({ sums: [], archived: ARCHIVED_ORG });
+  await t.openArchived();
+  assert.strictEqual(t.dom.text(t.inModal('segb')[1]), 'Archived 3');
+  assert.deepStrictEqual(names(t, t.arows()), ['zed-one', 'new-api', 'old-web']);
+  const filter = t.inModal('fp2-filter')[0];
+  const type = v => { filter.value = v; filter.listeners.input(); };
+  type('API');
+  assert.deepStrictEqual(names(t, t.arows()), ['new-api']);
+  type('search ind');
+  assert.deepStrictEqual(names(t, t.arows()), ['zed-one']);
+  type('nothing like it');
+  assert.strictEqual(t.dom.text(t.inModal('fp2-anone')[0]), 'No archived plan matches.');
+  assert.strictEqual(t.inModal('fp2-filter')[0], filter);
+});
+
+test('the Archived tab says so when empty, and shows a failed list as its error', async () => {
+  const empty = await lifeBoot({ sums: [] });
+  await empty.openArchived();
+  assert.strictEqual(empty.dom.text(empty.inModal('fp2-anone')[0]), 'No archived plans.');
+  const failed = await lifeBoot({ sums: [], failList: 'list failed' });
+  await failed.openArchived();
+  assert.strictEqual(failed.dom.text(failed.inModal('fp2-anone')[0]), 'list failed');
+});
+
+test('a plan event while All plans is open refreshes the archived list', async () => {
+  const t = await lifeBoot({ sums: [], archived: [ARCHIVED_ONE] });
+  await t.openArchived();
+  assert.strictEqual(t.arows().length, 1);
+  t.store.archived = ARCHIVED_ORG;
+  t.p.plan({ id: ARCHIVED_ORG[1].id, mtime: 2 });
+  await new Promise(r => setTimeout(r, 200));
+  assert.strictEqual(t.arows().length, 3);
+});
+
+test('an archived plan opens read only, and Restore keeps it open as a live plan', async () => {
+  const t = await lifeBoot({ detail: stepDetail(), sums: [], archived: [ARCHIVED_ONE], post: store => {
     store.archived = [];
     store.sums = [plan('web/old-web', 'web')];
     return { ok: true, id: 'web/old-web' };
   } });
-  const options = () => t.p.sessMenu('claude-a', {}, { state: 'idle' });
-  options().find(i => i.label === 'Plans').onclick();
-  await tick();
-  archRows(t)[0].attrs.onclick();
-  await tick();
-  assert.ok(t.panel().attrs.class.includes('sheet'));
-  expectReadOnly(t, dateOf(previewAt));
-  t.closeBtn().attrs.onclick();
-  await tick();
-  assert.strictEqual(t.panel(), null);
-  options().find(i => i.label === 'Plans').onclick();
-  await tick();
-  archRows(t)[0].attrs.onclick();
-  await tick();
-  t.footButton().attrs.onclick();
-  await tick();
-  assert.deepStrictEqual(t.calls.toast, []);
+  await t.openArchived();
+  await t.press(t.arows()[0]);
+  assert.strictEqual(t.heading(), 'old-web');
+  assert.strictEqual(t.dom.text(t.inModal('fp2-tag')[0]), 'read only');
+  assert.strictEqual(t.dom.text(t.inModal('fp2-pstate')[0]), `Archived ${dateOf('2026-10-12T09:00:00.000Z')}`);
+  assert.strictEqual(t.inModal('fp2-tick').length, 0);
+  assert.strictEqual(t.inModal('fp2-act-b').length, 0);
+  assert.ok(t.paths().includes('plan/web/_archive/2026-10-12-old-web'));
+  await t.press(t.modalButton('↶ Restore this plan'));
   assert.strictEqual(t.dialog(), null);
-  assert.strictEqual(t.topic(), 'old-web');
-  assert.strictEqual(t.byClass('fp2-act-b').length, 1);
+  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-restore'), ['plan-restore', { id: 'web/_archive/2026-10-12-old-web' }]);
+  assert.strictEqual(t.heading(), 'old-web');
+  assert.strictEqual(t.dom.text(t.inModal('fp2-back')[0]), '‹ All plans');
+  assert.strictEqual(t.inModal('fp2-act-b').length, 1);
+  assert.strictEqual(t.inModal('fp2-tag').length, 0);
 });
 
-test('closing a preview closes the panel, and a plan that leaves Archived while previewed ends the preview', async () => {
-  const t = await lifeBoot({ detail: stepDetail(), sums: [plan('web/own', 'web', { sessions: ['claude-a'] })], archived: [ARCHIVED_ONE] });
-  await openArchivedRow(t);
-  t.closeBtn().attrs.onclick();
+test('a refused Restore keeps the read only plan and shows the error as it is', async () => {
+  const err = 'plan old-web already exists for /r/web';
+  const t = await lifeBoot({ fail: err, sums: [], archived: [ARCHIVED_ONE] });
+  await t.openArchived();
+  await t.press(t.arows()[0]);
+  await t.press(t.modalButton('↶ Restore this plan'));
+  assert.deepStrictEqual(t.calls.toast, [[err, 'err']]);
+  assert.strictEqual(t.dom.text(t.inModal('fp2-tag')[0]), 'read only');
+  assert.ok(!t.modalButton('↶ Restore this plan').attrs.disabled);
+});
+
+test('a ?plan= link opens All plans with that plan marked', async () => {
+  const t = await lifeBoot({ sums: mixed() });
+  t.p.openAll('web/old');
   await tick();
-  assert.strictEqual(t.panel(), null);
-  const again = await lifeBoot({ detail: stepDetail(), sums: [plan('web/own', 'web', { sessions: ['claude-a'] })], archived: [ARCHIVED_ONE] });
-  await openArchivedRow(again);
-  again.store.archived = [];
-  again.p.plan({ id: ARCHIVED_ONE.id, mtime: 2, removed: true });
-  await new Promise(r => setTimeout(r, 200));
-  assert.strictEqual(again.topic(), 'own');
+  assert.ok(t.card('old').attrs.class.split(' ').includes('on'));
+});
+
+test('a shell session with no plan has no Plan button and asks for no archive', async () => {
+  const t = await lifeBoot({ sums: [], archived: ARCHIVED_ORG, active: 'sh-1', claude: null });
+  assert.strictEqual(planBtn(t), null);
+  assert.ok(!t.paths().includes('plans?v=2&archived=1'));
+});
+
+test('a click outside the actions menu closes it', async () => {
+  const t = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'] })] });
+  t.openActions();
+  const click = t.dom.listeners.find(l => l.type === 'click').fn;
+  click({ target: { closest: sel => sel === '.fp2-act' ? {} : null } });
+  assert.strictEqual(t.byClass('fp2-actm').length, 1);
+  click({ target: { closest: () => null } });
+  assert.strictEqual(t.byClass('fp2-actm').length, 0);
 });
 
 test('long plan names shrink with an ellipsis and never push the header buttons out', () => {
   const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'f-plan2.css'), 'utf8');
   const rule = sel => { const m = css.match(new RegExp(`^${sel} \\{([^}]*)\\}`, 'm')); return m ? m[1] : ''; };
-  assert.ok(rule('\\.fp2-pname').includes('min-width: 0'));
-  assert.ok(rule('\\.fp2-pname').includes('flex: 0 1 auto'));
+  assert.ok(rule('\\.fp2-ptopic').includes('min-width: 0'));
+
   assert.ok(rule('\\.fp2-ptopic').includes('text-overflow: ellipsis'));
   assert.ok(rule('\\.fp2-top \\.fp2-x').includes('flex: none'));
 });
@@ -1800,33 +1787,16 @@ test('closing counts finished plans waiting for a decision and loose ends, and i
 const restorePost = (store, path) => ({ ok: true, id: path === 'plan-restore' ? 'web/one' : 'web/_archive/2026-12-10-one' });
 const request = (id, extra = {}) => ({ kind: 'plan-finished', id, topic: id.split('/').pop(), title: 'One', repoDir: 'web', projectId: 'web', done: 2, total: 2, since: FIN_AT, ...extra });
 
-test('a finished plan asks once, in the footer, and the card with its three buttons stays in the list', async () => {
+test('a finished plan offers Complete and Keep open in the footer, and in All plans', async () => {
   const sums = [finishedPlan('web/one', 'web', { sessions: ['claude-a'], loose: { reason: 'finished', since: FIN_AT } })];
   const t = await lifeBoot({ sums, requests: [request('web/one')], post: restorePost });
   assert.strictEqual(t.byClass('fp2-fc').length, 0);
   assert.deepStrictEqual(find(t.byClass('fp2-foot')[0], n => n.tag === 'button').map(n => t.dom.text(n)), ['Keep open', '✓ Complete plan']);
   assert.ok(t.dom.text(t.byClass('fp2-pstate')[0]).startsWith('Finished '));
-  t.openList();
-  const card = t.byClass('fp2-fc')[0];
-  assert.ok(t.dom.text(card).startsWith('Plan finished'));
-  assert.deepStrictEqual(find(card, n => n.tag === 'button').map(n => t.dom.text(n)), ['Archive', 'Update plan', 'Keep open']);
+  await t.openAll();
+  assert.ok(t.card('one'));
   assert.deepStrictEqual(t.paths().filter(x => !x.startsWith('plans?') && !x.startsWith('plan/')), []);
 });
-
-test('Archive on the card posts plan-archive and offers an undo that restores the plan', async () => {
-  const sums = [finishedPlan('web/one', 'web', { sessions: ['claude-a'], loose: { reason: 'finished', since: FIN_AT } })];
-  const t = await lifeBoot({ sums, requests: [request('web/one')], post: restorePost });
-  t.openList();
-  find(t.byClass('fp2-fc')[0], n => n.tag === 'button' && t.dom.text(n) === 'Archive')[0].attrs.onclick();
-  await tick();
-  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-archive'), ['plan-archive', { id: 'web/one' }]);
-  const undo = find(t.calls.undo[0], n => n.tag === 'button')[0];
-  assert.strictEqual(t.dom.text(undo), 'Undo');
-  undo.attrs.onclick();
-  await tick();
-  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-restore'), ['plan-restore', { id: 'web/_archive/2026-12-10-one' }]);
-});
-
 test('Keep open posts plan-keep', async () => {
   const sums = [finishedPlan('web/one', 'web', { sessions: ['claude-a'], loose: { reason: 'finished', since: FIN_AT } })];
   const t = await lifeBoot({ sums, requests: [request('web/one')], post: restorePost });
@@ -1842,30 +1812,6 @@ test('open questions show in their own row, not again in the header, and the las
   assert.ok(!t.dom.text(t.byClass('fp2-pmeta')[0]).includes('question'));
   assert.strictEqual(find(t.byClass('fp2-pmeta')[0], n => n.attrs.class === 'fp2-gate ok').length, 1);
   assert.strictEqual(t.dom.text(t.byClass('fp2-gate')[0]), '✓ review: 0 high, 3 medium');
-});
-
-test('the plan list has a Loose ends block: Continue, Drop as dropped, Keep', async () => {
-  const quiet = plan('web/old', 'web', { loose: { reason: 'quiet', since: '2026-12-01T10:00:00Z' } });
-  const t = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'] }), quiet], post: restorePost });
-  t.openList();
-  const row = t.byClass('fp2-lr')[0];
-  assert.deepStrictEqual(find(row, n => n.tag === 'button').map(n => t.dom.text(n)), ['Continue', 'Drop', 'Keep']);
-  find(row, n => n.tag === 'button' && t.dom.text(n) === 'Drop')[0].attrs.onclick();
-  await tick();
-  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-archive'), ['plan-archive', { id: 'web/old', outcome: 'dropped' }]);
-});
-
-test('a waiting loose end answers inline through plan-answer', async () => {
-  const waiting = plan('web/ask', 'web', { waiting: [{ id: 'q1', q: 'Copy or re-index?', blocks: [], asked: '2026-12-01T10:00:00Z' }], loose: { reason: 'waiting', since: '2026-12-01T10:00:00Z' } });
-  const t = await lifeBoot({ sums: [plan('web/own', 'web', { sessions: ['claude-a'] }), waiting], post: restorePost });
-  t.openList();
-  const row = t.byClass('fp2-lr')[0];
-  const ta = find(row, n => n.tag === 'textarea')[0];
-  ta.value = 'copy them';
-  ta.listeners.input();
-  find(row, n => n.tag === 'button' && t.dom.text(n) === 'Answer')[0].attrs.onclick();
-  await tick();
-  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-answer'), ['plan-answer', { id: 'web/ask', q: 'q1', text: 'copy them' }]);
 });
 
 const buttonsOf = (t, node) => find(node, n => n.tag === 'button').map(n => t.dom.text(n));
@@ -1986,7 +1932,7 @@ test('Update plan on a finished plan and Edit plan put the plan in the message b
   const t = await chatBoot({ sums: chatPlan({ done: 5, complete: true, finished: true, finishedAt: FIN_AT }), requests: [request('web/one')] });
   t.FEAT.quotes = fakeQuotes();
   const card = t.p.requests('claude-a')[0].card();
-  assert.deepStrictEqual(buttonsOf(t, card), ['Archive', 'Update plan', 'Keep open']);
+  assert.deepStrictEqual(buttonsOf(t, card), ['Complete', 'Update plan', 'Keep open']);
   press(t, card, 'Update plan');
   const want = { name: 'claude-a', id: 'web/one', topic: 'one', line: UPDATE_BASE('one') };
   assert.deepStrictEqual(t.FEAT.quotes.updates.map(u => ({ ...u })), [want]);
@@ -1999,5 +1945,5 @@ test('Update plan on a finished plan and Edit plan put the plan in the message b
 
 test('a finished plan with no live chat offers no Update plan', async () => {
   const t = await chatBoot({ sums: chatPlan({ finished: true, finishedAt: FIN_AT }), claude: { state: 'ended', mode: 'chat' }, requests: [request('web/one')] });
-  assert.deepStrictEqual(buttonsOf(t, t.p.requests('claude-a')[0].card()), ['Archive', 'Keep open']);
+  assert.deepStrictEqual(buttonsOf(t, t.p.requests('claude-a')[0].card()), ['Complete', 'Keep open']);
 });
