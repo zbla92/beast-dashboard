@@ -36,7 +36,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Feature | Web | App | Why one side does not have it |
 |---|---|---|---|
 | Tool steps, grouped, open for detail | yes | yes | |
-| Loader while the chat clears itself and goes on with a note | yes | no | not built yet |
+| Small loader row while the chat clears itself and goes on with a note | yes | no | not built yet |
 | Hide all steps | yes | no, groups fold one by one | not built yet |
 | Diffs inside tool steps | yes | yes | |
 | Tables: copy as text | yes | yes | |

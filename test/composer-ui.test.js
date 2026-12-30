@@ -125,9 +125,8 @@ test('a chat that clears itself shows one loader with the note, and nothing abou
   ctx.S.claude.schedule = [job];
   paint({ state: 'working' });
   const loader = box.querySelector('.clearing');
-  assert.strictEqual(loader.querySelector('.clr-n').kids[0], 'Go on with step 3');
+  assert.strictEqual(loader.querySelector('.clr-n').kids[0], 'Then: Go on with step 3');
   assert.strictEqual(box.querySelector('.lwork'), null);
-  assert.strictEqual(box.querySelector('.wiping'), loader.parentElement);
   assert.strictEqual(words().match(/Clearing the chat/g).length, 1);
   assert.doesNotMatch(words(), /New conversation/);
   paint({ state: 'idle' });
@@ -137,7 +136,6 @@ test('a chat that clears itself shows one loader with the note, and nothing abou
   ctx.S.claude.schedule = [{ ...job, state: 'sent', idx: 2 }];
   paint({ state: 'working' });
   assert.strictEqual(box.querySelector('.clearing'), null);
-  assert.strictEqual(box.querySelector('.wiping'), null);
   assert.ok(box.querySelector('.lwork'));
 });
 

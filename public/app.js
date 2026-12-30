@@ -1744,7 +1744,6 @@ function renderConversation(box, name, t, o) {
   if (liveEl && lv) { liveEl.insertBefore(h('div', { class: 'ltools' }), liveEl.children[1]); liveEl.insertBefore(h('div', { class: 'ttext ltext hidden' }), liveEl.children[2]); fillLive(liveEl, lv.turn); }
   if (lv && lv.error && !busy) items.push(h('div', { class: 'turn assistant' }, h('div', { class: 'who' }, gl('⚠ chat runner')), h('div', { class: 'mono dim' }, lv.error)));
   items.push(requestTail(box, name, o.refresh), ...feat('convTail', name, lv, t));
-  conv.classList.toggle('wiping', !!clearing);
   syncChildren(conv, items);
   [...conv.children].forEach((el, i, all) => el.classList.toggle('near', i >= all.length - 8));
   feat('conversation', name, conv, box, o, t);
@@ -2257,7 +2256,7 @@ function renameDialog(name) {
 function chatFilePath(raw) {
   const home = S.host?.home, dev = S.host?.devRoot; if (!home || !dev) return null;
   const abs = raw.startsWith('~/') ? home + raw.slice(1) : raw;
-  if (!/[^/]\.[A-Za-z0-9]{1,8}$/.test(abs) || /(^|\/)\.\.(\/|$)|[\r\u2028\u2029]|\p{Surrogate}/u.test(abs)) return null;
+  if (!/[^/]\.[A-Za-z0-9]{1,8}$/.test(abs) || /(^|\/)\.\.(\/|$)|[\0\r\u2028\u2029]|\p{Surrogate}/u.test(abs)) return null;
   const within = root => abs.startsWith(root + '/');
   if (within(home + '/Downloads') || within(dev + '/.pasted')) return abs;
   return (S.projects || []).some(p => [p.path, ...(p.worktreePaths || [])].some(within)) ? abs : null;
@@ -2296,7 +2295,7 @@ function mdLite(t, live, shown = new Set()) {
     // links: [text](url) and bare URLs, http(s) only so a link can't run script here; `code` spans are matched first and left for the rule below
     const links = [];
     const tiles = [];
-    const tile = (path, alt) => '\u0001' + (tiles.push(chatPicture(path, alt)) - 1) + '\u0001';
+    const tile = (path, alt) => '\u0001' + (tiles.push(chatPicture(path, alt.replace(/\0\d+\0/g, ''))) - 1) + '\u0001';
     const named = new Map();
     const keep = html => '\u0000' + (links.push(html) - 1) + '\u0000';
     const inlineLabel = txt => txt.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');

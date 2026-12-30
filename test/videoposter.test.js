@@ -44,3 +44,28 @@ test('a file that is not a video is refused, also a playlist that names another 
   const reply = await (await serve(t, file))();
   assert.deepStrictEqual([reply.status, await reply.text()], [415, 'no picture of this video']);
 });
+
+test('a video with a very large picture is refused before it fills the memory', { skip: noFfmpeg }, async t => {
+  const file = path.join(folder(t), 'huge.mp4');
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=size=8000x8000:rate=1:duration=1', '-c:v', 'mpeg4', 'file:' + file]);
+  assert.strictEqual(await videoposter.poster(file, 'a'), null);
+});
+
+test('a video without a picture is tried again after a minute', { skip: noFfmpeg }, async t => {
+  const file = path.join(folder(t), 'late.mp4');
+  fs.writeFileSync(file, 'not yet');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  assert.strictEqual(await videoposter.poster(file, 'a'), null);
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=10:duration=0.5', '-c:v', 'mpeg4', 'file:' + file]);
+  assert.strictEqual(await videoposter.poster(file, 'a'), null);
+  t.mock.timers.tick(60000);
+  assert.ok(await videoposter.poster(file, 'a'));
+});
+
+test('a named pipe called like a video is refused at once', async t => {
+  const file = path.join(folder(t), 'pipe.mp4');
+  execFileSync('mkfifo', [file]);
+  const get = await serve(t, file), from = Date.now();
+  assert.strictEqual((await get()).status, 415);
+  assert.ok(Date.now() - from < 2000);
+});
