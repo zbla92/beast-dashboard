@@ -217,6 +217,8 @@ Reading a long chat:
 - A chat shows only the conversation. The commands, edits and reads of a reply are behind *8 steps ›* below it; **Show all
   steps**, in the Options menu, puts them back between the messages on that device.
 - The question a long reply answers stays pinned at the top while you scroll; a click goes back to its start.
+- The ticks left of the chat are your messages, oldest on top; the bright ones are on screen. Hover one to read it, click it
+  to go there, also when it is not loaded yet. With the keyboard: arrows, then Enter.
 - **Ctrl/Cmd+F** or **Find in chat** searches the conversation and loads older turns as needed; Enter and Shift+Enter
   step through the matches.
 - A thin line marks where the model changed between turns. A turn that ended in an error or a usage limit shows its

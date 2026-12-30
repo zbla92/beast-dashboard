@@ -311,7 +311,7 @@ const bottomEdge = sc => sc.scrollTop + seenHeight(sc) - (parseFloat(getComputed
 function markBottom(sc) { if (seenHeight(sc) === sc._h) sc._edge = bottomEdge(sc); }
 function fitFoot(sc) {
   if (!sc.clientHeight || !sc.parentElement?.matches('.chatpane')) return;
-  const foot = [...sc.parentElement.children].reduce((sum, el) => sum + (el === sc || el.matches('.qpin') ? 0 : el.offsetHeight), 0);
+  const foot = [...sc.parentElement.children].reduce((sum, el) => sum + (el === sc || el.matches('.qpin, .marks') ? 0 : el.offsetHeight), 0);
   if (foot === sc._foot) return;
   sc._foot = foot; sc.parentElement.style.setProperty('--chat-foot', foot + 'px');
 }

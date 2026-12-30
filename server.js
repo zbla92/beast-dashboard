@@ -1382,6 +1382,10 @@ async function api(req, res, url, device) {
     const sess = decodeSeg(parts[1]); if (sess === null) return json(res, 400, { error: 'bad name' });
     return json(res, 200, { prompts: transcript.prompts(claude.transcriptsOf(sess), Math.min(200, +url.searchParams.get('n') || 100)) });
   }
+  if (m === 'GET' && parts[0] === 'prompt-marks' && parts[1]) {
+    const sess = decodeSeg(parts[1]); if (sess === null) return json(res, 400, { error: 'bad name' });
+    return json(res, 200, { marks: transcript.promptMarks(claude.transcriptsOf(sess)) });
+  }
   if (m === 'GET' && parts[0] === 'transcript') { // any past conversation by transcript file (from search)
     const file = url.searchParams.get('file') || ''; if (!search.isTranscript(file)) return json(res, 400, { error: 'not a transcript' });
     const q = url.searchParams, n = Math.min(200, Math.max(1, Math.floor(+q.get('n')) || 40)), uuid = q.get('around'), before = q.get('before'), after = q.get('after');

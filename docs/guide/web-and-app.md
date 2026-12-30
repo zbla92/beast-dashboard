@@ -51,6 +51,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Fold texts written while working into *Worked for…*, once the answer is in | yes | yes | |
 | Older messages load on scroll, jump to the latest | yes | yes | |
 | Your question stays pinned over a long answer | yes | no | not built yet |
+| Ticks beside the chat, one per message of yours: read it, jump to it | yes | no | left out on purpose: made for a mouse and a wide window |
 | Find in chat | yes | yes | |
 | Copy code and selected text | yes | yes, copies a whole block | |
 | Copy the last answer with one tap | no | yes | not built yet |
