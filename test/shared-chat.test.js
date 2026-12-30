@@ -240,7 +240,9 @@ test('a GitHub address gets its short name, and only on github.com itself', () =
     if (!link.label.startsWith('github.com:8443')) assert.notStrictEqual(link.icon, 'github', url);
   }
   assert.strictEqual(linkOf('https://github.com@evil.tld/acme').label, 'evil.tld/acme');
-  assert.strictEqual(linkOf('https://github.com\\@evil.tld/acme').host, 'github.com');
+  for (const url of ['https://github.com\\@evil.tld/acme', 'https://github.com\\acme', 'https://github.com:443\\@evil.tld', 'https://user:pass@github.com\\@evil.tld/x', 'https://github.com:pw@evil.tld\\@github.com/a/b']) assert.strictEqual(linkOf(url), null, url);
+  for (const url of ['https://user:pass@evil.tld/x', 'https://github.com%5C@evil.tld/x', 'https://github.com%2F@evil.tld/x', 'https://github.com%5c%40@evil.tld/x']) assert.deepStrictEqual([linkOf(url).label, linkOf(url).icon], ['evil.tld/x', 'globe'], url);
+  for (const url of ['https://github.com%40evil.tld/x', 'https://github.com%5C.evil.tld/x', 'https://github.com%2eevil.tld/x']) assert.strictEqual(linkOf(url).icon, 'globe', url);
   assert.strictEqual(linkOf('https://github.acme.com/team/app/pull/12').label, 'github.acme.com/team/app/pull/12');
 });
 

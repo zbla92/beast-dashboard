@@ -225,10 +225,10 @@ const SHARED_CHAT = (() => {
   }
 
   function addressOf(url) {
-    const m = typeof url === 'string' && !/[\s\0-\x1f\x7f]/.test(url) && /^(https?):\/\/(?:[^/\\?#]*@)?(\[[\da-f:.]+\]|[^/\\?#:@[\]]+)(?::(\d*))?(?=[/\\?#]|$)([^]*)$/i.exec(url);
+    const m = typeof url === 'string' && !/[\s\0-\x1f\x7f]/.test(url) && /^(https?):\/\/(?:[^/\\?#]*@)?(\[[\da-f:.]+\]|[^/\\?#:@[\]]+)(?::(\d*))?(?=[/?#]|$)([^]*)$/i.exec(url);
     if (!m) return null;
     const port = m[3] && m[3] !== (m[1].toLowerCase() === 'https' ? '443' : '80') ? ':' + m[3] : '';
-    return { host: m[2].toLowerCase().replace(/\.$/, ''), port, rest: m[4].replace(/^\\/, '/') };
+    return { host: m[2].toLowerCase().replace(/\.$/, ''), port, rest: m[4] };
   }
 
   const GITHUB_OWN = new Set(['about', 'account', 'apps', 'codespaces', 'collections', 'contact', 'customer-stories', 'enterprise', 'enterprises', 'events', 'explore', 'features', 'issues', 'login', 'marketplace', 'new', 'notifications', 'organizations', 'orgs', 'pricing', 'pulls', 'search', 'security', 'sessions', 'settings', 'site', 'solutions', 'sponsors', 'stars', 'topics', 'trending', 'users']);
