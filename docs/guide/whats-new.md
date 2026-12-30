@@ -1,5 +1,23 @@
 # What's new
 
+## 4.28.0
+
+- **Sign in again when a login expires, from the web or the phone app.** The chat shows a card: open the sign-in page, paste
+  the code, and send the unanswered message again. The code stays hidden and a wrong paste is caught. The phone app needs
+  build 26123002 for this.
+- **Links, files, pictures and videos read better in a chat.** A link has an icon and a short name, and a menu to open or
+  copy it. Pictures are bigger and open in a viewer with zoom, copy and a link. A video plays in the same viewer.
+- **Background work says what it is doing.** A small tag names the command or agent, *+2* stands for the others, and it
+  looks the same whether or not Claude is writing. A click opens the list with **Stop**.
+- **Calmer look.** The message box, the plan panel and the menus are dark grey glass. Working chats in the list show three
+  breathing dots, and the context is a short line with the token count.
+- **The plan panel is a short list of steps** with one progress bar and the percentage. Notes are in each step's sheet, and
+  a blocked step names its own question.
+- **Recording shows a moving wave**, with one button to throw the recording away and one to finish it. A stopped recording
+  always frees the microphone.
+- **A message from another chat is one line.** Its text shows on hover or a click. A chat that clears itself shows a small
+  row at the end while it does.
+
 ## 4.27.1
 
 - **Background work is part of the working row on the web.** While Claude works, the row says for example *Working for
