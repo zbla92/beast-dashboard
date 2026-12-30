@@ -1998,7 +1998,7 @@ async function uploadImage(file, where = {}) {
 // Falls back to the browser's own speech recognition when the service is down.
 const WHISPER = { ok: false, at: 0 };
 let actx = null;
-function beep(freq = 880, ms = 140) { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = freq; o.connect(g); g.connect(actx.destination); const t = actx.currentTime; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000); o.start(t); o.stop(t + ms / 1000 + 0.02); } catch {} }
+function beep(freq = 880, ms = 140) { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume().catch(() => {}); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = freq; o.connect(g); g.connect(actx.destination); const t = actx.currentTime; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000); o.start(t); o.stop(t + ms / 1000 + 0.02); } catch {} }
 const whisperDown = () => { WHISPER.ok = false; WHISPER.at = Date.now(); };
 async function whisperUp() { if (Date.now() - WHISPER.at < 60000) return WHISPER.ok; WHISPER.at = Date.now(); try { const r = await fetch('/api/transcribe', { cache: 'no-store' }); WHISPER.ok = r.ok && (await r.json()).ok === true; } catch { WHISPER.ok = false; } return WHISPER.ok; }
 whisperUp();
@@ -2019,11 +2019,11 @@ function voiceButton(ta, chatKey) {
   const boxNow = () => ta.isConnected ? ta : [...document.querySelectorAll('[data-chat] .creply')].find(x => x.closest('[data-chat]').dataset.chat === chatKey);
   const placeBar = () => {
     if (!ov) return;
-    const box = boxNow(), host = box && box.parentElement;
+    const box = boxNow(), host = box && box.closest('.cfield');
     if (!host || !host.getClientRects().length) { ov.classList.add('float'); ov.style.minHeight = ''; if (ov.parentElement !== document.body) document.body.append(ov); return; }
     ov.classList.remove('float');
     if (box.nextElementSibling === ov) return;
-    ov.style.minHeight = Math.max(44, (box.closest('.cline') || box).offsetHeight) + 'px';
+    ov.style.minHeight = Math.max(52, (box.closest('.cline') || box).offsetHeight) + 'px';
     box.after(ov);
   };
   const guardOutside = ev => {
@@ -2034,12 +2034,13 @@ function voiceButton(ta, chatKey) {
     if (ov) ov.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.012)' }, { transform: 'scale(1)' }], { duration: 240, easing: 'ease-out' });
   };
   const openBar = () => {
-    ovText = h('div', { class: 'recbar-text' }, canRec && WHISPER.ok ? null : h('span', { class: 'dim' }, 'Listening…')); ovTime = h('span', { class: 'recbar-time mono' }, '0:00'); t0 = Date.now();
+    ovText = h('div', { class: 'recbar-text' }, canRec && WHISPER.ok ? null : h('span', { class: 'dim' }, 'Listening…')); ovTime = h('span', null, '0:00'); t0 = Date.now();
     ovStatus = h('span', { class: 'recbar-st' }, canRec && WHISPER.ok ? '' : 'browser speech');
     ov = h('div', { class: 'recbar', role: 'status' },
-      h('span', { class: 'recbar-dot' }), ovTime, ovText, ovStatus,
-      canRec && WHISPER.ok ? null : h('button', { class: 'recbar-lang mono' + (vlang() === 'sr' ? ' sr' : ''), title: 'English — tap to speak Serbian in this chat', onclick: ev => { const n = vlang() === 'sr' ? 'en' : 'sr'; const el = ev.currentTarget; setVlang(n); if (rec) rec.lang = speechLang(); el.textContent = n.toUpperCase(); el.classList.toggle('sr', n === 'sr'); el.title = n === 'sr' ? 'Serbian in this chat — tap to go back to English' : 'English — tap to speak Serbian in this chat'; } }, vlang().toUpperCase()),
-      h('button', { class: 'recbar-stop', title: 'Stop recording (Esc) — the text lands in the message box', 'aria-label': 'Stop recording', onclick: () => finish() }, h('span', { class: 'sq' })));
+      h('button', { class: 'recbar-x', title: 'Cancel — throw this recording away', 'aria-label': 'Cancel recording', onclick: () => cancel() }, ico('x', 16)),
+      ovText, h('span', { class: 'recbar-time mono' }, h('span', { class: 'recbar-dot' }), ovTime), ovStatus,
+      canRec && WHISPER.ok ? null : h('button', { class: 'recbar-lang mono' + (vlang() === 'sr' ? ' serbian' : ''), title: 'English — tap to speak Serbian in this chat', onclick: ev => { const n = vlang() === 'sr' ? 'en' : 'sr'; const el = ev.currentTarget; setVlang(n); if (rec) rec.lang = speechLang(); el.textContent = n.toUpperCase(); el.classList.toggle('serbian', n === 'sr'); el.title = n === 'sr' ? 'Serbian in this chat — tap to go back to English' : 'English — tap to speak Serbian in this chat'; } }, vlang().toUpperCase()),
+      h('button', { class: 'recbar-stop', title: 'Done (Esc) — the text lands in the message box', 'aria-label': 'Done', onclick: () => finish() }, ico('check', 16)));
     placeBar();
     document.activeElement && document.activeElement.blur && document.activeElement.blur();
     document.addEventListener('keydown', escStop, true);
@@ -2055,7 +2056,7 @@ function voiceButton(ta, chatKey) {
     ov = null; ovText = null; ovStatus = null;
   };
   const show = () => {
-    if (ovText) { const said = (final + interim).trim(); ovText.replaceChildren(said ? h('span', null, final, h('span', { class: 'dim' }, interim)) : h('span', { class: 'dim' }, 'Listening…')); ovText.scrollTop = ovText.scrollHeight; }
+    if (ovText) { const said = (final + interim).trim(); ovText.replaceChildren(said ? h('span', null, final, h('span', { class: 'dim' }, interim)) : h('span', { class: 'dim' }, 'Listening…')); }
   };
   const ensure = () => {
     if (rec) { rec.lang = speechLang(); return rec; }
@@ -2065,12 +2066,12 @@ function voiceButton(ta, chatKey) {
       if (e.error === 'no-speech' || e.error === 'aborted') return;           // silence / our own restart: onend takes it from here
       toast(e.error === 'not-allowed' ? 'microphone not allowed — allow it when iOS asks' : 'voice: ' + e.error, 'err'); finish();
     };
-    rec.onend = () => {
+    rec.onend = ev => {
       if (!active) return;
       if (interim) { final += interim.trim() + ' '; interim = ''; }           // iOS drops the pending words when it ends by itself
       const now = Date.now(); restarts = restarts.filter(t => now - t < 10000); restarts.push(now);
       if (restarts.length > 6) { toast('voice keeps stopping — try again', 'err'); finish(); return; }
-      try { rec.start(); } catch { setTimeout(() => { if (active) try { rec.start(); } catch { finish(); } }, 250); }
+      try { rec.start(); } catch { setTimeout(() => { if (active && rec === ev.target) try { rec.start(); } catch { finish(); } }, 250); }
     };
     return rec;
   };
@@ -2109,31 +2110,46 @@ function voiceButton(ta, chatKey) {
   async function startWhisper() {
     whisperOn = true; chunks = []; const my = ++gen; tapAt = Date.now(); whisperNote = ''; micStatus(false);
     wakeWhisper(my);   // starts the service if it's asleep; audio is buffered, so it doesn't matter when it's ready
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); }
-    catch (e) { toast(e.name === 'NotAllowedError' ? 'microphone not allowed — allow it when asked' : 'mic: ' + e.message, 'err'); whisperOn = false; finish(); return; }
-    if (!active || my !== gen) { stream.getTracks().forEach(t => t.stop()); return; }
+    const got = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } })
+      .catch(e => { if (my !== gen) return; toast(e.name === 'NotAllowedError' ? 'microphone not allowed — allow it when asked' : 'mic: ' + e.message, 'err'); whisperOn = false; finish(); });
+    if (!got) return;
+    if (!active || my !== gen) { got.getTracks().forEach(t => t.stop()); return; }
+    stream = got;
     mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
     mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); mime = mr.mimeType || mime;
-    mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-    mr.onstart = () => { lag = Date.now() - tapAt; if (my === gen) { micStatus(true); beep(); startWave(); } };   // only now is the mic really recording
+    mr.ondataavailable = e => { if (my === gen && e.data && e.data.size) chunks.push(e.data); };
+    mr.onstart = () => { if (my !== gen) return; lag = Date.now() - tapAt; if (active) { micStatus(true); beep(); startWave(); } };   // only now is the mic really recording
     mr.start(1000);
   }
-  // Level meter while recording: bars scroll right-to-left with the mic's loudness (an analyser on the same stream,
+  // Level meter while recording: three lines swell with the mic's loudness (an analyser on the same stream,
   // never connected to the speakers). actx was resumed in the tap, so iOS lets it run.
   let waveRaf = 0, waveSrc = null;
   function startWave() {
     if (!ovText || !stream) return;
-    const N = Math.max(20, Math.min(110, Math.floor(ovText.clientWidth / 6))), lv = new Array(N).fill(0), bars = Array.from({ length: N }, () => h('i'));
-    const wave = h('div', { class: 'recwave' }, ...bars);
+    const wave = h('canvas', { class: 'recwave' }), g = wave.getContext('2d'), calm = matchMedia('(prefers-reduced-motion: reduce)');
+    const lines = [[2.1, -3.1, .45, .28, 1.5], [3.4, 4.3, .7, .5, 1.5], [2.6, 5.6, 1, 1, 2.5]];
     ovText.replaceChildren(wave);
+    const color = getComputedStyle(wave).color;
     let an = null, buf = null;
-    try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); waveSrc = actx.createMediaStreamSource(stream); an = actx.createAnalyser(); an.fftSize = 1024; waveSrc.connect(an); buf = new Float32Array(an.fftSize); } catch { an = null; }
-    let last = 0;
+    try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume().catch(() => {}); waveSrc = actx.createMediaStreamSource(stream); an = actx.createAnalyser(); an.fftSize = 1024; waveSrc.connect(an); buf = new Float32Array(an.fftSize); } catch { an = null; }
+    let last = performance.now(), heard = 0, level = 0, shown = 0, time = 0;
     const tick = t => {
       if (!wave.isConnected) return stopWave();
-      waveRaf = requestAnimationFrame(tick); if (t - last < 60) return; last = t;
-      let v = 0; if (an) { an.getFloatTimeDomainData(buf); let sq = 0; for (let i = 0; i < buf.length; i++) sq += buf[i] * buf[i]; v = Math.min(1, Math.max(0, Math.sqrt(Math.sqrt(sq / buf.length)) * 2.4 - 0.1)); }
-      lv.push(v); lv.shift(); for (let i = 0; i < N; i++) bars[i].style.transform = `scaleY(${Math.max(0.07, lv[i])})`;
+      waveRaf = requestAnimationFrame(tick);
+      if (an && t - heard >= 60) { heard = t; an.getFloatTimeDomainData(buf); let sq = 0; for (let i = 0; i < buf.length; i++) sq += buf[i] * buf[i]; level = Math.min(1, Math.max(0, Math.sqrt(Math.sqrt(sq / buf.length)) * 2.4 - 0.1)); }
+      const dt = Math.min(.1, Math.max(0, t - last) / 1000); last = t;
+      if (!calm.matches) time += dt;
+      shown += (level - shown) * (1 - Math.exp(-dt * (level > shown ? 22 : 5)));
+      const width = wave.clientWidth, height = wave.clientHeight, d = window.devicePixelRatio || 1;
+      if (wave.width !== Math.round(width * d)) { wave.width = Math.round(width * d); wave.height = Math.round(height * d); }
+      g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, width, height);
+      g.lineCap = g.lineJoin = 'round'; g.strokeStyle = color;
+      for (const [turns, speed, gain, opacity, stroke] of lines) {
+        const reach = (height - stroke) / 2 * gain * Math.max(.07, shown);
+        g.globalAlpha = opacity; g.lineWidth = stroke; g.beginPath();
+        for (let x = 0; x <= width; x += 3) { const part = x / width; g.lineTo(x, height / 2 + reach * (1 - (2 * part - 1) ** 2) * Math.sin(2 * Math.PI * turns * part - time * speed)); }
+        g.stroke();
+      }
     };
     waveRaf = requestAnimationFrame(tick);
   }
@@ -2157,10 +2173,10 @@ function voiceButton(ta, chatKey) {
   async function stopWhisper() {
     const my = gen; stopWave(); if (!mr) { whisperOn = false; return null; }
     await new Promise(res => { mr.onstop = res; try { mr.state !== 'inactive' ? mr.stop() : res(); } catch { res(); } });
+    if (my !== gen) return null;
     stream && stream.getTracks().forEach(t => t.stop()); stream = null; mr = null;
-    const failure = await transcribeKept(my, false);
     whisperOn = false;
-    return failure;
+    return transcribeKept(my, false);
   }
   const done = () => { document.body.classList.remove('recording'); closeBar(); };
   // The box this button was made with can be gone: a re-render (Claude working, a state change, the phone waking)
@@ -2207,9 +2223,9 @@ function voiceButton(ta, chatKey) {
     ov.classList.add('failed');
     ovText.replaceChildren(h('span', null, failure.message));
     ov.append(h('div', { class: 'recbar-acts' },
-      failure.canRetry ? h('button', { class: 'btn sm primary', title: 'send this recording to Whisper again', onclick: () => { writingBar(); transcribeKept(gen, true).then(afterTranscribe); } }, 'Try again') : null,
+      failure.canRetry ? h('button', { class: 'btn sm', title: 'send this recording to Whisper again', onclick: () => { writingBar(); transcribeKept(gen, true).then(afterTranscribe); } }, 'Try again') : null,
       SR ? h('button', { class: 'btn sm', title: 'drop this recording and say it again with the browser\'s speech recognition', onclick: () => { chunks = []; closeBar(); begin(); } }, 'Say it again') : null,
-      h('button', { class: 'btn sm ghost', title: 'drop this recording', onclick: () => { chunks = []; done(); } }, 'Discard')));
+      h('button', { class: 'btn sm', title: 'drop this recording', onclick: () => { chunks = []; done(); } }, 'Discard')));
   };
   function finish() {
     if (!active) return; active = false;
@@ -2217,12 +2233,23 @@ function voiceButton(ta, chatKey) {
     if (whisperOn && ov) writingBar();
     else done();
     // Whisper: the final pass over the whole recording. Browser engine: the last result lands a moment after stop().
-    if (whisperOn) { stopWhisper().then(afterTranscribe); return; }
+    if (whisperOn) { const my = gen; stopWhisper().then(failure => { if (my === gen) afterTranscribe(failure); }); return; }
     try { rec && rec.stop(); } catch {}
     settle = setTimeout(settleText, 500);
   }
+  function cancel() {
+    active = false; whisperOn = false; gen++; clearTimeout(settle);
+    b.classList.remove('rec');
+    if (mr && mr.state !== 'inactive') mr.stop();
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    if (rec) { rec.onresult = rec.onerror = rec.onend = null; rec.abort(); }
+    mr = null; stream = null; rec = null; chunks = [];
+    done();
+    if (actx) actx.close();
+    actx = null;
+  }
   b.addEventListener('pointerenter', () => whisperUp());
-  b.addEventListener('pointerdown', ev => { ev.preventDefault(); try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch {} if (!active) begin(); });
+  b.addEventListener('pointerdown', ev => { ev.preventDefault(); try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume().catch(() => {}); } catch {} if (!active) begin(); });
   b.addEventListener('click', ev => ev.preventDefault());
   b.addEventListener('contextmenu', ev => ev.preventDefault());
   return b;
