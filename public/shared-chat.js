@@ -348,6 +348,8 @@ const SHARED_CHAT = (() => {
     return { text: out.join('\n'), shown };
   }
 
+  const MAKE_PLAN = 'Make a plan for this session with the plan CLI (plan new <topic> --title "<title>", then phases and task cards as in plan help, contracts first). Show me the plan and wait for my go before starting work.';
+
   const PICTURE_MAX = 480, PICTURE_MIN = 64, PICTURE_GAP = 6, PICTURES_SHOWN = 9;
   function pictureTile(size, available) {
     const room = Math.min(PICTURE_MAX, available);
@@ -364,6 +366,6 @@ const SHARED_CHAT = (() => {
     return { columns, gap: PICTURE_GAP, width, height: Math.round(width * 3 / 4), wideFirst: columns === 2 && shown % 2 === 1, shown, more: count - shown };
   }
 
-  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard };
+  return { MAKE_PLAN, toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;

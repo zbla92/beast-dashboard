@@ -8,7 +8,7 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'f-plan2.js'), 
 const boot = (extra = {}) => {
   const FEAT = extra.FEAT || {};
   vm.runInNewContext(src, {
-    FEAT, ICONS: {}, S: { settings: { plans: true }, runtime: { sessions: [] } }, TERM: { open: false },
+    FEAT, SHARED_CHAT: require('../public/shared-chat'), ICONS: {}, S: { settings: { plans: true }, runtime: { sessions: [] } }, TERM: { open: false },
     localStorage: { getItem: () => null, setItem() {} },
     document: { addEventListener() {}, getElementById: () => null },
     paintRequests() {},

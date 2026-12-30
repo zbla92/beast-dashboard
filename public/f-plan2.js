@@ -139,7 +139,7 @@
 
   const updateMsg = (topic, note) => withNote(`Update the plan ${topic} with the plan CLI: plan show --plan ${topic}, edit plan.md at the path from plan path --plan ${topic}, status changes only through plan start|done|fail|ask|answer|next|note. New work becomes new steps; if the plan was finished, run plan reopen --plan ${topic} after adding them. Do not change frozen contracts without asking me. Then tell me in a few lines what changed, and start on the new steps only if I said so.`, note);
 
-  const makeMsg = note => withNote('Make a plan for this session with the plan CLI (plan new <topic> --title "<title>", then phases and task cards as in plan help, contracts first). Show me the plan and wait for my go before starting work.', note);
+  const makeMsg = note => withNote(SHARED_CHAT.MAKE_PLAN, note);
 
   const continueMsg = topic => `Continue the plan ${topic}: run plan use ${topic}, then plan show, and carry on with it.`;
 
