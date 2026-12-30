@@ -99,6 +99,8 @@ test('a row is the name and age over the word and text, dev servers only say whe
   assert.deepStrictEqual([first.find('tn').text, first.find('rage').text], ['Cart quantities', '3m']);
   assert.deepStrictEqual([second.find('rst').text, second.childNodes[1].text], ['Done', 'Ready']);
   assert.strictEqual(pl.lines(chat('unknown'), 'claude')[0].find('rage'), null);
+  const [head, under] = pl.lines(chat('working'), 'claude');
+  assert.deepStrictEqual([head.find('rage'), under.find('rst').text, under.find('rwk').childNodes.length], [null, 'Working 3m', 3]);
   const dev = { name: 'bd_shop', project: 'storefront', label: 'dev', ports: [{ port: 3000 }] };
   const [name, where] = pl.lines(dev, 'dev');
   assert.strictEqual(name.text, 'storefront');

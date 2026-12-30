@@ -40,9 +40,9 @@
 
   const css = (it, kind, active) => `k-${kind}${it.claude ? ' st-' + stCss(it.claude) : ''}${needsYou(it.claude) ? ' need' : ''}${it.claude?.settled ? ' settled' : ''}${active ? ' on' : ''}`;
 
-  const phase = name => [...name].reduce((x, c) => (x * 31 + c.charCodeAt(0)) >>> 0, 0) * 41 % 110 / 100;
+  const icon = (it, kind) => h('span', { class: 'rav' }, kind === 'other' ? ico('terminal', 15) : avatar(it.pid, 'sm'), h('i', { class: 'rdot' }));
 
-  const icon = (it, kind) => h('span', { class: 'rav' }, kind === 'other' ? ico('terminal', 15) : avatar(it.pid, 'sm'), h('i', { class: 'rdot', style: `animation-delay:-${phase(it.name)}s` }));
+  const dots = () => h('span', { class: 'rwk' }, h('i'), h('i'), h('i'));
 
   function status(it) {
     const cl = it.claude;
@@ -50,7 +50,9 @@
     if (key === 'unknown') return null;
     const age = cl.since ? ago(cl.since).replace(/\.\d+/, '') : '';
     if (key === 'idle') return age ? h('span', { class: 'rage' }, age) : null;
-    return h('span', { class: 'rst' }, key === 'working' ? `${statusWord(cl, true)} ${age}`.trim() : statusWord(cl, true));
+    const word = statusWord(cl, true);
+    if (key !== 'working') return h('span', { class: 'rst' }, word);
+    return h('span', { class: 'rst', title: `${word} ${age}`.trim() }, dots(), age);
   }
 
   function tip(it, kind) {
@@ -61,5 +63,5 @@
     return [it.name, n.name, n.where, statusTitle(cl), quietText(cl), settled, multiAcct() ? acct(it.account) : '', 'right-click for options'].filter(Boolean).join(' · ');
   }
 
-  FEAT.railflat = { names, strip, sections, shown, css, icon, status, tip };
+  FEAT.railflat = { names, strip, sections, shown, css, icon, dots, status, tip };
 })();

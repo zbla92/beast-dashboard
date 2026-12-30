@@ -43,9 +43,11 @@ FEAT.phonelist = (() => {
     const cl = it.claude;
     const age = statusKey(cl) !== 'unknown' && cl.since ? ago(cl.since).replace(/\.\d+/, '') : '';
     const name = kind === 'claude' && n.name === it.project && n.where ? `${n.name} ${n.where}` : n.name;
+    const working = p.word && statusKey(cl) === 'working';
+    const word = working ? [FEAT.railflat.dots(), `${p.word} ${age}`.trim()] : p.word;
     return [
-      h('div', { class: 'tl' }, h('div', { class: 'tn' }, name), age ? h('span', { class: 'rage' }, age) : null),
-      h('div', { class: 'ts' }, p.word ? h('span', { class: p.css }, p.word) : null, p.text ? h('em', null, p.text) : null),
+      h('div', { class: 'tl' }, h('div', { class: 'tn' }, name), age && !working ? h('span', { class: 'rage' }, age) : null),
+      h('div', { class: 'ts' }, p.word ? h('span', { class: p.css }, word) : null, p.text ? h('em', null, p.text) : null),
     ];
   }
 

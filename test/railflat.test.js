@@ -82,8 +82,9 @@ test('the right side says what to do, or how long it has been', () => {
   assert.deepStrictEqual([...says('error', 1).kids], ['Failed']);
   assert.deepStrictEqual([...says('agents', 1, { agents: 2 }).kids], ['2 agents']);
   assert.deepStrictEqual([...says('command', 1, { commands: 1 }).kids], ['Command']);
-  assert.deepStrictEqual([...says('working', 4).kids], ['Working 4m']);
-  assert.deepStrictEqual([...says('working').kids], ['Working']);
+  const working = says('working', 4);
+  assert.deepStrictEqual([working.attrs.title, working.kids[0].attrs.class, working.kids[0].kids.length, working.kids[1]], ['Working 4m', 'rwk', 3, '4m']);
+  assert.deepStrictEqual([says('working').attrs.title, says('working').kids[1]], ['Working', '']);
   assert.deepStrictEqual([...says('idle', 4).kids], ['4m']);
   assert.deepStrictEqual([...says('ended', 4).kids], ['Ended']);
   assert.strictEqual(says('unknown', 4), null);
@@ -116,10 +117,3 @@ test('active is what works now or worked in the last 24 hours, inactive is the r
   assert.strictEqual(shown(S3, 'all'), S3);
 });
 
-test('every ring starts at its own point and keeps it when the list is drawn again', () => {
-  const L = boot(), start = n => L.icon(item(n), 'claude').kids[1].attrs.style;
-  const all = ['claude-chat-261222-0013', 'claude-chat-261222-0014', 'claude-chat-261217-1456', 'claude-shop'].map(start);
-  assert.strictEqual(new Set(all).size, 4);
-  assert.ok(all.every(s => /^animation-delay:-(0|1)(\.\d+)?s$/.test(s)));
-  assert.strictEqual(start('claude-shop'), all[3]);
-});

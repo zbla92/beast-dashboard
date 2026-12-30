@@ -72,11 +72,14 @@ test('the touch area of a copy button stays on the button, so a wide table can b
   assert.match(read('f-table.css'), /^\.mtcopy \{ position: relative;/m);
 });
 
-test('the working ring turns smoothly from an explicit start, around a round avatar', () => {
+test('working dots breathe with opacity and transform only, and the avatar stays square', () => {
   const rail = read('f-railflat.css'), style = read('style.css');
   assert.match(style, /@keyframes rot \{ from \{ transform: rotate\(0deg\); \} to \{ transform: rotate\(360deg\); \} \}/);
-  assert.match(rail, /\.st-working > \.rav > \.rdot \{[^}]*animation: rot [\d.]+s linear infinite/);
-  assert.match(rail, /\.st-working > \.rav > \.av\.sm \{ border-radius: 50%; \}/);
+  assert.match(rail, /\.rwk i \{[^}]*animation: rwk [\d.]+s ease-in-out infinite/);
+  const frames = rail.match(/@keyframes rwk \{(.*)\}$/m)[1];
+  assert.deepStrictEqual([...new Set([...frames.matchAll(/([a-z-]+):/g)].map(m => m[1]))], ['opacity', 'transform']);
+  assert.doesNotMatch(rail, /\.av[^{]*\{[^}]*border-radius: 50%/);
+  assert.doesNotMatch(rail, /animation: rot/);
 });
 
 test('a side panel moves only what is on screen, and not when the chat was switched', () => {

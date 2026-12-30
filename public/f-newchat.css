@@ -49,12 +49,13 @@
 .nc-phead { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .nc-phead .nc-title { flex: 1; font-size: 20px; }
 
-.btn.newchat { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 42px; border-radius: 12px; font-size: var(--fs-md); font-weight: 600; }
+.btn.newchat { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 42px; border-radius: var(--r-pill); font-size: var(--fs-md); font-weight: 600; }
+.btn.newchat:active { transform: scale(.975); }
 .rail > .btn.newchat { flex: none; margin-top: 14px; }
-.btn.primary.newchat { border-color: var(--line2); background: var(--fill2); color: var(--text); }
-.btn.primary.newchat .ico { color: var(--accent); }
-.btn.primary.newchat:hover { background: rgba(255,255,255,.13); }
-.btn.primary.newchat.on { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.btn.primary.newchat { border: 0; background: var(--lg-fill); box-shadow: var(--lg-edge); color: var(--text); }
+.btn.primary.newchat .ico { color: var(--accent); stroke-width: 2.2; }
+.btn.primary.newchat:hover { background: var(--lg-fill-hover); }
+.btn.primary.newchat.on { background: var(--lg-fill-on); }
 
 @media (max-width: 900px) {
   .nc { gap: 12px; }
