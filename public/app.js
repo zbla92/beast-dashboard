@@ -685,7 +685,7 @@ function openTerm(session, o = {}) {   // o.chat: this tab just started it as a 
 // phone bugs are invisible from the desk: ship JS errors (with what was open) to the server journal, a few per minute at most
 let clientLogN = 0; setInterval(() => { clientLogN = 0; }, 60000);
 function clientLog(msg) {
-  if (clientLogN++ > 5) return;
+  if (/^ResizeObserver loop (completed with undelivered notifications|limit exceeded)/.test(msg) || clientLogN++ > 5) return;
   const where = `view=${UI.view} term=${TERM.open} list=${TERM.showList} active=${TERM.active} drawer=${UI.drawer} modal=${!$('#modal').classList.contains('hidden')} vv=${window.visualViewport ? Math.round(window.visualViewport.height) + '/' + Math.round(window.visualViewport.offsetTop) : '-'} standalone=${!!navigator.standalone} screen=${screen.width}x${screen.height} inner=${innerWidth}x${innerHeight}`;
   try { navigator.sendBeacon ? navigator.sendBeacon('/api/clientlog', new Blob([JSON.stringify({ ua: navigator.userAgent, msg, where })], { type: 'application/json' })) : fetch('/api/clientlog', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ua: navigator.userAgent, msg, where }) }); } catch {}
 }
@@ -1680,6 +1680,7 @@ async function fetchTranscript(name, n) {
   const k = name + '|' + n; const had = TVER.get(k), asked = Date.now();
   const t = await api(`transcript/${encodeURIComponent(name)}?n=${n}${had ? '&v=' + encodeURIComponent(had.ver) : ''}`);
   const got = t.same ? had : t;
+  if (!Array.isArray(got.turns)) throw new Error('the conversation did not arrive whole');
   READ_AT.set(name, asked);
   TVER.delete(k);
   if (got.ver) TVER.set(k, got);
