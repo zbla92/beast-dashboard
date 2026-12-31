@@ -53,6 +53,18 @@ test('a turn records added, modified and deleted files without touching the real
   assert.ok((await ck.diff('claude-t', e.id, '/nope')).error);
 });
 
+test('a turn sees a file rewritten at the same size in the second it was committed', async t => {
+  const { repo, sess } = setup(t);
+  const f = path.join(repo, 'a.txt'), at = new Date('2026-01-01T00:00:00Z');
+  sh(repo, 'config', 'core.trustctime', 'false');
+  fs.utimesSync(f, at, at); sh(repo, 'add', 'a.txt'); sh(repo, 'update-index', '--refresh');
+  fs.utimesSync(path.join(repo, '.git', 'index'), at, at);
+  await ck.begin(sess);
+  fs.writeFileSync(f, 'one\nTWO\n'); fs.utimesSync(f, at, at);
+  await ck.end('claude-t', sess);
+  assert.deepStrictEqual(ck.items('claude-t').map(e => e.repos[0].list.map(l => l.f)), [['a.txt']]);
+});
+
 test('the open turn shows a live diff with untracked files, one snapshot per 2s, and refuses unknown tops', async t => {
   const { dir, repo, sess } = setup(t);
   assert.deepStrictEqual(await ck.liveDiff('claude-t', fs.realpathSync(repo)), { error: 'no open turn' });
