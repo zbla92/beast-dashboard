@@ -367,6 +367,7 @@ input[type=checkbox] { accent-color: var(--accent); }
 .rw-a .btn { color: var(--dim); }
 .rw-row:hover .rw-a .btn:not(.danger) { color: var(--muted); }
 .rw-row:hover .rw-a .btn.danger { color: var(--red); }
+.rw-row .rw-a .btn.on, .rw-row:hover .rw-a .btn.on:not(.danger) { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .rw-none { padding: 4px 16px 16px; font-size: var(--fs-sm); }
 .rw-f { display: flex; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--hair); }
 .rw-more { height: 30px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; }

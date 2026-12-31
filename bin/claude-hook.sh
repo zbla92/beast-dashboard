@@ -16,8 +16,9 @@ sess=""
 acct=personal; dir="${CLAUDE_CONFIG_DIR%/}"; case "$dir" in ""|.claude|*/.claude) ;; *) acct="${dir##*/}"; acct="${acct#.claude-}";; esac
 ts=$(date +%s%3N)
 # Big tool inputs (a Write of a whole file) are useless to the dashboard: clip every string to 400 chars.
+# A command keeps 8000: the service it uses is often named at its end.
 if command -v jq >/dev/null 2>&1; then
-  payload=$(jq -c '.prompt as $p | walk(if type=="string" and length>400 then .[0:400]+"…" else . end) | if ($p|type)=="string" then .prompt = $p[0:4000] else . end' 2>/dev/null)
+  payload=$(jq -c '.prompt as $p | (.tool_input.command? // null) as $c | walk(if type=="string" and length>400 then .[0:400]+"…" else . end) | if ($p|type)=="string" then .prompt = $p[0:4000] else . end | if ($c|type)=="string" then .tool_input.command = $c[0:8000] else . end' 2>/dev/null)
   [ -n "$payload" ] || payload='{}'
 else
   payload=$(head -c 200000)

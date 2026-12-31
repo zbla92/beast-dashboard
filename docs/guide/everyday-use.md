@@ -40,9 +40,32 @@ From top to bottom:
   committed yet.
 - **Limits and spend.** How much of the 5-hour and weekly limits is used. The small mark on the bar is how much of the
   time has passed: if the bar is behind the mark, you are fine.
-- **Running.** Dev servers and containers with their ports. Click a port to open it, the square to stop it.
+- **Running.** Dev servers and containers with their ports. Click a port to open it, the square to stop it. With
+  [Stop idle services](#services-nobody-uses) on, the pin keeps one running.
 - **AI health.** Eight numbers that show whether the work with Claude goes better or worse than last week. Click one to
   see what is behind it.
+
+## Services nobody uses
+
+Set **Settings → Tools → Stop idle services** to a number of hours, and what no chat has used for that long is stopped:
+processes with a port outside tmux, containers and the Android emulator. You get a push that says what stopped.
+
+**What counts as use:**
+
+- A chat runs a command that names the service (its container, its port, `docker` with its compose project, or `adb`
+  and the like for the emulator) or works with files in its folder.
+- A chat works in that folder, or a chat that used the service is still busy, for example with a long test. A chat that
+  waits for you is not busy.
+- Something is connected to a published port, or traffic reaches its containers from outside their own network. The
+  dashboard's own health check does not count, and neither do containers talking to each other.
+- It works hard on the CPU.
+
+A compose project is one unit: all its containers stay up while one is used, and they stop together, the databases last.
+Stopping removes nothing, so data stays and starting it again brings everything back. A database container that would
+lose its data by stopping (started with `--rm`, or with its data in memory) is left running.
+
+To keep one running, press the pin on its row under **Running**. The row then says *kept running* until you press the
+pin again. Dev servers inside chats and processes without a port are never stopped. On macOS nothing is stopped.
 
 ## The session list
 
@@ -196,7 +219,7 @@ Everything has a default that works. These are the ones people change:
 | **How Claude works** | rules and preferences for all your chats; the scan suggests what to turn on |
 | **Sessions → Bring chats back after a reboot** | off by default; a banner offers it instead |
 | **Sessions → Continue after a usage limit** | the chat goes on by itself when the limit resets |
-| **Tools → Stop idle services** | stops dev servers nobody used for hours |
+| **Tools → Stop idle services** | stops [services no chat has used](#services-nobody-uses) for hours |
 | **Claude accounts** | a second login, for example one for work, and which folders use it |
 
 ## When something is wrong

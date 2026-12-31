@@ -83,7 +83,7 @@ const subagents = require('./lib/subagents');
 // BD_TEST=1: a test copy (own state/, own port) — loopback only, no Anthropic limits polling, no push, no scheduler, no auto-expose
 const TEST = process.env.BD_TEST === '1';
 if (TEST) push.notify = async () => ({ sent: 0, test: true });
-const idleStop = idlestop.createIdleStop({ hours: () => settings.get().idleStopHours, probed: health.probed, notify: m => push.notify({ title: '⏹ ' + m.title, body: oneLine(m.body, 120), url: '/?view=home', tag: 'idle-stop' }).catch(() => {}) });
+const idleStop = idlestop.createIdleStop({ hours: () => settings.get().idleStopHours, keep: () => settings.get().idleKeep, roots: () => projects.flatMap(p => [p.path, ...(p.worktreePaths || [])]), file: path.join(STATE, 'idle-stop.json'), probed: health.probed, notify: m => push.notify({ title: '⏹ ' + m.title, body: oneLine(m.body, 120), url: '/?view=home', tag: 'idle-stop' }).catch(() => {}) });
 const headless = require('./lib/headless');
 const { groupDeltas } = require('./lib/deltas');
 const PUSH_MS = 25;
@@ -1114,6 +1114,7 @@ else if (process.env.BD_FAKE_RELEASE) dashUpdate.check().catch(e => console.erro
 async function saveSettings(b) {
   if (b.mac !== undefined) return { error: 'mac: use Settings → Connection → Connect a Mac' };
   if (b.idleStopHours !== undefined && !idlestop.validHours(b.idleStopHours)) return { error: 'idleStopHours: 0 (off) or 1 to 72 hours' };
+  if (b.idleKeep !== undefined && !idlestop.validKeep(b.idleKeep)) return { error: 'idleKeep must be a list of up to 200 names' };
   const plansBefore = !!settings.get().plans;
   const checked = settings.checkLogins(b, b.accounts ? specialists.list().filter(x => x.name.includes('-')).map(x => x.name.split('-').pop()) : []); if (checked.error) return { error: checked.error };
   const navError = settings.checkNav(b) || settings.checkMemory(b); if (navError) return { error: navError };
@@ -1340,7 +1341,7 @@ async function api(req, res, url, device) {
   }
   if (parts[0] === 'hook') { // Claude Code hook events (bin/claude-hook.sh); payload may carry a big tool_input
     if (m !== 'POST') return json(res, 405, { error: 'POST only' });
-    const b = await body(req, 8e6); const r = claude.onHook(req.headers, b); try { wip.onHook(b); } catch {}
+    const b = await body(req, 8e6); const r = claude.onHook(req.headers, b); try { wip.onHook(b); } catch {} try { idleStop.onHook(req.headers, b); } catch (e) { console.error('idle-stop', e); }
     if (r.ok && !r.ignored) setTimeout(tick, 200);
     return json(res, r.ok ? 200 : 400, r);
   }
@@ -1840,7 +1841,7 @@ async function api(req, res, url, device) {
       return json(res, 200, r);
     }
     case 'kill': { if (!snapshot.external.some(x => String(x.pid) === String(b.pid))) return json(res, 403, { error: 'not a process the dashboard lists' }); const r = await actions.kill(+b.pid, !!b.force); setTimeout(tick, 300); return json(res, 200, r); }
-    case 'docker': { const r = await actions.docker(b.id, b.action); setTimeout(tick, 500); return json(res, r.ok ? 200 : 500, r); }
+    case 'docker': { const r = await actions.docker(b.id, b.action); rt.dockerChanged(); if (r.ok && ['start', 'restart', 'unpause'].includes(b.action)) idleStop.used(b.id); setTimeout(tick, 500); return json(res, r.ok ? 200 : 500, r); }
     case 'expose': { const r = await expose.expose(+b.port, b.addr || null, snapshot); if (r.ok) settings.update({ exposeDeny: (settings.get().exposeDeny || []).filter(x => x !== +b.port) }); setTimeout(tick, 400); setTimeout(tick, 1500); return json(res, r.ok ? 200 : 400, r); }
     case 'unexpose': { if (b.pid != null && !snapshot.exposures.some(e => e.pid === +b.pid)) return json(res, 403, { error: 'not a forward the dashboard lists' }); const r = await expose.unexpose(b.pid != null ? +b.pid : null, b.port ? +b.port : null); if (Number.isInteger(b.deny) && b.deny > 0 && b.deny < 65536) settings.update({ exposeDeny: [...new Set([...(settings.get().exposeDeny || []), b.deny])] }); setTimeout(tick, 400); return json(res, 200, r); }
     case 'expose-rebuild': {

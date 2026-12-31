@@ -112,6 +112,9 @@ Use a plan for work with more than about 3 tasks or with parallel agents. If the
 - Never ask for a key, token or password in the chat. `bd-secret <NAME> [--file <path>] [--note "<why>"]` asks the user on a card in the dashboard and writes `NAME=<value>` into the file (default `.env` here, inside the project); you only see where it was saved. The value is kept for the project: run the same command whenever you need it again and it is written without asking. Ask again only after a service refused it, with `--rejected "<what failed>"`. `bd-sudo [--note "<why>"] <command> [<arg>...]` asks for the sudo password the same way and runs the command with it.
 - Both wait up to 10 minutes for the answer: give the Bash call a timeout of 600000 ms. Exit code 5 means the user declined; don't ask again unless they tell you to.
 
+### Services
+- The dashboard can stop services no chat has used for the set number of hours: containers, whole compose stacks, servers, the emulator. One that is gone for this reason has not crashed. Start again only what the task needs.
+
 ### Stop and ask
 Anything touching production, any contract change, the same check failing twice on one task, anything touching `.env*` or secrets.
 <!-- /beast-dash agent rules -->
