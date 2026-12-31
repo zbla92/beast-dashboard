@@ -1,5 +1,11 @@
 # What's new
 
+## 4.33.6
+
+- **The card of a finished plan goes away after *Complete*.** It used to stay at the end of the chat with an *Undo* button.
+  *Undo* now shows for 8 seconds in a small message, or in the plan panel when that is open. *Archived* can restore the
+  plan any time.
+
 ## 4.33.5
 
 - **Killing the chat you are in takes you back.** You land on the page below it, usually Mission Control, and in a phone

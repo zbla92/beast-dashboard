@@ -554,8 +554,8 @@ unfolded answer field or the plan, then the list, then the closed dialog. The Ho
 `?plan=` link open the same dialog.
 
 **Complete** on a finished plan asks nothing. The panel then shows *Completed · archived* with **Undo** until it is
-closed or the chat gets another plan, the card in the chat turns into the same state, and from Plans the row leaves
-the list with an Undo toast. Undo restores the plan; archiving removed its claims, so no chat holds it until one picks it
+closed or the chat gets another plan, the card in the chat goes away, and from Plans the row leaves the list. With the
+panel closed, or from Plans, a toast offers **Undo** for 8 seconds. Undo restores the plan; archiving removed its claims, so no chat holds it until one picks it
 again. **Complete anyway**, with steps still open, asks first, and so does **Drop**.
 **Live updates**: the server watches the store (`fs.watch`, recursive) and broadcasts on the
 existing `/api/events` stream, debounced ~300 ms per plan:

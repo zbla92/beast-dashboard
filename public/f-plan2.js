@@ -26,7 +26,6 @@
   const ARCH = { list: null, err: '', seq: 0 };
   const AP = { box: null, body: null, onKey: null, tab: 'open', all: false, detail: null, ask: null, filter: '', focus: null, shown: '', scroll: {}, sig: '' };
   const DONE = new Map();
-  const CARDS = new Map();
   const GONE = new Map();
   const ANSWERED = new Map();
   const TEXT_MAX = 2000;
@@ -559,12 +558,10 @@
       paintAll(true);
       return;
     }
-    if (req) {
-      CARDS.set(p.id, { req, sessions: p.sessions, archived: r.id });
-      ST.requests = ST.requests.filter(x => x !== req);
-    }
+    if (req) ST.requests = ST.requests.filter(x => x !== req);
     if (inPanel) DONE.set(name, { p, d, archived: r.id, restored: false });
-    if (modalShown()) { undoToast(`${p.topic} completed`, p.id, r.id); loadArchived(); }
+    if (!inPanel || modalShown()) undoToast(`${p.topic} completed`, p.id, r.id);
+    if (modalShown()) loadArchived();
     paintRequests();
     sync(true);
     load();
@@ -573,7 +570,6 @@
   async function undoArchive(id, archived) {
     if (!await planOp('plan-restore', { id: archived })) return;
     GONE.delete(id);
-    CARDS.delete(id);
     for (const done of DONE.values()) if (done.p.id === id) done.restored = true;
     if (modalShown()) loadArchived();
     paintRequests();
@@ -642,11 +638,6 @@
         h('button', { class: 'btn', onclick: () => keepPlan(req) }, 'Keep open')));
   }
 
-  const completedCard = c => h('div', { class: 'fp2-fc', 'data-id': c.req.id },
-    fcHead('Completed · archived', c.req.since),
-    fcName(c.req),
-    h('div', { class: 'fp2-lr-b' }, h('button', { class: 'btn', onclick: () => undoArchive(c.req.id, c.archived) }, 'Undo')));
-
   function requests(name) {
     if (!enabled()) return [];
     const item = (r, sig, make) => ({
@@ -656,8 +647,7 @@
       card: () => { const el = make(); el.classList.add('rq', 'rq-ok'); return el; },
     });
     const asked = ST.requests.filter(r => ST.sums.some(p => p.id === r.id && p.sessions.includes(name)));
-    const done = [...CARDS.values()].filter(c => c.sessions.includes(name) && !ST.requests.some(r => r.id === c.req.id));
-    return [...asked.map(r => item(r, JSON.stringify(r), () => finishedCard(r))), ...done.map(c => item(c.req, c.archived, () => completedCard(c)))];
+    return asked.map(r => item(r, JSON.stringify(r), () => finishedCard(r)));
   }
 
   const keepButton = p => h('button', { class: 'btn sm ghost', title: 'Hide it for a week', onclick: () => keepPlan(p) }, 'Keep');

@@ -636,18 +636,17 @@ test('completing from the modal removes the row, keeps the modal open and offers
   assert.strictEqual(t.dom.text(t.calls.undo[0]), 'other completedUndo');
 });
 
-test('the finished card in the chat turns into a completed one and its Undo restores', async () => {
+test('Complete on the finished card in the chat removes the card, and the Undo toast restores the plan', async () => {
   const sums = [finishedPlan('web/one', 'web', { sessions: ['claude-a'] })];
   const t = await lifeBoot({ sums, requests: [request('web/one')], post: (store, path, body) => path === 'plan-restore' ? { ok: true, id: 'web/one' } : archivePost(store, path, body) });
+  await t.press(planBtn(t));
+  await new Promise(r => setTimeout(r, 300));
   const before = t.p.requests('claude-a')[0];
   await t.press(find(before.card(), n => n.tag === 'button' && t.dom.text(n) === 'Complete')[0]);
-  const after = t.p.requests('claude-a');
-  assert.deepStrictEqual([...after.map(r => [r.id, r.at])], [[before.id, before.at]].map(x => [...x]));
-  const done = after[0].card();
-  assert.strictEqual(t.dom.text(find(done, n => n.attrs.class === 'fp2-fc-h')[0]).startsWith('Completed · archived'), true);
-  await t.press(find(done, n => n.tag === 'button')[0]);
-  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-restore'), ['plan-restore', { id: 'web/_archive/2026-11-04-one' }]);
   assert.strictEqual(t.p.requests('claude-a').length, 0);
+  assert.strictEqual(t.dom.text(t.calls.undo[0]), 'one completedUndo');
+  await t.press(find(t.calls.undo[0], n => n.tag === 'button')[0]);
+  assert.deepStrictEqual(t.calls.api.find(c => c[0] === 'plan-restore'), ['plan-restore', { id: 'web/_archive/2026-11-04-one' }]);
 });
 
 test('a refused Complete brings the row back with the error', async () => {
