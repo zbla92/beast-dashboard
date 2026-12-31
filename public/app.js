@@ -2399,6 +2399,7 @@ function mdLite(t, live, shown = new Set()) {
         const abs = bang && chatFilePath(unesc(filePath)), picture = abs && isPicturePath(abs);
         if (picture && x.lastIndexOf('<table', at) <= x.lastIndexOf('</table>', at)) return tile(abs, unesc(fileTxt));
         const link = fileLink(unesc(filePath), unesc(fileTxt) || undefined, inlineLabel(fileTxt)) || (bang ? null : folderLink(unesc(filePath), unesc(fileTxt), inlineLabel(fileTxt)));
+        if (!link && !bang) return keep(`<span title="${esc(visibleText(unesc(filePath)))}">${inlineLabel(fileTxt) || esc(visibleText(fileOf(unesc(filePath)).label))}</span>`);
         return link ? (picture ? '' : bang) + link : m;
       }
       const u = trimLink(unesc(m));
