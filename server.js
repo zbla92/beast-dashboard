@@ -1840,7 +1840,7 @@ async function api(req, res, url, device) {
       return json(res, 200, r);
     }
     case 'kill': { if (!snapshot.external.some(x => String(x.pid) === String(b.pid))) return json(res, 403, { error: 'not a process the dashboard lists' }); const r = await actions.kill(+b.pid, !!b.force); setTimeout(tick, 300); return json(res, 200, r); }
-    case 'docker': { const r = await actions.docker(b.id, b.action); setTimeout(tick, 500); return json(res, r.ok ? 200 : 500, r); }
+    case 'docker': { const r = await actions.docker(b.id, b.action); rt.dockerChanged(); setTimeout(tick, 500); return json(res, r.ok ? 200 : 500, r); }
     case 'expose': { const r = await expose.expose(+b.port, b.addr || null, snapshot); if (r.ok) settings.update({ exposeDeny: (settings.get().exposeDeny || []).filter(x => x !== +b.port) }); setTimeout(tick, 400); setTimeout(tick, 1500); return json(res, r.ok ? 200 : 400, r); }
     case 'unexpose': { if (b.pid != null && !snapshot.exposures.some(e => e.pid === +b.pid)) return json(res, 403, { error: 'not a forward the dashboard lists' }); const r = await expose.unexpose(b.pid != null ? +b.pid : null, b.port ? +b.port : null); if (Number.isInteger(b.deny) && b.deny > 0 && b.deny < 65536) settings.update({ exposeDeny: [...new Set([...(settings.get().exposeDeny || []), b.deny])] }); setTimeout(tick, 400); return json(res, 200, r); }
     case 'expose-rebuild': {
