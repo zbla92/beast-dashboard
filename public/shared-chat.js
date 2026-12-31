@@ -196,6 +196,19 @@ const SHARED_CHAT = (() => {
     return waiting.includes(name) ? { kind: 'retry', account, waiting } : null;
   }
 
+  const REASKS = [{ id: 'shorter', label: 'Shorter' }, { id: 'simpler', label: 'Simpler' }];
+  const REASK_WAYS = { shorter: 'Write it again much shorter, only what I need to know or decide.', simpler: 'Explain it again in simple words, short sentences, no jargon, a small example where it helps.' };
+  const REASK_RULES = 'Use the same language as that reply and do no other work. If it is a draft or a message for somebody, the new version is that draft.';
+  const REASK_NAME_MAX = 80;
+  const plainLine = line => line.replace(/^\s*```.*$/, '').replace(/^(?:\s*(?:#{1,6}|>|[-*+]|\d+[.)]|\[[ xX]\])(?=\s))+/, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`~|]+|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, '').replace(/\s+/g, ' ').trim();
+  function reask(id, reply, last) {
+    const chars = [...(String(reply || '').split('\n').map(plainLine).find(line => /[\p{L}\p{N}]/u.test(line)) || '')];
+    const start = chars.length > REASK_NAME_MAX ? chars.slice(0, REASK_NAME_MAX).join('').trimEnd() + '…' : chars.join('');
+    const which = last ? 'About your last reply.' : start ? `About your earlier reply that begins "${start}".` : 'About an earlier reply of yours.';
+    return `${which} ${REASK_WAYS[id]} ${REASK_RULES}`;
+  }
+
+
   const LABEL_MAX = 60;
   function middle(text, max) {
     const chars = [...text];
@@ -410,6 +423,6 @@ const SHARED_CHAT = (() => {
     return { columns, gap: PICTURE_GAP, width, height: Math.round(width * 3 / 4), wideFirst: columns === 2 && shown % 2 === 1, shown, more: count - shown };
   }
 
-  return { MAKE_PLAN, planContinue, planUpdate, planClearing, planRunsIn, planRun, PACE_LEN, pace, toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard };
+  return { MAKE_PLAN, planContinue, planUpdate, planClearing, planRunsIn, planRun, PACE_LEN, pace, toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard, REASKS, reask };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;

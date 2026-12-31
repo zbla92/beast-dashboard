@@ -1,0 +1,6 @@
+.ra-acts { display: inline-flex; gap: 2px; margin: -2px 0; }
+.sax-msg { order: 1; }
+.ra-btn { height: 20px; padding: 0 6px; border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; font-size: var(--fs-xs); cursor: pointer; opacity: 0; transition: opacity .12s; }
+.turn:hover .ra-btn, .ra-btn:focus-visible { opacity: .85; }
+.ra-btn:hover { background: var(--fill); opacity: 1; }
+@media (max-width: 900px) { .ra-acts { display: none; } }

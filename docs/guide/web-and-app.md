@@ -34,6 +34,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Run a shell command with `!` | yes | partly: shows the runs, has no shell mode | not built yet |
 | Warning before a key or password is sent | yes | no | not built yet |
 | Suggested reply | yes | no | not built yet |
+| Ask for a reply again, shorter or simpler | yes, any finished reply | partly: the last answer only, from the chat menu | holding a message in the app copies it |
 
 ## Reading
 
