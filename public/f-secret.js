@@ -29,11 +29,13 @@ FEAT.secret = (() => {
     const { input, toggle, clear, el } = field(sudo ? 'sudo password' : c.name, sudo ? 'sudo password' : 'Value');
     const saveBtn = h('button', { class: 'btn sm primary scbtn', type: 'button', onclick: () => send() }, sudo ? 'Send' : 'Save');
     const declineBtn = h('button', { class: 'btn sm scbtn', type: 'button', onclick: () => decline() }, 'Decline');
-    const lock = on => { busy = on; for (const b of [input, toggle, saveBtn, declineBtn]) b.disabled = on; };
-    const send = async () => {
-      if (busy || !input.value) return;
+    const everywhere = c.keep ? h('input', { type: 'checkbox', checked: !!c.all }) : null;
+    const useBtns = (c.others || []).map(x => h('button', { class: 'btn sm scbtn', type: 'button', onclick: () => send(x.project) }, 'Use the one from ' + x.name));
+    const lock = on => { busy = on; for (const b of [input, toggle, saveBtn, declineBtn, ...useBtns, ...(everywhere ? [everywhere] : [])]) b.disabled = on; };
+    const send = async use => {
+      if (busy || !(use || input.value)) return;
       lock(true);
-      const sending = api(`secret/${c.id}/answer`, { value: input.value });
+      const sending = api(`secret/${c.id}/answer`, { ...(use ? { use } : { value: input.value }), ...(everywhere?.checked ? { all: true } : {}) });
       clear();
       try { await sending; settle(c, sudo ? 'sent' : 'saved', KEEP_MS); } catch (e) {
         if (answeredElsewhere(e)) return settle(c, ELSEWHERE, ELSEWHERE_MS);
@@ -53,7 +55,8 @@ FEAT.secret = (() => {
       sudo ? h('div', { class: 'cmenu-q mono sccmd' }, c.command) : null,
       c.note ? h('div', { class: 'scnote' }, c.note) : null,
       h('div', { class: 'scwhere dim' }, sudo ? 'Runs in ' + c.cwd : 'Saved to ' + c.file + (c.keep ? ', and kept so you are not asked again' : '')),
-      h('div', { class: 'scform' }, el, h('div', { class: 'scacts' }, saveBtn, declineBtn)));
+      useBtns.length ? h('div', { class: 'scuse' }, useBtns) : null,
+      h('div', { class: 'scform' }, el, everywhere ? h('label', { class: 'scall' }, everywhere, 'Use in all my projects') : null, h('div', { class: 'scacts' }, saveBtn, declineBtn)));
   }
 
   function buildMac(c) {
@@ -85,7 +88,7 @@ FEAT.secret = (() => {
     const open = pending();
     for (const [id, d] of done) if (d.left && !open.some(c => c.id === id)) done.delete(id);
     const shown = [...open.filter(c => !done.has(c.id)), ...[...done.values()].filter(d => !d.left).map(d => d.card)];
-    return shown.filter(c => c.session === name).map(c => ({ id: 's:' + c.id, at: c.at, sig: done.get(c.id)?.text || '', settled: done.has(c.id), card: () => cardFor(c) }));
+    return shown.filter(c => c.session === name).map(c => ({ id: 's:' + c.id, at: c.at, sig: done.get(c.id)?.text || [c.keep && 'keep', c.all && 'all', ...(c.others || []).map(x => x.project)].filter(Boolean).join(), settled: done.has(c.id), card: () => cardFor(c) }));
   }
 
   return { requests, field };

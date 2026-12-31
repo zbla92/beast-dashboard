@@ -71,7 +71,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Permission cards: allow, allow for this chat, deny with an optional note | yes | yes | |
 | Approve a plan, or keep planning with a note on what to change | yes | yes | |
 | The note of a refusal in a Codex chat: Codex gets it as a message right after the refusal | yes | yes | |
-| Secret cards | yes | yes | |
+| Secret cards, also with the value of another project or for all projects | yes | yes | |
 | Problem and access cards | yes | partly: shows the text, opens the browser to answer | not built yet |
 | Plans: see progress, answer open questions | yes | yes | |
 | Plans: make a new one from a chat | yes | yes | |

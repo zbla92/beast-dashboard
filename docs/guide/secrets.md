@@ -30,7 +30,8 @@ the card in the UI. Change it only on purpose, and all of them together.
 A value saved on a card, or from the message box, is also kept in `~/.beast/secrets.json` (mode 0600, plain text, in no
 repo; `BD_SECRETS_FILE` overrides the path). It is kept per project: the main checkout of the chat's repo, so all its
 worktrees and folders share it; without a repo, or with worktrees of a bare repo, the chat's folder. The next `bd-secret NAME` in that project writes it
-into the asked file at once, without a card. A sudo password and a bot's credentials are not kept there.
+into the asked file at once, without a card. With **Use in all my projects** ticked on the card it is kept under `*` instead
+and every project gets it that way. A value of the project itself goes first. A sudo password and a bot's credentials are not kept there.
 
 | the agent runs | what happens |
 |---|---|
@@ -40,9 +41,17 @@ into the asked file at once, without a card. A sudo password and a bot's credent
 | `--once` | a card always, and nothing is kept: a one-time code, or a value you do not want kept |
 | `--from <project>` | the value kept for another project (folder name or full path) is written, and kept for this one too |
 | `--list` | the kept names, notes and projects, never values |
-| `--forget NAME` | drops the kept value of this project; files that hold it stay |
+| `--forget NAME` | drops the kept value of this project, with `--all` the one kept for all projects; files that hold it stay |
 
 Only one of these flags fits in a call. `--once` that joins an open card turns keeping off for that card.
+
+When a card is shown and another project keeps a value under the same name, the card offers it: **Use the one from
+shop**. At most three, the newest first, the same value once; never with `--new` or `--once`, and with `--rejected` not
+the value that was refused. The value is then kept for this project too. It is never taken without your tap, because the same name
+often means another key in another project.
+
+The tick is on from the start when the value that was refused or is being replaced is the one kept for all projects, so the new
+one replaces it everywhere. Ticking it drops the project's own value of that name; those of other projects stay.
 
 Every chat in a project can read what is kept for it, and `--from` reaches the other projects: like any `.env`, the
 file is open to every process of your user. When the file is not valid JSON it is left alone, cards work as before and
@@ -113,14 +122,16 @@ The error then tells the bot to finish and name the key in its answer.
 One ask, one card: an ask from the same chat with the same kind, name and file (for sudo: the same command and
 folder) while a card for it is open joins that card instead of adding one. It gets the same `pending` line with the
 same id and every line after it, the card's `expiresAt` moves to 10 minutes after the newest ask, and the note stays
-the first one. A retried or backgrounded `bd-secret` therefore never leaves a second card.
+the first one. What the card offers follows the newest ask. A retried or backgrounded `bd-secret` therefore never leaves a second card.
 
 If a command goes away (Ctrl-C, Bash timeout) while the card waits, the card stays for the others that wait on it
 and is removed when the last one is gone. If they all go away while sudo runs, the server sends `SIGTERM` to `sudo`,
 which passes it on to the command (the server cannot signal a root process itself).
 
-`POST /api/secret/list` with `{}` answers `{"ok":true,"projects":[{"project","here","names":[{"name","note","at"}]}]}`,
-`POST /api/secret/forget` with `{ "name": "NAME" }` answers `{"ok":true,"forgot":true}`. Both only from a chat, checked as
+`POST /api/secret/list` with `{}` answers `{"ok":true,"projects":[{"project","here","all","names":[{"name","note","at"}]}]}`
+(`project` is `*` and `all` is true for what is kept for all projects), `POST /api/secret/forget` with
+`{ "name": "NAME", "all": false }` answers `{"ok":true,"forgot":true,"all":false}`; `all` in the answer says that nothing was
+dropped and the name is kept for all projects. Both only from a chat, checked as
 an ask, and not from a bot (409).
 
 ### Exit codes
@@ -154,6 +165,8 @@ an ask, and not from a bot (409).
   "command": null,
   "cwd": null,
   "keep": true,
+  "all": false,
+  "others": [{ "project": "/home/me/dev/blog", "name": "blog" }],
   "at": 1765207800000,
   "expiresAt": 1765208400000
 }
@@ -170,6 +183,8 @@ an ask, and not from a bot (409).
 | `command` | `null` | the command, shell-quoted for display; an argument with a line break, another control character or a bidi mark is shown as bash `$'…'` with escapes (`\n`, `\t`, `\x1b`, `\u202e`), so the text is one line and reads as what runs |
 | `cwd` | `null` | where it runs |
 | `keep` | the value will be kept for the project | `false` |
+| `all` | the tick for all projects is on from the start | `false` |
+| `others` | where else a value under this name is kept (`*` for all projects), never the value | `[]` |
 | `at`, `expiresAt` | ms since epoch; `expiresAt` = `at` + 10 minutes | same |
 
 A card leaves the list the moment it is answered, declined, timed out or every command waiting on it went away. A
@@ -190,13 +205,14 @@ muted chats, quiet hours).
 Both are same-origin `POST`s with a JSON body; the guards in `server.js` (Host allow-list, Origin check,
 `Sec-Fetch-Site`) apply as to every `/api` route.
 
-`POST /api/secret/<id>/answer` with `{ "value": "<text>" }`
+`POST /api/secret/<id>/answer` with `{ "value": "<text>" }`, or `{ "use": "<project>" }` with a `project` from `others`; optional
+`"all": true` keeps it for all projects
 
 | status | body | |
 |---|---|---|
 | 200 | `{"ok":true,"state":"saved","file":"<abs path>","kept":true}` | secret written |
 | 200 | `{"ok":true,"state":"running"}` | sudo started |
-| 400 | `{"ok":false,"error":"..."}` | bad body, empty value, a newline or NUL in it, too long (secret 64 KiB, password 1 KiB) |
+| 400 | `{"ok":false,"error":"..."}` | bad body, a `use` the card does not offer or that is no longer kept, empty value, a newline or NUL in it, too long (secret 64 KiB, password 1 KiB) |
 | 403 | `{"ok":false,"error":"..."}` | the request comes from a process inside a dashboard session: agents can't answer cards. The check (the same `ss` and parent walk as for an ask) runs for every connection from one of the host's own addresses: loopback, and every address of its network interfaces, so going through the LAN or tailnet address doesn't skip it. When `ss` fails for such a connection the answer is refused too |
 | 404 | `{"ok":false,"error":"..."}` | no such card (answered, declined, timed out, gone) |
 | 500 | `{"ok":false,"error":"..."}` | the file could not be written; the card is gone and the command gets `error` |

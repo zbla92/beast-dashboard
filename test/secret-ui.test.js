@@ -18,7 +18,7 @@ const boot = (secrets, answer = async () => ({ ok: true })) => {
     FEAT: {}, S: { secrets }, h: el, ico: () => null,
     requestHead: (icon, text) => el('div', { class: 'who rq-h' }, text),
     toast: (m, kind) => toasts.push({ m, kind }),
-    api: async (ep, body) => { calls.push({ ep, value: body?.value }); return answer(ep); },
+    api: async (ep, body) => { calls.push({ ep, body }); return answer(ep); },
     paintRequests: name => painted.push(name),
     setTimeout: (f, ms) => timers.push({ f, ms }),
   };
@@ -77,7 +77,7 @@ test('Save posts the value once, clears the input and repaints the chat with sav
   assert.strictEqual(input.value, '');
   await sending;
   await button(el0, 'Save').attrs.onclick();
-  assert.deepStrictEqual(calls, [{ ep: 'secret/abc/answer', value: 'sk-123' }]);
+  assert.deepStrictEqual(plain(calls), [{ ep: 'secret/abc/answer', body: { value: 'sk-123' } }]);
   assert.deepStrictEqual(painted, ['claude-a']);
   const [req] = secret.requests('claude-a');
   assert.strictEqual(req.sig, 'saved');
@@ -148,4 +148,23 @@ test('any other failure keeps the card open with a toast that holds no value', a
   assert.deepStrictEqual(toasts, [{ m: 'could not write /p/.env (EACCES)', kind: 'err' }]);
   assert.strictEqual(secret.requests('claude-a')[0].sig, '');
   assert.strictEqual(button(el0, 'Save').disabled, false);
+});
+
+test('a card offers the value of another project and sends only where it is', async () => {
+  const { secret, calls } = boot([{ ...card, keep: true, all: false, others: [{ project: '/p/shop', name: 'shop' }] }]);
+  const el0 = shown(secret, 'claude-a')[0];
+  await button(el0, 'Use the one from shop').attrs.onclick();
+  assert.deepStrictEqual(plain(calls), [{ ep: 'secret/abc/answer', body: { use: '/p/shop' } }]);
+});
+
+test('the tick for all projects goes with the value, and is there only for a value that is kept', async () => {
+  const tick = node => findAll(node, n => n.tag === 'input' && n.attrs.type === 'checkbox')[0];
+  const { secret, calls } = boot([{ ...card, keep: true, all: false, others: [] }, { ...card, id: 'one', keep: false }, { ...sudo, keep: false }]);
+  const [kept, once] = shown(secret, 'claude-a');
+  assert.deepStrictEqual([tick(once), tick(shown(secret, 'claude-b')[0])], [undefined, undefined]);
+  assert.ok(textOf(kept).includes('Use in all my projects'));
+  findAll(kept, n => n.tag === 'input')[0].value = 'sk-123';
+  tick(kept).checked = true;
+  await button(kept, 'Save').attrs.onclick();
+  assert.deepStrictEqual(plain(calls[0].body), { value: 'sk-123', all: true });
 });

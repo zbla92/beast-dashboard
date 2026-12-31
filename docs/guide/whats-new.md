@@ -1,5 +1,12 @@
 # What's new
 
+## 4.34.0
+
+- **A key you gave in another project is one tap away.** The card for a key did not say that another project already has
+  one with that name. Now it offers it: *Use the one from shop*. Nothing is taken from another project without your tap.
+- **Keep a key for all projects.** Tick *Use in all my projects* on the card and no project asks for it again. A project
+  with its own key of that name keeps using that one. `bd-secret --forget NAME --all` drops it.
+
 ## 4.33.10
 
 - **Those pictures also show when your dev folder is a link**, or was saved in *Settings* with a slash at the end.

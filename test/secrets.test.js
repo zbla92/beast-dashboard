@@ -14,7 +14,7 @@ const { main, parse } = require('../bin/bd-secret');
 const PASSWORD = 'pw-example-91c2';
 const VALUE = 'value-example-5d7e';
 const OWN = Object.values(os.networkInterfaces()).flat().find(i => i.family === 'IPv4' && !i.internal);
-const CARD = ['id', 'kind', 'session', 'name', 'file', 'note', 'command', 'cwd', 'paths', 'keep', 'at', 'expiresAt'];
+const CARD = ['id', 'kind', 'session', 'name', 'file', 'note', 'command', 'cwd', 'paths', 'keep', 'all', 'others', 'at', 'expiresAt'];
 
 function tmpDir(t) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-secrets-')));
@@ -246,7 +246,7 @@ test('a secret ask shows a card, the answer writes the file and the value is nev
   assert.match(id, /^[A-Za-z0-9_-]{16}$/);
   const [card] = d.s.pending();
   assert.deepEqual(Object.keys(card), CARD);
-  assert.deepEqual({ ...card, at: 0, expiresAt: 0 }, { id, kind: 'secret', session: 'chat-a', name: 'API_KEY', file: path.join(dir, '.env'), note: 'for the deploy', command: null, cwd: null, paths: null, keep: true, at: 0, expiresAt: 0 });
+  assert.deepEqual({ ...card, at: 0, expiresAt: 0 }, { id, kind: 'secret', session: 'chat-a', name: 'API_KEY', file: path.join(dir, '.env'), note: 'for the deploy', command: null, cwd: null, paths: null, keep: true, all: false, others: [], at: 0, expiresAt: 0 });
   assert.equal(card.expiresAt - card.at, 10 * 60e3);
   assert.deepEqual(d.asked, [card]);
 
@@ -761,14 +761,14 @@ test('a save with a bad name, value, chat or target is refused without the value
 });
 
 const inChat = d => { d.peer.pids = [4242]; };
-async function give(d, body, value) {
+async function give(d, body, value, answer = { value }) {
   inChat(d);
   const a = ask(d.port, { kind: 'secret', ...body });
   await until(() => a.events.length);
   const card = d.s.pending()[0];
   assert.ok(card, a.text);
   d.peer.pids = [];
-  const r = await post(d.port, `/api/secret/${card.id}/answer`, { value });
+  const r = await post(d.port, `/api/secret/${card.id}/answer`, answer);
   await until(() => a.ended);
   inChat(d);
   return { card, reply: r.body };
@@ -901,6 +901,113 @@ test('worktrees share the values of their repo, another project gets them only b
   assert.equal(d.kept.get(other, 'KEY'), VALUE);
 });
 
+const threeProjects = async t => {
+  const top = tmpDir(t), [blog, shop, desk] = ['blog', 'shop', 'desk'].map(n => path.join(top, n));
+  for (const p of [blog, shop, desk]) fs.mkdirSync(p);
+  const at = { cwd: blog };
+  const d = await dash(t, blog, { sessionOf: () => ({ cwd: at.cwd }) });
+  return { d, at, blog, shop, desk, env: p => path.join(p, '.env') };
+};
+
+test('a card offers the value of another project without showing it, and the tap writes it and keeps it here', async t => {
+  const { d, blog, shop, env } = await threeProjects(t);
+  d.kept.keep(shop, [{ name: 'KEY', value: VALUE }]);
+  const { card, reply } = await give(d, { name: 'KEY', file: env(blog) }, null, { use: shop });
+  assert.deepEqual([card.all, card.others], [false, [{ project: shop, name: 'shop' }]]);
+  assert.ok(!JSON.stringify([card, reply]).includes(VALUE));
+  assert.equal(fs.readFileSync(env(blog), 'utf8'), `KEY=${VALUE}\n`);
+  assert.deepEqual([d.kept.get(blog, 'KEY'), d.kept.forAll(blog, 'KEY')], [VALUE, false]);
+});
+
+test('a value is taken only from a project the card offers, and the card stays when it is gone from there', async t => {
+  const { d, blog, shop, desk, env } = await threeProjects(t);
+  d.kept.keep(shop, [{ name: 'KEY', value: VALUE }]);
+  const a = await again(d, { name: 'KEY', file: env(blog) });
+  d.kept.keep(desk, [{ name: 'KEY', value: 'later' }]);
+  d.kept.forget(shop, 'KEY');
+  d.peer.pids = [];
+  for (const use of [desk, shop, '*', null, {}]) assert.equal((await post(d.port, `/api/secret/${a.events[0].id}/answer`, { use })).status, 400);
+  assert.deepEqual([d.s.pending().length, fs.existsSync(env(blog))], [1, false]);
+  a.req.destroy();
+});
+
+test('one offer per value, the newest first, none with --new or --once, and not the refused one', async t => {
+  const { d, blog, shop, desk, env } = await threeProjects(t);
+  const offers = async more => {
+    const a = await again(d, { name: 'KEY', file: env(blog), ...more });
+    const { others } = d.s.pending()[0];
+    a.req.destroy();
+    await until(() => !d.s.pending().length);
+    return others.map(x => x.name);
+  };
+  d.kept.keep(shop, [{ name: 'KEY', value: 'bad' }]);
+  await new Promise(r => setTimeout(r, 5));
+  d.kept.keep(desk, [{ name: 'KEY', value: 'good' }]);
+  assert.deepEqual([await offers(), await offers({ new: true }), await offers({ once: true })], [['desk', 'shop'], [], []]);
+  d.kept.keep(blog, [{ name: 'KEY', value: 'bad' }]);
+  assert.deepEqual(await offers({ rejected: '401' }), ['desk']);
+  d.kept.keep(shop, [{ name: 'KEY', value: 'good' }]);
+  assert.equal((await offers({ rejected: '401' })).length, 1);
+  fs.writeFileSync(env(blog), 'KEY="good"\n');
+  d.kept.forget(blog, 'KEY');
+  assert.deepEqual(await offers({ rejected: '401' }), []);
+});
+
+test('an ask that joins a card with --once takes the offers and the tick off it', async t => {
+  const { d, blog, shop, env } = await threeProjects(t);
+  d.kept.keep(shop, [{ name: 'KEY', value: VALUE }]);
+  const first = await again(d, { name: 'KEY', file: env(blog) });
+  assert.equal(d.s.pending()[0].others.length, 1);
+  const second = await again(d, { name: 'KEY', file: env(blog), once: true });
+  assert.deepEqual(d.s.pending().map(c => [c.id, c.keep, c.all, c.others]), [[first.events[0].id, false, false, []]]);
+  d.peer.pids = [];
+  assert.equal((await post(d.port, `/api/secret/${first.events[0].id}/answer`, { use: shop })).status, 400);
+  for (const a of [first, second]) a.req.destroy();
+});
+
+test('the value for all projects can be offered after a refused one, and then the project has no own one', async t => {
+  const { d, blog, env } = await threeProjects(t);
+  d.kept.keep(blog, [{ name: 'KEY', value: VALUE }], null, true);
+  d.kept.keep(blog, [{ name: 'KEY', value: 'bad' }]);
+  const { card } = await give(d, { name: 'KEY', file: env(blog), rejected: '401' }, null, { use: '*' });
+  assert.deepEqual(card.others, [{ project: '*', name: 'all projects' }]);
+  assert.deepEqual([d.kept.get(blog, 'KEY'), d.kept.forAll(blog, 'KEY')], [VALUE, true]);
+});
+
+test('a value kept for all projects is written in every project, and a project with its own keeps that', async t => {
+  const { d, at, blog, shop, desk, env } = await threeProjects(t);
+  d.kept.keep(shop, [{ name: 'KEY', value: 'of the shop' }]);
+  await give(d, { name: 'KEY', file: env(blog) }, null, { value: VALUE, all: true });
+  for (const [p, value] of [[blog, VALUE], [desk, VALUE], [shop, 'of the shop']]) {
+    at.cwd = p;
+    fs.rmSync(env(p), { force: true });
+    assert.equal((await again(d, { name: 'KEY', file: env(p) })).events[0].held, 'kept');
+    assert.equal(fs.readFileSync(env(p), 'utf8'), `KEY=${value}\n`);
+  }
+  assert.deepEqual(d.kept.list(desk).map(p => [p.project, p.all]), [['*', true], [shop, false]]);
+});
+
+test('a new value for a refused one that all projects use starts with the tick, and replaces it everywhere', async t => {
+  const { d, at, blog, desk, env } = await threeProjects(t);
+  d.kept.keep(blog, [{ name: 'KEY', value: 'old' }], null, true);
+  await again(d, { name: 'KEY', file: env(blog) });
+  const { card } = await give(d, { name: 'KEY', file: env(blog), rejected: '401' }, null, { value: VALUE, all: true });
+  assert.deepEqual([card.all, card.others, d.kept.get(desk, 'KEY')], [true, [], VALUE]);
+  at.cwd = desk;
+  fs.writeFileSync(env(desk), 'KEY=old\n');
+  assert.equal((await again(d, { name: 'KEY', file: env(desk), rejected: '401' })).events[0].held, 'kept');
+  assert.equal(fs.readFileSync(env(desk), 'utf8'), `KEY=${VALUE}\n`);
+});
+
+test('forget leaves a value for all projects alone until it is told so', async t => {
+  const { d, blog, desk } = await threeProjects(t);
+  d.kept.keep(blog, [{ name: 'KEY', value: VALUE }], null, true);
+  assert.deepEqual((await post(d.port, '/api/secret/forget', { name: 'KEY' })).body, { ok: true, forgot: false, all: true });
+  assert.equal(d.kept.get(desk, 'KEY'), VALUE);
+  assert.deepEqual((await post(d.port, '/api/secret/forget', { name: 'KEY', all: true })).body, { ok: true, forgot: true, all: false });
+  assert.equal(d.kept.get(desk, 'KEY'), null);
+});
+
 test('the list holds names only, forget drops one, and both need a chat', async t => {
   const dir = tmpDir(t);
   const d = await dash(t, dir);
@@ -911,8 +1018,8 @@ test('the list holds names only, forget drops one, and both need a chat', async 
   d.peer.pids = [];
   for (const op of ['list', 'forget']) assert.equal((await post(d.port, `/api/secret/${op}`, { name: 'KEY' })).status, 403);
   inChat(d);
-  assert.deepEqual((await post(d.port, '/api/secret/forget', { name: 'KEY' })).body, { ok: true, forgot: true });
-  assert.deepEqual((await post(d.port, '/api/secret/forget', { name: 'KEY' })).body, { ok: true, forgot: false });
+  assert.deepEqual((await post(d.port, '/api/secret/forget', { name: 'KEY' })).body, { ok: true, forgot: true, all: false });
+  assert.deepEqual((await post(d.port, '/api/secret/forget', { name: 'KEY' })).body, { ok: true, forgot: false, all: false });
   assert.equal(d.kept.get(dir, 'KEY'), null);
 });
 
@@ -940,6 +1047,10 @@ test('bd-secret says where the value came from, lists and forgets', async t => {
   const fo = io();
   assert.equal(await main(['--forget', 'K'], envOf(f), fo, 'bd-secret'), 0);
   assert.deepEqual([f.seen[0].body, fo.outs], [{ name: 'K' }, ['forgot K']]);
-  for (const args of [['--list', 'K'], ['--forget', 'K', 'L'], ['K', '--new', '--from', 'shop']]) assert.equal(await main(args, envOf(f), io(), 'bd-secret'), 2);
+  const every = await fakeStream(t, 201, { ok: true, projects: [{ project: '*', all: true, names: [{ name: 'K', note: null }] }], forgot: false, all: true });
+  const eo = io();
+  for (const args of [['--list'], ['--forget', 'K']]) assert.equal(await main(args, envOf(every), eo, 'bd-secret'), 0);
+  assert.deepEqual(eo.outs, ['all projects\n  K', 'K is kept for all projects, --forget K --all drops it there']);
+  for (const args of [['K', '--all'], ['--list', 'K'], ['--forget', 'K', 'L'], ['K', '--new', '--from', 'shop']]) assert.equal(await main(args, envOf(f), io(), 'bd-secret'), 2);
   assert.equal(await main(['--list'], envOf(await fakeStream(t, 403, { ok: false, error: 'no' })), io(), 'bd-secret'), 1);
 });

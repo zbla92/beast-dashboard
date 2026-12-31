@@ -56,7 +56,7 @@
     "POST claude-model": { "body": ["session", "model", "effort"], "reply": "Done" },
     "POST hl-answer": { "body": ["session", "since", "rid", "decision", "answers", "message", "scope"], "reply": "Done" },
     "POST answer": { "body": ["session", "since", "choice"], "reply": "Done" },
-    "POST secret/:id/answer": { "body": ["value"], "reply": "Done" },
+    "POST secret/:id/answer": { "body": ["value", "use", "all"], "reply": "Done" },
     "POST secret/:id/decline": { "body": [], "reply": "Done" },
     "POST chat-new": { "body": ["target", "cwd", "account", "text", "empty", "model", "effort"], "reply": "NewChat" },
     "POST side-open": { "body": ["session"], "reply": "SideChat" },
@@ -216,8 +216,11 @@
       "command": "string|null",
       "cwd": "string|null",
       "keep": "boolean",
+      "all?": "boolean",
+      "others?": "SecretSource[]",
       "at": "number"
     },
+    "SecretSource": { "project": "string", "name": "string" },
     "ProblemCard": { "id": "string", "session": "string", "text": "string", "at": "number", "seen": "boolean" },
 
     "Stats": {

@@ -287,6 +287,7 @@ async function boot() {
   const now = Date.now(), window = (pct, resetsAt, extra) => ({ pct, resetsAt, severity: 'normal', active: true, ...extra });
   const record = (tmuxName, n, extra) => ({ tmux: tmuxName, account: 'personal', sessionId: uuid(n), cwd: shop, transcriptPath: null, state: 'idle', since: now, firstSeen: now, mode: 'chat', specialist: null, ...extra });
   write('settings.json', { port, autoExpose: false, devRoot: path.join(home, 'dev'), serverName: 'Demo', accounts: [{ id: 'work', dir: path.join(home, '.claude-work') }, { id: 'codex', dir: path.join(home, '.codex'), provider: 'codex' }], accountLabels: { work: 'Work' }, folderAccounts: [{ path: path.join(home, 'dev', 'demo'), account: 'personal', accounts: ['personal', 'work', 'codex'] }] });
+  write('secrets.json', { '/demo/blog': { DEMO_KEY: { value: 'demo', note: null, at: now } } });
   write('pairing.json', { require: true, devices: [] });
   fs.mkdirSync(path.join(app, 'state', 'site-icons'));
   fs.writeFileSync(path.join(app, 'state', 'site-icons', crypto.createHash('sha256').update('npmjs.com').digest('hex')), PNG);
@@ -359,7 +360,7 @@ async function walkThrough() {
   await until('the cards', () => state.secrets.length === 2 && state.problems.length === 1);
   await call('GET state');
   const card = kind => state.secrets.find(c => c.kind === kind).id;
-  await call('POST secret/:id/answer', { params: { id: card('secret') }, body: { value: 'demo' } });
+  await call('POST secret/:id/answer', { params: { id: card('secret') }, body: { use: '/demo/blog', all: true } });
   await call('POST secret/:id/decline', { params: { id: card('sudo') } });
 
   const slow = call('POST send', { body: { session: quietChat, text: 'say nothing' }, status: 400 });
