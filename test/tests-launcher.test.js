@@ -180,3 +180,29 @@ test('the flaky line says how often the file was flaky in the last 14 days', () 
     assert.match(flaky(), /: fails the first time only$/);
   } finally { fs.rmSync(log, { recursive: true, force: true }); }
 });
+
+test('check.sh stops at a broken changed or new file and at a git that fails, and leaves out deleted ones', () => {
+  const repo = path.join(DIR, 'repo'), at = name => path.join(repo, name);
+  const git = (...args) => assert.strictEqual(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo }).status, 0);
+  const check = () => { const r = spawnSync('/bin/bash', ['bin/check.sh', 'HEAD'], { cwd: repo, encoding: 'utf8' }); return [r.status, r.stdout.trim()]; };
+  const PASS = [0, 'unit tests'], FAIL = [1, 'tests: FAIL node --check'];
+  fs.mkdirSync(at('bin'), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'bin/check.sh'), at('bin/check.sh'));
+  fs.writeFileSync(at('bin/tests.js'), `console.log('unit tests');`);
+  fs.writeFileSync(at('old.js'), '');
+  fs.writeFileSync(at('gone.js'), '');
+  git('init', '-q');
+  git('add', '.');
+  git('commit', '-qm', 'x');
+  assert.deepStrictEqual(check(), PASS);
+  fs.rmSync(at('gone.js'));
+  fs.writeFileSync(at('with space é.js'), '');
+  assert.deepStrictEqual(check(), PASS);
+  for (const name of ['with space é.js', 'old.js']) {
+    fs.writeFileSync(at(name), '{');
+    assert.deepStrictEqual(check(), FAIL, name);
+    fs.writeFileSync(at(name), '');
+  }
+  fs.writeFileSync(at('.git/index'), 'broken');
+  assert.deepStrictEqual(check(), FAIL);
+});
