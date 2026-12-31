@@ -350,6 +350,7 @@ async function walkThrough() {
   await until('the end of a turn', () => chat(old)?.lastMessage === 'All done');
   await call('GET state');
   await call('POST claude-seen', { body: { session: old } });
+  await call('POST clientlog', { body: { ua: 'Beast Dash app', msg: 'Error: a', where: 'Chats' } });
   await hook('StopFailure', { error: 'rate_limit', last_assistant_message: "You've hit your limit" });
   await until('a limit', () => chat(old)?.state === 'limit');
 
