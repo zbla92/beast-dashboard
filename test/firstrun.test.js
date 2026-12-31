@@ -13,7 +13,7 @@ function setup(t, initial = {}) {
   const store = { settings: { devRoot: path.join(home, 'dev'), firstRun: begin(), seenVersion: '', ...initial } };
   const saved = [];
   const save = async patch => { saved.push(patch); store.settings = { ...store.settings, ...patch }; return { settings: store.settings }; };
-  return { home, store, saved, f: createFirstRun({ home, version: '9.9.9', settings: () => store.settings, save }) };
+  return { home, store, saved, f: createFirstRun({ home, version: () => '9.9.9', settings: () => store.settings, save }) };
 }
 
 function json(res, code, obj) { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)); }

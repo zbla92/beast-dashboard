@@ -6,7 +6,7 @@ const { create, repoOf, notesOf } = require('../lib/dashupdate');
 function rig(over = {}) {
   const box = { settings: { dashUpdate: true, dashUpdateLater: '', ...over.settings }, release: over.release === undefined ? { tag_name: 'v4.5.0', body: 'Big one.' } : over.release, repos: [], chats: [], alive: new Set(), changes: 0 };
   const u = create({
-    version: '4.4.1', root: '/srv/dash', port: () => 9001, platform: over.platform || 'linux',
+    version: () => '4.4.1', root: '/srv/dash', port: () => 9001, platform: over.platform || 'linux',
     settings: { get: () => box.settings, update: p => Object.assign(box.settings, p) },
     originUrl: async () => over.origin === undefined ? 'git@github.com:some/dash.git\n' : over.origin,
     fetchRelease: async repo => { box.repos.push(repo); return box.release; },

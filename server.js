@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 try { fs.writeFileSync('/proc/self/comm', 'beast-dash'); } catch {}
 const { spawn } = require('child_process');
-const { run, readBody, corrupted, readJson, writeJson, lockDir, flushCaches, dayWindow, readSmall, STATE, ROOT, HOME } = require('./lib/util');
+const { run, readBody, corrupted, readJson, writeJson, lockDir, flushCaches, dayWindow, readSmall, STATE, ROOT, HOME, appVersion } = require('./lib/util');
 const { gitRead } = require('./lib/gitread');
 const { createWhisper } = require('./lib/whisper');
 const { createBundle } = require('./lib/ui-bundle');
@@ -350,7 +350,7 @@ let lastStateJson = '';
 function stateObj() {
   icons.poll(projects);
   const s = settings.get();
-  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { version: VERSION, update: dashUpdate.status(), test: TEST, nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, devRootReal: roots.realp(s.devRoot), devRootIssue, firstRun: firstRun.status(), user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), planAuto: planAuto.all(), auth: authLogin.state() }, health: health.all(), secrets: secrets.pending(), problems: problems.unseen(), setupScan: setupScan.brief(), stats: sys.latest(), statsHistory: sys.history() };
+  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { version: appVersion(), update: dashUpdate.status(), test: TEST, nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, devRootReal: roots.realp(s.devRoot), devRootIssue, firstRun: firstRun.status(), user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), planAuto: planAuto.all(), auth: authLogin.state() }, health: health.all(), secrets: secrets.pending(), problems: problems.unseen(), setupScan: setupScan.brief(), stats: sys.latest(), statsHistory: sys.history() };
 }
 let ACCTS = null, acctsAt = 0;
 const nameSuffix = () => new RegExp('-(' + [...new Set([...accounts(), 'company'])].filter(a => a !== 'personal').join('|') + ')$');
@@ -361,11 +361,10 @@ let TS_IP = null, TS_INFO = null, LAST_RESUME = null, LAST_TICK = Date.now();
 let BUILD = 0, buildAt = 0;
 function build() { if (Date.now() - buildAt > 5000) { buildAt = Date.now(); try { BUILD = Math.max(...fs.readdirSync(path.join(__dirname, 'public')).map(f => fs.statSync(path.join(__dirname, 'public', f)).mtimeMs)); } catch {} } return Math.round(BUILD); }
 const STARTED_AT = Date.now();
-const VERSION = readJson(path.join(ROOT, 'package.json'), {}).version;
 const API = 1, API_MIN = 1;
-const firstRun = firstrun.createFirstRun({ home: require('os').homedir(), version: VERSION, settings: settings.get, save: saveSettings });
+const firstRun = firstrun.createFirstRun({ home: require('os').homedir(), version: appVersion, settings: settings.get, save: saveSettings });
 const WHATS_NEW = path.join(ROOT, 'docs', 'guide', 'whats-new.md');
-const whatsNewBody = () => whatsnew.body(fs.existsSync(WHATS_NEW) ? fs.readFileSync(WHATS_NEW, 'utf8') : '', VERSION, settings.get().seenVersion);
+const whatsNewBody = () => whatsnew.body(fs.existsSync(WHATS_NEW) ? fs.readFileSync(WHATS_NEW, 'utf8') : '', appVersion(), settings.get().seenVersion);
 
 const MAX_CLIENT_BACKLOG = 8 * 1024 * 1024;
 const backlog = res => res.writableLength + (res.gz ? res.gz.writableLength : 0);
@@ -1101,7 +1100,7 @@ function planSweep() {
   } catch (e) { console.error('plan sweep', e); }
 }
 const dashUpdate = dashupdate.create({
-  version: VERSION, root: __dirname, port: () => settings.get().port, settings,
+  version: appVersion, root: __dirname, port: () => settings.get().port, settings,
   startChat: b => TEST ? { status: 409, body: { error: 'a test copy never updates itself' } } : newChat(b),
   chatAlive: name => !snapshotReady || snapshot.sessions.some(s => s.name === name),
   onChange: () => pushState(false),
@@ -1177,7 +1176,7 @@ async function api(req, res, url, device) {
   if (m === 'POST' && parts[0] === 'setup' && parts[1] === 'scan' && !parts[2]) { req.resume(); const r = setupScan.start(); return r.ok ? json(res, 200, setup.status()) : json(res, 409, { error: r.error }); }
   if (m === 'GET' && parts[0] === 'state') return json(res, 200, stateObj());
   if (m === 'GET' && parts[0] === 'whats-new' && !parts[1]) return json(res, 200, whatsNewBody());
-  if (m === 'POST' && parts[0] === 'whats-new' && parts[1] === 'seen') { settings.update({ seenVersion: VERSION }); return json(res, 200, whatsNewBody()); }
+  if (m === 'POST' && parts[0] === 'whats-new' && parts[1] === 'seen') { settings.update({ seenVersion: appVersion() }); return json(res, 200, whatsNewBody()); }
   if (m === 'GET' && parts[0] === 'events') {
     if (!base) pushNow(true);
     if (wantsGzip(req)) sseGzip(res, dropClient); else sse(res);
@@ -1419,7 +1418,7 @@ async function api(req, res, url, device) {
   if (m === 'GET' && parts[0] === 'diagnostics') {
     const s = settings.get(), names = new Set(snapshot.sessions.map(x => x.name));
     const out = diagnostics.build({
-      version: VERSION, startedAt: STARTED_AT, claude: { ...claudever.status(), onPath: pathVersion() },
+      version: appVersion(), startedAt: STARTED_AT, claude: { ...claudever.status(), onPath: pathVersion() },
       logins: logins.list(s).map(a => ({ id: a.id, provider: logins.providerOf(a.id, s) })),
       records: claude.all(), liveOf: headless.live, inTmux: n => names.has(n),
     });
@@ -1956,7 +1955,7 @@ async function bindTailnet(port) {
   setPace();   // starts at the calm pace; the first client speeds it up
   recall.begin();
   planStore.watch(ev => { broadcast('plan', ev); planSweep(); });
-  eventlog.log('dashboard-started', { version: VERSION, pid: process.pid });
+  eventlog.log('dashboard-started', { version: appVersion(), pid: process.pid });
   planSweep();
   setInterval(planSweep, 60000);
   for (const id of accounts()) if (logins.providerOf(id, s) === 'codex') authLogin.api('check', { account: id });
