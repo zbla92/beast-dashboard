@@ -87,7 +87,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Chat list, fixed order, which chats wait for you | yes | yes | |
 | Mute, mark unread, folders, snooze | yes | no | not built yet |
 | Rename, Kill | yes | yes | |
-| New chat: project, account, first message | yes | yes | |
+| New chat: project and account, opens an empty chat | yes | yes | |
 | New chat: model and effort, continue an old chat, guess the project | yes | no | not built yet |
 | New chat here (from an open chat): opens an empty chat with the same folder, login, model and effort and closes this one, asks first when it is still busy | yes | yes | |
 | Change model and effort | yes | yes | |

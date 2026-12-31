@@ -1,5 +1,10 @@
 # What's new
 
+## 4.33.2
+
+- **App update 26123102.** *New chat* on the phone no longer asks for a first message: pick the account, now at the top, and
+  a project, and you land in an empty chat and write there.
+
 ## 4.33.1
 
 - **App update 26123101.** An HTML file opens as a page on the phone, not as its code: tap its path in a chat or in Downloads.
