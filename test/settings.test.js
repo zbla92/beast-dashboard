@@ -28,6 +28,16 @@ test('update keeps keys edited by hand in settings.json after startup', () => {
   t.done();
 });
 
+test('devRoot loses a slash at the end, from the file and from an update, and an empty one stays empty', () => {
+  const t = copy();
+  fs.writeFileSync(t.file, JSON.stringify({ devRoot: '/home/u/dev/' }));
+  assert.strictEqual(t.settings.get().devRoot, '/home/u/dev');
+  assert.strictEqual(t.settings.update({ devRoot: '/home/u/code//' }).devRoot, '/home/u/code');
+  assert.strictEqual(t.disk().devRoot, '/home/u/code');
+  assert.strictEqual(t.settings.update({ devRoot: '' }).devRoot, '');
+  t.done();
+});
+
 test('update merges project overrides with the file on disk', () => {
   const t = copy();
   fs.writeFileSync(t.file, JSON.stringify({ projects: { a: { label: 'A' } } }));

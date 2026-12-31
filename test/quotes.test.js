@@ -348,6 +348,10 @@ test('mdLite: every way of writing a picture gives the same tile', () => {
 test('mdLite: a picture in a dev folder that is not a project is a tile, other files and hidden folders there are not', () => {
   assert.deepStrictEqual(shots('Look:\n\n![The still](/home/u/dev/loose/out/a.png)\n\nNext'), ['/home/u/dev/loose/out/a.png']);
   for (const path of ['/home/u/dev/.hidden/a.png', '/home/u/dev/loose/.cache/a.png', '/home/u/dev/loose/../../x/a.png', '/home/u/dev2/a.png', '/home/u/dev/loose/a.md']) assert.ok(!mdLite(`![x](${path})`).includes('data-path'), path);
+  mdCtx.S.host.devRootReal = '/disk/dev';
+  assert.deepStrictEqual(shots('Look:\n\n![The still](/disk/dev/loose/a.png)\n\nNext'), ['/disk/dev/loose/a.png']);
+  for (const path of ['/disk/dev/.hidden/a.png', '/disk/dev/loose/a.md', '/disk/a.png']) assert.ok(!mdLite(`![x](${path})`).includes('data-path'), path);
+  delete mdCtx.S.host.devRootReal;
 });
 
 test('mdLite: a video is a tile with a play button and never a player', () => {

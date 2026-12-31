@@ -1,5 +1,9 @@
 # What's new
 
+## 4.33.10
+
+- **Those pictures also show when your dev folder is a link**, or was saved in *Settings* with a slash at the end.
+
 ## 4.33.9
 
 - **Pictures and videos show in the chat from any folder in your dev folder.** In a folder that was not a project you saw

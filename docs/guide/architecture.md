@@ -38,6 +38,10 @@ relative to that root and resolved by `lib/files.js`: `..` segments, NUL bytes, 
 dangling ones, also in a parent folder) that lead out of the root and paths through a file are
 `bad path`; a leading `/` is the root itself, and `%2F` or `\` stay plain characters of a name.
 
+`~dev` is the dev folder itself, for pictures and videos in a folder that is not a project. `GET /api/locate-file?p=<path>`
+answers with it, and only `download` takes it. Every other route, every other kind of file, hidden folders and links that
+lead to one of them or out of the dev folder are a 404.
+
 - `GET /api/tree/<id>?path=<dir>` — one folder level: `{ path, entries: [{ name, type, path, size?, mtime, status?, changed?, skip? }], git, sub }`.
 - `GET /api/read/<id>?path=<file>` — `{ path, size, mtime, binary, truncated, text }` (text up to 2 MB, `null` when binary).
 - `GET /api/download/<id>?path=<file>[&inline=1]` — the raw bytes, byte ranges answered, images with an ETag; `GET /api/zip/<id>?path=a&path=b` — one zip.

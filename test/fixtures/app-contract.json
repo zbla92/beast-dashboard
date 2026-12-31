@@ -126,7 +126,7 @@
       "problems": "ProblemCard[]"
     },
     "Patch": { "from": "number", "to": "number", "ops": "any[][]" },
-    "Host": { "version": "string", "hostname": "string", "home": "string", "devRoot": "string", "accounts": "string[]" },
+    "Host": { "version": "string", "hostname": "string", "home": "string", "devRoot": "string", "devRootReal?": "string", "accounts": "string[]" },
     "Settings": { "serverName": "string", "accountLabels": "string{}", "accounts": "Login[]", "folderAccounts": "FolderAccount[]" },
     "Login": { "id": "string", "provider?": "string" },
     "FolderAccount": { "account": "string", "accounts?": "string[]" },

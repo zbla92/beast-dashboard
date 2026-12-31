@@ -220,3 +220,15 @@ test('a push address with oversized keys is refused',async () => {
   const sub = keys => post('push-subscribe', { subscription: { endpoint: 'https://web.push.apple.com/a', keys }, label: 'x' }).then(r => r.status);
   assert.deepStrictEqual([await sub({ p256dh: 'x'.repeat(201), auth: 'y' }), await sub({ p256dh: 'x', auth: ['y'] })], [400, 400]);
 });
+
+test('a picture in a dev folder that is a link opens by both of its paths, and nothing else there does', async () => {
+  const dev = path.dirname(pasted), link = path.join(tmp, 'devlink');
+  fs.mkdirSync(path.join(dev, 'loose', '.hidden'), { recursive: true });
+  for (const f of ['a.png', 'a.txt', '.hidden/b.png']) fs.writeFileSync(path.join(dev, 'loose', f), PNG);
+  fs.symlinkSync(dev, link);
+  assert.strictEqual((await post('settings', { devRoot: link + '/' })).status, 200);
+  const { host } = await (await fetch(base + '/api/state')).json();
+  assert.deepStrictEqual([host.devRoot, host.devRootReal], [link, dev]);
+  const get = p => fetch(`${base}/api/locate-file?p=${encodeURIComponent(p)}`).then(r => r.status);
+  for (const root of [link, dev]) assert.deepStrictEqual(await Promise.all(['a.png', 'a.txt', '.hidden/b.png'].map(f => get(path.join(root, 'loose', f)))), [200, 404, 404], root);
+});
