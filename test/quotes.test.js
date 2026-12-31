@@ -337,8 +337,8 @@ test('mdLite: anything else stays plain text', () => {
 });
 
 test('mdLite: a markdown link to a path that cannot open shows its name, not the markdown', () => {
-  assert.strictEqual(mdLite('Read [backlog.md](/home/u/dev/other/backlog.md).'), 'Read <span title="/home/u/dev/other/backlog.md">backlog.md</span>.');
-  assert.strictEqual(mdLite('[`b`](</etc/a "b.md>) [](/etc/hosts.txt:3)'), '<span title="/etc/a &quot;b.md"><code>b</code></span> <span title="/etc/hosts.txt:3">hosts.txt:3</span>');
+  assert.strictEqual(mdLite('Read [backlog.md](/home/u/dev/other/backlog.md).'), 'Read <code title="/home/u/dev/other/backlog.md">backlog.md</code>.');
+  assert.strictEqual(mdLite('[`b`](</etc/a "b.md>) [](/etc/hosts.txt:3)'), '<code title="/etc/a &quot;b.md">b</code> <code title="/etc/hosts.txt:3">hosts.txt:3</code>');
   assert.strictEqual(mdLite('`[x](/etc/x.md)`'), '<code>[x](/etc/x.md)</code>');
 });
 
