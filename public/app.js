@@ -80,6 +80,7 @@ const chatTap = control => b => [control + ' ' + b.session];
 const REPEATABLE = {
   'claude-mute': chatTap('mute'),
   'claude-settle': chatTap('settle'),
+  'claude-long-dismiss': chatTap('long'),
   'claude-label': chatTap('label'),
   'session-label': chatTap('label'),
   'claude-model': b => ['model', 'effort'].filter(k => b[k] != null).map(k => k + ' ' + b.session),

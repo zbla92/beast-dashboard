@@ -208,6 +208,8 @@ const SHARED_CHAT = (() => {
     return `${which} ${REASK_WAYS[id]} ${REASK_RULES}`;
   }
 
+  const longChat = claude => claude?.long ? { title: 'This chat is long', text: `Compacted ${claude.long.compacts} times, so early details are lost.` } : null;
+  const CONTINUE_FRESH = 'Finish the step you are on, then go on with a clean context: run bd-clear with a full note (goal, what is done, decisions, what is open, next step). If nothing is open, the note says to wait for my next message.';
 
   const LABEL_MAX = 60;
   function middle(text, max) {
@@ -423,6 +425,6 @@ const SHARED_CHAT = (() => {
     return { columns, gap: PICTURE_GAP, width, height: Math.round(width * 3 / 4), wideFirst: columns === 2 && shown % 2 === 1, shown, more: count - shown };
   }
 
-  return { MAKE_PLAN, planContinue, planUpdate, planClearing, planRunsIn, planRun, PACE_LEN, pace, toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard, REASKS, reask };
+  return { MAKE_PLAN, planContinue, planUpdate, planClearing, planRunsIn, planRun, PACE_LEN, pace, toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard, REASKS, reask, longChat, CONTINUE_FRESH };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;

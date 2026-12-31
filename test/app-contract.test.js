@@ -296,7 +296,8 @@ async function boot() {
     work: { plan: 'pro', session: null, weekly: null, scoped: [], fetchedAt: now, error: 'token expired' } }, lastFetch: now, lastCodexFetch: now });
   const before = transcript(uuid(1), [user('First question'), says(text('First answer'))], shop), after = transcript(uuid(2), CHAT, shop);
   write('claude-sessions.json', { 'claude-shop-old': record('claude-shop-old', 2, { transcriptPath: after, pastTranscripts: [before] }), 'claude-shop-quiet': record('claude-shop-quiet', 3) });
-  quiet = silentRunner('claude-shop-quiet', at('run', `beast-dash-test-${port}`));
+  write('analytics.json', { v: 1, backfilled: true, scannedAt: now, files: {}, days: {}, sessions: { [uuid(3)]: { account: 'personal', autoCompacts: 4 } }, subs: {} });
+  quiet = silentRunner('claude-shop-quiet',at('run', `beast-dash-test-${port}`));
   for (const name of ['claude-shop-old', 'claude-shop-quiet']) tmux('-f', '/dev/null', 'new-session', '-d', '-s', name, '-c', shop, 'sleep 600');
 
   const env = { ...process.env, HOME: home, PATH: at('bin') + ':' + process.env.PATH, TMUX_TMPDIR: at('tmux'), XDG_RUNTIME_DIR: at('run'), BD_TEST: '1', BD_PROBE: 'node', BD_FAKE_CLAUDE: at('bin', 'claude'), BEAST_PLANS_DIR: plans, BD_SPECIALISTS_DIR: at('specialists'), BD_SKILLS_HOME: home, BD_PROVIDERS_FILE: at('providers.json'), FAKE_AUTH_DIR: at('fake-auth'), FAKE_CODEX_LOG: at('codex.log') };
@@ -332,6 +333,9 @@ async function walkThrough() {
 
   const old = 'claude-shop-old', quietChat = 'claude-shop-quiet';
   await until('the first chat', () => chat(old));
+  await until('the long chat', () => chat(quietChat)?.long);
+  await call('POST claude-long-dismiss', { body: { session: quietChat } });
+  await until('the long chat dismissed', () => !chat(quietChat).long);
   const page = await call('GET transcript/:session', { params: { session: old }, query: { n: 40 } });
   replies.interrupted = page.turns.find(t => t.role === 'event')?.status;
   await call('GET transcript/:session', { params: { session: old }, query: { n: 40, v: page.ver } });

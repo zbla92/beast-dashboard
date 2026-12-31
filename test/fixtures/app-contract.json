@@ -73,6 +73,7 @@
     "POST plan-restore": { "body": ["id"], "reply": "PlanMoved" },
     "POST watching": { "body": ["id", "session", "active"], "reply": "Done" },
     "POST claude-seen": { "body": ["session"], "reply": "Done" },
+    "POST claude-long-dismiss": { "body": ["session"], "reply": "Done" },
     "POST clientlog": { "body": ["ua", "msg", "where"], "reply": "Done" },
     "POST paste-image": { "query": ["ext", "name", "session"], "body": "bytes", "reply": "Upload" },
     "GET transcribe": { "reply": "Voice" },
@@ -167,8 +168,10 @@
       "status?": "ChatStatus",
       "waitingOn?": "WaitingOn",
       "sessionId": "string|null",
-      "ask?": "Ask|null"
+      "ask?": "Ask|null",
+      "long?": "LongChat"
     },
+    "LongChat": { "compacts": "number" },
     "ChatStatus": { "key": "string", "since": "number|null", "agents": "number", "commands": "number", "servers?": "number" },
     "WaitingOn": { "agents": "Waiting[]", "shells": "Waiting[]" },
     "Waiting": { "description": "string" },

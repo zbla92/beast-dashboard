@@ -35,6 +35,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Warning before a key or password is sent | yes | no | not built yet |
 | Suggested reply | yes | no | not built yet |
 | Ask for a reply again, shorter or simpler | yes, any finished reply | partly: the last answer only, from the chat menu | holding a message in the app copies it |
+| A chat that compacted 3 or more times says so: continue fresh or dismiss | yes | yes | |
 
 ## Reading
 

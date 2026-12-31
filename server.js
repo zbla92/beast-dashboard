@@ -73,6 +73,7 @@ const edits = require('./lib/edits');
 const wip = require('./lib/wip');
 const checkpoints = require('./lib/checkpoints');
 const settle = require('./lib/settle');
+const longchat = require('./lib/longchat');
 const statelog = require('./lib/statelog');
 const { statusOf } = require('./lib/chatstatus');
 const eventlog = require('./lib/eventlog');
@@ -473,7 +474,9 @@ async function tickBody() {
     TS_IP = await expose.tailscaleIp(); TS_INFO = await expose.tailscaleInfo();
     let snap = await rt.snapshot(projects);
     if (!TEST && await expose.reconcile(snap, settings.get().autoExpose, settings.get().exposeDeny)) snap = { ...snap, exposures: await rt.exposures() };
-    settle.expire(Date.now(), snap.sessions.length ? new Set(snap.sessions.map(s => s.name)) : null);
+    const alive = snap.sessions.length ? new Set(snap.sessions.map(s => s.name)) : null;
+    settle.expire(Date.now(), alive);
+    longchat.expire(alive);
     lookAtCommands(snap);
     await decorateClaude(snap, now);
     snap = side.hide(snap, claude.get);
@@ -660,7 +663,7 @@ async function decorateClaude(snap, now) {
   claude.reconcile(names, now);
   forgetDoneState();
   claude.refreshTitles();
-  for (const s of snap.sessions) if (isClaude(s)) { if (watching.watched(s.name)) claude.autoSeen(s.name); s.claude = claude.info(s.name); s.claude.usage = usage.bySession(s.claude.sessionId); s.claude.ctx = ctxOf(s); liveModel(s); s.claude.cache = usage.cacheOf(s.claude); Object.assign(s.claude, await whereIs(s)); if (s.claudeVersion) s.claude.version = s.claudeVersion; s.claude.waitingOn = waitsFor(claude.get(s.name), s.claude.mode === 'chat' ? headless.live(s.name) : terminalRoster(claude.get(s.name))); s.claude.status = statusOf(s.claude, s.claude.mode === 'chat' ? headless.live(s.name) : null, s.claude.waitingOn, { heardAt: headless.heardAt(s.name) }); if (s.claude.mode !== 'chat') rosterChanged(s.name); if (s.claude.state === 'needs-you' && holds(s.claude.waitingOn)) s.claude.needsYou = false; const st = settle.of(s.name); if (st && !settle.wake(s.name, s.claude.state, s.claude.doneAt || s.claude.since || 0)) { s.claude.settled = st; s.claude.needsYou = false; } }
+  for (const s of snap.sessions) if (isClaude(s)) { if (watching.watched(s.name)) claude.autoSeen(s.name); s.claude = claude.info(s.name); s.claude.usage = usage.bySession(s.claude.sessionId); s.claude.ctx = ctxOf(s); liveModel(s); s.claude.cache = usage.cacheOf(s.claude); Object.assign(s.claude, await whereIs(s)); if (s.claudeVersion) s.claude.version = s.claudeVersion; s.claude.waitingOn = waitsFor(claude.get(s.name), s.claude.mode === 'chat' ? headless.live(s.name) : terminalRoster(claude.get(s.name))); s.claude.status = statusOf(s.claude, s.claude.mode === 'chat' ? headless.live(s.name) : null, s.claude.waitingOn, { heardAt: headless.heardAt(s.name) }); if (s.claude.mode !== 'chat') rosterChanged(s.name); if (s.claude.state === 'needs-you' && holds(s.claude.waitingOn)) s.claude.needsYou = false; const long = longchat.of(s.name, s.claude, analytics.compactsOf(s.claude.sessionId), isBotSession(s.name)); if (long) s.claude.long = long; const st = settle.of(s.name); if (st && !settle.wake(s.name, s.claude.state, s.claude.doneAt || s.claude.since || 0)) { s.claude.settled = st; s.claude.needsYou = false; } }
   if (Date.now() - lastUsageScan > 30000) { lastUsageScan = Date.now(); usage.scan(Object.values(claude.all()).map(r => r.transcriptPath)).then(() => pushState(false)); }
 }
 // Where a Claude session actually works: its branch, and whether that is a git worktree apart from the project
@@ -1680,6 +1683,12 @@ async function api(req, res, url, device) {
       const r = settle.set(name, b.until);
       if (r.ok) { setTimeout(tick, 100); pushState(true); }
       return json(res, r.ok ? 200 : 400, r);
+    }
+    case 'claude-long-dismiss': {
+      const name = String(b.session || '');
+      const r = longchat.dismiss(name, claude.get(name)?.sessionId);
+      if (r.ok) { setTimeout(tick, 100); pushState(true); }
+      return json(res, r.ok ? 200 : 404, r);
     }
     case 'chat-fork': {
       const name = String(b.session || ''); const src = claude.get(name);
