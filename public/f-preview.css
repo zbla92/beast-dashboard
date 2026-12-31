@@ -1,4 +1,7 @@
 .ttext a.mlink { position: relative; padding-left: 18px; color: var(--accent); text-decoration: none; cursor: pointer; }
+.ttext .mshut { position: relative; padding-left: 18px; color: var(--muted); }
+.ttext .mshut code { color: inherit; }
+.turn.user .ttext .mshut, .turn.user .ttext .mshut .fi { color: inherit; }
 .ttext a.mlink:is(:hover, :focus-visible) { text-decoration: underline dotted; text-underline-offset: 3px; }
 .ttext a.mlink code { color: inherit; }
 .ttext .lico { position: absolute; top: .12em; left: 0; display: grid; place-items: center; width: 14px; height: 14px; user-select: none; }

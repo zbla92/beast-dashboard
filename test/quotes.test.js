@@ -336,6 +336,14 @@ test('mdLite: anything else stays plain text', () => {
   assert.ok(mdLite('```\n/home/u/Downloads/a.png\n```').includes('<pre class="mcode hljs">/home/u/Downloads/a.png</pre>'));
 });
 
+test('mdLite: a markdown link to a path that cannot open shows its name, not the markdown', () => {
+  const shut = text => [...mdLite(text).matchAll(/<span class="mshut" title="([^"]*)"><span class="lico"[^>]*>.*?<\/span>((?:(?!<\/?span).)*)<\/span>/g)].map(m => [m[1], m[2]]);
+  assert.deepStrictEqual(shut('Read [backlog.md](/home/u/dev/other/backlog.md).'), [['/home/u/dev/other/backlog.md', 'backlog.md']]);
+  assert.deepStrictEqual(shut('[`b`](</etc/a "b.md>) [](/etc/hosts.txt:3) [](/etc/ssl/)'), [['/etc/a &quot;b.md', '<code>b</code>'], ['/etc/hosts.txt:3', 'hosts.txt:3'], ['/etc/ssl/', 'ssl']]);
+  assert.ok(!mdLite('[backlog.md](/home/u/dev/other/backlog.md)').includes(']('));
+  assert.strictEqual(mdLite('`[x](/etc/x.md)`'), '<code>[x](/etc/x.md)</code>');
+});
+
 test('mdLite: a path cannot break out of its link', () => {
   const html = mdLite('/home/u/Downloads/a"onclick="x.png /home/u/Downloads/<img>.png');
   assert.ok(!/onclick="x/.test(html.replace(/&quot;onclick=&quot;x/g, '')));

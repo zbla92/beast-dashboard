@@ -2429,6 +2429,11 @@ function mdLite(t, live, shown = new Set()) {
       if (!abs) return null;
       return keep(`<a href="#" class="mpath mlink" data-path="${esc(abs)}" data-folder="1" title="${esc(visibleText(abs))}">${linkIcon('folder')}${text ? html : esc(visibleText(abs.split('/').pop()))}</a>`);
     };
+    const shutPath = (href, text, html) => {
+      const { path, label } = fileOf(href.replace(/(.)\/+$/, '$1')), name = path.split('/').pop();
+      const icon = name.includes('.') ? linkIcon('file', fileIcon(name).outerHTML) : linkIcon('folder');
+      return keep(`<span class="mshut" title="${esc(visibleText(href))}">${icon}${text ? html : esc(label)}</span>`);
+    };
     const webLink = (url, text, html, ask = true) => {
       const link = linkOf(url, text);
       if (!link) return null;
@@ -2445,6 +2450,7 @@ function mdLite(t, live, shown = new Set()) {
         const abs = bang && chatFilePath(unesc(filePath)), picture = abs && isPicturePath(abs);
         if (picture && x.lastIndexOf('<table', at) <= x.lastIndexOf('</table>', at)) return tile(abs, unesc(fileTxt));
         const link = fileLink(unesc(filePath), unesc(fileTxt) || undefined, inlineLabel(fileTxt)) || (bang ? null : folderLink(unesc(filePath), unesc(fileTxt), inlineLabel(fileTxt)));
+        if (!link && !bang) return shutPath(unesc(filePath), unesc(fileTxt), inlineLabel(fileTxt));
         return link ? (picture ? '' : bang) + link : m;
       }
       const u = trimLink(unesc(m));
