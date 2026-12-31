@@ -1,7 +1,7 @@
 {
-  "build": 26123104,
-  "url": "https://github.com/zbla92/beast-dash-mobile/releases/download/js-26123104/app-updates.json.gz",
-  "sha256": "3ddf1ea6c84d3491fc194dd3957d2bed2360bc3136d64b5f03b98315bed74c25",
+  "build": 26123105,
+  "url": "https://github.com/zbla92/beast-dash-mobile/releases/download/js-26123105/app-updates.json.gz",
+  "sha256": "0e805546057fc66db54a3034d1868eff1d662bf2895e48dc164c013c629b5020",
   "stores": {
     "ios": {
       "build": 26123005,
