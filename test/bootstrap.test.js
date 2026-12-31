@@ -61,6 +61,12 @@ if (cmd === 'plain' || cmd === 'apply') {
 
 let shared, origin;
 const executable = (file, body) => fs.writeFileSync(file, body, { mode: 0o755 });
+const asleep = pid => {
+  try {
+    const children = fs.readFileSync(`/proc/${pid}/task/${pid}/children`, 'utf8').split(' ').filter(Boolean);
+    return children.length ? children.some(asleep) : /\) S /.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8'));
+  } catch { return false; }
+};
 
 before(() => {
   shared = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-boot-origin-')));
@@ -116,12 +122,16 @@ function sandbox(t, { without = [], node = true, linger = true, signedIn = true 
     const left = [...answers];
     let out = '', from = 0;
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error(`no end after 30 seconds:\n${out}`)); }, 30000);
+    const interrupt = () => {
+      if (asleep(child.pid)) child.stdin.write('\x03');
+      else if (child.exitCode === null && child.signalCode === null) setTimeout(interrupt, 5);
+    };
     const read = data => {
       out += data;
       while (left.length && out.indexOf(left[0][0], from) >= 0) {
         const [question, answer] = left.shift();
         from = out.indexOf(question, from) + question.length;
-        child.stdin.write(answer.startsWith('\x03') ? answer : answer + '\n');
+        if (answer === '\x03') interrupt(); else child.stdin.write(answer + '\n');
       }
     };
     child.stdout.setEncoding('utf8').on('data', read);
