@@ -4,13 +4,13 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync, execFileSync } = require('node:child_process');
+const { spawnSync } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
-const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-launcher-'));
+const DIR = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-launcher-')));
 after(() => fs.rmSync(DIR, { recursive: true, force: true }));
 
-const env = { ...process.env };
+const env = { ...process.env, BD_TESTS_STORE: DIR };
 delete env.NODE_TEST_CONTEXT;
 
 const HEAD = `const { describe, test, after } = require('node:test');
@@ -24,9 +24,9 @@ const file = (name, body) => {
   fs.writeFileSync(f, HEAD + body);
   return f;
 };
-const node = args => {
+const node = (args, more) => {
   for (const f of fs.readdirSync(DIR)) if (f.endsWith('.marker')) fs.rmSync(path.join(DIR, f));
-  const r = spawnSync(process.execPath, args, { cwd: ROOT, env, encoding: 'utf8', timeout: 60000 });
+  const r = spawnSync(process.execPath, args, { cwd: ROOT, env: { ...env, ...more }, encoding: 'utf8', timeout: 60000 });
   return { code: r.status, out: r.stdout, last: r.stdout.trim().split('\n').pop() };
 };
 const both = files => ({ ...node(['bin/tests.js', ...files]), plain: node(['--test', ...files]).code });
@@ -54,14 +54,13 @@ test('a red file fails and is named', () => {
   assert.match(r.last, /^tests: FAIL \S*red\.test\.js$/);
 });
 
-test('a file that fails only once passes as flaky and stays out of the flaky log of the repo', () => {
+test('a file that fails only once passes as flaky and stays out of the flaky log', () => {
   const r = both([file('flaky', once('flaky'))]);
   assert.strictEqual(r.code, 0, r.out);
   assert.strictEqual(r.plain, 1);
   assert.match(r.out, /^FLAKY \S*flaky\.test\.js: fails the first time only$/m);
   assert.match(r.last, /^tests: PASS .*, 1 flaky$/);
-  const log = path.resolve(ROOT, execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: ROOT, encoding: 'utf8' }).trim(), 'bd-test-flaky.log');
-  assert.ok(!fs.existsSync(log) || !fs.readFileSync(log, 'utf8').includes(path.basename(DIR)));
+  assert.ok(!fs.existsSync(path.join(DIR, 'bd-test-flaky.log')));
 });
 
 for (const [name, what, body] of [
@@ -120,4 +119,64 @@ test('more than five failing files are not run again', () => {
   assert.strictEqual(r.plain, 1);
   assert.doesNotMatch(r.out, /^FLAKY/m);
   assert.strictEqual(r.last.match(/many\d\.test\.js/g).length, 6);
+});
+
+const HANG = `test('hangs', () => new Promise(() => setInterval(() => {}, 1000)));`;
+const LIMIT = { BD_TESTS_LIMIT: '2000' };
+
+test('a file that never ends fails the run at the limit, and nothing it started is left', async () => {
+  const at = Date.now(), pids = path.join(DIR, 'pids');
+  const hang = file('hang', `process.on('SIGTERM', () => {});
+const child = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit', detached: true });
+fs.appendFileSync(${JSON.stringify(pids)}, process.pid + ' ' + child.pid + ' ');
+${HANG}`);
+  const r = node(['bin/tests.js', green(), hang], LIMIT);
+  assert.ok(Date.now() - at < 10000);
+  assert.strictEqual(r.code, 1, r.out);
+  assert.match(r.last, /^tests: FAIL limit of 2 s reached: \S*hang\.test\.js$/);
+  const left = fs.readFileSync(pids, 'utf8').trim().split(' ').map(Number);
+  assert.strictEqual(left.length, 4);
+  const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  for (let i = 0; i < 100 && left.some(alive); i++) await new Promise(resolve => setTimeout(resolve, 50));
+  assert.deepStrictEqual(left.filter(alive), []);
+});
+
+test('a file that hangs only once is flaky, a red one beside it still fails the run', () => {
+  const body = `test('hangs the first time', () => { const m = __dirname + '/hangonce.marker'; if (fs.existsSync(m)) return; fs.writeFileSync(m, ''); return new Promise(() => setInterval(() => {}, 1000)); });`;
+  const r = node(['bin/tests.js', green(), file('hangonce', body)], LIMIT);
+  assert.strictEqual(r.code, 0, r.out);
+  assert.match(r.out, /^FLAKY \S*hangonce\.test\.js: limit of 2 s reached$/m);
+  assert.match(r.last, /^tests: PASS .*, 1 flaky$/);
+  const beside = node(['bin/tests.js', red(), file('hangonce', body)], LIMIT);
+  assert.strictEqual(beside.code, 1, beside.out);
+  assert.match(beside.last, /^tests: FAIL \S*red\.test\.js$/);
+});
+
+test('files still in the queue at the limit are named as failed', () => {
+  const files = Array.from({ length: 17 }, (_, i) => file(`queue${i}`, HANG));
+  const r = node(['bin/tests.js', ...files], LIMIT);
+  assert.strictEqual(r.code, 1, r.out);
+  assert.match(r.last, /^tests: FAIL limit of 2 s reached: /);
+  assert.strictEqual(r.last.match(/queue\d+\.test\.js/g).length, 17);
+});
+
+test('a file that exits with 0 in the middle fails the run', () => {
+  const r = node(['bin/tests.js', green(), file('exit0', `test('exits', () => process.exit(0)); test('never runs', () => {});`)]);
+  assert.strictEqual(r.code, 1, r.out);
+  assert.match(r.last, /^tests: FAIL \S*exit0\.test\.js$/);
+});
+
+test('the flaky line says how often the file was flaky in the last 14 days', () => {
+  const f = file('often', once('often')), log = path.join(DIR, 'bd-test-flaky.log');
+  const line = (days, name) => `${new Date(Date.now() - days * 864e5).toISOString()}\t${path.relative(ROOT, name)}\tfails\n`;
+  const flaky = () => { const r = node(['bin/tests.js', f]); assert.strictEqual(r.code, 0, r.out); return r.out.match(/^FLAKY .*$/m)[0]; };
+  try {
+    fs.writeFileSync(log, `${line(1, f)}\nbroken\n\t\t\nno date\t${path.relative(ROOT, f)}\tx\n${line(13, f)}${line(15, f)}${line(1, 'test/other.test.js')}`);
+    assert.match(flaky(), / \(also 2 times in the last 14 days\)$/);
+    fs.writeFileSync(log, line(1, f));
+    assert.match(flaky(), / \(also 1 time in the last 14 days\)$/);
+    fs.rmSync(log);
+    fs.mkdirSync(log);
+    assert.match(flaky(), /: fails the first time only$/);
+  } finally { fs.rmSync(log, { recursive: true, force: true }); }
 });

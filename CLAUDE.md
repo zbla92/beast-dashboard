@@ -23,7 +23,7 @@ A live dashboard that runs Claude chats all day. People use it from a laptop and
 
 Only for a change to the code of this repo, before it is committed. Never for an install, an update or a question: a release is already tested.
 
-- Before a commit: `bin/check.sh` checks the syntax of the files changed since `main` and runs every unit test, slowest files first (about 17 s). A file that fails is run once more by itself; a `FLAKY` line names one that passed then, and it is worth fixing. The last line is `tests: PASS` or `tests: FAIL`.
+- Before a commit: `bin/check.sh` checks the syntax of the files changed since `main` and runs every unit test, slowest files first (about 17 s). A file that fails is run once more by itself; a `FLAKY` line names one that passed then; say it in your report when the line says it happened before, because a test that fails only under load can be a real bug. The last line is `tests: PASS` or `tests: FAIL`.
 - One file while you write or fix a test: `node bin/tests.js test/x.test.js`. (`node --test test/*.test.js` still works; the `test/` form fails on Node 24.)
 - `bin/gate.sh <port>` boots an isolated copy (`BD_TEST=1`, own state, loopback) on a free port and checks every route and guard. Never use the live dashboard's port. `bin/release.sh` runs it; by hand only for a change to `bin/gate.sh` itself.
 - Wait for the thing itself, not for a fixed time: poll its port, file or output in a short loop with a limit, or use the finish event of a background command. No `sleep 10` before a look. A slow test usually waits out a timeout: find what it waits for before raising a limit.
