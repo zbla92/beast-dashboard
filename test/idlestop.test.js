@@ -285,7 +285,7 @@ test('one call and three busy hours without traffic keep the stack up, also acro
     const second = rig({ file });
     await minutes(second, 90, build, T0 + 91 * MIN);
     assert.deepStrictEqual([first.calls.stops, second.calls.stops], [[], []], key);
-    assert.deepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).units['compose:shop'], { lastUsed: T0 + 181 * MIN, at: T0 + 181 * MIN, startedAt: null, ids: ['aaaaaaaaaaa1', 'aaaaaaaaaaa2'], by: ['claude-a', 'claude-b'], why: 'agent' });
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).units['compose:shop'], { lastUsed: T0 + 181 * MIN, at: T0 + 181 * MIN, startedAt: null, ids: ['aaaaaaaaaaa1', 'aaaaaaaaaaa2'], by: ['claude-a'], why: 'agent' });
   }
 });
 
@@ -296,6 +296,14 @@ test('a chat that waits for the owner or went quiet does not hold the stack', as
     await minutes(r, 60, t => withChats(t, stack(), c));
     assert.deepStrictEqual(r.calls.stops, WHOLE);
   }
+});
+
+test('a chat that finished its work lets go of the stack, busy again on something else it does not hold it', async () => {
+  const r = rig();
+  hook(r, T0, { command: 'curl localhost:8080' });
+  await minutes(r, 90, (t, i) => withChats(t, stack(), chat('claude-a', i === 20 ? 'done' : 'working')));
+  assert.deepStrictEqual(r.calls.stops, WHOLE);
+  assert.match(r.calls.logs[0], /unused for 60 min, last use: agent/);
 });
 
 test('a chat in the folder of the stack counts from its last work, without any hook', async () => {
