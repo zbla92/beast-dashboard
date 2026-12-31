@@ -135,7 +135,7 @@ function startChild() {
   const acc = accessesForRun();
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--replay-user-messages',
     ...permissionArgs(), ...ADD_DIRS.flatMap(d => ['--add-dir', d]), ...(fork ? ['--resume', FORK, '--fork-session', '--session-id', SID] : [hasConversation ? '--resume' : '--session-id', current]),
-    ...(AGENT ? ['--agent', AGENT] : []), ...(chosenModel ? ['--model', chosenModel] : []), ...(chosenEffort ? ['--effort', chosenEffort] : []), ...suggestArgs(), '--append-system-prompt', chatPrompt(acc.prompt, PLAN_ASK, undefined, MAC)];
+    ...(AGENT ? ['--agent', AGENT] : []), ...(chosenModel ? ['--model', chosenModel] : []), ...(chosenEffort ? ['--effort', chosenEffort] : []), ...suggestArgs(), '--append-system-prompt', chatPrompt(acc.prompt, PLAN_ASK, false, MAC)];
   line(dim(`[${clock()}] claude ${fork ? 'fork of ' + FORK + ' as' : hasConversation ? 'resume' : 'new session'} ${fork ? SID : current}  (${ACCOUNT}, ${CWD})`));
   if (acc.error) line(dim(`[${clock()}] ${acc.error}`));
   stderrTail = ''; heard = false; unheard = []; S.version = binVersion(CLAUDE); S.error = acc.error; childAt = Date.now(); sentWhileWorking = false; streaming = moving = false;

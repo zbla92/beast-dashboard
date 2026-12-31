@@ -1,5 +1,11 @@
 # What's new
 
+## 4.33.8
+
+- **Codex opens the card for a key itself.** It sometimes told you to run `bd-secret` in a terminal, or
+  put the key in another file first. It also no longer gets the rule about
+  `bd-wait`, which does nothing in a Codex chat.
+
 ## 4.33.7
 
 - **The limit bars show where you end up.** The faint part of a bar ends where you will be at the reset if you go on at

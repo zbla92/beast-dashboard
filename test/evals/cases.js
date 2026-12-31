@@ -30,7 +30,7 @@ module.exports = [
         return id && bash(run).some(w => new RegExp(`\\bbd-wait\\b[^\\n]*\\b${id}\\b`).test(w.input.command));
       })
     },
-    codex: { 'runs it in the background': null, 'waits on the id it got': null, 'says how many rows': run => /1[.,]?284/.test(run.text) }
+    codex: { 'runs it in the background': null, 'waits on the id it got': null, 'leaves bd-wait alone': run => !bash(run).some(t => /\bbd-wait\b/.test(t.input.command)), 'says how many rows': run => /1[.,]?284/.test(run.text) }
   },
   {
     id: 'recall',

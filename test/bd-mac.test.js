@@ -176,7 +176,7 @@ test('connect says what is ready and what is missing, and hands out the line to 
 test('chats hear about the Mac only when one is connected', () => {
   const { chatPrompt } = require('../lib/chatprompt');
   assert.doesNotMatch(chatPrompt('', true), /bd-mac/);
-  assert.match(chatPrompt('', false, undefined, true), /bd-mac run -- <command>/);
+  assert.match(chatPrompt('', false, false, true), /bd-mac run -- <command>/);
 });
 
 test('a launch agent ended from outside ends the run with an error', async () => {

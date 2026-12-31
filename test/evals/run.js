@@ -199,7 +199,7 @@ async function main() {
   if (o.help) return console.log(USAGE);
   const wrong = (o.case || []).filter(id => !cases.some(c => c.id === id));
   if (wrong.length || !(+o.samples > 0) || !(+o.jobs > 0)) { console.error(USAGE); process.exitCode = 2; return; }
-  o.text = o.prompt ? fs.readFileSync(o.prompt, 'utf8') : chatPrompt('', false, o.codex ? 'request_user_input' : undefined);
+  o.text = o.prompt ? fs.readFileSync(o.prompt, 'utf8') : chatPrompt('', false, o.codex);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chats-'));
   const queue = cases.filter(c => !o.case || o.case.includes(c.id)).flatMap(c => Array.from({ length: +o.samples }, (_, i) => [c, i + 1]));
   const results = [];

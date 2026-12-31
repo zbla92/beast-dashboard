@@ -123,8 +123,9 @@ Start-up (`handshake.jsonl`):
    (`thread-resume.jsonl`; without `excludeTurns` Codex sends a `deprecationNotice`). No entry or a failed resume:
    state `exited` with the reason in `error`.
 
-The dashboard chat prompt (bd-secret, bd-sudo, bd-wait, bd-chat, bd-clear, the plan question, a bot's access prompt) goes in
-`developerInstructions`, on start and on every resume. The plan question names Codex's own tool, `request_user_input`. `developer-instructions.jsonl` kept a 7 KB text whole.
+The dashboard chat prompt (bd-secret, bd-sudo, bd-chat, bd-clear, the plan question, a bot's access prompt) goes in
+`developerInstructions`, on start and on every resume. The plan question names Codex's own tool, `request_user_input`. `bd-wait` is left out, because this runner does not read it, and the text
+says that Codex runs `bd-secret` itself. `developer-instructions.jsonl` kept a 7 KB text whole.
 Do not use `turn/start.additionalContext` for it: `additional-context.jsonl` shows a 7 KB entry cut in the middle to
 about 1000 tokens with no marker (the start and the end survive, the middle is gone).
 

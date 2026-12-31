@@ -154,7 +154,7 @@ test('thread/start carries the chat prompt as developerInstructions, with the pl
   kb.c.write('{"op":"hello"}\n');
   await kb.until(e => (e.ev === 'state' || e.ev === 'snapshot') && e.state === 'idle');
   const plain = bare.sent().find(m => m.method === 'thread/start').params.developerInstructions;
-  assert.match(plain, /bd-secret/); assert.match(plain, /bd-wait/); assert.match(plain, /bd-chat/);
+  assert.match(plain, /bd-secret/); assert.doesNotMatch(plain, /bd-wait/); assert.match(plain, /bd-chat/);
   assert.doesNotMatch(plain, /Make a plan/); assert.doesNotMatch(plain, /Accesses, as environment variables/);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-acc-'));
   t.after(() => fs.rmSync(profile, { recursive: true, force: true }));

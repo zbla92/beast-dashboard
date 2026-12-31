@@ -148,7 +148,7 @@ async function distrusted() {
 }
 async function threadParams() {
   refuseRules();
-  return { cwd: CWD, model: S.model || undefined, config: { model_reasoning_effort: S.effort || undefined, projects: await distrusted(), 'features.unified_exec_tty': false, 'features.default_mode_request_user_input': true }, approvalPolicy: 'untrusted', sandbox: 'read-only', developerInstructions: chatPrompt(run.acc.prompt, PLAN_ASK, 'request_user_input', MAC) };
+  return { cwd: CWD, model: S.model || undefined, config: { model_reasoning_effort: S.effort || undefined, projects: await distrusted(), 'features.unified_exec_tty': false, 'features.default_mode_request_user_input': true }, approvalPolicy: 'untrusted', sandbox: 'read-only', developerInstructions: chatPrompt(run.acc.prompt, PLAN_ASK, true, MAC) };
 }
 
 function adopt(r) {
