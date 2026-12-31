@@ -55,13 +55,7 @@ FEAT.preview = (() => {
     toast('no chat is open — downloaded the drawing instead', 'ok');
   }
 
-  async function open(abs, line, gallery = [], opener = null) {
-    const request = ++current.request;
-    const where = await api('locate-file?p=' + encodeURIComponent(abs)).catch(e => ({ error: e.message }));
-    if (request !== current.request) return;
-    if (where.error) { toast(where.error, 'err'); return; }
-    current.close?.();
-    if (['img', 'video'].includes(mediaOf(where.name))) { FEAT.pictures.viewPicture(where, abs, gallery, opener); return; }
+  function showBox(head, body) {
     const m = $('#modal'); m.classList.remove('hidden');
     const stopListening = () => { document.removeEventListener('keydown', onKey, true); current.close = null; };
     const close = () => { current.request++; stopListening(); m.replaceChildren(); m.classList.add('hidden'); };
@@ -71,6 +65,23 @@ FEAT.preview = (() => {
     };
     document.addEventListener('keydown', onKey, true);
     current.close = close;
+    const box = h('div', { class: 'box dlx fpv' },
+      h('div', { class: 'sh' },
+        ...head,
+        h('button', { class: 'btn sm ghost icon', title: 'close (Esc)', 'aria-label': 'close', onclick: close }, ico('x', 15))),
+      body,
+      h('button', { class: 'fpv-close', title: 'close', 'aria-label': 'close', onclick: close }, ico('x', 22)));
+    m.replaceChildren(box); m.onclick = e => { if (e.target === m) close(); };
+    return close;
+  }
+
+  async function open(abs, line, gallery = [], opener = null) {
+    const request = ++current.request;
+    const where = await api('locate-file?p=' + encodeURIComponent(abs)).catch(e => ({ error: e.message }));
+    if (request !== current.request) return;
+    if (where.error) { toast(where.error, 'err'); return; }
+    current.close?.();
+    if (['img', 'video'].includes(mediaOf(where.name))) { FEAT.pictures.viewPicture(where, abs, gallery, opener); return; }
     const copyBtn = h('button', { class: 'btn sm ghost icon hidden', title: 'copy the whole file', 'aria-label': 'copy the whole file' }, ico('copy', 15));
     const showCopy = text => {
       copyBtn.classList.remove('hidden');
@@ -86,19 +97,30 @@ FEAT.preview = (() => {
     };
     describe();
     const body = h('div', { class: 'fpv-body' });
-    const box = h('div', { class: 'box dlx fpv' },
-      h('div', { class: 'sh' },
-        fileIcon(where.name),
-        title,
-        copyBtn,
-        tabLink,
-        saveLink,
-        h('button', { class: 'btn sm ghost icon', title: 'close (Esc)', 'aria-label': 'close', onclick: close }, ico('x', 15))),
-      body,
-      h('button', { class: 'fpv-close', title: 'close', 'aria-label': 'close', onclick: close }, ico('x', 22)));
+    const close = showBox([fileIcon(where.name), title, copyBtn, tabLink, saveLink], body);
     body.onclick = e => { if (e.target.matches('div.fmedia')) close(); };
-    m.replaceChildren(box); m.onclick = e => { if (e.target === m) close(); };
     await fillBody(body, where, line, showCopy);
+  }
+
+  async function openFolder(abs) {
+    const request = ++current.request;
+    const ask = extra => api('locate-file?p=' + encodeURIComponent(abs) + extra).catch(() => null);
+    const [file, folder] = await Promise.all([ask(''), ask('&folder=1')]);
+    if (request !== current.request) return;
+    if (file) { openPath(abs); return; }
+    current.close?.();
+    const tree = h('div', { class: 'ftree fpv-tree' });
+    const title = h('div', { class: 'fpv-title' }, h('b', { title: abs }, abs.split('/').pop()), h('span', { class: 'dim', title: abs }, shortPath(abs)));
+    const close = showBox([ico('folderOpen', 16), title], h('div', { class: 'fpv-body' }, tree));
+    if (folder) {
+      const base = folder.rel ? abs.slice(0, -folder.rel.length) : abs + '/';
+      const onFile = e => { close(); openPath(base + e.path); };
+      FEAT.code.tree({ id: folder.id }, { st: { open: new Set() }, key: 'bd.preview.fopen', onFile }, folder.rel, tree, 0);
+      return;
+    }
+    const inside = S.projects.filter(p => p.path.startsWith(abs + '/'));
+    tree.append(...inside.filter(p => !inside.some(o => p.path.startsWith(o.path + '/'))).map(p =>
+      h('div', { class: 'frow dir', title: p.path, onclick: () => openFolder(p.path) }, h('span', { class: 'fcaret' }, ico('chevronRight', 12)), h('span', { class: 'fico' }, ico('folder', 15)), h('span', { class: 'fname' }, p.path.slice(abs.length + 1)))));
   }
 
   const openPath = (path, line, gallery, opener) => {
@@ -119,8 +141,11 @@ FEAT.preview = (() => {
   }
 
   function linkMenu(link, at) {
-    const { path, pull } = link.dataset, line = +link.dataset.line || 0, card = pull && FEAT.pulls.card(pull);
-    openMenu({ type: 'contextmenu', clientX: at.clientX, clientY: at.clientY }, path ? [
+    const { path, pull, folder } = link.dataset, line = +link.dataset.line || 0, card = pull && FEAT.pulls.card(pull);
+    openMenu({ type: 'contextmenu', clientX: at.clientX, clientY: at.clientY }, folder ? [
+      { label: 'Open', icon: 'folderOpen', onclick: () => openFolder(path) },
+      { label: 'Copy path', icon: 'copy', onclick: () => copy(path) },
+    ] : path ? [
       { label: 'Open', icon: 'ext', onclick: () => openPath(path, line) },
       { label: 'Copy path', icon: 'copy', onclick: () => copy(path) },
       { label: 'Copy link', icon: 'link', onclick: () => copy(location.origin + SHARED_CHAT.fileAddress(path, line)) },
@@ -136,6 +161,7 @@ FEAT.preview = (() => {
     const hit = ev.target.closest?.('.mcopy, .mpath'); if (!hit) return;
     ev.preventDefault(); ev.stopPropagation();
     if (hit.classList.contains('mcopy')) { copyBlock(hit); return; }
+    if (hit.dataset.folder) { openFolder(hit.dataset.path); return; }
     openPath(hit.dataset.path, +hit.dataset.line || 0, imagesOf(hit), hit);
   }, true);
 

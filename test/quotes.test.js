@@ -323,6 +323,14 @@ test('mdLite: a file path in a known place becomes a preview link', () => {
   assert.deepStrictEqual(fileLinks('| /home/u/Downloads/t.csv | x |\n|---|---|\n| a | b |\n'), ['/home/u/Downloads/t.csv']);
 });
 
+test('mdLite: a markdown link to a folder opens the folder', () => {
+  const folders = text => [...mdLite(text).matchAll(/data-path="([^"]+)" data-folder="1"[^>]*>.*?<\/span>(.*?)<\/a>/g)].map(m => [m[1], m[2]]);
+  assert.deepStrictEqual(folders('In [~/dev/acme](/home/u/dev/acme) we have:\n\n- [app](/home/u/dev/acme/app) — panel\n- [`src`](~/dev/acme/app/src/)'), [['/home/u/dev/acme', '~/dev/acme'], ['/home/u/dev/acme/app', 'app'], ['/home/u/dev/acme/app/src', '<code>src</code>']]);
+  assert.deepStrictEqual(folders('[d](~/Downloads) [w](</home/u/dev/acme/app-wt/a b>)'), [['/home/u/Downloads', 'd'], ['/home/u/dev/acme/app-wt/a b', 'w']]);
+  for (const dir of ['/etc', '/home/u', '/home/u/.ssh', '/home/u/dev/other', '/home/u/dev/.pasted', '/home/u/dev/acme/app/../../..', '/home/u/dev/acme/application']) assert.deepStrictEqual(folders(`[x](${dir})`), [], dir);
+  for (const text of ['/home/u/dev/acme/app', '`/home/u/dev/acme/app`', '![x](/home/u/dev/acme/app)']) assert.deepStrictEqual(folders(text), [], text);
+});
+
 test('mdLite: anything else stays plain text', () => {
   for (const t of ['/etc/hosts.txt', '/api/foo.json', 'public/a.js', 'and/or', '/home/u/dev/.pasted', '/home/u/Downloads/', '/home/u/.claude/x.md', '/home/u/dev/other/z.md', '/home/u/Downloads/../.ssh/id.pem', 'https://x.io/home/u/Downloads/a.png', 'file:///home/u/Downloads/a.png']) assert.deepStrictEqual(fileLinks(t), [], t);
   assert.ok(mdLite('```\n/home/u/Downloads/a.png\n```').includes('<pre class="mcode hljs">/home/u/Downloads/a.png</pre>'));

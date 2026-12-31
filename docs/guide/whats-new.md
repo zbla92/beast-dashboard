@@ -1,5 +1,10 @@
 # What's new
 
+## 4.34.1
+
+- **A link to a folder works in the chat.** You saw the raw text `[shop](/path/shop)`. Now it is a link that opens the
+  folder with its files. A folder that only holds projects lists those projects.
+
 ## 4.34.0
 
 - **A key you gave in another project is one tap away.** The card for a key did not say that another project already has

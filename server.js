@@ -1249,6 +1249,11 @@ async function api(req, res, url, device) {
   if (m === 'GET' && parts[0] === 'locate-file' && !parts[1]) {
     const raw = url.searchParams.get('p') || '';
     if (!path.isAbsolute(raw)) return json(res, 400, { error: 'bad path' });
+    if (url.searchParams.get('folder') === '1') {
+      const at = locateFile(path.join(path.resolve(raw), '_'));
+      if (!at || at.id === '~dev') return json(res, 404, { error: 'not in a project, Downloads or uploads' });
+      return json(res, 200, { id: at.id, rel: path.dirname(at.rel).replace(/^\.$/, '') });
+    }
     const hit = locateFile(path.resolve(raw));
     if (!hit) return json(res, 404, { error: 'not in a project, Downloads or uploads' });
     const root = await fsRoot(hit.id, hit.rel); if (!root) return json(res, 404, { error: 'not in a project, Downloads or uploads' });

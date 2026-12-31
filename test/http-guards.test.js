@@ -221,6 +221,16 @@ test('a push address with oversized keys is refused',async () => {
   assert.deepStrictEqual([await sub({ p256dh: 'x'.repeat(201), auth: 'y' }), await sub({ p256dh: 'x', auth: ['y'] })], [400, 400]);
 });
 
+test('a folder is located in a project or Downloads, and nowhere else', async () => {
+  const dev = path.dirname(pasted), home = path.dirname(dev);
+  const get = async p => { const r = await fetch(`${base}/api/locate-file?folder=1&p=${encodeURIComponent(p)}`); return r.ok ? r.json() : r.status; };
+  const { projects } = await (await fetch(base + '/api/state')).json(), { id } = projects.find(p => p.path === path.join(dev, 'trap'));
+  assert.deepStrictEqual(await get(path.join(dev, 'trap')), { id, rel: '' });
+  assert.deepStrictEqual(await get(path.join(dev, 'trap', 'src', 'ui')), { id, rel: 'src/ui' });
+  assert.deepStrictEqual(await get(path.join(home, 'Downloads', 'x')), { id: '_downloads', rel: 'x' });
+  for (const p of [dev, path.join(dev, 'loose'), home, tmp, '/etc', path.join(dev, 'trap', '..', '..')]) assert.strictEqual(await get(p), 404, p);
+});
+
 test('a picture in a dev folder that is a link opens by both of its paths, and nothing else there does', async () => {
   const dev = path.dirname(pasted), link = path.join(tmp, 'devlink');
   fs.mkdirSync(path.join(dev, 'loose', '.hidden'), { recursive: true });

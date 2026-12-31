@@ -2324,6 +2324,14 @@ function chatFilePath(raw) {
   if (isPicturePath(abs) && [dev, S.host.devRootReal].some(d => d && within(d) && !abs.slice(d.length).includes('/.'))) return abs;
   return (S.projects || []).some(p => [p.path, ...(p.worktreePaths || [])].some(within)) ? abs : null;
 }
+function chatFolderPath(raw) {
+  const home = S.host?.home, dev = S.host?.devRoot; if (!home || !dev) return null;
+  const abs = (raw.startsWith('~/') ? home + raw.slice(1) : raw).replace(/\/+$/, '');
+  if (/(^|\/)\.\.?(\/|$)|\/\/|[\0\r\n\u2028\u2029]|\p{Surrogate}/u.test(abs)) return null;
+  const paths = (S.projects || []).flatMap(p => [p.path, ...(p.worktreePaths || [])]);
+  if ([home + '/Downloads', ...paths].some(root => abs === root || abs.startsWith(root + '/'))) return abs;
+  return (abs === dev || abs.startsWith(dev + '/')) && paths.some(p => p.startsWith(abs + '/')) ? abs : null;
+}
 const isPicturePath = p => /\.(png|jpe?g|gif|webp)$/i.test(p) || SHARED_CHAT.isVideo(p);
 const unesc = s => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const SITE_ICONS = new Map();
@@ -2370,6 +2378,11 @@ function mdLite(t, live, shown = new Set()) {
       if (isPicturePath(abs)) named.set(links.length, { path: abs, alt: text && text !== href ? text : '' });
       return keep(`<a href="#" class="mpath mlink" data-path="${path}"${file.line ? ` data-line="${file.line}"` : ''} title="${esc(visibleText(abs))}">${linkIcon('file', fileIcon(abs.split('/').pop()).outerHTML)}${file.label === text ? html : esc(file.label)}</a>`);
     };
+    const folderLink = (href, text, html) => {
+      const abs = chatFolderPath(href);
+      if (!abs) return null;
+      return keep(`<a href="#" class="mpath mlink" data-path="${esc(abs)}" data-folder="1" title="${esc(visibleText(abs))}">${linkIcon('folder')}${text ? html : esc(visibleText(abs.split('/').pop()))}</a>`);
+    };
     const webLink = (url, text, html, ask = true) => {
       const link = linkOf(url, text);
       if (!link) return null;
@@ -2385,7 +2398,7 @@ function mdLite(t, live, shown = new Set()) {
       if (filePath) {
         const abs = bang && chatFilePath(unesc(filePath)), picture = abs && isPicturePath(abs);
         if (picture && x.lastIndexOf('<table', at) <= x.lastIndexOf('</table>', at)) return tile(abs, unesc(fileTxt));
-        const link = fileLink(unesc(filePath), unesc(fileTxt) || undefined, inlineLabel(fileTxt));
+        const link = fileLink(unesc(filePath), unesc(fileTxt) || undefined, inlineLabel(fileTxt)) || (bang ? null : folderLink(unesc(filePath), unesc(fileTxt), inlineLabel(fileTxt)));
         return link ? (picture ? '' : bang) + link : m;
       }
       const u = trimLink(unesc(m));
