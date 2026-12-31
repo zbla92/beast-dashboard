@@ -1,5 +1,11 @@
 # What's new
 
+## 4.33.1
+
+- **App update 26123101.** An HTML file opens as a page on the phone, not as its code: tap its path in a chat or in Downloads.
+  Buttons in the page work, links open in the browser, and nothing is loaded from the network. A path with a line number,
+  or a file over 2 MB, still shows the text.
+
 ## 4.33.0
 
 - **App update 26123014.** The plan screen in the phone app runs a plan **to the end**, clears the chat and continues, and

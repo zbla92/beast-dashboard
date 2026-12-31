@@ -110,7 +110,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Analytics, cost by model and subagent | yes | no | not built yet |
 | Machine load | yes | yes | |
 | Ports, containers, stop services | yes | no | not built yet |
-| Open a file named in a chat | yes | yes | |
+| Open a file named in a chat | yes | yes | in an HTML file scripts run only on the phone |
 | Downloads folder of the server: browse, look at a file, save it to the device | yes | yes | |
 | Files of a project: browse, download, edit | yes | no | not built yet |
 | Git changes: review, commit, push, undo a turn | yes | no, only the diffs in tool steps | not built yet |
