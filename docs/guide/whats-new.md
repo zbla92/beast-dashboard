@@ -1,5 +1,11 @@
 # What's new
 
+## 4.33.4
+
+- **The notice about an expired cache is a proper card.** It is as wide as the chat and the message box, says first what
+  your next message does, and shows how full the context is. *Compact now* stands out, and on a phone the buttons share
+  one row.
+
 ## 4.33.3
 
 - **The changes of a turn and undo no longer miss a quick edit.** A file rewritten at the same length in the second it was
