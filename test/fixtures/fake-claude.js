@@ -13,7 +13,7 @@ let sid = process.argv[process.argv.indexOf(process.argv.includes('--resume') ? 
 const emit = o => process.stdout.write(JSON.stringify({ ...o, session_id: sid }) + '\n');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const waiting = new Map(), inbox = [];
-let inited = false, aborted = false, busy = Promise.resolve(), n = 0, said = '';
+let inited = false, aborted = false, closed = false, busy = Promise.resolve(), n = 0, said = '';
 
 const REPLAY = process.argv.includes('--replay-user-messages');
 const NO_UUID = !!process.env.FAKE_NO_UUID;
@@ -136,7 +136,7 @@ async function turn(text, uuid, content = text) {
     return;
   }
   if (text === 'die') { await say('Dying'); await sleep(300); process.stderr.write('boom: fake death\n'); process.exit(3); }
-  if (text === 'hang' || text === 'noecho-hang') { await say('Thinking'); while (!aborted) await sleep(10); return; }
+  if (text === 'hang' || text === 'noecho-hang') { await say('Thinking'); while (!aborted && !closed) await sleep(10); return; }
   if (text === 'stubborn') { await say('Thinking'); for (const end = Date.now() + 8000; Date.now() < end;) await sleep(10); return; }
   if (text === 'ask') {
     const r = await ask({ tool_name: 'AskUserQuestion', display_name: 'AskUserQuestion', requires_user_interaction: true, tool_use_id: 'tq', input: { questions: [{ question: 'Which color?', header: 'Color', options: [{ label: 'Red', description: '' }, { label: 'Blue', description: '' }], multiSelect: false }] } });
@@ -164,7 +164,7 @@ async function turn(text, uuid, content = text) {
     fs.writeFileSync(file, body.replace(/\\n/g, '\n'));
   }
   for (const [, rel, count] of text.matchAll(/^(?:> )?fill (\S+?) (\d+)$/gm)) fs.writeFileSync(path.join(dirs[dirs.length - 1] || process.cwd(), rel), 'x'.repeat(+count));
-  if (/^(?:> )?hang turn$/m.test(text)) { await say('Thinking'); while (!aborted) await sleep(10); return; }
+  if (/^(?:> )?hang turn$/m.test(text)) { await say('Thinking'); while (!aborted && !closed) await sleep(10); return; }
   if (/^(?:> )?fail turn$/m.test(text)) { await say('Could not do it'); return done('error_during_execution', 'model_error'); }
   await say('Echo: ' + text);
   done();
@@ -241,4 +241,4 @@ process.stdin.on('data', d => {
 });
 let busyNow = false;
 if (process.env.FAKE_TERM_ECHO) process.on('SIGTERM', () => { for (const m of inbox.splice(0)) replay(m.text, m.uuid); process.exit(0); });
-process.stdin.on('end', () => busy.then(() => process.exit(0)));
+process.stdin.on('end', () => { closed = true; busy.then(() => process.exit(0)); });

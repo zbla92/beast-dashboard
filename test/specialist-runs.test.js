@@ -80,12 +80,11 @@ async function exitRunner(t, sessionId, env) {
   const p = spawn(process.execPath, [RUNNER, '--sock', sock, '--cwd', dir, '--session-id', sessionId, '--start', 'new', '--claude', FAKE, '--exit-after-result'], { env: { ...process.env, FAKE_ARGS: '', ...env }, stdio: 'ignore' });
   t.after(() => { try { p.kill('SIGKILL'); } catch {} });
   const exited = new Promise(r => p.on('exit', code => r(code)));
-  await until(() => fs.existsSync(sock));
-  const c = net.connect(sock); c.setEncoding('utf8');
+  const dial = () => new Promise(r => { const c = net.connect(sock); c.once('connect', () => r(c)); c.once('error', () => r(null)); });
+  const c = await until(dial); c.setEncoding('utf8');
   const evs = [], rest = { buf: '' };
   c.on('data', d => { const lines = (rest.buf + d).split('\n'); rest.buf = lines.pop(); for (const l of lines) evs.push(JSON.parse(l)); });
   c.on('error', () => {});
-  await new Promise(r => c.once('connect', r));
   return { p, sock, c, evs, exited };
 }
 
@@ -110,10 +109,7 @@ test('runner: a result line that fails still hands over the answer and ends an -
 
 test('runner: --exit-after-result waits for a follow-up still in its inbox, and an upgrade waits for the next start', async t => {
   const { p, c, evs, exited } = await exitRunner(t, '11111111-2222-4333-8444-555555555556', { BD_HL_SWEEP_MS: '900' });
-  c.write(JSON.stringify({ op: 'send', text: 'a longer message so the turn takes a moment', cid: 'a' }) + '\n');
-  await until(() => evs.find(e => e.ev === 'state' && e.state === 'working'));
-  c.write(JSON.stringify({ op: 'send', text: 'follow-up', cid: 'b' }) + '\n');
-  c.write(JSON.stringify({ op: 'upgrade', claude: FAKE, cid: 'u' }) + '\n');
+  c.write([{ op: 'send', text: 'a longer message so the turn takes a moment', cid: 'a' }, { op: 'send', text: 'follow-up', cid: 'b' }, { op: 'upgrade', claude: FAKE, cid: 'u' }].map(o => JSON.stringify(o) + '\n').join(''));
   assert.strictEqual((await until(() => evs.find(e => e.cid === 'u'))).when, 'next-start');
   await until(() => evs.find(e => e.ev === 'result'));
   const at = Date.now();
@@ -134,15 +130,17 @@ test('runnerArgs maps profile settings to runner flags', () => {
     ['--permission-mode', 'plan', '--add-dir', '/a', '--model', 'opus[1m]', '--effort', 'max', '--exit-after-result']);
 });
 
-test('runnerArgs asks for the plan question only with Plans on, the preference on and a chat that is not a one-shot call', () => {
-  const settings = require('../lib/settings');
+test('runnerArgs asks for the plan question only with Plans on, the preference on and a chat that is not a one-shot call', t => {
+  const settings = require('../lib/settings'), was = settings.get;
+  t.after(() => { settings.get = was; });
+  const set = (plans, planAsk) => { settings.get = () => ({ ...was(), plans, prefs: { ...was().prefs, planAsk } }); };
+  set(false, 'on');
   assert.deepStrictEqual(headless.runnerArgs({}), []);
-  settings.update({ plans: true });
+  set(true, 'on');
   assert.deepStrictEqual(headless.runnerArgs({}), ['--plan-ask', 'on']);
   assert.deepStrictEqual(headless.runnerArgs({ exitAfterResult: true }), ['--exit-after-result']);
-  settings.update({ prefs: { ...settings.get().prefs, planAsk: 'off' } });
+  set(true, 'off');
   assert.deepStrictEqual(headless.runnerArgs({}), []);
-  settings.update({ plans: false, prefs: { ...settings.get().prefs, planAsk: 'on' } });
 });
 
 test('transcript fallback: the text blocks of the last main-thread assistant message after the prompt', () => {
@@ -235,6 +233,7 @@ test('send into a run that is still live goes to the same runner; a final run is
   const waited = await runsReal.get(r.runId, { wait: true, timeoutSec: 1 });
   assert.strictEqual(waited.timedOut, true);
   assert.strictEqual(waited.state, 'working');
+  await until(() => headless.live(r.tmux)?.turn?.text);
   await headless.interrupt(r.tmux);
   const ended = await runsReal.get(r.runId, { wait: true, timeoutSec: 5 });
   assert.strictEqual(ended.state, 'stopped');
@@ -272,6 +271,7 @@ test('own chat: opened once and resumed when gone, fresh starts a new conversati
   await until(async () => (await runs.detail(p.name, 5)).thread.state === 'working');
   await assert.rejects(runs.chat(p.name, { fresh: true }), e => e.status === 409 && e.message === 'the bot is busy');
   await assert.rejects(runs.archive(p.name, { endChat: true }), e => e.status === 409 && /is busy in its chat/.test(e.message));
+  await until(() => headless.live(tmux)?.turn?.text);
   await headless.interrupt(tmux);
   await idle();
   const thread = store.getThread(p.name);
@@ -833,7 +833,7 @@ test('fake runner: teaching runs once with the chat settings, commits as teach a
   const commit = await until(async () => (await training.history(p.name)).commits.find(c => c.source === 'teach'));
   assert.deepStrictEqual([commit.message, commit.files.map(f => f.path)], ['greets with Hej', ['knowledge/greet.md']]);
   assert.deepStrictEqual({ ...JSON.parse(fs.readFileSync(path.join(p.dir, 'specialist.json'), 'utf8')), updatedAt: null }, { ...JSON.parse(meta), updatedAt: null });
-  assert.strictEqual(await training.busy(p.name), null);
+  await until(async () => await training.busy(p.name) === null);
   h.up.delete(r.tmux);
   await assert.rejects(runs.send(r.runId, { text: 'again' }), e => e.status === 400 && /cannot be continued/.test(e.message));
   for (const body of [{ text: '' }, { text: 'x', files: [] }, { text: 'x', callerCwd: 'rel' }]) await assert.rejects(runs.teach(p.name, body), status(400));
