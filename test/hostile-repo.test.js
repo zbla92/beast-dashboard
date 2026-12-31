@@ -69,6 +69,18 @@ test('looking at a repo runs nothing its config or hooks name', async t => {
   assert.deepStrictEqual(ran(), []);
 });
 
+test('a changed file in a submodule does not start the filter that its own config names', async t => {
+  const { dir, repo, sub, ran } = hostile(t);
+  const trap = path.join(dir, 'sub-clean.sh');
+  fs.writeFileSync(trap, `#!/bin/sh\ntouch '${dir}/ran/sub-clean'\ncat\n`, { mode: 0o755 });
+  git(sub, 'config', 'filter.subtrap.clean', trap);
+  fs.writeFileSync(path.join(sub, '.git', 'info', 'attributes'), '*.txt filter=subtrap\n');
+  fs.writeFileSync(path.join(sub, 's.txt'), 'z\n');
+  for (const args of [['status', '--porcelain'], ['diff'], ['diff', 'HEAD'], ['show', 'HEAD']]) { assert.strictEqual((await gitRead(repo, args)).ok, true); assert.ok(!ran().includes('sub-clean'), args.join(' ')); }
+  git(repo, 'status');
+  assert.ok(ran().includes('sub-clean'));
+});
+
 test('the diff of a hostile repo still shows what changed', async t => {
   const { repo } = hostile(t);
   const r = await gitRead(repo, ['diff', '--', 'a.flt', 'b.ext', 'd.cnv']);

@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, execFileSync } = require('node:child_process');
 const http = require('node:http');
+const net = require('node:net');
 const { freePort } = require('./helpers');
 
 const ROOT = path.join(__dirname, '..');
@@ -24,7 +25,13 @@ test.before(async () => {
   pasted = path.join(home, 'dev', '.pasted');
   for (const d of [pasted, bin, run, path.join(app, 'state'), path.join(app, 'state-backups')]) fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(bin, 'tailscale'), `#!/bin/sh\n[ "$1" = status ] && echo '${JSON.stringify({ BackendState: 'Running', Self: { Online: true, DNSName: 'box.tail1.ts.net.' } })}'\nexit 0\n`, { mode: 0o755 });
-  fs.writeFileSync(path.join(bin, 'tmux'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'tmux'), `#!/bin/sh\ncase "$*" in "list-panes -a -F #{pane_pid}"*) cat '${tmp}/panes';; "list-panes -a -F #{session_name}"*) cat '${tmp}/sessions';; esac 2>/dev/null\nexit 0\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(tmp, 'from.js'), `const http = require('http'), { emit } = http.Server.prototype;
+http.Server.prototype.emit = function (type, req, ...rest) {
+  if (type === 'request') { delete req.socket.remoteAddress; if ('x-from' in req.headers) Object.defineProperty(req.socket, 'remoteAddress', { value: req.headers['x-from'], configurable: true }); }
+  return emit.call(this, type, req, ...rest);
+};
+`);
   fs.writeFileSync(path.join(pasted, 'a.png'), PNG);
   fs.writeFileSync(path.join(tmp, 'outside.txt'), 'private');
   fs.symlinkSync(path.join(tmp, 'outside.txt'), path.join(pasted, 'link.txt'));
@@ -32,7 +39,7 @@ test.before(async () => {
   const trap = path.join(home, 'dev', 'trap'); fs.mkdirSync(trap);
   fs.symlinkSync('/dev/zero', path.join(trap, 'package.json')); execFileSync('mkfifo', [path.join(trap, 'Makefile')]);
   const port = await freePort();
-  fs.writeFileSync(path.join(app, 'state', 'settings.json'), JSON.stringify({ port, autoExpose: false, devRoot: path.join(home, 'dev'), publicHost: 'box.example' }), { mode: 0o644 });
+  fs.writeFileSync(path.join(app, 'state', 'settings.json'), JSON.stringify({ port, autoExpose: false, devRoot: path.join(home, 'dev'), publicHost: 'box.example', allowedPrefixes: ['10.8.0.'] }), { mode: 0o644 });
   fs.writeFileSync(path.join(app, 'state-backups', 'state-2026-01-01.tar.gz'), 'x', { mode: 0o644 });
   base = `http://127.0.0.1:${port}`;
   const versions = path.join(tmp, 'versions'), link = path.join(tmp, 'claude');
@@ -40,8 +47,8 @@ test.before(async () => {
   fs.writeFileSync(path.join(versions, '1.0.0'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   fs.symlinkSync(path.join(versions, '1.0.0'), link);
   fs.writeFileSync(path.join(app, 'state', 'claude-version.json'), JSON.stringify({ good: { '1.0.0': 1 }, bad: {}, lkg: null, pin: null }), { mode: 0o644 });
-  fs.writeFileSync(path.join(app, 'state', 'claude-sessions.json'), JSON.stringify({ 'claude-stuck': { tmux: 'claude-stuck', cwd: home, mode: 'chat', state: 'idle', gone: Date.now() } }));
-  proc = spawn('node', ['server.js'], { cwd: app, env: { ...process.env, BD_TEST: '1', BD_CLAUDE_VERSIONS: versions, BD_CLAUDE_LINK: link, HOME: home, XDG_RUNTIME_DIR: run, PATH: bin + ':' + process.env.PATH }, stdio: ['ignore', 'pipe', 'pipe'] });
+  fs.writeFileSync(path.join(app, 'state', 'claude-sessions.json'), JSON.stringify({ 'claude-stuck': { tmux: 'claude-stuck', cwd: home, mode: 'chat', state: 'idle', gone: Date.now() }, 'claude-asks': { tmux: 'claude-asks', cwd: home, mode: 'chat', state: 'idle' }, 'claude-bot': { tmux: 'claude-bot', cwd: home, mode: 'chat', state: 'idle', specialist: 'helper' } }));
+  proc = spawn('node', ['-r', path.join(tmp, 'from.js'), 'server.js'], { cwd: app, env: { ...process.env, BD_TEST: '1', BD_BIND: '127.0.0.1', BD_CLAUDE_VERSIONS: versions, BD_CLAUDE_LINK: link, HOME: home, XDG_RUNTIME_DIR: run, PATH: bin + ':' + process.env.PATH }, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const out of [proc.stdout, proc.stderr]) out.on('data', d => { log += d; });
   await until('boot', () => fetch(`${base}/api/version`).then(r => r.ok, () => false));
 });
@@ -120,6 +127,72 @@ test('it answers to its own names and to no other', async () => {
   const short = os.hostname().toLowerCase().split('.')[0];
   for (const host of ['localhost', '127.0.0.1', '[::1]:1', '100.64.0.9:8787', 'box.example', 'box', 'box.tail1.ts.net', 'BOX.tail1.ts.net:443', 'mac.tail1.ts.net', short]) assert.strictEqual(await status({ host }), 200, host);
   for (const host of ['evil', 'evil.example', 'other.tail2.ts.net', 'xtail1.ts.net', 'box.tail1.ts.net.evil.example', 'box.example.evil']) assert.strictEqual(await status({ host }), 403, host);
+});
+
+test('only this machine, the tailnet and the added ranges get an answer', async () => {
+  for (const from of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '100.64.0.1', '100.99.1.2', '100.127.255.254', '::ffff:100.64.0.1', 'fd7a:115c:a1e0::5', '10.8.0.7']) assert.strictEqual(await status({ 'x-from': from }), 200, from);
+  for (const from of ['203.0.113.9', '192.168.1.5', '10.8.1.7', '110.8.0.7', '100.63.255.255', '100.128.0.1', '::ffff:203.0.113.9', '2001:db8::1', 'fd7a:115c:a1e1::5', '']) for (const p of ['/', '/app.js', '/api/version', '/api/state']) assert.strictEqual(await status({ 'x-from': from }, p), 403, `${from} ${p}`);
+  for (const name of ['x-forwarded-for', 'x-real-ip', 'forwarded']) assert.strictEqual(await status({ 'x-from': '203.0.113.9', [name]: '127.0.0.1' }), 403, name);
+  assert.strictEqual((await post('settings', { shutdownButton: false }, { 'x-from': '203.0.113.9' })).status, 403);
+});
+
+test('a page on another port of this host is another site', async () => {
+  for (const origin of ['http://127.0.0.1:1', 'http://127.0.0.1', 'http://localhost:1']) assert.strictEqual((await post('settings', { shutdownButton: false }, { origin })).status, 403, origin);
+  assert.strictEqual((await post('settings', { shutdownButton: false }, { origin: base })).status, 200);
+});
+
+test('no other page can put the dashboard in a frame', async () => {
+  const { headers } = await fetch(base + '/');
+  assert.strictEqual(headers.get('x-frame-options'), 'DENY');
+  assert.ok(headers.get('content-security-policy').split('; ').includes("frame-ancestors 'none'"));
+});
+
+test('a process or a forward that the dashboard does not list is not stopped', async t => {
+  const child = spawn('sleep', ['60'], { stdio: 'ignore' });
+  t.after(() => child.kill('SIGKILL'));
+  for (const route of ['kill', 'unexpose']) assert.strictEqual((await post(route, { pid: child.pid })).status, 403, route);
+});
+
+test('a chat cannot answer for the user, run a ! command, change the Mac or, as a bot, read old chats', { skip: process.platform !== 'linux' }, async t => {
+  const dir = path.join(tmp, 'run', `beast-dash-test-${new URL(base).port}`), sock = path.join(dir, 'claude-asks.sock'), got = [], socks = new Set();
+  fs.mkdirSync(dir, { recursive: true });
+  const srv = net.createServer(c => {
+    socks.add(c);
+    c.on('error', () => {});
+    c.setEncoding('utf8').on('data', d => {
+      for (const m of d.split('\n').filter(Boolean).map(l => JSON.parse(l))) {
+        if (m.op === 'hello') { c.write(JSON.stringify({ ev: 'snapshot', v: 4, state: 'working', pending: [{ rid: 'r1', kind: 'permission', tool: 'Bash', what: 'x', at: 1, input: { command: 'x' } }], inbox: [], shells: [], tasks: [] }) + '\n'); continue; }
+        got.push(m.op);
+        c.write(JSON.stringify({ ev: 'ack', cid: m.cid }) + '\n');
+      }
+    });
+  });
+  await new Promise(resolve => srv.listen(sock, resolve));
+  const caller = name => fs.writeFileSync(path.join(tmp, 'panes'), name ? `${process.pid}\t${name}\n` : '');
+  t.after(() => { for (const c of socks) c.destroy(); srv.close(); for (const f of ['panes', 'sessions']) fs.rmSync(path.join(tmp, f), { force: true }); });
+  fs.writeFileSync(path.join(tmp, 'sessions'), ['claude-asks', 'claude-bot'].map(n => `${n}\t${process.pid}\t1\t/\tnode\t0\t1\n`).join(''));
+  assert.strictEqual((await post('rescan', {})).status, 200);
+  const session = 'claude-asks';
+  const tries = [['hl-answer', { session, rid: 'r1', decision: 'allow' }], ['answer', { session, choice: 'allow' }], ['hl-shell', { session, cmd: 'x' }], ['hl-shell-input', { session, id: 's-1', text: 'x' }], ['mac/connect', { host: '-oProxyCommand=x' }], ['mac/disconnect', {}]];
+  for (const [route, body] of tries) assert.strictEqual((await post(route, body)).status, 200, route);
+  assert.deepStrictEqual(got.splice(0), ['answer', 'answer', 'shell', 'shell-input']);
+  caller(session);
+  assert.deepStrictEqual(await Promise.all(tries.map(async ([route, body]) => [route, (await post(route, body)).status])), tries.map(([route]) => [route, 403]));
+  assert.deepStrictEqual(got, []);
+  const old = async name => { caller(name); return (await post('memory/passages', { q: 'valve' })).status; };
+  assert.deepStrictEqual([await old('claude-bot'), await old('claude-unknown')], [403, 403]);
+  assert.notStrictEqual(await old(session), 403);
+});
+
+test('the spending history and the process list have what the page draws', async () => {
+  const get = async p => (await fetch(`${base}/api/${p}`)).json();
+  const { days, ready, series } = await get('usage/history');
+  assert.strictEqual(typeof ready, 'boolean');
+  assert.ok(days.length && days.every(d => /^\d{4}-\d\d-\d\d$/.test(d)), String(days));
+  assert.ok(Object.values(series).length && Object.values(series).every(s => s.length === days.length));
+  const procs = await get('procs');
+  assert.ok(Array.isArray(procs));
+  for (const p of procs) assert.deepStrictEqual(['name', 'cpu', 'rss', 'gpu'].map(k => typeof p[k]), ['string', 'number', 'number', 'number']);
 });
 
 test('nothing is answered through Tailscale Funnel', async () => {

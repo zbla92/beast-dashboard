@@ -45,6 +45,29 @@ test('secrets are hidden before a chat sees them', async () => {
   for (const s of [key, 'hunter22', 'abcdef123456']) assert.ok(!seen.includes(s), s);
 });
 
+test('every shape of a credential is hidden whole', () => {
+  const plain = 'abcdefgh' + 'ijklmnop', digits = 'abcd' + '12345', run = 'a1B2'.repeat(8);
+  const shapes = [
+    ...['basic', 'Basic', 'BASIC', 'bearer', 'Bearer', 'BEARER'].map(w => [`X-Upstream: ${w} bWU6czNj` + 'cjN0MTIz', 'bWU6czNj']),
+    ...['Authorization: Token ', 'authorization: digest ', '"Authorization": "Negotiate '].map(w => [w + plain, plain]),
+    ['redis://:letmein@cache:6379', 'letmein'], ['https://me:let.me-in@git.example/x', 'let.me-in'],
+    ...['-u me:', '--user me:', '--user=me:', "-u 'me:"].map(w => [`curl -s ${w}letmein https://x.example`, 'letmein']),
+    ["sshpass -p'letmein' ssh x", 'letmein'],
+    ...['MY_KEY', 'MY_SECRET', 'MY_TOKEN', 'MY_PASS'].flatMap(w => [[`${w}=letmein`, 'letmein'], [`"${w}": "let me in"`, 'let me in']]),
+    ...['password', 'passwd', 'passphrase', 'lozinka', 'šifra', 'sifra', 'pwd', 'Password'].flatMap(w => [[`${w}: letmein`, 'letmein'], [`${w}='let me in'`, 'let me in'], [`${w} is ${digits}`, digits], [`${w} je ${digits}`, digits], [`| ${w} | ${digits} |`, digits]]),
+    ...['password', 'passwd', 'passphrase', 'lozinka', 'šifra', 'sifra'].map(w => [`${w} ${digits}`, digits]),
+    ...['secret', 'token', 'api key', 'api_key', 'api-key', 'apikey', 'access key', 'private key', 'credential', 'Secret'].flatMap(w => [[`${w}: ${digits}`, digits], [`${w} is ${digits}`, digits], [`${w} je ${digits}`, digits], [`| ${w} | ${digits} |`, digits]]),
+    ['AAAA' + run + run, run],
+    ...['sk-ant-', 'sk_live_', 'rk_live_', 'pk_live_', 'sk-proj-', 'pk-', 'ghp_', 'gho_', 'ghu_', 'ghs_', 'ghr_', 'github_pat_', 'glpat-', 'npm_', 'hf_', 'whsec_', 'GOCSPX-', 'xoxb-', 'xoxp-', 'AIza', 'ya29.', 'tskey-', `SG.${run}.`, '12345678:AA', `eyJ${run}.`].map(w => [w + run, run]),
+    ['ASIA' + 'A1B2'.repeat(4), 'A1B2A1B2'],
+  ];
+  for (const [text, secret] of shapes) {
+    const seen = mask(`see ${text} there`);
+    assert.ok(seen.includes(HIDDEN) && !seen.includes(secret), `${text} -> ${seen}`);
+    assert.ok(seen.startsWith('see ') && seen.endsWith(' there'), seen);
+  }
+});
+
 test('what gets hidden and what stays', () => {
   const hidden = ['ghp_' + 'a'.repeat(36), 'AKIA' + 'A1'.repeat(8), 'eyJhbGciOiJI.eyJzdWIiOiIx.abc_DEF', 'xoxb-123456789-abcdef', 'postgres://me:s3cr3t@db/x', 'PASSWORD="p4ss,word"', 'lozinka je tajna123', 'API_KEY=abcd1234efgh', 'Authorization: Bearer abcdefghijklmnop',
     'DB_PASS=letmein', 'ENCRYPTION_KEY=' + 'ab12'.repeat(16), 'STRIPE_KEY=abcdefgh', 'JWT_SECRET=onlyletters', '{\\"password\\":\\"abcd1\\"}', 'token\\":\\"abcd12345', 'curl -s -u me:s3cret http://x', 'sshpass -p s3cret ssh x', 'the API key is abcd12345', 'the token is abcd12345', 'password hunter2222', '| password | hunter2222 |', 'PASSWORD="two words here"', 'whsec_' + 'aB3'.repeat(8), 'hf_' + 'aB3'.repeat(8), 'GOCSPX-' + 'aB3'.repeat(8), '123456789:AA' + 'b'.repeat(33),
