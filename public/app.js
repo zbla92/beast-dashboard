@@ -1528,7 +1528,7 @@ function runRow(r) {
   const load = [r.cpu != null ? r.cpu.toFixed(0) + '%' : null, r.mem ? fmtB(r.mem) : null].filter(Boolean).join(' · ');
   const time = [r.since ? 'up ' + ago(r.since) : null, kept ? 'kept running' : idle ? (left > 0 ? 'stops in ' + ago(Date.now() - left) : 'stops soon') : null].filter(Boolean).join(' · ');
   const whole = r.stack ? `the whole ${r.stack} stack` : r.name;
-  const actions = pin ? [['pin', kept ? `Kept running. Let ${whole} stop when unused` : `Keep ${whole} running`, () => act('Keep running', api('settings', { idleKeep: kept ? keep.filter(g => g !== r.group) : [...keep, r.group] })), kept ? 'on' : ''], ...r.actions] : r.actions;
+  const actions = pin ? [['pin', kept ? `Kept running. Let ${whole} stop when unused` : `Keep ${whole} running`, () => { const idleKeep = kept ? S.settings.idleKeep.filter(g => g !== r.group) : [...new Set([...(S.settings.idleKeep || []), r.group])]; S.settings = { ...S.settings, idleKeep }; return act('Keep running', api('settings', { idleKeep })); }, kept ? 'on' : ''], ...r.actions] : r.actions;
   return h('div', { class: 'rw-row' + (r.dead ? ' dead' : '') },
     h('span', { class: 'rw-ic ' + r.kind, title: r.title || kind }, ico(icon, 15)),
     h('div', { class: 'rw-t', title: r.cmd }, h('b', null, r.name), h('span', null, [r.what, r.cmd].filter(Boolean).join(' · '))),

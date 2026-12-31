@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const http = require('node:http');
+const { execFile } = require('node:child_process');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -315,6 +316,61 @@ test('a chat in the folder of the stack counts from its last work, without any h
   assert.deepStrictEqual((await run(chat('codex-a', 'working', { cwd: '/code/shop-two' }))).calls.stops, WHOLE);
 });
 
+test('a permission prompt does not count as use and does not end the hold of a running command', async () => {
+  const r = rig();
+  hook(r, T0, { command: 'curl localhost:8080' });
+  await minutes(r, 200, (t, i) => withChats(t, stack(), chat('claude-a', i === 20 ? 'permission' : 'command')));
+  assert.deepStrictEqual(r.calls.stops, []);
+});
+
+test('starting a stopped member or restarting one from the dashboard is use of the whole stack', async () => {
+  const started = rig();
+  await minutes(started, 70, (t, i) => { const [web, store] = stack(); return snap(t, [], [i > 5 && i < 59 ? { ...web, state: 'exited' } : web, store]); });
+  assert.deepStrictEqual([started.calls.stops, started.s.idle()['docker:aaaaaaaaaaa2']], [[], T0 + 59 * MIN]);
+  const pressed = rig(), from = Date.now() - 50 * MIN;
+  await minutes(pressed, 50, t => snap(t, [], stack()), from);
+  pressed.s.used('aaaaaaaaaaa1');
+  await minutes(pressed, 20, t => snap(t, [], stack()), from + 51 * MIN);
+  assert.deepStrictEqual(pressed.calls.stops, []);
+});
+
+test('an app that would lose its data keeps its whole stack, and databases are known by their ending too', async () => {
+  const app = rig({ volatile: ['aaaaaaaaaaa1'] });
+  await minutes(app, 60, t => snap(t, [], stack()));
+  assert.deepStrictEqual(app.calls.stops, []);
+  assert.match(app.calls.logs[0], /left shop-web-1 running/);
+  for (const image of ['surrealdb/surrealdb:v2', 'amazon/dynamodb-local', 'arangodb', 'chromadb/chroma', 'nats:2', 'proj-userdb']) {
+    const r = rig();
+    await minutes(r, 60, t => snap(t, [], [ctr('d1', { name: 'store', image, traffic: 0, networks: ['net1'] })]));
+    assert.deepStrictEqual(r.calls.stops, [[['d1'], 60]], image);
+  }
+});
+
+test('a container with an everyday word for a name is used only through docker', async () => {
+  for (const [command, used] of [['bun run api', false], ['docker logs api', true]]) {
+    const r = rig(), api = [ctr('c1', { name: 'api', networks: ['net1'], ports: [] })];
+    await r.s.sweep(snap(T0, [], api));
+    hook(r, T0 + MIN, { command });
+    await r.s.sweep(snap(T0 + MIN, [], api));
+    assert.strictEqual(r.s.idle()['docker:c1'] === T0 + MIN, used, command);
+  }
+});
+
+test('the hook script sends a long command whole, so the service at its end is seen', async t => {
+  const got = [];
+  const srv = http.createServer((req, res) => { let s = ''; req.on('data', d => { s += d; }); req.on('end', () => { got.push(JSON.parse(s)); res.end('{}'); }); });
+  await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+  t.after(() => srv.close());
+  fs.writeFileSync(path.join(tmp, 'bin', 'tmux'), '#!/bin/sh\necho claude-hook-test\n', { mode: 0o755 });
+  const send = input => new Promise(ok => execFile('bash', [path.join(__dirname, '..', 'bin', 'claude-hook.sh')], { env: { ...process.env, BEAST_DASH_PORT: String(srv.address().port), TMUX_PANE: '%1' } }, ok).stdin.end(JSON.stringify({ hook_event_name: 'PreToolUse', tool_input: input })));
+  const command = 'x'.repeat(2000) + ' docker exec solo ./test';
+  await send({ command, content: 'y'.repeat(2000) });
+  await send('text');
+  assert.strictEqual(got[0].tool_input.command, command);
+  assert.strictEqual(got[0].tool_input.content.length, 401);
+  assert.strictEqual(got[1].tool_input, 'text');
+});
+
 test('what a tool call has to name to count as use', async () => {
   const used = async (tool_input, opts) => {
     const r = rig({ roots: ['/code/shop'] });
@@ -334,11 +390,11 @@ test('what a tool call has to name to count as use', async () => {
 
 test('traffic from outside on the bridge is use even with an empty connection table; probes and noise are not', async () => {
   const phone = rig({ nets: { net1: 0 } });
-  await minutes(phone, 90, (t, i) => { phone.opts.nets.net1 = i * 1500; return snap(t, [], stack()); });
+  await minutes(phone, 90, (t, i) => { phone.opts.nets.net1 = i * 9000; return snap(t, [], stack()); });
   assert.deepStrictEqual(phone.calls.stops, []);
   const probes = { 8080: 0 };
   const probed = rig({ nets: { net1: 0 }, probes });
-  await minutes(probed, 60, (t, i) => { probes[8080] = i * 2.2e6; probed.opts.nets.net1 = i * (2.1e6 + 900); return snap(t, [], stack()); });
+  await minutes(probed, 60, (t, i) => { probes[8080] = i * 2.2e6; probed.opts.nets.net1 = i * (2.1e6 + 5000); return snap(t, [], stack()); });
   assert.deepStrictEqual(probed.calls.stops, WHOLE);
 });
 
@@ -454,13 +510,13 @@ test('dockerStop: all ids in one command, a grace period only when asked for', a
 });
 
 test('health counts the bytes its own probe moves, a 500 KB page too', async t => {
-  const server = http.createServer((req, res) => res.end(Buffer.alloc(500e3)));
+  const server = http.createServer((req, res) => res.writeHead(200, { 'x-big': 'h'.repeat(9000) }).end(Buffer.alloc(500e3)));
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   t.after(() => { server.closeAllConnections(); server.close(); });
   const { port } = server.address();
   await health.refresh([{ port, addr: '127.0.0.1' }]);
-  for (let i = 0; i < 100 && health.probed(port) < 500e3; i++) await new Promise(r => setTimeout(r, 20));
-  assert.ok(health.probed(port) > 530e3 && health.probed(port) < 600e3, String(health.probed(port)));
+  for (let i = 0; i < 100 && health.probed(port) < 561e3; i++) await new Promise(r => setTimeout(r, 20));
+  assert.ok(health.probed(port) > 561e3 && health.probed(port) < 600e3, String(health.probed(port)));
   await health.refresh([]);
   assert.strictEqual(health.probed(port), 0);
 });
