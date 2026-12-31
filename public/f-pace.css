@@ -1,5 +1,9 @@
-/* Pace (f-pace.js): a tick on each limit bar where an even pace would be by now, and the 7-day outlook under it */
-.hm-bar, .ru-bar { position: relative; overflow: visible; }
+/* Pace (f-pace.js): a tick on each limit bar where an even pace would be by now, a faint fill to where this pace gets by the reset, and the outlook under it */
+.hm-bar, .ru-bar { position: relative; overflow: visible; isolation: isolate; }
+.pace-reach { position: absolute; z-index: -1; left: 0; top: 0; bottom: 0; border-radius: var(--r-pill); background: var(--accent); opacity: .3; }
+.warn > * > .pace-reach, .pace-reach.early { background: var(--amber); }
+.hot > * > .pace-reach { background: var(--red); }
 .pace-tick { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); opacity: .75; box-shadow: 0 0 0 1px var(--bg); pointer-events: auto; }
 .ru-pace { margin-top: 3px; font-size: var(--fs-xs); line-height: 15px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ru-pace.early { color: var(--amber); }
+.ru-paces { min-width: 0; }

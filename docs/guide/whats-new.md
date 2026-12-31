@@ -1,5 +1,11 @@
 # What's new
 
+## 4.33.7
+
+- **The limit bars show where you end up.** The faint part of a bar ends where you will be at the reset if you go on at
+  this pace, as in the phone app. The white tick is how much of the window has gone by.
+- **The 5-hour limit has an outlook too.** The sidebar says *5h: ~76% at reset*, or the time it runs out.
+
 ## 4.33.6
 
 - **The card of a finished plan goes away after *Complete*.** It used to stay at the end of the chat with an *Undo* button.

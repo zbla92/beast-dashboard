@@ -60,22 +60,34 @@ test('no outlook too early in the window, with nothing used, at the limit or aft
   assert.strictEqual(P.calc(null, WEEK, read, read), null);
 });
 
-test('rendered: the week note says when it runs out and what lasts; the rail line drops the budget; the 5 h window gets no note', () => {
+test('rendered: the week note says when it runs out and what lasts; the rail line drops the budget; the 5 h window gets a time and no budget; the bar shows the reach', () => {
   const P = boot();
   const realNow = Date.now; Date.now = () => read + 60000;
   try {
     const L = { fetchedAt: read };
     const note = P.limitNote({ pct: 58, resetsAt: reset }, 'week', L);
     assert.strictEqual(note.early, true);
-    assert.match(note.text, /^Pace: out 11-12T0[34]:\d\d · 1d 1[01]h early$/);
+    assert.match(note.text, /^Week: out 11-12T0[34]:\d\d · 1d 1[01]h early$/);
     assert.match(note.short, /^out \S+$/);
     assert.match(note.title, /at most 11% a day$/);
     const rail = P.limitPace({ pct: 58, resetsAt: reset }, 'week', L);
     assert.match(rail.attrs.class, /ru-pace early/);
     assert.doesNotMatch(text(rail), /keep/);
-    assert.match(text(P.limitPace({ pct: 30, resetsAt: reset }, 'week', L)), /^Pace: ~6\d% at reset$/);
-    assert.strictEqual(P.limitNote({ pct: 58, resetsAt: read + 2 * H }, 'session', L), null);
-    assert.ok(P.limitBar({ pct: 58, resetsAt: read + 2 * H }, 'session', L).attrs.style.startsWith('left:60.'));
+    assert.match(text(P.limitPace({ pct: 30, resetsAt: reset }, 'week', L)), /^Week: ~6\d% at reset$/);
+    assert.strictEqual(P.limitNote({ pct: 30, resetsAt: read + 2 * H }, 'session', L).text, '5h: ~50% at reset');
+    const session = P.limitNote({ pct: 80, resetsAt: read + 2 * H }, 'session', L);
+    assert.strictEqual(session.text, '5h: out 11-09T20:51 · 1h 15m early');
+    assert.strictEqual(session.short, 'out 11-09T20:51');
+    assert.doesNotMatch(session.title, /a day/);
+    assert.strictEqual(P.limitNote({ pct: 99.9, resetsAt: read + 2 * H }, 'session', L).text, '5h: out any minute');
+    const [reach, tick] = P.limitBar({ pct: 30, resetsAt: read + 2 * H }, 'session', L);
+    assert.strictEqual(reach.attrs.style, 'width:50.0%');
+    assert.strictEqual(reach.attrs.class, 'pace-reach');
+    assert.ok(tick.attrs.style.startsWith('left:60.'));
+    const [full] = P.limitBar({ pct: 80, resetsAt: read + 2 * H }, 'session', L);
+    assert.strictEqual(full.attrs.style, 'width:100.0%');
+    assert.match(full.attrs.class, /early/);
+    assert.strictEqual(P.limitBar({ pct: 3, resetsAt: read + 4.9 * H }, 'session', L).attrs.class, 'pace-tick');
     assert.strictEqual(P.limitBar({ pct: 0, resetsAt: reset }, 'week', L), null);
   } finally { Date.now = realNow; }
 });

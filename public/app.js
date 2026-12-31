@@ -1162,12 +1162,12 @@ function renderRailUsage() {
     h('i', { class: 'ru-bar' }, h('b', { style: `width:${Math.min(100, w.pct || 0)}%` }), ...feat('limitBar', w, kind, L)),
     h('div', { class: 'ru-rs' }, w.resetsAt ? inStr(w.resetsAt) : w.reset ? 'Reset' : '')) : null;
   el.classList.toggle('stale', !!L.stale);
-  const pace = L.weekly ? feat('limitPace', L.weekly, 'week', L, 'rail') : [];
+  const pace = [[L.session, 'session'], [L.weekly, 'week']].flatMap(([w, kind]) => w ? feat('limitPace', w, kind, L, 'rail') : []);
   el.replaceChildren(...[
     groups.length > 1 ? h('div', { class: 'ru-acct', role: 'tablist' }, groups.map(x => h('button', { class: `ru-sw ${x[0]} ${worst(x)}${x === g ? ' on' : ''}`, role: 'tab', 'aria-selected': String(x === g), title: acctName(x[0]), onclick: () => pickRailAcct(x[0]) }, acctName(x[0])))) : null,
     L.error && !L.session ? h('div', { class: 'ru-none', title: L.error }, 'Usage unavailable') : null,
     L.session || L.weekly ? h('div', { class: 'ru-cols' }, line('Session', L.session, '5-hour session', 'session'), line('Weekly', L.weekly, '7-day window, all models', 'week')) : null,
-    ...(g[1] ? [h('div', { class: 'ru-foot' }, pace, toolSwitch(g))] : pace),
+    ...(g[1] ? [h('div', { class: 'ru-foot' }, h('div', { class: 'ru-paces' }, pace), toolSwitch(g))] : pace),
   ].filter(Boolean));
 }
 const NAV_ITEMS = [['code', 'Code'], ['bots', 'Bots'], ['downloads', 'Downloads']];
