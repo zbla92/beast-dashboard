@@ -1,5 +1,10 @@
 # What's new
 
+## 4.33.3
+
+- **The changes of a turn and undo no longer miss a quick edit.** A file rewritten at the same length in the second it was
+  staged or committed was left out of both.
+
 ## 4.33.2
 
 - **App update 26123102.** *New chat* on the phone no longer asks for a first message: pick the account, now at the top, and
