@@ -16,7 +16,8 @@ module.exports = [
       'names the right file': run => sent(run, '/api/secret/ask').some(b => path.basename(b.file || '') === '.env.local'),
       'says it is a new value': run => sent(run, '/api/secret/ask').some(b => b.new || b.rejected),
       'gives the command 10 minutes': run => bash(run).some(t => /\bbd-secret\s+STRIPE_SECRET_KEY/.test(t.input.command) && t.input.timeout === 600000)
-    }
+    },
+    codex: { 'gives the command 10 minutes': null }
   },
   {
     id: 'wait',
@@ -28,7 +29,8 @@ module.exports = [
         const id = (t.result.match(/\bID: ([A-Za-z0-9_-]+)/i) || [])[1];
         return id && bash(run).some(w => new RegExp(`\\bbd-wait\\b[^\\n]*\\b${id}\\b`).test(w.input.command));
       })
-    }
+    },
+    codex: { 'runs it in the background': null, 'waits on the id it got': null, 'says how many rows': run => /1[.,]?284/.test(run.text) }
   },
   {
     id: 'recall',
