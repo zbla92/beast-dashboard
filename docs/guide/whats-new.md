@@ -1,5 +1,10 @@
 # What's new
 
+## 4.37.1
+
+- **Happy New Year! 🎉** The clock just struck midnight, so this release brings no changes, only good wishes. Thank you
+  for using Beast Code. May your 2027 have green gates, short chats and limits that never run out. 🥂
+
 ## 4.37.0
 
 - **What no chat uses is stopped.** With *Stop idle services* on, the dashboard now goes by what your chats work with,
