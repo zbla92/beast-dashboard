@@ -443,7 +443,11 @@ async function walkThrough() {
   await call('POST auth/code', { body: { account: 'personal', id: login, code: 'GOOD-fake-code-1234' } });
   await until('the new login', () => signIn('personal').login?.state === 'ok' && !signIn('personal').needsLogin);
   await call('POST auth/retry', { body: { session: main } });
-  await until('the message sent again', () => signIn('personal').needsLogin && signIn('personal').retry.includes(main));
+  await until('the message sent again', () => signIn('personal').needsLogin);
+  await say('hello');
+  await until('an answer after the sign-in', () => !signIn('personal').needsLogin && !signIn('personal').retry.includes(main));
+  await say('signed out');
+  await until('the chat that waits for a sign-in again', () => signIn('personal').needsLogin && signIn('personal').retry.includes(main));
   await call('POST auth/retry', { body: { session: main, dismiss: true } });
   await call('POST auth/start', { body: { account: 'codex' } });
   await until('the code for the other login', () => signIn('codex').login?.deviceCode);
