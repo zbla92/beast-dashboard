@@ -1,5 +1,10 @@
 # What's new
 
+## 4.33.9
+
+- **Pictures and videos show in the chat from any folder in your dev folder.** In a folder that was not a project you saw
+  only the text `![caption](/path/picture.png)`. Hidden folders and all other files there stay closed.
+
 ## 4.33.8
 
 - **Codex opens the card for a key itself.** It sometimes told you to run `bd-secret` in a terminal, or
