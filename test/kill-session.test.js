@@ -102,11 +102,56 @@ test('once the session is gone its name is free again and nothing fails later', 
 test('a failed kill brings the row back with one error', async () => {
   const t = boot('a', 'b');
   await t.kill('a');
-  t.calls[0].reject(new Error('session is still running'));
+  t.calls[0].reject(Object.assign(new Error('session is still running'), { status: 500, refused: true }));
   await settle();
   assert.strictEqual(t.shown(), 'a,b');
   assert.deepStrictEqual(t.toasts, [['Kill failed: session is still running', 'err']]);
   assert.strictEqual(t.timers.size, 0);
+});
+
+test('a kill that meets a restarting dashboard is sent again and does not count as failed', async () => {
+  for (const lost of [new TypeError('Failed to fetch'), Object.assign(new Error('Bad Gateway'), { status: 502, refused: false })]) {
+    const t = boot('a', 'b');
+    await t.kill('a');
+    t.calls[0].reject(lost);
+    await settle();
+    assert.deepStrictEqual([t.toasts, t.shown()], [[], 'b']);
+    [...t.timers.values()].find(x => x.ms === 2000).fn();
+    assert.deepStrictEqual(t.calls.map(c => [c.route, c.body.session]), [['stop', 'a'], ['stop', 'a']]);
+    t.calls[1].resolve({ ok: true, note: 'not running' });
+    await settle();
+    t.update('b');
+    assert.deepStrictEqual([t.toasts, t.shown()], [[], 'b']);
+  }
+});
+
+test('a kill the dashboard never answers says why, and one it confirmed never shows an error', async () => {
+  const wait = t => [...t.timers.values()].find(x => x.ms === 15000).fn();
+  const lost = boot('a', 'b');
+  await lost.kill('a');
+  lost.calls[0].reject(new TypeError('Failed to fetch'));
+  await settle();
+  wait(lost);
+  assert.deepStrictEqual([lost.toasts, lost.shown()], [[['Kill failed: Failed to fetch', 'err']], 'a,b']);
+  const done = boot('a', 'b');
+  await done.kill('a');
+  done.calls[0].resolve({ ok: true });
+  await settle();
+  wait(done);
+  assert.deepStrictEqual(done.toasts, []);
+});
+
+test('closing the chat on screen goes back to the page below, on the phone to the list, and another chat stays open', () => {
+  const close = (IS_PHONE, name) => {
+    const did = [], TERM = { open: true, active: 'a', showList: false };
+    const ctx = vm.createContext({ IS_PHONE, TERM, renderTermPanel: () => did.push('render'), closeTermPanel: () => did.push('page'), retop: () => did.push('retop') });
+    vm.runInContext(cut('function closeView(', 'const PANE ='), ctx);
+    ctx.closeView(name);
+    return [TERM.active, TERM.showList, did.join()];
+  };
+  assert.deepStrictEqual(close(false, 'a'), [null, false, 'page']);
+  assert.deepStrictEqual(close(true, 'a'), [null, true, 'render,retop']);
+  assert.deepStrictEqual(close(false, 'b'), ['a', false, 'render']);
 });
 
 test('a session still alive after 15 s comes back with an error', async () => {

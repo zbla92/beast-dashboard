@@ -1,5 +1,11 @@
 # What's new
 
+## 4.33.5
+
+- **Killing the chat you are in takes you back.** You land on the page below it, usually Mission Control, and in a phone
+  browser on the list of sessions, not on an empty *Pick a session* screen. *Close view* does the same.
+- **No false *Kill failed* while the dashboard restarts.** The kill is sent again until the dashboard answers, for 15 seconds.
+
 ## 4.33.4
 
 - **The notice about an expired cache is a proper card.** It is as wide as the chat and the message box, says first what

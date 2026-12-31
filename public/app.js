@@ -769,7 +769,12 @@ if (VV && TOUCH) {
   document.addEventListener('focusout', () => { KB.expected = 0; KB.leaving = Date.now() + 400; trackVV(KB_WAIT_MS); }, true);
   window.addEventListener('orientationchange', () => trackVV(900));
 }
-function closeView(session) { if (TERM.active === session) TERM.active = null; renderTermPanel(true); }
+function closeView(session) {
+  if (TERM.active !== session) return renderTermPanel(true);
+  TERM.active = null;
+  if (!IS_PHONE) return closeTermPanel();
+  TERM.showList = true; renderTermPanel(true); retop();
+}
 const PANE = { name: null, text: null, timer: null, busy: false };
 async function pollPane(name) {
   if (document.hidden || PANE.busy) return;
@@ -1242,16 +1247,22 @@ async function killSession(name) {
   if (ok) endSession(name);
 }
 function endSession(name) {
+  let why = 'the session is still running';
   const failed = msg => {
     if (!KILLING.has(name)) return;
     clearTimeout(KILLING.get(name)); KILLING.delete(name);
-    toast('Kill failed: ' + msg, 'err');
+    if (msg) toast('Kill failed: ' + msg, 'err');
     if (LIVE.base) applyState(structuredClone(LIVE.base));
   };
-  KILLING.set(name, setTimeout(() => failed('the session is still running'), KILL_WAIT_MS));
+  const stop = () => api('stop', { session: name }).then(() => { why = ''; }, e => {
+    if (e.refused) return failed(e.message);
+    why = e.message;
+    setTimeout(() => { if (KILLING.has(name)) stop(); }, KILL_RETRY_MS);
+  });
+  KILLING.set(name, setTimeout(() => failed(why), KILL_WAIT_MS));
   S.runtime.sessions = S.runtime.sessions.filter(s => s.name !== name);
   closeView(name); render();
-  api('stop', { session: name }).catch(e => failed(e.message));
+  stop();
 }
 const fmtTok = n => n >= 1e6 ? (Math.round(n / 1e5) / 10).toString().replace(/\.0$/, '') + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n);
 const ctxPct = c => c && c.window ? Math.min(100, Math.round(c.used / c.window * 100)) : null;
@@ -2908,7 +2919,7 @@ function liveUp() { LIVE.lastMsg = Date.now(); if (LIVE.connected) return; LIVE.
 function liveDown() { feat('liveDown'); LIVE.connected = false; if (!LIVE.offlineSince) LIVE.offlineSince = Date.now(); renderLiveDot(); }
 function retryLive() { if (LIVE.timer) return; const ms = LIVE_BACKOFF[Math.min(LIVE.retry++, LIVE_BACKOFF.length - 1)]; LIVE.timer = setTimeout(() => { LIVE.timer = null; reconnect(); }, ms); }
 function applyState(d, cached) { if (KILLING.size) hideKilled(d.runtime); if (!cached && d.host && d.host.build) { if (!S.build) S.build = d.host.build; else if (S.build !== d.host.build) { S.build = d.host.build; newBuild(); } } Object.assign(S, { projects: d.projects, wip: d.wip || S.wip, runtime: d.runtime, settings: d.settings, host: d.host, claude: d.claude || S.claude, health: d.health || S.health || {}, secrets: d.secrets || [], problems: d.problems || [], ci: d.ci || [], setupScan: d.setupScan || null }); if (document.hidden) { UI.stale = true; showNeed(needCount()); } else render(); }
-const KILLING = new Map(), KILL_WAIT_MS = 15000;
+const KILLING = new Map(), KILL_WAIT_MS = 15000, KILL_RETRY_MS = 2000;
 function hideKilled(runtime) {
   for (const [name, timer] of KILLING) if (!runtime.sessions.some(s => s.name === name)) { clearTimeout(timer); KILLING.delete(name); }
   runtime.sessions = runtime.sessions.filter(s => !KILLING.has(s.name));
