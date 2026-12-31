@@ -82,7 +82,7 @@ test('the live view writes no commit objects and is cached per turn start', asyn
   await ck.begin(sess);
   const top = fs.realpathSync(repo); const [e] = ck.items('claude-t');
   const commits = () => sh(repo, 'cat-file', '--batch-all-objects', '--batch-check').split('\n').filter(l => / commit /.test(l)).length;
-  fs.writeFileSync(path.join(repo, 'a.txt'), 'one\nTWO\n');
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'one\nchanged\n');
   const before = commits();
   const l = await ck.liveDiff('claude-t', top);
   assert.deepStrictEqual(l.list, [{ f: 'a.txt', s: 'M', a: 1, d: 1 }]);
@@ -147,7 +147,7 @@ test('undo keeps a file that was there before the turn but too big to snapshot, 
   fs.writeFileSync(big, ''); fs.truncateSync(big, 21 * 2 ** 20);
   await ck.begin(sess);
   fs.writeFileSync(big, 'small now\n');
-  fs.writeFileSync(path.join(repo, 'a.txt'), 'changed\n');
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'changed by claude\n');
   fs.writeFileSync(path.join(repo, 'new.txt'), 'new\n');
   await ck.end('claude-t', sess);
   const [e] = ck.items('claude-t');
@@ -175,7 +175,7 @@ test('a turn that changes nothing leaves no entry; onChange opens and closes on 
   ck.onChange('hook', { ...sess, state: 'working' }, { state: 'idle' });
   ck.onChange('hook', { ...sess, state: 'permission' }, { state: 'working' });
   await new Promise(r => setTimeout(r, 300));
-  fs.writeFileSync(path.join(repo, 'b.txt'), 'bzz\n');
+  fs.writeFileSync(path.join(repo, 'b.txt'), 'changed\n');
   ck.onChange('hook', { ...sess, state: 'working' }, { state: 'permission' });
   ck.onChange('hook', { ...sess, state: 'needs-you' }, { state: 'working' });
   await ck.end('claude-t', sess);
