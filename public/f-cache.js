@@ -30,11 +30,15 @@ FEAT.cache = (() => {
   function ctxChip(cl) { const el = h('span', { class: 'ccache' }); paint(el, cl); return el; }
 
   function notice(name, cl) {
-    const el = h('div', { class: 'ccold' },
-      h('span', { class: 'ccold-t' }, `Cache expired. Your next message compacts this chat first (${fmtTok(cl.ctx.used)} tokens).`),
-      h('button', { class: 'btn sm', title: 'send your next message without compacting, until this chat runs again', onclick: () => { dismissed.set(name, cl.usage && cl.usage.cacheAt); reshape(el.parentElement, () => el.remove()); } }, 'Send as is'),
-      h('button', { class: 'btn sm', title: 'also re-reads the context once, but every turn after it starts small', onclick: () => compactSession(name) }, 'Compact now'),
-      h('button', { class: 'btn sm', title: 're-reads nothing: starts with an empty context, this conversation stays as it is', onclick: () => newChatHere(name) }, 'New chat'));
+    const el = h('div', { class: 'ccold' }, h('div', { class: 'ccold-card' },
+      h('span', { class: 'ccold-ring', style: `--p:${ctxPct(cl.ctx) || 0}` }, ico('shrink', 16)),
+      h('div', { class: 'ccold-t' },
+        h('b', null, 'Your next message compacts this chat first'),
+        h('span', null, `The cache expired with ${fmtTok(cl.ctx.used)} tokens in the chat`)),
+      h('div', { class: 'ccold-acts' },
+        h('button', { class: 'btn sm ghost', title: 'send your next message without compacting, until this chat runs again', onclick: () => { dismissed.set(name, cl.usage && cl.usage.cacheAt); reshape(el.parentElement, () => el.remove()); } }, 'Send as is'),
+        h('button', { class: 'btn sm ghost', title: 're-reads nothing: starts with an empty context, this conversation stays as it is', onclick: () => newChatHere(name) }, 'New chat'),
+        h('button', { class: 'btn sm primary', title: 'also re-reads the context once, but every turn after it starts small', onclick: () => compactSession(name) }, 'Compact now'))));
     return el;
   }
 

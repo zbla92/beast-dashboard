@@ -40,7 +40,7 @@
   --card-blur: none;
 }
 
-.tile, .hm-now, .hm-mach, .hm-cl, .an, .runwrap, .tunnels, .wtx-card, .fp2-qrow, .fp2-lr, .fp2-it,.chfile, .ibx-row, .sa-row, .sa-result, .rail-card, .ban, .tcard, .hp-ver, .su-card, .pr-offer, .fr-card, .fp2-auto, .nc-set, .nc-list, .nc-find, .nx, .sugline, .kcard, .cfield, .qlist, .qchip-list {
+.tile, .hm-now, .hm-mach, .hm-cl, .an, .runwrap, .tunnels, .wtx-card, .fp2-qrow, .fp2-lr, .fp2-it,.chfile, .ibx-row, .sa-row, .sa-result, .rail-card, .ban, .tcard, .hp-ver, .su-card, .pr-offer, .fr-card, .fp2-auto, .nc-set, .nc-list, .nc-find, .nx, .sugline, .kcard, .cfield, .qlist, .qchip-list, .ccold-card {
   background: var(--card-fill); border-color: var(--card-edge); box-shadow: var(--card-rim), var(--card-lift);
   backdrop-filter: var(--card-blur); -webkit-backdrop-filter: var(--card-blur);
 }
@@ -60,7 +60,7 @@
 .chatpane > .cscroll { margin-bottom: calc(-1 * var(--chat-foot)); padding-top: calc(16px + var(--chat-inset)); padding-bottom: calc(14px + var(--chat-foot)); scroll-padding-top: calc(8px + var(--chat-inset)); scroll-padding-bottom: calc(8px + var(--chat-foot)); }
 .chatpane > .cscroll ~ :not(.qpin) { position: relative; z-index: 2; background: none; pointer-events: none; }
 .chatpane > .cscroll ~ :not(.qpin) > * { pointer-events: auto; }
-.chatpane > :is(.qstack, .cbox2) > :is(.qlist, .sugline, .kcard), .act-strip .bg-main { background: var(--liquid); backdrop-filter: var(--liquid-blur); -webkit-backdrop-filter: var(--liquid-blur); }
+.chatpane > :is(.qstack, .cbox2, .ccold) > :is(.qlist, .sugline, .kcard, .ccold-card), .act-strip .bg-main { background: var(--liquid); backdrop-filter: var(--liquid-blur); -webkit-backdrop-filter: var(--liquid-blur); }
 
 #term-bar, .maincol > .top, .termside-head, .dh, .modal .box .sh, .sa-head, .cv-vh, .cv-urlbar { border-bottom: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 #term-bar, .maincol > .top, .topbtns, .termside-head, .modal .box .sh { pointer-events: none; }

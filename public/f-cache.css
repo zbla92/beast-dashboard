@@ -1,6 +1,21 @@
 .ctxm .ccache { color: var(--dim); font-variant-numeric: tabular-nums; }
 .ctxm .ccache:empty { display: none; }
 .ctxm .ccache-warn { color: var(--amber); }
-.ccold { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex: none; padding: 6px max(20px, 3vw); font-size: var(--fs-sm); color: var(--muted); }
-.ccold-t { flex: 1 1 220px; min-width: 0; }
-@media (max-width: 700px) { .ccold { padding: 6px 10px; } .ccold-t { flex-basis: 100%; } }
+.ccold { flex: none; container-type: inline-size; padding: 4px max(20px, 3vw); }
+.ccold-card { display: flex; align-items: center; gap: 12px; box-sizing: border-box; max-width: var(--chat-col); margin: 0 auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 22px; }
+.ccold-ring { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: color-mix(in srgb, var(--amber) 10%, transparent); color: var(--amber); }
+.ccold-ring::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--amber) calc(var(--p) * 1%), color-mix(in srgb, var(--amber) 22%, transparent) 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); }
+.ccold-t { flex: 1; min-width: 0; line-height: 1.4; }
+.ccold-t > * { display: block; }
+.ccold-t b { font-size: var(--fs-md); font-weight: 600; color: var(--text); }
+.ccold-t span { font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+.ccold-acts { flex: none; display: flex; align-items: center; gap: 4px; }
+.ccold-acts .btn { border-radius: var(--r-pill); }
+.ccold-acts .primary { margin-left: 4px; }
+@container (max-width: 640px) {
+  .ccold-card { flex-wrap: wrap; gap: 10px 12px; }
+  .ccold-t { flex-basis: calc(100% - 48px); }
+  .ccold-acts { flex: 1 1 100%; }
+  .ccold-acts .btn { flex: 1 1 0; min-width: 0; height: 36px; padding: 0 8px; }
+}
+@media (max-width: 900px) { .ccold { padding: 4px 8px; } }
