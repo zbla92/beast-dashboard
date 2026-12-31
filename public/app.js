@@ -2321,6 +2321,7 @@ function chatFilePath(raw) {
   if (!/[^/]\.[A-Za-z0-9]{1,8}$/.test(abs) || /(^|\/)\.\.(\/|$)|[\0\r\u2028\u2029]|\p{Surrogate}/u.test(abs)) return null;
   const within = root => abs.startsWith(root + '/');
   if (within(home + '/Downloads') || within(dev + '/.pasted')) return abs;
+  if (isPicturePath(abs) && within(dev) && !abs.slice(dev.length).includes('/.')) return abs;
   return (S.projects || []).some(p => [p.path, ...(p.worktreePaths || [])].some(within)) ? abs : null;
 }
 const isPicturePath = p => /\.(png|jpe?g|gif|webp)$/i.test(p) || SHARED_CHAT.isVideo(p);

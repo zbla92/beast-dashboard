@@ -1066,7 +1066,8 @@ function sendBundle(req, res, f, url) {
 }
 // ~/Downloads on the server, browsed with the same file explorer as a project's Files tab (id "_downloads")
 const DOWNLOADS = { id: '_downloads', name: 'downloads', path: path.join(require('os').homedir(), 'Downloads'), isGit: false, parent: null, rel: '' };
-const fsRoot = async id => {
+const fsRoot = async (id, rel) => {
+  if (id === '~dev') { const dev = settings.get().devRoot; return roots.loosePicture(rel, dev) ? { id, name: 'dev', path: dev, isGit: false, parent: null, rel: '' } : null; }
   if (id === '_pasted') { try { fs.mkdirSync(pastedDir(), { recursive: true, mode: 0o700 }); } catch {} return { id, name: 'pasted', path: pastedDir(), isGit: false, parent: null, rel: '' }; }
   if (id !== '_downloads') return roots.rootOf(id);
   try { fs.mkdirSync(DOWNLOADS.path, { recursive: true }); } catch {}   // a fresh server may have no ~/Downloads yet
@@ -1079,7 +1080,9 @@ const locateFile = abs => {
   const hit = roots.locate(abs);
   if (hit) return { id: hit.rootId, rel: hit.rel };
   const owner = projects.filter(p => under(p.path)).sort((a, b) => b.path.length - a.path.length)[0];
-  return owner ? { id: owner.id, rel: path.relative(owner.path, abs) } : null;
+  if (owner) return { id: owner.id, rel: path.relative(owner.path, abs) };
+  const dev = settings.get().devRoot;
+  return under(dev) ? { id: '~dev', rel: path.relative(dev, abs) } : null;
 };
 const planSessions = () => Object.values(claude.all()).filter(r => r && !r.gone && r.cwd).map(r => ({ name: r.tmux, cwd: r.cwd }));
 function releaseGoneClaims() {
@@ -1248,7 +1251,7 @@ async function api(req, res, url, device) {
     if (!path.isAbsolute(raw)) return json(res, 400, { error: 'bad path' });
     const hit = locateFile(path.resolve(raw));
     if (!hit) return json(res, 404, { error: 'not in a project, Downloads or uploads' });
-    const root = await fsRoot(hit.id); if (!root) return json(res, 404, { error: 'not in a project, Downloads or uploads' });
+    const root = await fsRoot(hit.id, hit.rel); if (!root) return json(res, 404, { error: 'not in a project, Downloads or uploads' });
     const r = files.info(root.path, hit.rel);
     if (r.error) return json(res, 404, { error: r.error });
     if (url.searchParams.get('image') === '1') {
@@ -1268,7 +1271,7 @@ async function api(req, res, url, device) {
     const r = files.read(p.path, url.searchParams.get('path') || ''); return json(res, r.error ? 400 : 200, r);
   }
   if (m === 'GET' && parts[0] === 'download' && parts[1]) { // raw file, as attachment (inline=1: shown in the browser — image / PDF preview)
-    const p = await fsRoot(parts[1]); if (!p) return json(res, 404, { error: 'no project' });
+    const p = await fsRoot(parts[1], url.searchParams.get('path')); if (!p) return json(res, 404, { error: 'no project' });
     return files.stream(p.path, url.searchParams.get('path') || '', res, url.searchParams.get('inline') === '1', req.headers);
   }
   if (m === 'GET' && parts[0] === 'zip' && parts[1]) { // several files / folders as one zip (?path=a&path=b)

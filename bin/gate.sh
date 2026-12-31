@@ -502,6 +502,10 @@ json /api/state
 GR="$(jq_ "(d.projects.find(p=>p.path===\"$GD\")||{}).id")"
 if [ "$r" != 200 ] || [ -z "$GR" ]; then fail "temp repo not discovered ($r), write ops skipped"; else
   ok "temp repo discovered as $GR"
+  LOOSE="$TMP/gate-dev/loose"; mkdir -p "$LOOSE"; printf 'png' > "$LOOSE/a.png"; printf 'no' > "$LOOSE/a.txt"
+  for want in "200 locate-file?p=$LOOSE/a.png" "200 locate-file?image=1&p=$LOOSE/a.png" "200 download/~dev?path=loose/a.png" "404 locate-file?p=$LOOSE/a.txt" "404 download/~dev?path=loose/a.txt" "404 tree/~dev" "404 paths/~dev" "404 read/~dev?path=loose/a.png" "404 zip/~dev?path=loose/a.png"; do
+    r="$(curl -s -m 10 -o /dev/null -w '%{http_code}' "$B/api/${want#* }")"; [ "$r" = "${want%% *}" ] && ok "folder that is no project: ${want#* } -> $r" || fail "folder that is no project: ${want#* } -> $r"
+  done
   commits() { git -C "$GD" rev-list --count HEAD; }
   opok() { local want="$1" d="$2" r; r="$(gop "$GR" "$d")"; [ "$r" = 200 ] && [ "$(jq_ 'd.ok')" = "$want" ]; }
   printf 'two\n' > "$GD/b.txt"
