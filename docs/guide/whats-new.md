@@ -1,5 +1,14 @@
 # What's new
 
+## 4.36.0
+
+- **Shorter or simpler, with one tap.** Point at an answer and press *Shorter* or *Simpler*, and Claude writes it again
+  that way. On a phone, hold the answer; in the app the two are in the chat menu, for the last answer. What you were
+  typing stays in the box.
+- **A chat that got too long says so.** After it compacted 3 times by itself, a row above the message box offers
+  *Continue fresh*: Claude finishes the step, writes itself a note and goes on with a clean context. Dismiss it once and
+  it is gone on every device.
+
 ## 4.35.1
 
 - **A link to a file the chat cannot open shows its name.** You saw the raw text `[backlog.md](/path/backlog.md)`. Now
