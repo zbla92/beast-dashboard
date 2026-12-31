@@ -440,10 +440,10 @@ FEAT.code = (() => {
   const dropDraft = key => { DRAFTS.delete(key); keepDrafts(); };
 
   async function saveFile(body) {
-    const r = await fetch('/api/savefile', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await fetch('/api/savefile', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(e => { throw cutOff(e); });
     const j = await r.json().catch(() => ({}));
     if (r.status === 409 && j.conflict) return j;
-    if (!r.ok) throw new Error(j.error || r.statusText);
+    if (!r.ok) throw cutOff(Object.assign(new Error(j.error || r.statusText), { status: r.status, said: !!j.error }));
     return j;
   }
 

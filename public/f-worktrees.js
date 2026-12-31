@@ -19,9 +19,9 @@ FEAT.worktrees = (() => {
 
   // POST that keeps the structured error (api() would drop `conflicts`)
   async function post(path, body) {
-    const r = await fetch('/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await fetch('/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(e => { throw cutOff(e); });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { const e = new Error(j.error || r.statusText); e.conflicts = j.conflicts; throw e; }
+    if (!r.ok) { const e = Object.assign(new Error(j.error || r.statusText), { status: r.status, said: !!j.error }); e.conflicts = j.conflicts; throw cutOff(e); }
     return j;
   }
 
