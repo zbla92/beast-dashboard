@@ -108,6 +108,8 @@ test('lockedAccount: a folder and everything under it, longest path wins, ~ expa
   assert.strictEqual(lockedAccount('/h/dev/work', {}, env), null);
   assert.strictEqual(lockedAccount('', settings, env), null);
   assert.strictEqual(lockedAccount(null, settings, env), null);
+  const whole = { folderAccounts: [{ path: '~', account: 'work' }] };
+  assert.deepStrictEqual(['/h', '/h/dev/x', '~', '/srv/x', '/'].map(p => lockedAccount(p, whole, env)), ['work', 'work', 'work', null, null]);
 });
 
 test('lockedAccount ignores broken entries and follows symlinks into a locked folder', t => {

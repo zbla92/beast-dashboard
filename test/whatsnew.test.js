@@ -88,6 +88,7 @@ test('the real whats-new.md parses into sections with items', () => {
   const s = wn.parse(text);
   assert.ok(s.length >= 5);
   assert.ok(s.every(x => x.version && x.upTo && x.items.length));
+  for (const x of s) for (const v of [x.version, x.upTo]) assert.match(v, /^\d+(\.\d+)+$/);
   const range = s.find(x => x.version === '3.9');
   assert.strictEqual(range.upTo, '3.22');
   assert.ok(s.some(x => x.items.some(i => i.removed)));

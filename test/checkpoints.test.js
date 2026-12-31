@@ -216,6 +216,21 @@ test('repos touched only during a turn are remembered for the next one; non-git 
   assert.deepStrictEqual(e.repos[0].list.map(l => l.f), ['o.txt']);
 });
 
+test('a turn names the chats that worked in the same repo during it, and no other', async t => {
+  const { dir, repo, sess } = setup(t);
+  const other = path.join(dir, 'other'); fs.mkdirSync(other); sh(other, 'init', '-q');
+  const chat = (tmux, cwd = repo) => ({ ...sess, tmux, cwd });
+  const turn = async (...chats) => {
+    for (const c of chats) await ck.begin(c);
+    for (const c of chats) fs.writeFileSync(path.join(c.cwd, c.tmux + '.txt'), String(Math.random()));
+    for (const c of chats) await ck.end(c.tmux, c);
+  };
+  await turn(chat('claude-early'));
+  await turn(sess, chat('claude-beside'), chat('claude-elsewhere', other));
+  const others = name => ck.items(name)[0].repos[0].others;
+  assert.deepStrictEqual(['claude-t', 'claude-beside', 'claude-early', 'claude-elsewhere'].map(others), [['claude-beside'], ['claude-t'], [], []]);
+});
+
 test('state survives a reload through the file', async t => {
   const { dir, repo, sess } = setup(t);
   await ck.begin(sess); fs.writeFileSync(path.join(repo, 'a.txt'), 'z\n'); await ck.end('claude-t', sess);
