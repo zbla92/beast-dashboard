@@ -1,5 +1,17 @@
 # What's new
 
+## 4.37.0
+
+- **What no chat uses is stopped.** With *Stop idle services* on, the dashboard now goes by what your chats work with,
+  not only by traffic and CPU. The row under *Running* says how long it has left, *stops in 40m*.
+- **A whole stack stops together.** A compose project is one unit, and its databases go last. Your data stays. Before,
+  containers that only talked to each other kept the whole stack up.
+- **A restart of the dashboard keeps the clock.** It no longer starts again from zero each time.
+- **The Android emulator too.** One that no chat has used is closed like any other service.
+- **Keep running.** Press the pin on a row and it is never stopped for being unused.
+- **The dashboard asks Docker for less.** Stopped containers are listed only when something changed, so an idle
+  machine stays cooler.
+
 ## 4.36.0
 
 - **Shorter or simpler, with one tap.** Point at an answer and press *Shorter* or *Simpler*, and Claude writes it again

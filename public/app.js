@@ -1521,15 +1521,20 @@ const RUN = { all: false, stopped: false };
 const RUN_KIND = { dev: ['play', 'dev server'], docker: ['box', 'container'], proc: ['gear', 'process'], shell: ['prompt', 'shell'] };
 const RUN_FEW = 6;
 function runRow(r) {
-  const [icon, kind] = RUN_KIND[r.kind]; const idle = r.idle && Date.now() - r.idle >= 15 * 60e3;
+  const [icon, kind] = RUN_KIND[r.kind]; const hours = S.settings?.idleStopHours; const keep = S.settings?.idleKeep || [];
+  const pin = hours && r.group; const kept = pin && keep.includes(r.group);
+  const idle = !kept && hours && r.idle && Date.now() - r.idle >= 15 * 60e3;
+  const left = idle ? Math.max(r.idle, r.since || 0) + hours * 3600e3 - Date.now() : 0;
   const load = [r.cpu != null ? r.cpu.toFixed(0) + '%' : null, r.mem ? fmtB(r.mem) : null].filter(Boolean).join(' · ');
-  const time = [r.since ? 'up ' + ago(r.since) : null, idle ? 'idle ' + ago(r.idle) : null].filter(Boolean).join(' · ');
+  const time = [r.since ? 'up ' + ago(r.since) : null, kept ? 'kept running' : idle ? (left > 0 ? 'stops in ' + ago(Date.now() - left) : 'stops soon') : null].filter(Boolean).join(' · ');
+  const whole = r.stack ? `the whole ${r.stack} stack` : r.name;
+  const actions = pin ? [['pin', kept ? `Kept running. Let ${whole} stop when unused` : `Keep ${whole} running`, () => act('Keep running', api('settings', { idleKeep: kept ? keep.filter(g => g !== r.group) : [...keep, r.group] })), kept ? 'on' : ''], ...r.actions] : r.actions;
   return h('div', { class: 'rw-row' + (r.dead ? ' dead' : '') },
     h('span', { class: 'rw-ic ' + r.kind, title: r.title || kind }, ico(icon, 15)),
     h('div', { class: 'rw-t', title: r.cmd }, h('b', null, r.name), h('span', null, [r.what, r.cmd].filter(Boolean).join(' · '))),
     portLinksOf(r.ports),
-    h('div', { class: 'rw-m', title: idle ? 'no traffic or CPU since ' + new Date(r.idle).toLocaleString() : null }, h('b', null, load), h('span', null, time)),
-    h('div', { class: 'rw-a' }, r.actions.map(([g, t, f, cls]) => h('button', { class: 'btn sm icon ghost ' + (cls || ''), type: 'button', title: t, 'aria-label': `${t} ${r.name}`, onclick: f }, gico(g, 15)))));
+    h('div', { class: 'rw-m', title: idle ? 'unused since ' + new Date(r.idle).toLocaleString() : null }, h('b', null, load), h('span', null, time)),
+    h('div', { class: 'rw-a' }, actions.map(([g, t, f, cls]) => h('button', { class: 'btn sm icon ghost ' + (cls || ''), type: 'button', title: t, 'aria-label': `${t} ${r.name}`, onclick: f }, gico(g, 15)))));
 }
 async function stopAllDev(dev) {
   if (!confirm(`Stop all ${dev.length} dev servers?`)) return;
@@ -1541,12 +1546,12 @@ function renderRunning() {
   const pname = id => P[id]?.name || null;
   for (const s of S3.dev) rows.push({ kind: 'dev', id: s.pid, name: s.project, what: s.label, ports: s.ports, cpu: s.cpu, mem: s.mem, since: s.started, session: s.name,
     actions: [['⌨', 'terminal', () => openTerm(s.name)], ['■', 'stop', () => act('Stop ' + s.label, api('stop', { session: s.name })), 'danger']] });
-  for (const e of S.runtime.external) rows.push({ kind: 'proc', id: e.project, name: pname(e.project) || e.comm, what: e.label, cmd: e.cmd, ports: e.ports.filter(p => !p.ephemeral), cpu: e.cpu, mem: e.mem, since: e.startedAt, idle: S.runtime.idle?.['pid:' + e.pid], pid: e.pid, title: (e.unit ? 'systemd user unit ' + e.unit : 'started outside beast-dash') + ' (pid ' + e.pid + ')',
+  for (const e of S.runtime.external) rows.push({ kind: 'proc', id: e.project, group: e.group, name: pname(e.project) || (e.group === 'emulator' ? 'Android' : e.comm), what: e.label, cmd: e.cmd, ports: e.ports.filter(p => !p.ephemeral), cpu: e.cpu, mem: e.mem, since: e.startedAt, idle: S.runtime.idle?.['pid:' + e.pid], pid: e.pid, title: (e.unit ? 'systemd user unit ' + e.unit : 'started outside beast-dash') + ' (pid ' + e.pid + ')',
     actions: [...(e.unit ? [['↻', 'restart ' + e.unit, () => confirm(`Restart ${e.unit}?`) && act('Restart ' + e.unit, api('unit', { unit: e.unit, action: 'restart' }))]] : []), ['■', 'kill pid ' + e.pid, () => confirm(`Kill pid ${e.pid} (${e.comm})? It was started outside the dashboard.`) && act('Kill ' + e.pid, api('kill', { pid: e.pid })), 'danger']] });
   for (const c of S.runtime.containers) {
     if (c.state !== 'running' && !RUN.stopped) continue;
     const ports = [...new Map(c.ports.filter(p => p.host).map(p => [p.host, { port: p.host, addr: p.hostIp, loopback: p.hostIp === '127.0.0.1' || p.hostIp === '::1' }])).values()];
-    rows.push({ kind: 'docker', id: c.project, name: c.project ? pname(c.project) : c.name, what: c.service || c.name, cmd: c.image + ' · ' + c.status, ports, cpu: null, mem: null, since: null, idle: S.runtime.idle?.['docker:' + c.id], dead: c.state !== 'running',
+    rows.push({ kind: 'docker', id: c.project, group: c.state === 'running' ? c.group : null, stack: c.compose, name: c.project ? pname(c.project) : c.name, what: c.service || c.name, cmd: c.image + ' · ' + c.status, ports, cpu: null, mem: null, since: null, idle: S.runtime.idle?.['docker:' + c.id], dead: c.state !== 'running',
       actions: c.state === 'running' ? [['↻', 'restart', () => act('restart ' + c.name, api('docker', { id: c.id, action: 'restart' }))], ['■', 'stop', () => act('stop ' + c.name, api('docker', { id: c.id, action: 'stop' })), 'danger']] : [['▶', 'start', () => act('start ' + c.name, api('docker', { id: c.id, action: 'start' })), 'primary'], ['✕', 'remove', () => confirm('Remove container ' + c.name + '?') && act('rm ' + c.name, api('docker', { id: c.id, action: 'rm' })), 'danger']] });
   }
   for (const s of S3.other) rows.push({ kind: 'shell', id: s.pid, name: s.name, what: s.current || 'bash', cmd: home(s.cwd), ports: s.ports, cpu: s.cpu, mem: s.mem, since: s.started, session: s.name,
@@ -2852,7 +2857,7 @@ function settingsModal(section) {
       sect('tools', 'Tools', 'hammer', 'var(--amber)',
         row('Tunnels', `${S.runtime.exposures.length} loopback ports forwarded onto ${S.host.tsIp || 'the tailscale IP'} (socat) so your laptop reaches them without ssh -L`, h('button', { class: 'btn sm', onclick: () => { m.classList.add('hidden'); UI.showTunnels = true; renderTunnels(); window.scrollTo(0, 0); } }, 'Open')),
         row('Auto-expose', 'forward every loopback-bound project port automatically', h('label', { class: 'sw' }, auto, h('i'))),
-        row('Stop idle services', 'hours without traffic or CPU before a dev server, process or container outside tmux is stopped like its ■ button · 0 = off', txt('idleStopHours', { type: 'number', class: 'txt sm', min: 0, max: 72 })),
+        row('Stop idle services', 'hours no chat has used a dev server, process, container stack or emulator before it is stopped · data stays, pin one under Running to keep it · 0 = off', txt('idleStopHours', { type: 'number', class: 'txt sm', min: 0, max: 72 })),
         row('Projects', `rescan ${home(S.host.devRoot || '~')} for new folders`, h('button', { class: 'btn sm', onclick: () => act('Rescan', api('rescan', {}), true) }, 'Rescan')),
         row('State backup', 'nightly tar of sessions, labels, push subscriptions, settings, schedule — 7 kept', h('a', { href: '/api/backup', class: 'btn sm' }, 'Download')),
         row('Diagnostics', 'one file to send when something goes wrong: versions, what each chat was doing, recent errors · folder and session names are in it, no messages, passwords or keys', h('a', { href: '/api/diagnostics', class: 'btn sm' }, 'Download')),

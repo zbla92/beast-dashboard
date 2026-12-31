@@ -13,8 +13,13 @@ FEAT.home = (() => {
   function openWaiting() { const x = S.runtime.sessions.find(c => needsYou(c.claude)); if (x) openTerm(x.name); }
   function stoppingSoon(now) {
     const hours = S.settings?.idleStopHours; const idle = S.runtime.idle || {}; if (!hours) return null;
-    const label = key => { const [kind, id] = key.split(':'); const x = kind === 'pid' ? S.runtime.external.find(e => String(e.pid) === id) : S.runtime.containers.find(c => c.id === id); return x ? (x.label || x.name) : key; };
-    const limit = hours * 3600e3; const rows = Object.entries(idle).map(([k, at]) => ({ name: label(k), idle: now - at })).filter(r => r.idle > limit * .75).sort((a, b) => b.idle - a.idle);
+    const limit = hours * 3600e3; const keep = S.settings.idleKeep || []; const groups = new Map();
+    for (const [key, at] of Object.entries(idle)) {
+      const [kind, id] = key.split(':'); const x = kind === 'pid' ? S.runtime.external.find(e => String(e.pid) === id) : S.runtime.containers.find(c => c.id === id);
+      const group = x?.group || key; const ms = now - Math.max(at, x?.startedAt || 0);
+      if (ms > limit * .75 && !keep.includes(group)) groups.set(group, { name: (kind === 'pid' ? x?.label : x?.group) || key, idle: Math.max(ms, groups.get(group)?.idle || 0) });
+    }
+    const rows = [...groups.values()].sort((a, b) => b.idle - a.idle);
     return rows.length ? { rows, hours } : null;
   }
   function homeNow() {

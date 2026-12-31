@@ -111,7 +111,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Spend at API prices | yes: up to a year | partly: up to 14 days | the older days need their own request, not built yet |
 | Analytics, cost by model and subagent | yes | no | not built yet |
 | Machine load | yes | yes | |
-| Ports, containers, stop services | yes | no | not built yet |
+| Ports, containers, stop services, keep one from stopping when unused | yes | no | not built yet |
 | Open a file named in a chat | yes | yes | in an HTML file scripts run only on the phone |
 | Open a folder linked in a chat | yes | no, its name shows as text | the app has no file browser for projects yet |
 | Downloads folder of the server: browse, look at a file, save it to the device | yes | yes | |
