@@ -1,5 +1,16 @@
 # What's new
 
+## 4.35.0
+
+- **Fewer moments without the dashboard.** An update that only changes the page or the guide no longer restarts the
+  dashboard. It stays up, and open pages load the new version as before.
+- **A tap during a restart is not lost.** Mute, snooze, rename, model and settings are sent again until the dashboard
+  answers, for 15 seconds. Anything that starts, sends or deletes is still sent only once, and the message now says that
+  it was cut off and to check before you try again.
+- **The phone app reports its errors to your dashboard.** They land in the same log as the errors of the web page, and
+  go nowhere else.
+- **The error log is readable again.** A harmless browser notice about resizing no longer fills it.
+
 ## 4.34.1
 
 - **A link to a folder works in the chat.** You saw the raw text `[shop](/path/shop)`. Now it is a link that opens the
