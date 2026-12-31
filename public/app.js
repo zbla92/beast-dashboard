@@ -66,11 +66,55 @@ const UI = { view: VIEWS.includes(localStorage.getItem('bd.view')) ? localStorag
 // ---------- api ----------
 async function api(path, body, ms) {
   if (body && SAVED.stale && path !== 'send') throw Object.assign(new Error('Still connecting — try again in a moment'), { status: 0 });
+  const kind = path.replace(/^problem\/[^/]+\//, 'problem/');
+  const controls = body && REPEATABLE[kind]?.(body, path);
+  const tap = ++api.taps;
+  for (const control of controls || []) TAPPED.set(control, tap);
+  if (!controls || ONCE[kind]?.(body)) return request(path, body, ms).catch(e => { throw body ? cutOff(e) : e; });
+  return repeat(path, body, ms, controls, tap);
+}
+api.taps = 0;
+const TAPPED = new Map(), REPEAT_MS = 15000, REPEAT_EVERY_MS = 1000, GATEWAY = [502, 503, 504];
+const CUT_OFF = 'The request was cut off, the dashboard may have been restarting. Check before you try again';
+const chatTap = control => b => [control + ' ' + b.session];
+const REPEATABLE = {
+  'claude-mute': chatTap('mute'),
+  'claude-settle': chatTap('settle'),
+  'claude-label': chatTap('label'),
+  'session-label': chatTap('label'),
+  'claude-model': b => ['model', 'effort'].filter(k => b[k] != null).map(k => k + ' ' + b.session),
+  settings: b => Object.keys(b).map(k => 'settings ' + k),
+  'push-subscribe': b => ['push ' + b.subscription.endpoint],
+  'push-unsubscribe': b => ['push ' + b.endpoint],
+  'dash-update': () => ['dash-update'],
+  'first-run/phone': () => ['first-run phone'],
+  'problem/seen': (b, path) => [path],
+  'checkpoint-restore': chatTap('restore'),
+  'guess-project': () => ['guess'],
+};
+const ONCE = { 'dash-update': b => b.op !== 'later', 'checkpoint-restore': b => !b.dry };
+function cutOff(e) {
+  if (e.status === undefined ? e.name !== 'TimeoutError' && navigator.onLine !== false : GATEWAY.includes(e.status) && !e.said) e.message = CUT_OFF;
+  return e;
+}
+async function repeat(path, body, ms, controls, tap) {
+  const until = Date.now() + REPEAT_MS;
+  for (;;) {
+    try { return await request(path, body, ms); } catch (e) {
+      if ((e.status !== undefined && !GATEWAY.includes(e.status)) || Date.now() + REPEAT_EVERY_MS > until) throw e;
+    }
+    await new Promise(r => setTimeout(r, REPEAT_EVERY_MS));
+    const left = controls.filter(control => TAPPED.get(control) === tap);
+    if (!left.length) return new Promise(() => {});
+    if (path === 'settings') body = Object.fromEntries(Object.entries(body).filter(([k]) => left.includes('settings ' + k)));
+  }
+}
+async function request(path, body, ms) {
   const r = await fetch('/api/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), ...(ms && AbortSignal.timeout ? { signal: AbortSignal.timeout(ms) } : {}) } : (AbortSignal.timeout ? { signal: AbortSignal.timeout(30000) } : {}));
   const j = await r.json().catch(() => ({}));
   const date = Date.parse(r.headers?.get('date')); if (date) api.ahead = date - Date.now();
   if (r.status === 401 && j.pair) feat('refused');
-  if (!r.ok) throw Object.assign(new Error(j.error || j.out || r.statusText), { status: r.status, refused: j.ok === false });
+  if (!r.ok) throw Object.assign(new Error(j.error || j.out || r.statusText), { status: r.status, refused: j.ok === false, said: !!(j.error || j.out) });
   return j;
 }
 function toast(msg, kind = '') { const t = h('div', { class: 'toast ' + kind }, msg); $('#toasts').append(t); setTimeout(() => { t.style.opacity = '0'; t.style.transition = '.3s'; setTimeout(() => t.remove(), 300); }, kind === 'err' ? 7000 : 3500); }
@@ -641,7 +685,7 @@ function openTerm(session, o = {}) {   // o.chat: this tab just started it as a 
 // phone bugs are invisible from the desk: ship JS errors (with what was open) to the server journal, a few per minute at most
 let clientLogN = 0; setInterval(() => { clientLogN = 0; }, 60000);
 function clientLog(msg) {
-  if (clientLogN++ > 5) return;
+  if (/^ResizeObserver loop (completed with undelivered notifications|limit exceeded)/.test(msg) || clientLogN++ > 5) return;
   const where = `view=${UI.view} term=${TERM.open} list=${TERM.showList} active=${TERM.active} drawer=${UI.drawer} modal=${!$('#modal').classList.contains('hidden')} vv=${window.visualViewport ? Math.round(window.visualViewport.height) + '/' + Math.round(window.visualViewport.offsetTop) : '-'} standalone=${!!navigator.standalone} screen=${screen.width}x${screen.height} inner=${innerWidth}x${innerHeight}`;
   try { navigator.sendBeacon ? navigator.sendBeacon('/api/clientlog', new Blob([JSON.stringify({ ua: navigator.userAgent, msg, where })], { type: 'application/json' })) : fetch('/api/clientlog', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ua: navigator.userAgent, msg, where }) }); } catch {}
 }
@@ -1636,6 +1680,7 @@ async function fetchTranscript(name, n) {
   const k = name + '|' + n; const had = TVER.get(k), asked = Date.now();
   const t = await api(`transcript/${encodeURIComponent(name)}?n=${n}${had ? '&v=' + encodeURIComponent(had.ver) : ''}`);
   const got = t.same ? had : t;
+  if (!Array.isArray(got.turns)) throw new Error('the conversation did not arrive whole');
   READ_AT.set(name, asked);
   TVER.delete(k);
   if (got.ver) TVER.set(k, got);
@@ -2016,8 +2061,9 @@ function postUpload(query, body, { onProgress, signal }) {
     signal?.addEventListener('abort', () => xhr.abort());
     xhr.open('POST', '/api/paste-image?' + query);
     if (onProgress) xhr.upload.onprogress = ev => { if (ev.lengthComputable) onProgress(ev.loaded / ev.total); };
-    xhr.onload = () => { let j = {}; try { j = JSON.parse(xhr.responseText); } catch {} if (j.ok) res(j.path); else rej(new Error(j.error || 'the server answered ' + xhr.status)); };
-    xhr.onerror = xhr.onabort = () => rej(new Error('no connection to the server'));
+    xhr.onload = () => { let j = {}; try { j = JSON.parse(xhr.responseText); } catch {} if (j.ok) res(j.path); else rej(cutOff(Object.assign(new Error(j.error || 'the server answered ' + xhr.status), { status: xhr.status, said: !!j.error }))); };
+    xhr.onerror = () => rej(cutOff(new Error('no connection to the server')));
+    xhr.onabort = () => rej(new Error('no connection to the server'));
     xhr.send(body);
   });
 }
