@@ -1,5 +1,10 @@
 # What's new
 
+## 4.35.1
+
+- **A link to a file the chat cannot open shows its name.** You saw the raw text `[backlog.md](/path/backlog.md)`. Now
+  it is the name with its icon, in grey and not clickable. The full path is in the tooltip.
+
 ## 4.35.0
 
 - **Fewer moments without the dashboard.** An update that only changes the page or the guide no longer restarts the
