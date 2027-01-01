@@ -1,5 +1,19 @@
 # What's new
 
+## 4.40.7
+
+- **Stop says "stopped" only when it stopped.** When the dashboard can't be reached, Stop now shows the error. Before, it
+  said "stopped" while Claude kept working.
+- **One name for a chat.** The list, the open chat and the messages about it use the same name.
+- **Times in the chat list and on a question keep counting.** Before, they stood still until something else changed.
+- **Queued messages on the phone.** You read two full lines of the message, with the buttons under it. After *Cancel* you
+  have 8 seconds to press *Undo*, which puts the message back in its place.
+- **Tidier on a narrow phone.** The top bar stays in one row, a bullet stays next to its link, the copy button no longer
+  lies on the code, and small buttons are easier to hit. The bar for a lost connection sits under the header, so it covers
+  neither the back button nor the name of the chat.
+- **App update 27010111.** The phone app notices a dead connection in 12 seconds, before it could take 45. When it is not
+  sure that a new chat started, the button takes you back to the list, so you can't start a second one by mistake.
+
 ## 4.40.6
 
 - **A chat cut by a restart goes on by itself.** With *Settings → Sessions → Bring chats back after a reboot* on, a chat
