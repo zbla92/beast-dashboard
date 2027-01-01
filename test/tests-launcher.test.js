@@ -41,6 +41,25 @@ test('green files pass', () => {
   assert.strictEqual(r.last, 'tests: PASS 1 passed, 1 files');
 });
 
+test('a run gives its tests one temp folder and deletes only that, also when it fails', () => {
+  const own = path.join(DIR, 'tmp'), seen = path.join(DIR, 'seen');
+  fs.mkdirSync(path.join(own, 'bd-other'), { recursive: true });
+  const leaves = file('leaves', `test('leaves a folder', () => {
+  const os = require('node:os');
+  fs.mkdtempSync(os.tmpdir() + '/bd-left-');
+  fs.writeFileSync(${JSON.stringify(seen)}, [os.tmpdir(), process.env.XDG_RUNTIME_DIR].join());
+});`);
+  for (const [files, code] of [[[leaves], 0], [[leaves, red()], 1]]) {
+    const r = node(['bin/tests.js', ...files], { TMPDIR: own });
+    assert.strictEqual(r.code, code, r.out);
+    const [tmp, run] = fs.readFileSync(seen, 'utf8').split(',');
+    assert.match(path.basename(tmp), /^bd-/);
+    assert.strictEqual(run, tmp);
+    assert.ok(!fs.existsSync(tmp));
+    assert.deepStrictEqual(fs.readdirSync(own), ['bd-other']);
+  }
+});
+
 test('a failing todo test does not fail the run', () => {
   const r = both([green(), file('todo', `test('later', { todo: true }, () => assert.fail('not yet'));`)]);
   assert.strictEqual(r.code, 0, r.out);

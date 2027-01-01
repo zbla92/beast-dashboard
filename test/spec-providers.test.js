@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 
-const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-spec-providers-')));
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-spec-prov-')));
 process.env.BD_TEST = '1';
 process.env.BD_MIRROR = tmp;
 process.env.XDG_RUNTIME_DIR = tmp;

@@ -21,6 +21,9 @@ const all = process.argv.length < 3;
 const files = (all ? fs.readdirSync(path.join(ROOT, 'test')).filter(f => f.endsWith('.test.js')).map(f => path.join(ROOT, 'test', f)) : process.argv.slice(2).map(f => path.resolve(f)))
   .sort((a, b) => (times[rel(b)] ?? Infinity) - (times[rel(a)] ?? Infinity) || a.localeCompare(b));
 
+const TMP = fs.realpathSync(fs.mkdtempSync(path.join(process.platform === 'darwin' ? '/tmp' : require('os').tmpdir(), 'bd-')));
+Object.assign(process.env, { TMPDIR: TMP, XDG_RUNTIME_DIR: TMP });
+
 const below = pid => {
   const rows = execFileSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n').map(l => l.trim().split(/\s+/).map(Number)), pids = [pid];
   for (const p of pids) pids.push(...rows.filter(r => r[1] === p).map(r => r[0]));
@@ -69,4 +72,7 @@ const pass = list => new Promise(resolve => {
   const at = again.out.indexOf('✖ failing tests:');
   console.log(at < 0 ? again.out : again.out.slice(at));
   console.log(`tests: FAIL ${again.late ? `${REACHED}: ` : ''}${[...again.failed.keys()].map(rel).join(' ') || 'no test file to blame, or no test ran'}`);
-})().then(() => process.stdout.write('', () => process.exit()));
+})().then(() => {
+  try { fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 5 }); } catch (e) { console.error(`cannot remove ${TMP}: ${e.message}`); }
+  process.stdout.write('', () => process.exit());
+});

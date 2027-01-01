@@ -121,3 +121,19 @@ test('a push that was waiting its minute still goes out after a restart', async 
   await stop(5);
   assert.strictEqual((await nextRow(m, 'dropped')).why, 'already sent for this message');
 });
+
+test('a stopped test copy takes its empty socket folder with it, one with a socket in it stays, and the next start sweeps the state folder', async () => {
+  const dir = path.join(env.XDG_RUNTIME_DIR, `beast-dash-test-${new URL(base).port}`), left = path.join(app, 'state', `x.json.tmp-${proc.pid}`);
+  const end = async () => { proc.kill('SIGTERM'); await new Promise(r => proc.once('exit', r)); };
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'a.sock'), '');
+  await end();
+  assert.deepStrictEqual(fs.readdirSync(dir), ['a.sock']);
+  fs.rmSync(path.join(dir, 'a.sock'));
+  fs.writeFileSync(left, 'x');
+  await boot();
+  assert.ok(!fs.existsSync(left));
+  fs.mkdirSync(dir, { recursive: true });
+  await end();
+  assert.ok(!fs.existsSync(dir));
+});
