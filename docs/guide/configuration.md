@@ -16,7 +16,7 @@ features that are gone (from before 4.0) stay in the file and are ignored:
 | `autoExpose` | `true` | forward loopback ports onto the tailnet with socat |
 | `idleStopHours` | `0` | stop a dev server, process, container stack or emulator outside tmux that no chat has used for this many hours (1 to 72), with one push per sweep; `0` = off. See [Services nobody uses](everyday-use.md#services-nobody-uses) |
 | `idleKeep` | `[]` | what is never stopped for being unused: compose project names, container names, `project/label` for a process, or `emulator`. The pin button under Running sets it; a POST replaces the whole list |
-| `autoRestore` | `false` | bring Claude sessions back automatically after a reboot, or when all of them stop at once while the dashboard runs |
+| `autoRestore` | `false` | bring Claude sessions back automatically after a reboot, or when all of them stop at once while the dashboard runs; a chat that was cut in the middle of a turn goes on with it |
 | `autoResume` | `false` | a chat that hits a usage limit sends "continue" a minute after the limit resets |
 | `promptSuggestions` | `false` | on the phone a Claude chat that is done offers the next message above the box; one extra request after every turn, needs Claude Code 2.1.356 or newer |
 | `claudeAutoUpdate` | `true` | update Claude Code hourly; off shows an Update button in Mission Control instead |

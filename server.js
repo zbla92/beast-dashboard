@@ -643,7 +643,14 @@ async function autoRestore(sessions) {
   if (wait) setTimeout(tick, wait);
   if (!list.length) return;
   console.log('auto-restore:', list.map(r => r.tmux).join(', '));
-  for (const r of list) { const rec = claude.get(r.tmux); const res = await actions.restoreClaude(rec); console.log('  ', r.tmux, res.ok ? 'ok' : res.error); }
+  for (const r of list) {
+    const rec = claude.get(r.tmux), cut = autorestore.cutOff(rec, Date.now());
+    const res = await actions.restoreClaude(rec); console.log('  ', r.tmux, res.ok ? 'ok' : res.error);
+    if (!cut || !res.ok || res.existed) continue;
+    let sent = await headless.send(r.tmux, autorestore.PROMPT);
+    for (let i = 0; i < 15 && sent.error === 'chat runner is not reachable'; i++) { await new Promise(done => setTimeout(done, 1000)); sent = await headless.send(r.tmux, autorestore.PROMPT); }
+    console.log('  ', r.tmux, sent.ok ? 'goes on with its last turn' : sent.error);
+  }
   setTimeout(tick, 1500); setTimeout(tick, 4000);
 }
 
@@ -671,7 +678,7 @@ async function decorateClaude(snap, now) {
   const isClaude = s => s.name.startsWith('claude-') || s.current === 'claude' || !!claude.get(s.name);
   const cl = snap.sessions.filter(isClaude).map(s => s.name);
   headless.watch(cl.filter(isChat));
-  for (const n of cl) if (isChat(n)) { const L = headless.live(n); if (L && !L.stale && L.v >= 2) claude.followChat(n, L.sessionId); }
+  for (const n of cl) if (isChat(n)) { const L = headless.live(n); if (L && !L.stale && L.v >= 2) claude.followChat(n, L.sessionId); claude.noteTurn(n, L); }
   claude.reconcile(names, now);
   forgetDoneState();
   claude.refreshTitles();

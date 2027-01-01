@@ -1,7 +1,16 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { create } = require('../lib/autorestore');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-restore-'));
+process.env.BD_TEST = '1';
+process.env.BD_MIRROR = tmp;
+fs.writeFileSync(path.join(tmp, 'claude-sessions.json'), JSON.stringify({ 'claude-chat-a': { tmux: 'claude-chat-a', mode: 'chat', cwd: tmp, state: 'working' } }));
+const claude = require('../lib/claude');
+const { create, cutOff, PROMPT } = require('../lib/autorestore');
+test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 function setup(chats = []) {
   const clock = { at: 1e12 }, due = create({ restorable: () => chats, now: () => clock.at });
@@ -48,4 +57,22 @@ test('chats gone long before are left alone, and a chat that keeps dying is not 
   s.names(0);
   s.clock.at += 5000;
   assert.deepStrictEqual(s.names(0), []);
+});
+
+test('a turn is noted while it runs and forgotten when it ends, is interrupted or asks something', () => {
+  const at = () => claude.get('claude-chat-a').midTurn || null, note = (state, now, f) => claude.noteTurn('claude-chat-a', { state, pending: [], ...f }, now);
+  note('working', 1000e3); assert.strictEqual(at(), 1000e3);
+  note('working', 1030e3); assert.strictEqual(at(), 1000e3);
+  note('working', 1060e3); assert.strictEqual(at(), 1060e3);
+  note('exited', 1061e3); note('starting', 1062e3); note('idle', 1063e3, { stale: true }); claude.noteTurn('claude-chat-a', null);
+  assert.strictEqual(at(), 1060e3);
+  note('working', 1064e3, { pending: [{ rid: '1' }] }); assert.strictEqual(at(), null);
+  note('working', 1065e3); note('idle', 1066e3); assert.strictEqual(at(), null);
+});
+
+test('only a chat cut in a recent turn goes on by itself, and not twice in a row', () => {
+  const now = 1e12, rec = f => ({ mode: 'chat', state: 'working', midTurn: now - 60e3, lastPrompt: 'fix the tests', ...f });
+  assert.strictEqual(cutOff(rec(), now), true);
+  for (const f of [{ midTurn: null }, { midTurn: now - 7 * 3600e3 }, { state: 'limit' }, { state: 'error' }, { mode: 'term' }, { lastPrompt: PROMPT.slice(0, 199) + '…' }]) assert.strictEqual(cutOff(rec(f), now), false, JSON.stringify(f));
+  assert.strictEqual(cutOff(null, now), false);
 });

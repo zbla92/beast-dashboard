@@ -310,6 +310,10 @@ The Claude Code version also decides which models you get. Chats, bots and subag
 
 Sessions are remembered (`state/claude-sessions.json`); a banner offers
 *Restore all* (each chat resumes its conversation in the folder where that conversation was saved), or turn on Settings → Sessions → *Bring chats back after a reboot*.
+With that setting on, a chat that was cut in the middle of a turn also gets a message: check what already took effect, don't
+repeat a finished step, then carry on. It is not sent to a chat you stopped, one that was waiting for your answer or for a
+usage limit, one cut more than 6 hours ago, or one that was cut again right after that message. *Restore all* only brings
+the chats back.
 The card also shows ↻ when a newer Claude Code is installed; one click restarts the session on it.
 Installed with mise (Omarchy), Claude Code can't update itself, so ↻ shows the newer release instead:
 one click runs `mise upgrade claude` and restarts the session (*Update Claude Code* in the palette just installs it).
