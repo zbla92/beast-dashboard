@@ -20,7 +20,7 @@ const boot = () => {
   };
   const TERM = { active: 'a', open: true, chatN: 40, chatEv: {} };
   const ctx = {
-    TERM, PENDING: {}, MY_VER: 'v', window: {},
+    TERM, PENDING: {}, MY_VER: 'v', window: {}, FEAT: { openat: { arrive: (pane, opening) => opening, arrived() {} } },
     $: () => pane, chatMode: () => true, liveStream() {}, liveWanted: () => null, claudeOf: () => ({}), stateKey: () => '', queuedKey: () => '', liveKey: () => '', tailKey: () => '',
     chatSelected: () => false, chatOffline() {}, updateFailed() {}, document: { body: { classList: { contains: () => false } } },
     h: (tag, at, text) => text,

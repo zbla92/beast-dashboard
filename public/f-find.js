@@ -9,6 +9,7 @@ FEAT.find = (() => {
   const canLoadMore = ({ o, t }) => t.total > t.turns.length || (t.more && o.n < LOAD_CAP);
   const patternOf = q => new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
 
+  const hidden = el => !el.checkVisibility() && (!el.closest('.put-away') || !!el.closest('.turn:not(.steps) > .tmid'));
   const rangesIn = (conv, pattern) => {
     const roots = ui.tools ? conv.querySelectorAll(':scope > .turn') : conv.querySelectorAll('.ttext');
     const out = [];
@@ -16,7 +17,7 @@ FEAT.find = (() => {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       while (walker.nextNode()) {
         const node = walker.currentNode, el = node.parentElement;
-        if (el.closest('.who') || (!ui.tools && !el.checkVisibility())) continue;
+        if (el.closest('.who') || (!ui.tools && hidden(el))) continue;
         for (const m of node.nodeValue.matchAll(pattern)) {
           const range = document.createRange();
           range.setStart(node, m.index);
@@ -42,6 +43,7 @@ FEAT.find = (() => {
 
   const reveal = range => {
     const el = range.startContainer.parentElement;
+    el.closest('.put-away')?._updatesOf.click();
     if (!el.checkVisibility()) el.closest('.turn:not(.steps)')?.querySelector(':scope > .tfold, :scope > .who > .tsteps')?.click();
     el.closest('.tgroup:not(.open)')?.querySelector(':scope > .tg-sum').click();
     el.closest('.trow:not(.open)')?.querySelector(':scope > .tr-sum').click();

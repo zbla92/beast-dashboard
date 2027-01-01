@@ -174,6 +174,7 @@ const CHAT = [
   user(text('[Request interrupted by user]')),
   user('<bash-input>ls</bash-input>'), user('<bash-stdout>a.txt</bash-stdout><bash-stderr></bash-stderr>'),
   user('<task-notification><status>completed</status><summary>The build is ready</summary></task-notification>', { origin: { kind: 'task-notification' } }),
+  ...['One', 'Two', 'Three'].flatMap(x => [user(`<task-notification><status>completed</status><summary>${x} is ready</summary></task-notification>`, { origin: { kind: 'task-notification' } }), says(text(`${x} is done`), {}, 'end_turn')]),
   user('Go on'),
   says(text('API Error: overloaded'), { isApiErrorMessage: true }),
   { type: 'ai-title', aiTitle: 'Work in the shop' },

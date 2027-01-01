@@ -374,7 +374,8 @@ async function renderChatPane(force) {
   if (!on) return;
   const opening = pane.dataset.name !== name;
   if (opening) { pane.innerHTML = ''; delete pane.dataset.chat; pane.dataset.name = name; TERM.chatEv.key = ''; setTimeout(() => { if (pane.dataset.name === name && !pane.firstChild) pane.append(h('div', { class: 'dim', style: 'padding:20px' }, 'loading…')); }, 150); }
-  if (TERM.chatEv.inflight && !force && !opening) return;
+  const arriving = FEAT.openat.arrive(pane, opening); if (arriving) TERM.chatEv.key = '';
+  if (TERM.chatEv.inflight && !force && !arriving) return;
   const req = TERM.chatEv.req = (TERM.chatEv.req || 0) + 1; TERM.chatEv.inflight = req;
   const run = cachedFirst(pane, name, opening ? TERM.chatN : 0, () => TERM.active === name && pane.dataset.name === name, ct => renderConversation(pane, name, ct, { n: TERM.chatN, more: () => { TERM.chatN = Math.min(200, TERM.chatN * 2); renderChatPane(true); }, refresh: () => renderChatPane(false) }));
   const t = await transcriptOf(name, TERM.chatN);
@@ -390,6 +391,7 @@ async function renderChatPane(force) {
   if (!force && TERM.chatEv.key === key) { return; }
   TERM.chatEv.key = key;
   renderConversation(pane, name, t, { n: TERM.chatN, more: () => { TERM.chatN = Math.min(200, TERM.chatN * 2); renderChatPane(true); }, refresh: () => renderChatPane(false) });
+  if (pane._arriving) FEAT.openat.arrived(pane);
 }
 function chatLiveKey(name) { const cl = claudeOf(name) || {}; return [cl.state, stateKey(cl), cl.lastTool, pendingKey(name), queuedKey(name), liveKey(name), tailKey(name), cl.ask ? cl.ask.rid : '', cl.model, cl.effort].join(':'); }
 const tailKey = name => [...(S.secrets || []).filter(c => c.session === name).map(c => 's' + c.id), ...(S.problems || []).filter(p => p.session === name).map(p => 'p' + p.id)].join(',');
@@ -1740,6 +1742,23 @@ function syncChildren(parent, items) {
   for (const el of [...parent.children]) if (!items.includes(el)) el.remove();
   items.forEach((el, i) => { if (parent.children[i] !== el) parent.insertBefore(el, parent.children[i] || null); });
 }
+const seenIn = (sc, el) => { const a = sc.getBoundingClientRect(), b = el.getBoundingClientRect(); return b.height > 0 && b.bottom > a.top && b.top < a.bottom; };
+function foldUpdates(items, parent, read = new Set()) {
+  const out = []; let run = [];
+  const close = () => {
+    if (!run.length) return;
+    const rows = run, keys = rows.map(el => 'u:' + el._turn.id), key = keys[0], isOpen = () => keys.some(k => CHAT.open.has(k)), turn = on => { for (const k of keys) on ? CHAT.open.add(k) : CHAT.open.delete(k); }, label = plural(rows.filter(el => el._turn.role === 'assistant').length, 'earlier update'); run = [];
+    if (isOpen() || rows.some(el => read.has(el._turn.id))) turn(true);
+    const btn = [...(parent?.children || [])].find(el => el._updates === key) || Object.assign(h('button', { class: 'tfold tupd', type: 'button', onclick: () => btn._flip() }, h('span'), h('span', { class: 'tcar' }, '›')), { _updates: key });
+    btn._flip = () => { turn(!isOpen()); btn._show(); };
+    btn._show = () => { const open = isOpen(); btn.setAttribute('aria-expanded', String(open)); btn.firstChild.textContent = label; for (const el of rows) { el._updatesOf = btn; el.classList.toggle('put-away', !open); } };
+    btn._show();
+    out.push(btn, ...rows);
+  };
+  for (const el of items) { if (el._turn?.replaced) { run.push(el); continue; } close(); out.push(el); }
+  close();
+  return out;
+}
 const fadeIn = el => { el.classList.add('fresh'); el.addEventListener('animationend', () => el.classList.remove('fresh'), { once: true }); };
 function keepRow(old, row) {
   const parts = [...row.children], sigs = parts.map(x => x.outerHTML), cls = row.className;
@@ -1799,6 +1818,7 @@ function renderConversation(box, name, t, o) {
   const cl = claudeOf(name) || {};
   // busy: hooks / pane say so, or the transcript ends in a tool call that hasn't returned yet (Claude is running it)
   const busy = lv ? lv.state === 'working' || !!lv.turn : cl.state === 'working' || cl.state === 'background' || !!t.pending; const justSent = !!going;
+  const working = lv ? lv.state === 'working' || !!lv.turn : cl.state === 'working' || !!t.pending;
   const compKey = [name, cl.account, cl.state, cl.model, cl.effort, canSwitchModel(cl), busy, justSent, jobs.map(j => j.id + j.state + (j.idx || 0)).join(','), followUp()].join('|');
   const keptComp = same && box.querySelector('.cbox2'); const C = keptComp ? keptComp._c : composer(box, name, conv, scroller, prevDraft);
   C.update(cl, o, busy, justSent, jobs, compKey);
@@ -1816,7 +1836,8 @@ function renderConversation(box, name, t, o) {
   if (liveEl && lv) { liveEl.insertBefore(h('div', { class: 'ltools' }), liveEl.children[1]); liveEl.insertBefore(h('div', { class: 'ttext ltext hidden' }), liveEl.children[2]); fillLive(liveEl, lv.turn); }
   if (lv && lv.error && !busy) items.push(h('div', { class: 'turn assistant' }, h('div', { class: 'who' }, gl('⚠ chat runner')), h('div', { class: 'mono dim' }, lv.error)));
   items.push(requestTail(box, name, o.refresh), ...feat('convTail', name, lv, t));
-  syncChildren(conv, items);
+  const read = atBottom ? [] : [...conv.children].filter(el => el._turn && !el._turn.replaced && seenIn(scroller, el)).map(el => el._turn.id);
+  syncChildren(conv, foldUpdates(items, conv, new Set(read)));
   [...conv.children].forEach((el, i, all) => el.classList.toggle('near', i >= all.length - 8));
   feat('conversation', name, conv, box, o, t);
   if (same) scroller.querySelector(':scope > .cbar').replaceWith(bar);
@@ -1829,7 +1850,7 @@ function renderConversation(box, name, t, o) {
   box.classList.remove('cdrop');
   if (!keptComp) { C.grow(); if (hadFocus) C.ta.focus({ preventScroll: true }); }
   fitFoot(scroller);
-  if (atBottom) scroller.scrollTop = scroller.scrollHeight;
+  if (!FEAT.openat.place(box, name, t.turns, working || justSent || inbox.length > 0 || FEAT.pin.waiting(name) > 0) && atBottom) scroller.scrollTop = scroller.scrollHeight;
   setTimeout(() => { pinBottom(scroller); FEAT.past.check(box); FEAT.past.measure(scroller); }, 0);
 }
 function pendingTurn(conv, name, pm, C) {

@@ -42,7 +42,7 @@ FEAT.past = (() => {
       items.push(line('New conversation', first?.ts ? ' · ' + day(first.ts) : '', next ? '' : ` · ${isCodexChat(claudeOf(st.name)) ? 'Codex' : 'Claude'} sees only what is below`));
     });
     if (st.cut) items.push(cutLine());
-    syncChildren(el, items);
+    syncChildren(el, foldUpdates(items, el));
     return el;
   }
 

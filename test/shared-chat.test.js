@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { toolLook, modelName, applyOps, visibleText, commandOf, taskText, eventText, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, pictureText, pictureTile, pictureGrid, signInUrl, codeProblem, signInCard, planContinue, planUpdate, planClearing, planRunsIn, planRun } = require('../public/shared-chat');
+const { toolLook, modelName, applyOps, visibleText, commandOf, taskText, eventText, lastAnswer, opensAt, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, pictureText, pictureTile, pictureGrid, signInUrl, codeProblem, signInCard, planContinue, planUpdate, planClearing, planRunsIn, planRun } = require('../public/shared-chat');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const between = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to));
@@ -391,4 +391,21 @@ test('background work is named by its description, or by the step of the command
   assert.strictEqual(taskText('npm run dev'), 'npm run dev');
   assert.strictEqual(taskText('cd ~/dev/app'), 'cd ~/dev/app');
   assert.strictEqual(taskText(''), '');
+});
+
+test('a chat opens at your last message, or at the update that came after what you read', () => {
+  const asked = id => ({ id, role: 'user' }), event = (id, more) => ({ id, role: 'event', ...more }), answer = (id, more) => ({ id, role: 'assistant', answered: true, ...more });
+  const talk = [asked('u1'), answer('a1'), asked('u2'), answer('a2')];
+  const updated = [...talk, event('e1', { replaced: true }), answer('a3', { replaced: true }), event('e2'), answer('a4')];
+  assert.strictEqual(lastAnswer(updated), 'a4');
+  assert.strictEqual(lastAnswer([asked('u1')]), null);
+  assert.strictEqual(lastAnswer([...talk, asked('u3'), answer('a3', { answered: undefined })]), 'a2');
+  assert.strictEqual(opensAt(talk), 'u2');
+  assert.strictEqual(opensAt(talk, 'a2'), null);
+  assert.strictEqual(opensAt(updated, 'a2'), 'e2');
+  assert.strictEqual(opensAt(updated, 'a1'), 'u2');
+  assert.strictEqual(opensAt([...talk, asked('u3')]), null);
+  assert.strictEqual(opensAt([asked('u1'), answer('a1', { answered: false })]), null);
+  assert.strictEqual(opensAt([asked('u1'), { id: 'a1', role: 'assistant', dur: 9 }]), 'u1');
+  assert.strictEqual(opensAt([]), null);
 });

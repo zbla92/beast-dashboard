@@ -373,6 +373,38 @@ test('text said while working is told apart from the final answer', () => {
   assert.deepStrictEqual(work.flatMap(x => x.steps).filter(x => x.fold).map(x => x.text), ['looking', 'found it']);
 });
 
+const noted = (uuid, parentUuid, s, status = 'completed') => ({ ...user(uuid, parentUuid, `<task-notification>\n<status>${status}</status>\n<summary>Agent "${uuid}" finished</summary>\n</task-notification>`, s), origin: { kind: 'task-notification' } });
+const replaced = recs => tail(file(recs)).turns.filter(x => x.replaced).map(x => x.id);
+
+test('a short update from a background task is replaced by a newer one, with its event', () => {
+  const start = [user('u1', null, 'go', 0), ended('a1', 'u1', 'Three agents are running.', 1)];
+  const first = [noted('n1', 'a1', 10), ended('a2', 'n1', 'One is done.', 11)];
+  assert.deepStrictEqual(replaced([...start, ...first]), []);
+  assert.deepStrictEqual(replaced([...start, ...first, noted('n2', 'a2', 20), noted('n3', 'n2', 21), ended('a3', 'n3', 'Two are done.', 22)]), ['n1', 'a2']);
+  assert.deepStrictEqual(replaced([...start, ...first, noted('n2', 'a2', 20), noted('n3', 'n2', 21), ended('a3', 'n3', 'Two are done.', 22), noted('n4', 'a3', 30), ended('a4', 'n4', 'All done.', 31)]), ['n1', 'a2', 'n2', 'n3', 'a3']);
+});
+
+test('an update stays when it is long, structured, about a failure, or when you wrote after it', () => {
+  const after = (text, { status, between = [], from = 'a2' } = {}) => replaced([
+    user('u1', null, 'go', 0), ended('a1', 'u1', 'Running.', 1), noted('n1', 'a1', 10, status), ended('a2', 'n1', text, 11), ...between,
+    noted('n2', from, 20), ended('a3', 'n2', 'All done.', 21),
+  ]);
+  assert.deepStrictEqual(after('One is done.'), ['n1', 'a2']);
+  assert.deepStrictEqual(after('x'.repeat(400)), []);
+  assert.deepStrictEqual(after('![chart](show:abc)'), []);
+  assert.deepStrictEqual(after('The branch is ready. Should I merge it? I can wait.'), []);
+  assert.deepStrictEqual(after('See https://example.com/a?b=1 for it.'), ['n1', 'a2']);
+  assert.deepStrictEqual(after('It failed.', { status: 'failed' }), []);
+  assert.deepStrictEqual(after('One is done.', { from: 'a9', between: [user('u9', 'a2', 'and the rest?', 12), ended('a9', 'u9', 'Soon.', 13)] }), []);
+});
+
+test('the answer to your own message is never replaced, also when a task finished in the middle of it', () => {
+  assert.deepStrictEqual(replaced([
+    user('u1', null, 'go', 0), toolUse('a1', 'u1', 't1', 1), toolResult('r1', 'a1', 't1', 2), noted('n1', 'r1', 3), ended('a2', 'n1', 'The answer.', 4),
+    noted('n2', 'a2', 20), ended('a3', 'n2', 'The task is done too.', 21),
+  ]), []);
+});
+
 test('a long or structured text said while working stays, and so does the answer before a short sign-off', () => {
   const folded = (mid, end) => tail(file([
     user('u1', null, 'go', 0), said('a1', 'u1', mid, 1), toolUse('a2', 'a1', 't1', 2), toolResult('r1', 'a2', 't1', 3), ended('a3', 'r1', end, 4),

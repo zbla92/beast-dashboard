@@ -74,7 +74,8 @@ body.chat-wide { --chat-col: 100%; --chat-user-max: 100%; }
 .wtag .tcar { font-size: var(--fs-sm); }
 :is(.tfold, .tsteps):hover .wtag, .bg-more.wtag:hover { background: var(--fill2); color: var(--text); }
 .tsteps:hover:has(.wtag) { background: none; }
-.turn.steps :is(.tsteps, .tfold) .tcar { transform: rotate(90deg); }
+.turn.steps :is(.tsteps, .tfold) .tcar, .tupd[aria-expanded="true"] .tcar { transform: rotate(90deg); }
+.put-away { display: none !important; }
 .turn.assistant .who .tdur.stopped { color: color-mix(in srgb, var(--st-work) 70%, var(--dim)); }
 
 .ttext code { padding: 1px 5px; border-radius: 6px; background: var(--fill2); color: #ddd3fc; font-size: 12.5px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }

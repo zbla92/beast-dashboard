@@ -161,6 +161,18 @@ const SHARED_CHAT = (() => {
     return done ? `${done[1]} · done` : text;
   }
 
+  function lastAnswer(turns) {
+    const last = turns.findLast(t => t.role === 'assistant' && (t.answered || t.dur));
+    return last ? last.id : null;
+  }
+  function opensAt(turns, seen) {
+    const answer = turns.findLastIndex(t => t.role === 'assistant'), last = turns[answer];
+    if (!last || !(last.answered || last.dur) || last.id === seen || turns.slice(answer + 1).some(t => t.role !== 'event')) return null;
+    const asked = turns.findLastIndex(t => t.role === 'user'), read = turns.findIndex(t => t.id === seen);
+    const first = read > asked ? turns.slice(read + 1).find(t => !t.replaced) : turns[asked];
+    return first ? first.id : null;
+  }
+
   const SHOW_WIDTHS = [320, 390, 520, 728, 1000];
   const SHOW = /^show:([a-z0-9]{16})(?:\?h=(\d{1,5}(?:,\d{1,5}){4}))?$/;
   const fitShow = height => Math.min(4000, Math.max(40, Math.ceil(height)));
@@ -425,6 +437,6 @@ const SHARED_CHAT = (() => {
     return { columns, gap: PICTURE_GAP, width, height: Math.round(width * 3 / 4), wideFirst: columns === 2 && shown % 2 === 1, shown, more: count - shown };
   }
 
-  return { MAKE_PLAN, planContinue, planUpdate, planClearing, planRunsIn, planRun, PACE_LEN, pace, toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard, REASKS, reask, longChat, CONTINUE_FRESH };
+  return { MAKE_PLAN, planContinue, planUpdate, planClearing, planRunsIn, planRun, PACE_LEN, pace, toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, eventText, lastAnswer, opensAt, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard, REASKS, reask, longChat, CONTINUE_FRESH };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;
