@@ -1067,7 +1067,10 @@ async function claudeMenu(ev, p) {
   const mine = runtimeFor(p.id).sessions.filter(s => isClaudeSession(s) && s.claude?.mode === 'chat');
   const last = await api('history-last?id=' + encodeURIComponent(p.id)).catch(() => null);
   if (!anchor.isConnected) return;
-  const wt = account => { const name = prompt('Name for the new git worktree + branch (e.g. feat-login):'); if (name && name.trim()) startClaude(p, account, { worktree: name.trim() }); };
+  const wt = async account => {
+    const input = h('input', { class: 'txt', placeholder: 'feat-login', 'aria-label': 'Worktree name', autocapitalize: 'off', spellcheck: 'false' });
+    if (await confirmBox({ title: 'New git worktree', text: 'Name for the new worktree and its branch.', ok: 'Create', input }) && input.value.trim()) startClaude(p, account, { worktree: input.value.trim() });
+  };
   openMenu({ currentTarget: anchor }, [
     { header: 'New chat' },
     ...accts.map(a => ({ label: two ? acctName(a) : 'New chat', sub: 'open an empty chat', icon: '◇', onclick: () => newSessionModal('new', '', { project: p.id, account: a }) })),
@@ -1269,7 +1272,7 @@ const fmtDur = ms => { const m = Math.round(ms / 60000); return m < 1 ? '<1 min'
 function hogsTile(s) {
   const list = s.hogs || []; if (!list.length) return null;
   const cores = s.cpu.count || 1; const hot = list.some(x => x.level === 'hot');
-  const killP = (x, sig) => { if (!confirm(`${sig === 'KILL' ? 'Force-kill' : 'Stop'} ${x.name}?\n\npid ${x.pid} · ${x.cpu}% CPU · ${fmtB(x.rss)}\n${x.cmd.slice(0, 200)}`)) return; act((sig === 'KILL' ? 'kill ' : 'stop ') + x.name, api('proc-kill', { pid: x.pid, sig })); };
+  const killP = async (x, sig) => { const verb = sig === 'KILL' ? 'Force-kill' : 'Stop'; if (!await confirmBox({ title: `${verb} ${x.name}?`, text: [`pid ${x.pid} · ${x.cpu}% CPU · ${fmtB(x.rss)}`, x.cmd.slice(0, 200)], ok: verb, danger: true })) return; act((sig === 'KILL' ? 'kill ' : 'stop ') + x.name, api('proc-kill', { pid: x.pid, sig })); };
   const rows = list.map(x => {
     const share = Math.min(100, x.cpu / cores);
     return h('div', { class: 'hog ' + x.level, title: `pid ${x.pid}\n${x.cmd}${x.cwd ? '\n' + home(x.cwd) : ''}` },
@@ -1293,23 +1296,29 @@ function drawSparks() {
 }
 
 // ---------- agents (home page: every Claude session as a card, needs-you first) ----------
-function confirmBox({ title, text, ok = 'OK', danger = false, icon = null, who = null }) {
+let ASKING = null;
+function confirmBox({ title, text, ok = 'OK', danger = false, icon = null, who = null, input = null }) {
+  if (ASKING?.isConnected && !ASKING.closest('.hidden')) return Promise.resolve(false);
   return new Promise(resolve => {
-    const m = $('#modal'); let done = false;
-    const finish = v => { if (done) return; done = true; m.classList.add('hidden'); document.removeEventListener('keydown', onKey, true); resolve(v); };
+    const over = modalOpen(); const m = over ? h('div', { class: 'modal' }) : $('#modal'); let done = false;
+    if (over) document.body.append(m);
+    const close = () => { if (over) m.remove(); else m.classList.add('hidden'); };
+    const finish = v => { if (done) return; done = true; close(); window.removeEventListener('keydown', onKey, true); resolve(v); };
     const onKey = e => {
-      if (!box.isConnected || m.classList.contains('hidden')) { done = true; document.removeEventListener('keydown', onKey, true); resolve(false); return; }
+      if (!box.isConnected || m.classList.contains('hidden')) { done = true; window.removeEventListener('keydown', onKey, true); resolve(false); return; }
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+      else if (e.key === 'Enter' && input && e.target === input && !e.isComposing) { e.preventDefault(); finish(true); }
     };
     const okBtn = h('button', { class: 'btn ' + (danger ? 'danger solid' : 'primary'), onclick: () => finish(true) }, icon ? ico(icon, 14) : null, ok);
     const box = h('div', { class: 'box settings confirm' + (danger ? ' danger' : '') },
       h('div', { class: 'cf-body' },
         icon ? h('span', { class: 'cf-ico' }, ico(icon, 20)) : null,
-        h('div', { class: 'cf-txt' }, h('h3', null, title), who, ...[].concat(text || []).map(t => typeof t === 'string' ? h('p', null, t) : t))),
+        h('div', { class: 'cf-txt' }, h('h3', null, title), who, ...[].concat(text || []).map(t => typeof t === 'string' ? h('p', null, t) : t), input)),
       h('div', { class: 'foot' }, h('span', { class: 'sp' }), h('button', { class: 'btn ghost', onclick: () => finish(false) }, 'Cancel'), okBtn));
     m.replaceChildren(box); m.classList.remove('hidden'); m.onclick = e => { if (e.target === m) finish(false); };
-    document.addEventListener('keydown', onKey, true);
-    setTimeout(() => okBtn.focus(), 30);
+    window.addEventListener('keydown', onKey, true);
+    ASKING = box;
+    setTimeout(() => (input || okBtn).focus(), 30);
   });
 }
 const sessWho = name => { const s = S.runtime.sessions.find(x => x.name === name); const cl = s && s.claude; return h('div', { class: 'sto' }, s ? avatar(s.project, 'sm') : null, h('b', null, s ? sessTitle(s) : name), cl && cl.account ? h('span', { class: 'tacc ' + cl.account }, cl.account) : null); };
@@ -1507,7 +1516,8 @@ const copyAttach = name => { const t = S.settings?.claudeAttach; const host = S.
 function healthOf(port) { return (S.health || {})[port] || null; }
 function healthTitle(hh) { if (!hh) return ''; return hh.state === 'ok' ? `HTTP ${hh.status} · ${hh.ms} ms` : hh.state === 'warn' ? (hh.status ? `HTTP ${hh.status}` : hh.note || 'no answer') : hh.state === 'tcp' ? `accepts connections (not HTTP) · ${hh.ms} ms` : 'DOWN — nothing answers on this port'; }
 const AUTO_EXPOSE_WARN = 'Auto-expose forwards every loopback port your projects listen on to the Tailscale IP, so every device on your tailnet can reach it. Databases, caches, Docker loopback ports and Chrome debug ports are never auto-exposed. Turn it on?';
-function exposeChip(ev, p) { ev.preventDefault(); if (!confirm(`Expose :${p.port} (${p.addr}) on the Tailscale IP? Every device on your tailnet can reach it until you remove it in Tunnels.`)) return; api('expose', { port: p.port }).then(r => toast(r.note || `exposed ${p.port}`, 'ok')).catch(e => toast('expose failed: ' + e.message, 'err')); }
+const askAutoExpose = () => confirmBox({ title: 'Turn on auto-expose?', text: AUTO_EXPOSE_WARN, ok: 'Turn on' });
+async function exposeChip(ev, p) { ev.preventDefault(); if (!await confirmBox({ title: `Expose :${p.port} on the Tailscale IP?`, text: `${p.addr}:${p.port} · every device on your tailnet can reach it until you remove it in Tunnels.`, ok: 'Expose' })) return; api('expose', { port: p.port }).then(r => toast(r.note || `exposed ${p.port}`, 'ok')).catch(e => toast('expose failed: ' + e.message, 'err')); }
 function portChip(p, extraTitle) { const hh = healthOf(p.port); const ok = reachable(p); return h('a', { href: portUrl(p.port), target: '_blank', title: (ok ? 'open ' + portUrl(p.port) : 'loopback only — click to expose it on the tailnet') + (hh ? '\n' + healthTitle(hh) : '') + (extraTitle || ''), class: (ok ? '' : 'lo') + (hh ? ' h-' + hh.state : ''), onclick: ev => { ev.stopPropagation(); if (!ok) exposeChip(ev, p); } }, hh ? h('i', { class: 'hd' }) : null, ':' + p.port); }
 const portLinksOf = ports => ports?.length ? h('span', { class: 'ports' }, ports.map(p => portChip(p))) : null;
 const oneLine = (t, n = 160) => { t = String(t || '').replace(/```[\s\S]*?```/g, ' ').replace(/[*_`#>|]+/g, '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
@@ -1517,7 +1527,8 @@ async function updateClaude(it) {
   const upd = S.claude?.update; const v = upd?.version; if (!v) return;
   const native = upd.via === 'native'; const how = native ? 'claude update' : 'mise upgrade claude';
   if (CLAUDE_UPGRADING || upd.installing) { toast(how + ' is still running…'); return; }
-  if (!native && !confirm(`Update Claude Code to ${v}${it ? ` and restart ${it.name}` : ''}?\n\nRuns mise upgrade claude${it ? ', then restarts this chat on it (same conversation)' : ''}. Other sessions get a restart button. Takes up to a minute.`)) return;
+  if (!native && !await confirmBox({ title: `Update Claude Code to ${v}${it ? ` and restart ${it.name}` : ''}?`, text: `Runs mise upgrade claude${it ? ', then restarts this chat on it (same conversation)' : ''}. Other sessions get a restart button. Takes up to a minute.`, ok: 'Update' })) return;
+  if (CLAUDE_UPGRADING || S.claude?.update?.installing) { toast(how + ' is still running…'); return; }
   CLAUDE_UPGRADING = true; renderTermPanel();
   toast(how + ' …');
   const r = await act(how + ' → ' + v, api('claude-upgrade', {})).catch(() => null);
@@ -1565,7 +1576,7 @@ function runRow(r) {
     h('div', { class: 'rw-a' }, actions.map(([g, t, f, cls]) => h('button', { class: 'btn sm icon ghost ' + (cls || ''), type: 'button', title: t, 'aria-label': `${t} ${r.name}`, onclick: f }, gico(g, 15)))));
 }
 async function stopAllDev(dev) {
-  if (!confirm(`Stop all ${dev.length} dev servers?`)) return;
+  if (!await confirmBox({ title: `Stop all ${dev.length} dev servers?`, ok: 'Stop all', danger: true })) return;
   for (const r of dev) await act('Stop ' + r.what, api('stop', { session: r.session }));
 }
 function renderRunning() {
@@ -1575,12 +1586,12 @@ function renderRunning() {
   for (const s of S3.dev) rows.push({ kind: 'dev', id: s.pid, name: s.project, what: s.label, ports: s.ports, cpu: s.cpu, mem: s.mem, since: s.started, session: s.name,
     actions: [['⌨', 'terminal', () => openTerm(s.name)], ['■', 'stop', () => act('Stop ' + s.label, api('stop', { session: s.name })), 'danger']] });
   for (const e of S.runtime.external) rows.push({ kind: 'proc', id: e.project, group: e.group, name: pname(e.project) || (e.group === 'emulator' ? 'Android' : e.comm), what: e.label, cmd: e.cmd, ports: e.ports.filter(p => !p.ephemeral), cpu: e.cpu, mem: e.mem, since: e.startedAt, idle: S.runtime.idle?.['pid:' + e.pid], pid: e.pid, title: (e.unit ? 'systemd user unit ' + e.unit : 'started outside beast-dash') + ' (pid ' + e.pid + ')',
-    actions: [...(e.unit ? [['↻', 'restart ' + e.unit, () => confirm(`Restart ${e.unit}?`) && act('Restart ' + e.unit, api('unit', { unit: e.unit, action: 'restart' }))]] : []), ['■', 'kill pid ' + e.pid, () => confirm(`Kill pid ${e.pid} (${e.comm})? It was started outside the dashboard.`) && act('Kill ' + e.pid, api('kill', { pid: e.pid })), 'danger']] });
+    actions: [...(e.unit ? [['↻', 'restart ' + e.unit, async () => await confirmBox({ title: `Restart ${e.unit}?`, ok: 'Restart' }) && act('Restart ' + e.unit, api('unit', { unit: e.unit, action: 'restart' }))]] : []), ['■', 'kill pid ' + e.pid, async () => await confirmBox({ title: `Kill pid ${e.pid} (${e.comm})?`, text: 'It was started outside the dashboard.', ok: 'Kill', danger: true }) && act('Kill ' + e.pid, api('kill', { pid: e.pid })), 'danger']] });
   for (const c of S.runtime.containers) {
     if (c.state !== 'running' && !RUN.stopped) continue;
     const ports = [...new Map(c.ports.filter(p => p.host).map(p => [p.host, { port: p.host, addr: p.hostIp, loopback: p.hostIp === '127.0.0.1' || p.hostIp === '::1' }])).values()];
     rows.push({ kind: 'docker', id: c.project, group: c.state === 'running' ? c.group : null, stack: c.compose, name: c.project ? pname(c.project) : c.name, what: c.service || c.name, cmd: c.image + ' · ' + c.status, ports, cpu: null, mem: null, since: null, idle: S.runtime.idle?.['docker:' + c.id], dead: c.state !== 'running',
-      actions: c.state === 'running' ? [['↻', 'restart', () => act('restart ' + c.name, api('docker', { id: c.id, action: 'restart' }))], ['■', 'stop', () => act('stop ' + c.name, api('docker', { id: c.id, action: 'stop' })), 'danger']] : [['▶', 'start', () => act('start ' + c.name, api('docker', { id: c.id, action: 'start' })), 'primary'], ['✕', 'remove', () => confirm('Remove container ' + c.name + '?') && act('rm ' + c.name, api('docker', { id: c.id, action: 'rm' })), 'danger']] });
+      actions: c.state === 'running' ? [['↻', 'restart', () => act('restart ' + c.name, api('docker', { id: c.id, action: 'restart' }))], ['■', 'stop', () => act('stop ' + c.name, api('docker', { id: c.id, action: 'stop' })), 'danger']] : [['▶', 'start', () => act('start ' + c.name, api('docker', { id: c.id, action: 'start' })), 'primary'], ['✕', 'remove', async () => await confirmBox({ title: `Remove container ${c.name}?`, ok: 'Remove', danger: true }) && act('rm ' + c.name, api('docker', { id: c.id, action: 'rm' })), 'danger']] });
   }
   for (const s of S3.other) rows.push({ kind: 'shell', id: s.pid, name: s.name, what: s.current || 'bash', cmd: home(s.cwd), ports: s.ports, cpu: s.cpu, mem: s.mem, since: s.started, session: s.name,
     actions: [['⌨', 'terminal', () => openTerm(s.name)], ['⊘', 'kill session', () => killSession(s.name), 'danger']] });
@@ -1606,7 +1617,7 @@ function renderTunnels() {
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') doExpose(); });
     el.append(
       h('h3', null, gl('⇄ Exposed ports (socat → '), h('span', { class: 'mono', id: 'tun-ip' }, S.host.tsIp || '?'), ')', h('span', { class: 'sp' }),
-        h('label', { class: 'sw-row', style: 'margin:0;font-size:12px;color:var(--muted)' }, h('input', { type: 'checkbox', id: 'tun-auto', checked: S.settings.autoExpose, onchange: e => { if (e.target.checked && !confirm(AUTO_EXPOSE_WARN)) { e.target.checked = false; return; } api('settings', { autoExpose: e.target.checked }).then(() => toast('autoExpose ' + (e.target.checked ? 'on' : 'off'))); } }), 'auto-expose loopback ports'),
+        h('label', { class: 'sw-row', style: 'margin:0;font-size:12px;color:var(--muted)' }, h('input', { type: 'checkbox', id: 'tun-auto', checked: S.settings.autoExpose, onchange: async e => { const box = e.target, on = box.checked; if (on && !await askAutoExpose()) { box.checked = false; return; } box.checked = on; api('settings', { autoExpose: on }).then(() => toast('autoExpose ' + (on ? 'on' : 'off'))); } }), 'auto-expose loopback ports'),
         h('button', { class: 'btn sm', onclick: () => act('Rebuild tunnels', api('expose-rebuild', {}), true) }, gl('↻ Rebuild all')),
         h('button', { class: 'btn sm ghost', onclick: () => { UI.showTunnels = false; renderTunnels(); } }, gl('✕'))),
       h('div', { class: 'row', style: 'border-top:0;padding-top:0' }, h('span', null, 'Expose manually:'), inp, h('button', { class: 'btn sm', onclick: doExpose }, 'expose'), h('span', { class: 'note', style: 'margin:0' }, 'Manual ports are pinned: they stay forwarded until you remove them, even if nothing listens yet.')),
@@ -1665,7 +1676,7 @@ function renderBanner() {
       h('button', { class: 'x', title: 'forget this one', onclick: () => api('claude-forget', { tmux: r.tmux }) }, gl('✕'))))),
     h('span', { style: 'flex:1' }),
     h('button', { class: 'btn sm primary', onclick: () => restoreClaude() }, gl('↺ Restore all')),
-    h('button', { class: 'btn sm ghost', title: 'forget all', onclick: () => { if (confirm('Forget these sessions? (they stay in claude --resume history, just not here)')) for (const r of rs) api('claude-forget', { tmux: r.tmux }); } }, gl('✕'))));
+    h('button', { class: 'btn sm ghost', title: 'forget all', onclick: async () => { if (await confirmBox({ title: 'Forget these sessions?', text: 'They stay in claude --resume history, just not here.', ok: 'Forget', danger: true })) for (const r of rs) api('claude-forget', { tmux: r.tmux }); } }, gl('✕'))));
   el.replaceChildren(...parts); el.classList.toggle('hidden', !parts.length);
 }
 
@@ -2864,7 +2875,7 @@ function settingsModal(section) {
       const name = d.kind === 'web' ? /iPhone|iPad|Android|Macintosh|Windows|Linux/.exec(d.label)?.[0].replace('Macintosh', 'Mac') || d.label || 'Browser' : d.label || 'iPhone';
       const here = d.id === mine, about = `${name}, ${d.kind}, added ${day(d.addedAt)}`;
       const remove = async () => {
-        if (!confirm(`Remove ${name}${here ? ' (this device)' : ''}?` + (d.kind === 'app' ? ' The app adds itself again the next time it is started.' : ''))) return;
+        if (!await confirmBox({ title: `Remove ${name}${here ? ' (this device)' : ''}?`, text: d.kind === 'app' ? 'The app adds itself again the next time it is started.' : null, ok: 'Remove', danger: true })) return;
         if (here) return disablePush().then(() => m.classList.add('hidden'));
         await api('push-remove', { id: d.id });
         await paintDevices();
@@ -2877,7 +2888,7 @@ function settingsModal(section) {
     devHead.after(...devRows);
   };
   paintDevices().catch(e => { devHead.querySelector('.sr-h').textContent = e.message; });
-  const auto = h('input', { type: 'checkbox', checked: s.autoExpose, onchange: e => { if (e.target.checked && !s.autoExpose && !confirm(AUTO_EXPOSE_WARN)) e.target.checked = false; } });
+  const auto = h('input', { type: 'checkbox', checked: s.autoExpose, onchange: async e => { if (e.target.checked && !s.autoExpose && !await askAutoExpose()) e.target.checked = false; } });
   const n = s.notify || {};
   const ncb = (k, l, hint) => row(l, hint, sw(n[k] !== false && (k !== 'digest' || n.digest), { 'data-n': k }));
   const wsLast = r => !r ? '' : ' · last ' + new Date(r.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) + ' ' + (r.ok == null ? 'sending…' : r.ok ? 'ok' : 'failed' + (r.error ? ': ' + r.error : ''));

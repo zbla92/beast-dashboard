@@ -74,7 +74,7 @@ FEAT.mac = (() => {
       const { available, host } = await api('mac');
       if (!available) return head.replaceChildren();
       const off = async () => {
-        if (!confirm(`Disconnect ${host}? Chats can no longer use it. The copies on the Mac stay there.`)) return;
+        if (!await confirmBox({ title: `Disconnect ${host}?`, text: 'Chats can no longer use it. The copies on the Mac stay there.', ok: 'Disconnect', danger: true })) return;
         await api('mac/disconnect', {});
         await paint();
       };

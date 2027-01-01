@@ -164,7 +164,8 @@ FEAT.pair = (() => {
     function deviceRow(d, { me, mode }) {
       const here = d.id === me;
       const remove = async () => {
-        if (!confirm(`Remove ${d.label || d.kind}${here ? ' (this device)' : ''}? ` + (mode === 'on' ? 'It has to pair again' + (d.push ? ' and gets no more notifications.' : '.') : 'It can still open the dashboard while it is on your network. To lock a lost device out, also run bin/bd-pair on in the dashboard’s folder on its machine.'))) return;
+        const text = mode === 'on' ? 'It has to pair again' + (d.push ? ' and gets no more notifications.' : '.') : 'It can still open the dashboard while it is on your network. To lock a lost device out, also run bin/bd-pair on in the dashboard’s folder on its machine.';
+        if (!await confirmBox({ title: `Remove ${d.label || d.kind}${here ? ' (this device)' : ''}?`, text, ok: 'Remove', danger: true })) return;
         await api('pair/remove', { id: d.id });
         if (here) location.reload();
       };

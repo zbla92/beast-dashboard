@@ -588,7 +588,8 @@ main { padding: 8px 28px 60px; }
 .box.confirm.danger .cf-ico { color: var(--red); background: color-mix(in srgb, var(--red) 13%, transparent); }
 .box.confirm .cf-txt { flex: 1; min-width: 0; }
 .box.confirm h3 { margin: 2px 0 10px; font-size: var(--fs-lg); }
-.box.confirm p { margin: 8px 0 0; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
+.box.confirm p { margin: 8px 0 0; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.box.confirm input.txt { width: 100%; margin-top: 12px; }
 .box.confirm .sto { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r); background: var(--fill); font-size: var(--fs-md); min-width: 0; }
 .box.confirm .sto b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
 .box.confirm .foot { gap: 8px; }

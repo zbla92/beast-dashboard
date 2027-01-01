@@ -29,7 +29,7 @@ const boot = ({ answers = {}, sub = null, yes = true, at = 'http://127.0.0.1:878
     fetch: async (url, opt) => { const ep = url.replace('/api/', ''); calls.push([ep, opt?.body && JSON.parse(opt.body)]); const a = answers[ep]; return { ok: !(a instanceof Error), statusText: 'Bad', json: async () => a instanceof Error ? { error: a.message } : a || {} }; },
     api: async (ep, body) => { calls.push([ep, body]); return answer(ep); }, cutOff: e => e,
     pushStatus: async () => sub, clearDevice: async () => { done.cleared++; },
-    toast: (m, kind) => toasts.push([m, kind]), confirm: m => { asked.push(m); return yes; },
+    toast: (m, kind) => toasts.push([m, kind]), confirmBox: async ({ title, text }) => { asked.push(title + ' ' + text); return yes; },
     setTimeout: (f, ms) => timers.push({ f, ms }), location: Object.assign(new URL(at), { reload: () => { done.reloads++; } }),
     IS_PHONE: hand, matchMedia: () => ({ matches: hand }),
     setInterval: f => { ticks.set(ticks.size + 1, f); return ticks.size; }, clearInterval: id => { if (ticks.has(id)) ticks.set(id, null); },

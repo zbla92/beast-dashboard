@@ -18,7 +18,7 @@ const boot = (answers = {}, yes = true) => {
   const el = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat().filter(k => k != null), value: attrs?.value || '', disabled: false, focus() {}, remove() { shown.splice(shown.indexOf(this), 1); },
     get isConnected() { return shown.includes(this); }, replaceChildren(...els) { this.kids = els; } });
   const ctx = {
-    FEAT: {}, savedAcct: () => 'work', $: () => ({ classList: { add: c => closed.push(c) } }), saveDraft: (...a) => drafts.push(a), openTerm: name => opened.push(name), h: el, ico: () => null, toast() {}, confirm: m => { asked.push(m); return yes; },
+    FEAT: {}, savedAcct: () => 'work', $: () => ({ classList: { add: c => closed.push(c) } }), saveDraft: (...a) => drafts.push(a), openTerm: name => opened.push(name), h: el, ico: () => null, toast() {}, confirmBox: async ({ title, text }) => { asked.push(title + ' ' + text); return yes; },
     document: { body: { append: n => shown.push(n) }, addEventListener() {}, removeEventListener() {} },
     api: async (ep, body) => { calls.push(body === undefined ? [ep] : [ep, JSON.parse(JSON.stringify(body))]); const a = answers[ep]; if (a instanceof Error) throw a; return a || {}; },
   };

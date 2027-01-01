@@ -129,8 +129,8 @@ FEAT.worktrees = (() => {
     if (st.diff && st.diff.nodes) { diffBox.classList.remove('hidden'); diffBox.replaceChildren(...st.diff.nodes); }
     else if (st.diff) { st.diff = null; }
 
-    const mergeBtn = h('button', { class: 'btn sm', disabled: !canMerge, title: canMerge ? `git merge ${w.branch} into ${d.base} (main checkout)` : w.merged ? 'already merged' : 'nothing to merge', onclick: () => {
-      if (!confirm(`Merge ${w.branch} into ${d.base}?\n\nRuns "git merge --no-edit ${w.branch}" in the main checkout. On a conflict it is aborted. Nothing is pushed.`)) return;
+    const mergeBtn = h('button', { class: 'btn sm', disabled: !canMerge, title: canMerge ? `git merge ${w.branch} into ${d.base} (main checkout)` : w.merged ? 'already merged' : 'nothing to merge', onclick: async () => {
+      if (!await confirmBox({ title: `Merge ${w.branch} into ${d.base}?`, text: `Runs "git merge --no-edit ${w.branch}" in the main checkout. On a conflict it is aborted. Nothing is pushed.`, ok: 'Merge' })) return;
       run(`Merged ${w.branch}`, () => post('worktree-merge', { id: p.id, path: w.path }));
     } }, 'Merge into ' + (d.base || 'base'));
 
@@ -140,10 +140,11 @@ FEAT.worktrees = (() => {
       const delB = h('input', { type: 'checkbox', checked: ps.delB });
       const dirty = isDirty(w);
       const needForce = dirty || w.active || w.agentBusy;
-      const go = h('button', { class: 'btn sm danger', disabled: needForce && !ps.force, onclick: () => {
-        const msg = `Remove the worktree ${w.name}?\n${w.path}` + (force.checked ? '\n\nUncommitted changes will be DISCARDED.' : '') + (delB.checked ? `\n\nBranch ${w.branch} will be deleted${force.checked ? ' even if unmerged' : ' if it is merged'}.` : '');
-        if (!confirm(msg)) return;
-        run(`Removed ${w.name}`, () => post('worktree-remove', { id: p.id, path: w.path, force: force.checked, deleteBranch: delB.checked && !!w.branch }));
+      const go = h('button', { class: 'btn sm danger', disabled: needForce && !ps.force, onclick: async () => {
+        const forced = force.checked, drop = delB.checked;
+        const text = [w.path, forced ? 'Uncommitted changes will be DISCARDED.' : null, drop ? `Branch ${w.branch} will be deleted${forced ? ' even if unmerged' : ' if it is merged'}.` : null];
+        if (!await confirmBox({ title: `Remove the worktree ${w.name}?`, text, ok: 'Remove', danger: true })) return;
+        run(`Removed ${w.name}`, () => post('worktree-remove', { id: p.id, path: w.path, force: forced, deleteBranch: drop && !!w.branch }));
       } }, 'Remove');
       force.addEventListener('change', () => { ps.force = force.checked; go.disabled = needForce && !force.checked; });
       delB.addEventListener('change', () => { ps.delB = delB.checked; });
