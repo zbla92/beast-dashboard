@@ -115,6 +115,7 @@ history.init({ projects: () => projects, live: liveOf, codexAccount: codexAccoun
 edits.init({ file: path.join(STATE, 'edits-index.json'), entries: history.entries, live: liveOf, label: history.labelOf });
 wip.init({ projects: () => projects, sessions: () => Object.values(claude.all()), onChange: () => { gitStatus = { ...gitStatus, ...wip.gitStatus() }; pushState(false); } });
 claude.setLive(headless.live);
+claude.setLimitOn(info => schedule.atLimit(info, limits.all()));
 const isChat = name => typeof name === 'string' && claude.get(name)?.mode === 'chat';
 const codexChat = name => isChat(name) && logins.providerOf(headless.recordAccount(claude.get(name)) || 'personal', settings.get()) === 'codex';
 const NOT_IN_CODEX = what => `${what} is not available in Codex chats`;
@@ -550,8 +551,9 @@ async function runSchedule() {
   const busy = name => { const { state, ask } = claude.info(name); return state === 'working' || state === 'background' || (state === 'permission' && !ask?.async); };
   const exists = name => actions.sessionExists(name);
   const allow = j => !j.resume || autoresume.shouldFire({ enabled: !!settings.get().autoResume, job: j, rec: resumeRec(j.session), jobs: schedule.all() });
+  const limited = name => schedule.atLimit(claude.info(name), limits.all());
   autoClear();
-  const done = await schedule.run(busy, (name, text, msgId) => sessionSend(name, text, false, msgId), exists, allow);
+  const done = await schedule.run(busy, (name, text, msgId) => sessionSend(name, text, false, msgId), exists, allow, limited);
   for (const j of done) {
     if ((j.whenFree || j.resume) && j.state === 'done') continue;   // the session's own "done" push already covers it
     if (j.key?.startsWith(chatnotify.KEY) && j.error === 'session gone') continue;
@@ -644,12 +646,14 @@ async function autoRestore(sessions) {
   if (!list.length) return;
   console.log('auto-restore:', list.map(r => r.tmux).join(', '));
   for (const r of list) {
-    const rec = claude.get(r.tmux), cut = autorestore.cutOff(rec, Date.now());
-    const res = await actions.restoreClaude(rec); console.log('  ', r.tmux, res.ok ? 'ok' : res.error);
-    if (!cut || !res.ok || res.existed) continue;
-    let sent = await headless.send(r.tmux, autorestore.PROMPT);
-    for (let i = 0; i < 15 && sent.error === 'chat runner is not reachable'; i++) { await new Promise(done => setTimeout(done, 1000)); sent = await headless.send(r.tmux, autorestore.PROMPT); }
-    console.log('  ', r.tmux, sent.ok ? 'goes on with its last turn' : sent.error);
+    try {
+      const rec = claude.get(r.tmux), cut = autorestore.cutOff(rec, Date.now());
+      const res = await actions.restoreClaude(rec); console.log('  ', r.tmux, res.ok ? 'ok' : res.error);
+      if (!cut || !res.ok || res.existed) continue;
+      let sent = await headless.send(r.tmux, autorestore.PROMPT);
+      for (let i = 0; i < 15 && sent.error === 'chat runner is not reachable'; i++) { await new Promise(done => setTimeout(done, 1000)); sent = await headless.send(r.tmux, autorestore.PROMPT); }
+      console.log('  ', r.tmux, sent.ok ? 'goes on with its last turn' : sent.error);
+    } catch (e) { console.error('auto-restore', r.tmux, e); }
   }
   setTimeout(tick, 1500); setTimeout(tick, 4000);
 }
@@ -722,7 +726,7 @@ const pushGate = require('./lib/pushgate').createPushGate();
 const { createWatching, LONG_TTL, LINGER } = require('./lib/watching');
 const watching = createWatching(undefined, undefined, LINGER);
 const { createDonePush, createRosterWatch, fromNotification, waitingOn, liveRoster, marksAwaited, liveVerdict, holds, SETTLE, QUICK_TURN, MAX_WAIT, GUESS_WAIT } = require('./lib/donepush');
-const { createHeldPush, createStillDue } = require('./lib/heldpush');
+const { createDeliver, createHeldPush, createStillDue } = require('./lib/heldpush');
 const bgroster = require('./lib/bgroster');
 const bgProcs = require('./lib/bgprocs').createBgProcs();
 const waitsFor = (r, live) => waitingOn(r, live, Date.now(), MAX_WAIT, bgProcs.kindOf);
@@ -777,7 +781,7 @@ function secretAsked(card) {
   const who = whoOf({ ...(claude.get(card.session) || {}), tmux: card.session });
   const title = `${who} · ${{ sudo: 'needs your sudo password', mac: 'wants to delete files on your Mac' }[card.kind] || 'needs a secret'}`;
   const body = oneLine(card.kind === 'mac' ? card.paths.join(', ') : card.kind === 'sudo' ? card.command : `${card.name} for ${path.basename(card.file)}`, 80);
-  if (pushClear('permission', card.session, null)) deliverPush({ title, body, url: `/?term=${encodeURIComponent(card.session)}`, tag: 'secret-' + card.id, session: card.session, kind: 'secret' }, []);
+  if (pushClear('permission', card.session, null)) deliverPush({ title, body, url: `/?term=${encodeURIComponent(card.session)}`, tag: 'secret-' + card.id, session: card.session, kind: 'secret' }, [{ session: card.session, kind: 'secret', check: { type: 'secret', session: card.session, id: card.id, at: card.at } }]);
   broadcast('ding', { tmux: card.session, state: 'permission', title });
 }
 function problemReported(p) {
@@ -852,7 +856,7 @@ function doneItem(name) {
   const who = whoOf(r);
   const title = `${who} · done`;
   const body = oneLine(r.title || (fromNotification(r.lastPrompt) ? '' : r.lastPrompt) || r.lastMessage || 'finished', 80);
-  return { who, session: name, kind: 'done', gate: 'done', push: { title, body, url: `/?term=${encodeURIComponent(name)}`, tag: name, session: name, kind: 'done', since: r.since } };
+  return { who, session: name, kind: 'done', gate: 'done', push: { title, body, url: `/?term=${encodeURIComponent(name)}`, tag: name, session: name, kind: 'done', since: r.since }, check: { type: 'state', session: name, state: 'needs-you', since: r.since } };
 }
 function sendDone(name) {
   const item = doneItem(name);
@@ -868,12 +872,17 @@ const donePush = createDonePush({ openWork: openCommands, maxWait: GUESS_WAIT + 
 function deliverPush(payload, items) {
   const now = Date.now();
   for (const x of items) if (x.gate) pushGate.sent(x.session, x.gate, now);
-  push.notify(payload).then(res => {
-    if (res.sent) console.log(`push: ${payload.title} -> ${res.sent}`);
-    for (const x of items.length ? items : [{ session: payload.session, kind: payload.kind }]) pushLog(x.session, x.kind, res.sent ? 'sent' : 'not delivered', null, res.sent);
-  }).catch(() => {});
+  sendPush(payload, items).catch(e => console.error('push', e));
 }
-const still = createStillDue({ get: claude.get, live: headless.live, watched: name => watching.watched(name) });
+const still = createStillDue({ get: claude.get, live: headless.live, watched: name => watching.watched(name), secret: id => secrets.pending().some(a => a.id === id) });
+const sendPush = createDeliver({
+  send: payload => push.notify(payload), still: x => still(x) && pushAllowed(x.kind, x.session),
+  onEnd: (payload, items, { sent, why }) => {
+    if (sent) console.log(`push: ${payload.title} -> ${sent}`);
+    else if (why) console.error(`push: not delivered: ${why}`);
+    for (const x of items) pushLog(x.session, x.kind, sent ? 'sent' : 'not delivered', sent ? null : why, sent);
+  },
+});
 const heldPush = createHeldPush({ still, allowed: x => !(x.gate && pushGate.blocked(x.session, x.gate, Date.now())) && pushAllowed(x.kind, x.session), deliver: deliverPush, onDrop: x => pushLog(x.session, x.kind, 'dropped', 'no longer needed after the wait') });
 function pushOrHold(key, item) { if (!watching.active()) return deliverPush(item.push, [item]); heldPush.hold(key, item); pushLog(item.session, item.kind, 'waits', 'you are at the computer'); saveHeld(); }
 async function releaseHeld() {

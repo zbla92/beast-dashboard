@@ -59,7 +59,7 @@ test('a job runs once and is done', async () => {
   await schedule.runOnce(idle, record, exists);
   await schedule.runOnce(idle, record, exists);
   assert.deepStrictEqual([sent.length, job.state], [1, 'done']);
-  assert.strictEqual(schedule.take(job.id).ok, true);
+  assert.strictEqual(schedule.take(job.id).status, 409);
 });
 
 test('send now refuses an auto-resume', () => {
@@ -104,7 +104,7 @@ test('send now refuses a clear that has a message behind it, so the message is n
   schedule.remove(job.id);
 });
 
-const clearAll = () => { for (const j of schedule.all().slice()) schedule.remove(j.id); sent.length = 0; };
+const clearAll = () => { schedule.all().length = 0; sent.length = 0; };
 const texts = () => sent.map(s => s[1]);
 const later = job => { job.lastSentAt = Date.now() - 60000; };
 const compactJob = (session, ...rest) => schedule.add(session, Date.now() - 1000, ['/compact', ...rest], { whenFree: true }).job;
@@ -165,8 +165,8 @@ test('a message behind a compact is not sent again when the runner may already h
 const resumeJob = (session, at) => schedule.add(session, at, ['continue'], { key: `resume:${session}:${Math.random()}`, resume: { limitAt: 1, resetsAt: 2 } }).job;
 const reportJob = session => schedule.add(session, Date.now() - 1000, ['the report'], { whenFree: true, key: `notify:${session}:${Math.random()}` }).job;
 
-test('a report and a compact-first message wait for the auto-resume of a chat at its limit, then go out', async () => {
-  for (const held of [reportJob, s => compactJob(s, 'the message')]) {
+test('a message, a report and a compact-first message wait for the auto-resume of a chat at its limit, then go out', async () => {
+  for (const held of [s => queued(s, 'typed by hand'), reportJob, s => compactJob(s, 'the message')]) {
     clearAll();
     const waiting = held('claude-r1');
     const resume = resumeJob('claude-r1', Date.now() + 3600e3);
@@ -197,7 +197,7 @@ test('a message whose compact hit the limit goes out after the auto-resume, whic
   assert.deepStrictEqual(texts(), ['/compact', 'continue', 'the message']);
 });
 
-test('an auto-resume that will not fire holds nothing back, and neither does another chat\'s or a plain message', async () => {
+test('an auto-resume that will not fire holds nothing back, and neither does another chat\'s', async () => {
   clearAll();
   reportJob('claude-r3');
   resumeJob('claude-r3', Date.now() + 3600e3);
@@ -206,9 +206,8 @@ test('an auto-resume that will not fire holds nothing back, and neither does ano
   clearAll();
   reportJob('claude-r4');
   resumeJob('claude-r5', Date.now() + 3600e3);
-  schedule.add('claude-r5', Date.now() - 1000, ['typed by hand'], { whenFree: true });
   await schedule.runOnce(idle, record, exists);
-  assert.deepStrictEqual(texts(), ['the report', 'typed by hand']);
+  assert.deepStrictEqual(texts(), ['the report']);
 });
 
 test('after a restart between the two prompts the message goes out once and the compact does not', async () => {
@@ -390,4 +389,78 @@ test('a message removed while a tick is checking the chat is not sent', async ()
   await schedule.runOnce(idle, record, async () => { schedule.remove(gone.id); return true; });
   assert.deepStrictEqual(texts(), ['kept']);
   clearAll();
+});
+
+test('at a usage limit the queue waits, and goes out one by one once the limit is over', async () => {
+  clearAll();
+  const jobs = [queued('claude-l1', 'one'), queued('claude-l1', 'two'), reportJob('claude-l1'), compactJob('claude-l1', 'three')];
+  let over = false;
+  const limited = name => name === 'claude-l1' && !over;
+  queued('claude-l2', 'another chat');
+  for (let i = 0; i < 3; i++) await schedule.runOnce(idle, record, exists, () => true, limited);
+  assert.deepStrictEqual(texts(), ['another chat']);
+  assert.ok(jobs.every(j => j.state === 'waiting' && j.idx === 0));
+  over = true;
+  for (let i = 0; i < 9; i++) { await schedule.runOnce(idle, record, exists, () => true, limited); schedule.all().filter(j => j.lastSentAt).forEach(later); }
+  assert.deepStrictEqual(texts(), ['another chat', 'one', 'two', 'the report', '/compact', 'three']);
+  assert.ok(jobs.every(j => j.state === 'done'));
+});
+
+test('a limit does not hold the auto-resume or a message that already went out, and an older queue goes after the resume', async () => {
+  clearAll();
+  const out = queued('claude-l3', 'went out');
+  await schedule.runOnce(idle, record, exists);
+  queued('claude-l3', 'queued');
+  const resume = resumeJob('claude-l3', Date.now() - 1);
+  later(out);
+  await schedule.runOnce(idle, record, exists, () => true, () => true);
+  assert.deepStrictEqual([texts(), out.state], [['went out', 'continue'], 'done']);
+  later(resume);
+  await schedule.runOnce(idle, record, exists, () => true, () => false);
+  assert.deepStrictEqual(texts(), ['went out', 'continue', 'queued']);
+});
+
+test('the limit of a chat is over at its reset time, though nothing ran since, and never lasts for ever', () => {
+  const H = 3600e3, since = Date.UTC(2026, 4, 4, 12), at = (info, limits = {}) => h => schedule.atLimit({ state: 'limit', account: 'work', since, limitText: 'usage limit reached', model: 'claude-opus-4', ...info }, limits, since + h * H);
+  const full = { work: { session: { pct: 100, resetsAt: since + 2 * H }, fetchedAt: since + 1 } };
+  const free = { work: { session: { pct: 0, resetsAt: null }, weekly: { pct: 40, resetsAt: since + 90 * H }, fetchedAt: since + 1 } };
+  const cases = [
+    [at({ limitText: "You've hit your limit · resets 3pm (UTC)" }), [0, 2.9], [3.1, 30]],
+    [at({}, full), [0, 1.9], [2.1]],
+    [at({}), [0, 4.9], [5.1]],
+    [at({}, { work: { ...free.work, error: 'offline' } }), [4.9], [5.1]],
+    [at({}, free), [0], [0.1]],
+    [at({ apiProvider: 'x' }, full), [0], [0.1]],
+    [at({ account: 'other' }, { ...full, other: free.work }), [0], [0.1]],
+    [at({ state: 'needs-you' }, full), [], [0]],
+  ];
+  for (const [n, [limited, held, free]] of cases.entries()) {
+    for (const h of held) assert.strictEqual(limited(h), true, `${n} held after ${h} h`);
+    for (const h of free) assert.strictEqual(limited(h), false, `${n} free after ${h} h`);
+  }
+});
+
+test('removing a message that went out says so, and the rest of a job or a failed job can still be removed', async () => {
+  clearAll();
+  const one = queued('claude-x1', 'one');
+  let during;
+  await schedule.runOnce(idle, async () => { during = schedule.remove(one.id); return { ok: true }; }, exists);
+  const late = { ok: false, error: 'already sent' };
+  assert.deepStrictEqual([during, schedule.remove(one.id)], [late, late]);
+  one.state = 'done';
+  assert.deepStrictEqual([schedule.remove(one.id), schedule.remove('pruned')], [late, late]);
+
+  const many = schedule.add('claude-x2', Date.now() - 1000, ['a', 'b'], { whenFree: true }).job;
+  await schedule.runOnce(idle, record, exists);
+  assert.deepStrictEqual([many.state, schedule.remove(many.id)], ['running', { ok: true }]);
+  assert.deepStrictEqual(schedule.remove(many.id), { ok: true }, 'asked again after a lost answer');
+
+  const failed = queued('claude-x3', 'f'), resume = resumeJob('claude-x3', Date.now() + 3600e3);
+  failed.state = 'failed';
+  for (const j of [failed, resume, resume]) assert.deepStrictEqual(schedule.remove(j.id), { ok: true });
+  assert.ok(!schedule.all().includes(failed));
+
+  const taken = queued('claude-x4', 'send now');
+  assert.ok(schedule.take(taken.id).ok);
+  assert.deepStrictEqual(schedule.remove(taken.id), late);
 });

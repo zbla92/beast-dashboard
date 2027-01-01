@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { createHeldPush, createStillDue, MAX_AGE, MAX_HELD } = require('../lib/heldpush');
+const { createDeliver, createHeldPush, createStillDue, MAX_AGE, MAX_HELD } = require('../lib/heldpush');
 
 const item = (who, extra = {}) => ({ who, session: 'claude-' + who, kind: 'permission', push: { title: `${who} · needs permission`, url: `/?term=claude-${who}`, tag: 'claude-' + who }, ...extra });
 function rig({ allowed, still, clock = { t: 1000 } } = {}) {
@@ -92,6 +92,10 @@ test('re-checks: same state since the same moment and not opened; open ask; not 
   assert.strictEqual(still({ check: { type: 'seen', session: 'claude-a', at: 200 } }), true);
   assert.strictEqual(still({ check: { type: 'seen', session: 'claude-a', at: 120 } }), false);
   assert.strictEqual(still({}), false);
+  const asks = createStillDue({ get: n => recs[n], live: () => null, watched: () => false, secret: id => id === 's1' });
+  assert.strictEqual(asks({ check: { type: 'secret', session: 'claude-a', id: 's1', at: 200 } }), true);
+  assert.strictEqual(asks({ check: { type: 'secret', session: 'claude-a', id: 's2', at: 200 } }), false);
+  assert.strictEqual(asks({ check: { type: 'secret', session: 'claude-a', id: 's1', at: 120 } }), false);
 });
 
 test('a held push that is no longer due is reported when it is dropped', () => {
@@ -100,4 +104,56 @@ test('a held push that is no longer due is reported when it is dropped', () => {
   h.hold('claude-a', item('a')); h.hold('claude-b', item('b'));
   assert.strictEqual(h.release(), 1);
   assert.deepStrictEqual(dropped, ['a']);
+});
+
+const DOWN = { unsent: true, why: 'ENOTFOUND' };
+function sender(answers, { still = () => true, onWait = () => {} } = {}) {
+  const sent = [], waits = [], ends = [];
+  const deliver = createDeliver({
+    still, wait: async ms => { waits.push(ms); await onWait(); },
+    send: async payload => { sent.push(payload.title); const a = answers.shift(); if (a instanceof Error) throw a; return a; },
+    onEnd: (payload, items, res) => ends.push([payload.title, res.sent, res.why]),
+  });
+  return { deliver, sent, waits, ends };
+}
+
+test('a push that could not connect is tried again, at most twice', async () => {
+  const back = sender([{ sent: 0, failed: [DOWN] }, { sent: 1 }]);
+  await back.deliver({ title: 'a', tag: 't' }, [item('a')]);
+  assert.deepStrictEqual([back.sent, back.waits, back.ends], [['a', 'a'], [5000], [['a', 1, null]]]);
+  const down = sender(Array.from({ length: 5 }, () => ({ sent: 0, failed: [DOWN, DOWN] })));
+  await down.deliver({ title: 'a', tag: 't' }, [item('a')]);
+  assert.deepStrictEqual([down.sent.length, down.ends], [3, [['a', 0, 'ENOTFOUND']]]);
+});
+
+test('a push that may have reached a device is never tried again', async () => {
+  const answers = [
+    [{ sent: 1, failed: [DOWN] }, 1],
+    [{ sent: 0, failed: [DOWN, { unsent: false, why: 'timeout' }] }, 0],
+    [{ sent: 0, failed: [{ unsent: false, why: 'HTTP 503' }] }, 0],
+    [{ sent: 0 }, 0],
+    [Object.assign(new Error('no space'), { code: 'ENOSPC' }), 0],
+  ];
+  for (const [answer, count] of answers) {
+    const s = sender([answer]);
+    await s.deliver({ title: 'a', tag: 't' }, [item('a')]);
+    assert.deepStrictEqual([s.sent.length, s.waits.length, s.ends[0][1]], [1, 0, count]);
+  }
+});
+
+test('a push is not tried again once the chat was read or a newer push took its place', async () => {
+  let read = false;
+  const seen = sender([{ sent: 0, failed: [DOWN] }], { still: () => !read, onWait: () => { read = true; } });
+  await seen.deliver({ title: 'a', tag: 't' }, [item('a')]);
+  assert.deepStrictEqual([seen.sent, seen.ends], [['a'], [['a', 0, 'ENOTFOUND, no longer needed after the wait']]]);
+
+  let open;
+  const s = sender([{ sent: 0, failed: [DOWN] }, { sent: 1 }, { sent: 1 }], { onWait: () => new Promise(done => { open = done; }) });
+  const older = s.deliver({ title: 'older', tag: 't' }, [item('a')]);
+  await new Promise(setImmediate);
+  await s.deliver({ title: 'newer', tag: 't' }, [item('a')]);
+  await s.deliver({ title: 'other', tag: 'u' }, [item('b')]);
+  open();
+  await older;
+  assert.deepStrictEqual(s.sent, ['older', 'newer', 'other']);
 });

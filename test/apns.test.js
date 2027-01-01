@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
+const { execFileSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http2 = require('node:http2');
@@ -129,7 +130,7 @@ test('a device Apple calls dead is removed, any other error keeps it', async t =
     [400, 'BadCollapseId', false], [403, 'InvalidProviderToken', false], [413, 'PayloadTooLarge', false], [429, 'TooManyRequests', false], [500, 'InternalServerError', false], [503, 'Shutdown', false]]) {
     answer = [status, reason];
     apns.subscribe(device()); apns.subscribe(device({ token: OTHER }));
-    assert.deepStrictEqual(await apns.notify(DATA), { sent: 1, dropped: gone ? 1 : 0 }, reason);
+    assert.deepStrictEqual(await apns.notify(DATA), { sent: 1, dropped: gone ? 1 : 0, failed: [{ unsent: false, why: `HTTP ${status}` }] }, reason);
     assert.deepStrictEqual(stored().map(d => d.token), gone ? [OTHER] : [TOKEN, OTHER], reason);
     assert.strictEqual(errors.pop(), `apns: ${status} ${reason}`);
   }
@@ -185,7 +186,7 @@ test('an answer that never comes ends in a timeout, and the next push uses a new
   const a = await apple(t, () => silent ? null : [200]), { apns, stored, errors } = rig(t, a.url, { timeoutMs: 100 });
   const d = device();
   apns.subscribe(d);
-  assert.deepStrictEqual(await apns.notify(DATA), { sent: 0, dropped: 0 });
+  assert.deepStrictEqual(await apns.notify(DATA), { sent: 0, dropped: 0, failed: [{ unsent: false, why: 'timeout' }] });
   silent = false;
   assert.deepStrictEqual(await apns.notify(DATA), { sent: 1, dropped: 0 });
   assert.strictEqual(a.connects, 2);
@@ -210,7 +211,7 @@ test('a phone that never answers does not take down another push on the same con
   const first = apns.notify(DATA);
   await new Promise(ok => setTimeout(ok, 750));
   const second = apns.notify(DATA);
-  assert.deepStrictEqual(await Promise.all([first, second]), [{ sent: 1, dropped: 0 }, { sent: 1, dropped: 0 }]);
+  for (const r of await Promise.all([first, second])) assert.deepStrictEqual(r, { sent: 1, dropped: 0, failed: [{ unsent: false, why: 'timeout' }] });
 });
 
 test('a host that is down or does not speak HTTP/2 keeps the device and leaks nothing into the log', async t => {
@@ -218,10 +219,10 @@ test('a host that is down or does not speak HTTP/2 keeps the device and leaks no
   mute.on('connection', s => socks.add(s));
   await new Promise(ok => mute.listen(0, '127.0.0.1', ok));
   t.after(() => { for (const s of socks) s.destroy(); mute.close(); });
-  for (const url of ['http://127.0.0.1:1', `http://127.0.0.1:${mute.address().port}`]) {
+  for (const [url, unsent, why] of [['http://127.0.0.1:1', true, 'ECONNREFUSED'], [`http://127.0.0.1:${mute.address().port}`, false, 'timeout']]) {
     const { apns, stored, errors } = rig(t, url, { timeoutMs: 200 }), d = device();
     apns.subscribe(d);
-    assert.deepStrictEqual(await apns.notify(DATA), { sent: 0, dropped: 0 });
+    assert.deepStrictEqual(await apns.notify(DATA), { sent: 0, dropped: 0, failed: [{ unsent, why }] });
     assert.strictEqual(stored().length, 1);
     assert.strictEqual(errors.length, 1);
     for (const secret of [TOKEN, d.key, KEY_B64, 'TESTKEYID', 'TESTTEAM', 'demo-app']) assert.ok(!errors[0].includes(secret));
@@ -260,7 +261,7 @@ test('push.notify reaches iPhones without web subscriptions, and a failing APNs 
   push.subscribe({ endpoint: 'https://web.push.apple.com/x', keys: { p256dh: ecdh.generateKeys('base64url'), auth: crypto.randomBytes(16).toString('base64url') } });
   t.mock.method(https, 'request', (o, cb) => realRequest({ ...o, hostname: '127.0.0.1', port: web.address().port }, cb));
   apns.notify = async () => { throw new Error('broken'); };
-  assert.strictEqual((await push.notify(DATA)).results.length, 1);
+  assert.deepStrictEqual((await push.notify(DATA)).failed.map(f => f.unsent), [true, false]);
   assert.strictEqual(hits, 1);
   apns.notify = () => new Promise(ok => { release = () => ok({ sent: 1 }); });
   assert.strictEqual((await push.notify(DATA)).sent, 1);
@@ -358,4 +359,22 @@ test('web and app devices are listed without endpoints, and only a delivered web
   assert.strictEqual(push.remove('nope'), false);
   assert.strictEqual(push.remove(hashId(good.endpoint)), true);
   assert.deepStrictEqual(stored().map(x => x.endpoint), [bad.endpoint]);
+});
+
+test('a web push is unsent only when the connection never opened, and the reason names no endpoint', async t => {
+  const dir = tmpDir(t), key = path.join(dir, 'a.key'), cert = path.join(dir, 'a.crt');
+  fs.cpSync(path.join(__dirname, '..', 'lib'), path.join(dir, 'lib'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'public'));
+  for (const f of ['key-shapes.js', 'shared-chat.js']) fs.copyFileSync(path.join(__dirname, '..', 'public', f), path.join(dir, 'public', f));
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost', '-keyout', key, '-out', cert], { stdio: 'ignore' });
+  const server = https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, req => { req.resume(); req.on('end', () => req.socket.destroy()); });
+  await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+  t.after(() => server.close());
+  const push = require(path.join(dir, 'lib', 'push.js')), ecdh = crypto.createECDH('prime256v1');
+  push.subscribe({ endpoint: 'https://web.push.apple.com/private-part', keys: { p256dh: ecdh.generateKeys('base64url'), auth: crypto.randomBytes(16).toString('base64url') } });
+  let port = 1;
+  t.mock.method(https, 'request', (o, cb) => realRequest({ ...o, hostname: '127.0.0.1', port, rejectUnauthorized: false }, cb));
+  assert.deepStrictEqual((await push.notify(DATA)).failed, [{ unsent: true, why: 'ECONNREFUSED' }]);
+  port = server.address().port;
+  assert.deepStrictEqual((await push.notify(DATA)).failed, [{ unsent: false, why: 'ECONNRESET' }]);
 });

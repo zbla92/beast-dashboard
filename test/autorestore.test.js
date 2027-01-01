@@ -17,8 +17,8 @@ function setup(chats = []) {
   return { clock, chats, names: n => due(n).list.map(r => r.tmux), due };
 }
 
-test('the first look after a start brings back what is gone, up to a week old', () => {
-  const s = setup([{ tmux: 'claude-a', gone: 1e12 - 1000 }, { tmux: 'claude-old', gone: 1e12 - 8 * 86400e3 }]);
+test('the first look after a start brings back what is gone, as long as the dashboard remembers it', () => {
+  const s = setup([{ tmux: 'claude-a', gone: 1e12 - 1000 }, { tmux: 'claude-old', gone: 1e12 - claude.GONE_TTL }]);
   assert.deepStrictEqual(s.names(0), ['claude-a']);
   assert.deepStrictEqual(s.names(1), []);
 });

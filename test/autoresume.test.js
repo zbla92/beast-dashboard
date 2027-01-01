@@ -200,6 +200,43 @@ test('a notification turn that Claude drops under a limit leaves the chat in tha
   } finally { claude.setLive(() => null); }
 });
 
+test('a limited chat that is resumed stays in the limit until it is over, and a switch to another login ends it', t => {
+  const name = 'claude-chat-v', text = "You've hit your 5-hour limit · resets 10pm (Europe/Sarajevo)", sessionId = '11111111-2222-4333-8444-555555555555';
+  const hook = (at, body, account = 'personal') => claude.onHook({ 'x-tmux-session': name, 'x-ts': String(at), 'x-claude-account': account }, body);
+  const resume = (at, account) => hook(at, { hook_event_name: 'SessionStart', source: 'resume', session_id: sessionId }, account);
+  const job = { id: 'v1', session: name, limitAt: NOW, resume: true };
+  const limited = now => schedule.atLimit(claude.info(name), {}, now);
+  const seen = () => { const i = claude.info(name); return [i.state, i.limitText, limited(NOW + 9), ar.shouldFire({ enabled: true, job, rec: { ...claude.get(name), state: i.state }, jobs: [job] })]; };
+  let now = NOW + 9;
+  const start = () => {
+    claude.all()[name] = { tmux: name, mode: 'chat', account: 'personal', sessionId, state: 'working', since: 1, lastEventAt: 0, askedAt: NOW - H };
+    hook(NOW, { hook_event_name: 'StopFailure', error: 'rate_limit', last_assistant_message: text });
+  };
+  claude.setLive(n => n === name ? { state: 'idle', since: NOW, pending: [] } : null);
+  claude.setLimitOn(info => schedule.atLimit(info, {}, now));
+  t.after(() => { claude.setLive(() => null); claude.setLimitOn(() => false); });
+  const held = ['limit', text, true, true];
+
+  start(); resume(NOW + 1); resume(NOW + 2);
+  assert.deepStrictEqual(seen(), held);
+  assert.strictEqual(claude.info(name).since, NOW);
+
+  start(); hook(NOW + 1, { hook_event_name: 'UserPromptSubmit', prompt: '<task-notification> <task-id>a1</task-id>' }); resume(NOW + 2);
+  assert.deepStrictEqual(seen(), held);
+
+  const free = ['idle', null, false, false];
+  start(); resume(NOW + 1, 'company');
+  assert.deepStrictEqual(seen(), free);
+
+  start(); claude.markChat(name, { cwd: tmp, account: 'personal', sessionId });
+  assert.deepStrictEqual(seen(), held);
+  claude.markChat(name, { cwd: tmp, account: 'company', sessionId }); resume(NOW + 1, 'company');
+  assert.deepStrictEqual(seen(), free);
+
+  start(); now = NOW + 24 * H; resume(NOW + 1);
+  assert.deepStrictEqual(seen(), free);
+});
+
 test('send now refuses a resume job and still takes a plain one out of the queue', () => {
   const r = schedule.add('claude-chat-n', Date.now() + H, [ar.PROMPT], { key: 'resume:claude-chat-n:1', resume: { limitAt: 1, resetsAt: 1 } }).job;
   const t = schedule.take(r.id);
