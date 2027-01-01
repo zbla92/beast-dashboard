@@ -49,6 +49,14 @@ test('the % is taken as of its fetch, not the clock: a stale read is not counted
   assert.ok(later.tick > fresh.tick);   // the tick is the clock
 });
 
+test('a live reading is paced from its own time, not from the older poll', () => {
+  const P = boot();
+  const w = { pct: 58, resetsAt: reset };
+  const direct = P.calc(w, WEEK, read, read);
+  const live = P.calc({ ...w, observedAt: read }, WEEK, read - 14 * 60000, read);
+  assert.deepStrictEqual(live, direct);
+});
+
 test('no outlook too early in the window, with nothing used, at the limit or after the reset: only the tick', () => {
   const P = boot();
   const start = reset - WEEK;

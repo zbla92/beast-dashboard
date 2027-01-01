@@ -81,7 +81,7 @@ async function turn(text, uuid, content = text) {
     done(); return;
   }
   if (text === '/compact') {
-    emit({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', resetsAt: 1793275200, unifiedWindows: { five_hour: { utilization: 0.07 }, seven_day: { utilization: 0.3 } } } });
+    emit({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', resetsAt: 1793275200, unifiedWindows: { five_hour: { utilization: 0.07, resetsAt: 1793275200 }, seven_day: { utilization: 0.3, resetsAt: 1793779200 } } } });
     emit({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'manual', pre_tokens: 5020, post_tokens: 1234 } });
     emit({ type: 'user', message: { role: 'user', content: 'This session is being continued from a previous conversation.' }, isSynthetic: true });
     replay('<local-command-stdout>Compacted </local-command-stdout>');
@@ -89,7 +89,7 @@ async function turn(text, uuid, content = text) {
     done(); return;
   }
   if (!/^noecho/.test(text)) replay(content, uuid);
-  emit({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', resetsAt: 1793275200, unifiedWindows: { five_hour: { utilization: 0.07 }, seven_day: { utilization: 0.3 } } } });
+  emit({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', resetsAt: 1793275200, unifiedWindows: { five_hour: { utilization: 0.07, resetsAt: 1793275200 }, seven_day: { utilization: 0.3, resetsAt: 1793779200 } } } });
   if (text === 'stray') { await say('Working'); suggest('Too early'); await sleep(50); return done(); }
   if (text === 'crash') { process.stderr.write('boom: fake crash\n'); process.exit(3); }
   if (text === 'signed out') return emit({ type: 'result', subtype: 'success', terminal_reason: 'completed', duration_ms: 1, is_error: true, result: 'Failed to authenticate: this login reached its time limit. Run `claude auth login`' });

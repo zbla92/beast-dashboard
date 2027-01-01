@@ -311,7 +311,8 @@ function onChildLine(l, old) {
   }
   if (o.type === 'rate_limit_event' && o.rate_limit_info) {
     const r = o.rate_limit_info, w = r.unifiedWindows || {};
-    S.rate = { status: r.status || null, fiveHour: w.five_hour ? w.five_hour.utilization : null, sevenDay: w.seven_day ? w.seven_day.utilization : null, resetsAt: r.resetsAt || null };
+    S.rate = { status: r.status || null, fiveHour: w.five_hour ? w.five_hour.utilization : null, sevenDay: w.seven_day ? w.seven_day.utilization : null,
+      fiveHourResetsAt: w.five_hour?.resetsAt ?? null, sevenDayResetsAt: w.seven_day?.resetsAt ?? null, resetsAt: r.resetsAt || null };
     emit({ ev: 'rate', rate: S.rate });
     return;
   }
