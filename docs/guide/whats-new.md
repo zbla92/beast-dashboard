@@ -1,5 +1,22 @@
 # What's new
 
+## 4.40.9
+
+- **The chat stays where you left it.** Writing a long message in Safari, a strip that appears above the message box, a jump
+  to a search result and a finger resting at the bottom no longer move the chat or stop it from following the answer.
+- **The side chat is steady while it answers.** Your typing, the cursor and selected text stay. Text you typed but didn't
+  send is still there when you hide the side chat or open another chat, and a question always goes to the chat you asked it
+  in.
+- **The list and the open chat say the same.** Both show the same state and the same time for a chat that works, also after
+  you allowed something in the middle of a turn. Before, the list could start again at 0 seconds.
+- **The same problem is one row.** When a bot or a chat reports it again, the row says how many times.
+- **Two chats can't take the same plan step.** `plan start` says which chat already has it, and `--force` takes it over.
+- **Backups reach further back.** The newest 7 nightly backups and 3 from updates are kept apart. Before, a day with
+  several updates pushed out the older ones.
+- **No more see-through cards** in the bot rows, the *Bots at work* box and the question that waits above the chat.
+- **App update 27010201.** Scrolling in the phone app stays smooth while other chats work, and the app uses the same rule
+  for a working chat as the dashboard.
+
 ## 4.40.8
 
 - **Not delivered, with Send again.** When Claude stops or restarts before it took your message in, the message stays in
