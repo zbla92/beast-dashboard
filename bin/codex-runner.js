@@ -327,9 +327,16 @@ function onItemStarted(item) {
 
 function rateOf(limits) {
   const windows = [limits.primary, limits.secondary].filter(Boolean);
-  const used = minutes => { const w = windows.find(x => x.windowDurationMins === minutes); return w ? w.usedPercent / 100 : null; };
+  const session = windows.find(w => w.windowDurationMins === 300);
+  const weekly = windows.find(w => w.windowDurationMins === 10080);
+  const used = w => Number.isFinite(w?.usedPercent) ? w.usedPercent / 100 : null;
   const resets = windows.map(w => w.resetsAt).filter(Number.isFinite);
-  return { status: limits.rateLimitReachedType ? 'rejected' : 'allowed', fiveHour: used(300), sevenDay: used(10080), resetsAt: resets.length ? Math.min(...resets) : null };
+  return {
+    status: limits.rateLimitReachedType ? 'rejected' : 'allowed',
+    fiveHour: used(session), sevenDay: used(weekly),
+    fiveHourResetsAt: session?.resetsAt ?? null, sevenDayResetsAt: weekly?.resetsAt ?? null,
+    resetsAt: resets.length ? Math.min(...resets) : null,
+  };
 }
 
 function onError(e) {
@@ -398,7 +405,11 @@ function onNotification(method, p) {
     case 'item/completed': return onItemCompleted(p.item);
     case 'serverRequest/resolved': run.checking.delete(p.requestId); if (pending.delete(`codex-${p.requestId}`)) emit({ ev: 'resolved', rid: `codex-${p.requestId}` }); return;
     case 'thread/tokenUsage/updated': return setCtx({ used: p.tokenUsage.last.inputTokens + p.tokenUsage.last.outputTokens, window: p.tokenUsage.modelContextWindow });
-    case 'account/rateLimits/updated': S.rate = rateOf(p.rateLimits); emit({ ev: 'rate', rate: S.rate }); return;
+    case 'account/rateLimits/updated':
+      if (!p.rateLimits || (p.rateLimits.limitId && p.rateLimits.limitId !== 'codex')) return;
+      S.rate = rateOf(p.rateLimits);
+      emit({ ev: 'rate', rate: S.rate, subscription: true });
+      return;
     case 'error': return onError(p);
     case 'turn/completed': return onTurnCompleted(p.turn);
   }

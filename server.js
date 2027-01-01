@@ -274,6 +274,17 @@ const authLogin = require('./lib/authlogin').createAuthLogin({
   idle: name => chatIdle(name),
   onChange: () => pushState(false),
 });
+const liveUsage = require('./lib/live-usage').create();
+headless.onEvent((name, o) => {
+  if (o.ev !== 'rate') return;
+  const snap = headless.live(name), rec = claude.get(name);
+  if (!snap || !rec?.account || !snap.sessionId || rec.sessionId !== snap.sessionId) return;
+  const provider = snap.provider || 'claude';
+  if (!accounts().includes(rec.account) || logins.providerOf(rec.account, settings.get()) !== provider) return;
+  if (provider === 'codex' && !o.subscription) return;
+  liveUsage.observe(rec.account, o.rate, limits.all()[rec.account]);
+  pushState(false);
+});
 headless.onEvent((name, o) => authLogin.onEvent(name, o));
 const secrets = require('./lib/secrets').createSecrets({
   sessionOf: name => isChat(name) && !claude.get(name).gone ? claude.get(name) : null,
@@ -351,7 +362,7 @@ let lastStateJson = '';
 function stateObj() {
   icons.poll(projects);
   const s = settings.get();
-  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { version: appVersion(), update: dashUpdate.status(), test: TEST, nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, devRootReal: roots.realp(s.devRoot), devRootIssue, firstRun: firstRun.status(), user: process.env.USER || 'user', startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), planAuto: planAuto.all(), auth: authLogin.state() }, health: health.all(), secrets: secrets.pending(), problems: problems.unseen(), setupScan: setupScan.brief(), stats: sys.latest(), statsHistory: sys.history() };
+  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { version: appVersion(), update: dashUpdate.status(), test: TEST, nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, devRootReal: roots.realp(s.devRoot), devRootIssue, firstRun: firstRun.status(), user: process.env.USER || 'user', startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: liveUsage.display(limits.all()), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), planAuto: planAuto.all(), auth: authLogin.state() }, health: health.all(), secrets: secrets.pending(), problems: problems.unseen(), setupScan: setupScan.brief(), stats: sys.latest(), statsHistory: sys.history() };
 }
 let ACCTS = null, acctsAt = 0;
 const nameSuffix = () => new RegExp('-(' + [...new Set([...accounts(), 'company'])].filter(a => a !== 'personal').join('|') + ')$');

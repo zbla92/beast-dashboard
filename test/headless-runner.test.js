@@ -89,7 +89,8 @@ test('hello, send and streamed deltas; child started with clean env and --sessio
   assert.strictEqual(res.subtype, 'success');
   assert.strictEqual(k.text(), 'Echo: hi there');
   await k.until(e => e.ev === 'state' && e.state === 'idle');
-  await k.until(e => e.ev === 'rate');
+  const { rate } = await k.until(e => e.ev === 'rate');
+  assert.deepEqual([rate.fiveHourResetsAt, rate.sevenDayResetsAt], [1793275200, 1793779200]);
   const a = r.args()[0];
   assert.ok(a.argv.includes('--session-id') && a.argv.includes(SID) && !a.argv.includes('--resume'));
   assert.ok(a.argv.includes('--permission-prompt-tool') && a.argv.includes('--include-partial-messages'));

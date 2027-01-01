@@ -197,7 +197,7 @@
     "Usage": { "days": "string[]", "personal?": "AccountUsage" },
     "AccountUsage": { "series": "number[]", "hours": "number[]" },
     "Limits": { "plan": "string|null", "session": "LimitWindow|null", "weekly": "LimitWindow|null", "scoped": "ScopedWindow[]", "fetchedAt": "number|null", "error": "string|null", "stale": "boolean" },
-    "LimitWindow": { "pct": "number|null", "resetsAt": "number|null", "reset?": "boolean", "severity": "string|null" },
+    "LimitWindow": { "pct": "number|null", "resetsAt": "number|null", "reset?": "boolean", "observedAt?": "number", "severity": "string|null" },
     "ScopedWindow": { "name": "string", "pct": "number|null", "resetsAt": "number|null", "reset?": "boolean", "severity": "string|null" },
     "Job": {
       "id": "string",
@@ -425,6 +425,7 @@
     "Cpu.temp": "depends on a sensor of the machine that runs the test",
     "Stats.battery": "depends on the machine that runs the test having a battery",
     "GET events ping": "comes every 20 seconds, longer than the test runs",
+    "LimitWindow.observedAt": "the limit windows the fake Claude reports ended in the past, so the server does not show them as live",
     "TurnTool.error": "the server never sends it in a snapshot, only in tool-done",
     "Request.grant": "the runner of the test skips permissions, where the server leaves this offer out",
     "Voice.loaded": "needs Whisper installed",

@@ -391,10 +391,10 @@ const SHARED_CHAT = (() => {
   const PACE_HOUR = 3600e3,PACE_DAY = 24 * PACE_HOUR;
   const PACE_LEN = { session: 5 * PACE_HOUR, week: 7 * PACE_DAY };
   const PACE_MIN_SHARE = 0.05;   // under 5% of the window gone (8 h of a week) the pace is mostly noise: no outlook yet
-  // w: { pct, resetsAt, reset }, len: window length (ms), asOf: when the % was read, now: the clock
+  // w: { pct, resetsAt, reset, observedAt (a live reading) }, len: window length (ms), asOf: when the poll read the %, now: the clock
   function pace(w, len, asOf, now) {
     if (!w || w.reset || !w.resetsAt || w.pct == null || !len) return null;
-    const start = w.resetsAt - len; const at = Math.min(asOf || now, now);
+    const start = w.resetsAt - len; const at = Math.min(w.observedAt || asOf || now, now);
     const out = { tick: Math.min(1, Math.max(0, (now - start) / len)) };
     const gone = at - start;
     if (w.pct <= 0 || w.pct >= 100 || gone < len * PACE_MIN_SHARE || at >= w.resetsAt) return out;

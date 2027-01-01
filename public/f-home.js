@@ -60,7 +60,7 @@ FEAT.home = (() => {
     const badge = g[1] ? h('div', { class: 'hm-who' }, tag, toolSwitch(g)) : tag;
     if (L.error && !L.session) return h('div', { class: 'hm-lg' }, badge, h('span', { class: 'hm-err' }, L.error));
     const all = [L.session, L.weekly, ...(L.scoped || [])].map(limCls); const cls = all.includes('hot') ? 'hot' : all.includes('warn') ? 'warn' : '';
-    return h('div', { class: 'hm-lg ' + cls + (L.stale ? ' stale' : ''), title: L.stale && L.fetchedAt ? `as of ${whenStr(L.fetchedAt)}` + (L.error ? ' · ' + L.error : ' · not refreshed since') : null },
+    return h('div', { class: 'hm-lg ' + cls + (L.stale ? ' stale' : ''), title: L.stale && L.fetchedAt ? `as of ${whenStr(Math.max(L.fetchedAt, L.session?.observedAt || 0, L.weekly?.observedAt || 0))}` + (L.error ? ' · ' + L.error : ' · not refreshed since') : null },
       badge, h('div', { class: 'hm-mets', style: `--cols:${cols}` }, ...loginMeters(L), L.session ? null : h('span', { class: 'hm-err' }, 'no 5h session window')));
   }
   const SP = { el: null, sig: '', shown: '', range: localStorage.getItem('bd.home.range') === 'day' ? 'day' : 'week', hist: null, histAt: 0, loading: false, hov: null };

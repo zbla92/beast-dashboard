@@ -74,7 +74,8 @@ test('a text turn streams the answer, ends with a result and writes the transcri
   assert.deepStrictEqual([res.subtype, res.isError, res.interrupted, res.text], ['success', false, false, 'ok']);
   assert.strictEqual(k.text(), 'ok');
   await k.until(e => e.ev === 'ctx' && e.ctx.window > 0);
-  await k.until(e => e.ev === 'rate' && e.rate.sevenDay === 0 && e.rate.fiveHour === null);
+  const { rate } = await k.until(e => e.ev === 'rate' && e.subscription && e.rate.sevenDay === 0 && e.rate.fiveHour === null);
+  assert.deepStrictEqual([rate.fiveHourResetsAt, rate.sevenDayResetsAt], [null, 1798215048]);
   await k.until(e => e.ev === 'state' && e.state === 'idle');
   const turn = r.sent().find(m => m.method === 'turn/start');
   assert.deepStrictEqual(turn.params.input, [{ type: 'text', text: 'Reply with the word ok and nothing else.' }]);
