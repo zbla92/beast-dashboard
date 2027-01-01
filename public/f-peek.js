@@ -128,7 +128,7 @@ FEAT.peek = (() => {
     const c = R.ck; const state = claude(c.name)?.state;
     if (c.loading || (c.items && !force && c.state === state)) return;
     c.loading = true; c.state = state;
-    return api('checkpoints/' + enc(c.name)).then(r => { c.items = r.items || []; }, () => { c.items = c.items || []; }).then(() => {
+    return loadShared('checkpoints/' + enc(c.name)).then(r => { c.items = r.items || []; }, () => { c.items = c.items || []; }).then(() => {
       c.loading = false;
       clearTimeout(c.retry);
       if (c.items.some(closing)) c.retry = setTimeout(() => { if (R.ck === c && panelOn()) loadCk(true); }, CLOSE_MS);

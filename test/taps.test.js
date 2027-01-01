@@ -22,6 +22,7 @@ function boot(...replies) {
     fetch: async (url, o) => { t.calls.push({ path: url.slice(5), body: o.body && JSON.parse(o.body) }); return (replies.length > 1 ? replies.shift() : replies[0])(); },
   });
   vm.runInContext(src, ctx);
+  t.ctx = ctx;
   t.api = vm.runInContext('api', ctx);
   t.wait = async () => {
     await flush();
@@ -114,4 +115,21 @@ test('a newer setting is not overwritten and the other settings still arrive', a
   t.api('settings', { autoExpose: false });
   await t.wait();
   assert.deepStrictEqual(t.calls.map(c => c.body), [{ autoExpose: true, idleStopHours: 4 }, { autoExpose: false }, { idleStopHours: 4 }]);
+});
+
+test('callers at the same moment share one request, and a POST or a failure starts a new one', async () => {
+  const t = boot(ok);
+  const load = vm.runInContext('loadShared', t.ctx);
+  const first = load('specialists');
+  assert.strictEqual(load('specialists'), first);
+  await first;
+  assert.notStrictEqual(load('specialists'), first);
+  await flush();
+  const before = load('specialists');
+  await t.api('claude-seen', { session: 'claude-app' });
+  assert.notStrictEqual(load('specialists'), before);
+  await flush();
+  const failing = boot(down, ok), again = vm.runInContext('loadShared', failing.ctx);
+  await assert.rejects(again('specialists'), TypeError);
+  assert.strictEqual((await again('specialists')).ok, true);
 });

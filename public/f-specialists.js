@@ -126,7 +126,7 @@ FEAT.specialists = (() => {
     const finals = () => [...CALLS].map(([k, r]) => k + isFinal(r)).join(',');
     const finalsBefore = finals();
     try {
-      const r = await api('specialists');
+      const r = await loadShared('specialists');
       V.list = r.specialists || []; V.ok = true;
       for (const p of V.list) for (const c of p.recentCalls || []) CALLS.set(c.runId, c);
     } catch { V.ok = false; }

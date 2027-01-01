@@ -41,6 +41,7 @@ const build = (list, sessions, phone = false, extra = {}) => {
       if (p.endsWith('/ask')) return { ok: true, tmux: 'claude-spec-writer-261111-0930' };
       return { ok: true, specialist: { ...list[0], instructions: '' }, runs: [], thread: null };
     },
+    loadShared: p => sandbox.api(p),
     window: { BOT_ICON: { tile: () => ({ nodeType: 1, tag: 'svg', attrs: { class: 'bot-tile' }, kids: [] }) } }, sessTitle: s => s.name, renderChatPane() {}, openMenu() {}, closeMenu() {}, toast() {}, renderRail() {}, renderTermPanel() {}, openTerm(n) { sandbox.opened = n; }, claudeOf: () => null, PENDING: {}, uploadFile: async f => '/pasted/' + f.name, closeTermPanel() { sandbox.left = true; },
     document: { hidden: true, addEventListener() {}, removeEventListener() {} }, setInterval: () => 0, clearInterval() {}, setTimeout,
   };

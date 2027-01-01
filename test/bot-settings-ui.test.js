@@ -37,6 +37,7 @@ const build = (p, extra = {}, askedInChat = false) => {
     ico: n => ({ nodeType: 1, tag: 'svg', attrs: { n }, kids: [] }),
     acctIds: () => ['personal', 'company', 'cx'], isCodexLogin: a => a === 'cx', acctSuffix: () => '(?:-company)', acctOfName: n => n.endsWith('-company') ? 'company' : 'personal', $: () => modal, acct: a => a, window: { BOT_ICON: { tile: () => ({ nodeType: 1, tag: 'span', attrs: { class: 'bot-tile' }, kids: [] }), svg: k => ({ nodeType: 1, tag: 'svg', attrs: { k }, kids: [] }) } }, IS_PHONE: false, mdLite: t => t, durTxt: ms => ms / 1000 + 's', ago: () => '1m',
     toast(m, k) { sandbox.toasts.push([m, k]); },
+    loadShared: p => sandbox.api(p),
     document: { addEventListener() {}, removeEventListener() {} },
     api: async (path, body) => {
       calls.push([path, body]);

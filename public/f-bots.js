@@ -76,7 +76,7 @@ FEAT.bots = (() => {
     if (V.busy || (!force && Date.now() - V.at < 4000)) return;
     V.busy = true;
     try {
-      const r = await api('specialists');
+      const r = await loadShared('specialists');
       V.list = r.specialists || []; V.ok = true;
       if (UI.view === 'bots') await Promise.all(V.list.filter(valid).map(async p => { try { V.runs[p.name] = (await api('specialist/' + enc(p.name) + '?runs=' + RUNS_PER_BOT)).runs || []; } catch {} }));
     } catch { V.ok = false; }

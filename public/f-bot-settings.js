@@ -391,7 +391,7 @@ FEAT.botSettings = (() => {
   async function open(name, section = 'calls', focus = null) {
     const token = ++D.token;
     try {
-      const [detail, all] = await Promise.all([api('specialist/' + enc(name)), api('specialists')]);
+      const [detail, all] = await Promise.all([api('specialist/' + enc(name)), loadShared('specialists')]);
       if (token !== D.token) return;
       D.name = name; D.p = detail.specialist; D.focus = focus;
       D.keys = all.iconKeys || window.BOT_ICON.keys;

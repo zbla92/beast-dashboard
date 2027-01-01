@@ -34,6 +34,7 @@ const build = (list, extra = {}) => {
       return { ok: true, thread: { tmux: 'claude-spec-' + p.split('/')[1] } };
     },
     toast: (m, k) => sandbox.toasts.push([m, k]), openTerm(n) { sandbox.opened = n; },
+    loadShared: p => sandbox.api(p),
     document: { hidden: true }, setInterval: () => 0,
   };
   Object.assign(sandbox, extra);

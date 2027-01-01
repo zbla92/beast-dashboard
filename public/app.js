@@ -111,8 +111,15 @@ async function repeat(path, body, ms, controls, tap) {
     if (path === 'settings') body = Object.fromEntries(Object.entries(body).filter(([k]) => left.includes('settings ' + k)));
   }
 }
+const LOADING = new Map();
+function loadShared(path) {
+  let p = LOADING.get(path);
+  if (!p) { p = api(path).finally(() => { if (LOADING.get(path) === p) LOADING.delete(path); }); LOADING.set(path, p); }
+  return p;
+}
 async function request(path, body, ms) {
-  const r = await fetch('/api/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), ...(ms && AbortSignal.timeout ? { signal: AbortSignal.timeout(ms) } : {}) } : (AbortSignal.timeout ? { signal: AbortSignal.timeout(30000) } : {}));
+  const sent = fetch('/api/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), ...(ms && AbortSignal.timeout ? { signal: AbortSignal.timeout(ms) } : {}) } : (AbortSignal.timeout ? { signal: AbortSignal.timeout(30000) } : {}));
+  const r = await (body ? sent.finally(() => LOADING.clear()) : sent);
   const j = await r.json().catch(() => ({}));
   const date = Date.parse(r.headers?.get('date')); if (date) api.ahead = date - Date.now();
   if (r.status === 401 && j.pair) feat('refused');
@@ -3092,18 +3099,18 @@ function hideKilled(runtime) {
   for (const [name, timer] of KILLING) if (!runtime.sessions.some(s => s.name === name)) { clearTimeout(timer); KILLING.delete(name); }
   runtime.sessions = runtime.sessions.filter(s => !KILLING.has(s.name));
 }
-function reconnect() { feat('reconnect'); try { UI.es && UI.es.close(); } catch {} clearTimeout(LIVE.timer); LIVE.timer = null; LIVE.connected = false; LIVE.base = null; LIVE.seq = null; LIVE.lastMsg = Date.now(); connect(); }
+function reconnect() { feat('reconnect'); LOADING.clear(); try { UI.es && UI.es.close(); } catch {} clearTimeout(LIVE.timer); LIVE.timer = null; LIVE.connected = false; LIVE.base = null; LIVE.seq = null; LIVE.lastMsg = Date.now(); connect(); }
 function refusePatch() { if (!LIVE.refused++) return reconnect(); UI.es.close(); liveDown(); LIVE.retry = LIVE.refused - 2; retryLive(); }
 function connect() {
   const es = new EventSource('/api/events');
   es.onopen = liveUp;
   es.addEventListener('ping', liveUp);
-  es.addEventListener('state', e => { liveUp(); const d = JSON.parse(e.data); LIVE.seq = d.seq; delete d.seq; LIVE.base = d; clearStale(); applyState(structuredClone(d)); firstState(); saveState(); pruneChats(); });
+  es.addEventListener('state', e => { liveUp(); const d = JSON.parse(e.data); LIVE.seq = d.seq; delete d.seq; if (LIVE.base) LOADING.clear(); LIVE.base = d; clearStale(); applyState(structuredClone(d)); firstState(); saveState(); pruneChats(); });
   es.addEventListener('patch', e => {
     liveUp(); const p = JSON.parse(e.data);
     if (!LIVE.base || p.from !== LIVE.seq) return reconnect();
     try { LIVE.base = applyOps(LIVE.base, p.ops); } catch { return refusePatch(); }
-    LIVE.refused = 0; LIVE.seq = p.to; applyState(structuredClone(LIVE.base)); pruneChats();
+    LIVE.refused = 0; LIVE.seq = p.to; LOADING.clear(); applyState(structuredClone(LIVE.base)); pruneChats();
   });
   es.addEventListener('history', e => { S.hist = JSON.parse(e.data); drawSparks(); });
   es.addEventListener('stats', e => { S.stats = JSON.parse(e.data); const H = S.hist; const push = (a, v) => { a.push(v); if (a.length > 180) a.shift(); }; push(H.cpu, S.stats.cpu.pct); push(H.mem, S.stats.mem.used / S.stats.mem.total * 100); push(H.gpu, S.stats.gpu?.util || 0); push(H.net, [S.stats.net.rxRate, S.stats.net.txRate]); push(H.cores ||= [], S.stats.cpu.cores); push(H.t, S.stats.ts); if (document.hidden) { UI.stale = true; return; } renderRailFoot(); sysLive(); if (!UI.menuOpen && UI.view === 'home') renderStats(); });

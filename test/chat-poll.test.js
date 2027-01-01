@@ -81,7 +81,7 @@ test('the subagent chip asks every 5 s while an agent runs or the chat works, ot
   const el = () => ({ isConnected: true, style: {}, classList: { toggle() {} }, replaceChildren() {} });
   const ctx = vm.createContext({
     Date: { now: () => clock.now }, document: { hidden: false }, FEAT: {}, h: el, ico: () => '', claudeOf: () => chat,
-    api: async p => { calls.push(p); return reply; }, setTimeout: fn => { fn(); }, setInterval: fn => ticks.push(fn), clearInterval() {},
+    api: async p => { calls.push(p); return reply; }, loadShared: p => ctx.api(p), setTimeout: fn => { fn(); }, setInterval: fn => ticks.push(fn), clearInterval() {},
   });
   vm.runInContext(busySrc + subSrc, ctx);
   const settled = () => new Promise(r => setImmediate(r));

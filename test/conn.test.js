@@ -176,6 +176,7 @@ test('app.js reconnect while the stream is live: the bar shows connecting, then 
     document: { hidden: false, body: { append() {} }, addEventListener() {} },
     setInterval: f => timers.push(f), addEventListener() {}, setTimeout() {}, clearTimeout() {},
     UI: { es: null }, renderHeader() {}, renderLiveDot() {}, connect: () => streams.push(now),
+    LOADING: new Map(),
     feat: (hook, ...a) => { for (const f of Object.values(FEAT)) if (f && typeof f[hook] === 'function') f[hook](...a); },
   });
   vm.runInContext(glue, ctx);

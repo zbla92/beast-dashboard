@@ -8,13 +8,13 @@
   const base = p => String(p).split('/').pop();
   const totals = e => e.repos.reduce((a, x) => ({ files: a.files + (x.files || 0), add: a.add + (x.add || 0), del: a.del + (x.del || 0) }), { files: 0, add: 0, del: 0 });
 
-  function ensure(name) { let c = CK.get(name); if (!c) CK.set(name, c = { items: [], at: 0, sig: '', key: null, inflight: null }); return c; }
+  function ensure(name) { let c = CK.get(name); if (!c) CK.set(name, c = { items: [], at: 0, sig: '', key: null }); return c; }
   function fetchCk(name) {
-    const c = ensure(name); if (c.inflight) return c.inflight;
-    c.inflight = api('checkpoints/' + enc(name)).then(r => { c.items = r.items || []; c.at = Date.now(); c.sig = c.items.map(e => e.id + ':' + (e.endAt || '')).join(','); return c; })
-      .catch(() => c).finally(() => { c.inflight = null; });
-    return c.inflight;
+    const c = ensure(name);
+    return loadShared('checkpoints/' + enc(name)).then(r => { c.items = r.items || []; c.at = Date.now(); c.sig = c.items.map(e => e.id + ':' + (e.endAt || '')).join(','); return c; })
+      .catch(() => c);
   }
+  const stillOpen = e => e.kind === 'turn' && (!e.endAt || e.repos.some(x => !x.post));
   const undoneBy = (items, e) => { const u = items.find(x => x.kind === 'undo' && x.of === e.id); if (!u) return null; return items.some(x => x.kind === 'undo' && x.of === u.id && x.startAt >= u.startAt) ? null : u; };
   const convsOf = name => [...document.querySelectorAll('[data-chat]')].filter(b => b.dataset.chat === name).map(b => b.querySelector('.cscroll > .conv')).filter(Boolean);
   const redraw = name => { for (const conv of convsOf(name)) decorate(name, conv); };
@@ -59,7 +59,7 @@
     c.key = key;
     const was = c.sig;
     const refetch = () => fetchCk(name).then(c2 => { if (c2.sig !== was) redraw(name); });
-    refetch(); if (!busyOf(name)) setTimeout(refetch, 2500);
+    refetch().then(() => { if (!busyOf(name) && c.items.some(stillOpen)) setTimeout(refetch, 2500); });
   }
 
   function modal(box) {

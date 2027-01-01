@@ -15,6 +15,7 @@ const build = (api, extra = {}) => {
     localStorage: { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
     document: { addEventListener() {}, body: { classList: { toggle() {} } }, querySelectorAll: () => [] },
     setTimeout, store,
+    loadShared: p => sandbox.api(p),
     ...extra,
   };
   vm.createContext(sandbox);

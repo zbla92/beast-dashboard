@@ -17,7 +17,7 @@
   const CHIPS = new Set();    // { el, name }
   const fetchAgents = async name => {
     const e = DATA.get(name) || {}; if (e.busy) return; e.busy = true; DATA.set(name, e);
-    try { e.j = await api('subagents/' + encodeURIComponent(name)); e.err = null; } catch (x) { e.err = x; if (!e.j) e.j = { agents: [] }; }
+    try { e.j = await loadShared('subagents/' + encodeURIComponent(name)); e.err = null; } catch (x) { e.err = x; if (!e.j) e.j = { agents: [] }; }
     e.busy = false; e.at = Date.now(); paintChips(name);
     if (e.j && e.j.partial && !e.more) { e.more = true; setTimeout(() => { e.more = false; fetchAgents(name); }, 300); }   // server parses a bounded amount per call: ask again until complete
   };
@@ -142,8 +142,8 @@
       const names = (S.runtime.sessions || []).filter(s => s.claude && (BUSY.has(statusKey(s.claude)) || s.name === (typeof TERM !== 'undefined' && TERM.active))).map(s => s.name);
       for (const n of names) {
         try {
-          let j = await api('subagents/' + encodeURIComponent(n));
-          for (let i = 0; j.partial && i < 40; i++) { await new Promise(r => setTimeout(r, 150)); j = await api('subagents/' + encodeURIComponent(n)); }
+          let j = await loadShared('subagents/' + encodeURIComponent(n));
+          for (let i = 0; j.partial && i < 40; i++) { await new Promise(r => setTimeout(r, 150)); j = await loadShared('subagents/' + encodeURIComponent(n)); }
           for (const a of j.agents) if (a.flag && a.startedAt >= midnight.getTime()) flagged.push({ ...a, session: n });
         } catch {}
       }

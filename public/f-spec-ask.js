@@ -116,7 +116,7 @@ FEAT.specAsk = (() => {
 
   const fetchList = async () => {
     try {
-      const r = await api('specialists');
+      const r = await loadShared('specialists');
       lists.items = (r.specialists || []).filter(p => !p.error);
       lists.at = Date.now();
       document.body.classList.toggle('sax-none', !lists.items.length);
