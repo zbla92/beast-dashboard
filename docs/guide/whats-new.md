@@ -1,5 +1,11 @@
 # What's new
 
+## 4.40.5
+
+- **App update 27010110: search and filters in Downloads.** In the phone app Downloads moved to the bar at the bottom,
+  which shows only icons now. You search the folder by name, tap a kind such as *Images*, *PDF* or *HTML* to see only
+  those, and sort by newest, largest or name. Every kind of file has its own icon and colour.
+
 ## 4.40.4
 
 - **App update 27010109.** A tighter Mission Control in the phone app: every limit is one line, so the card is less than

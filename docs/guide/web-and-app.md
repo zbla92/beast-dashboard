@@ -117,6 +117,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Open a file named in a chat | yes | yes | in an HTML file scripts run only on the phone |
 | Open a folder linked in a chat | yes | no, its name shows as text | the app has no file browser for projects yet |
 | Downloads folder of the server: browse, look at a file, save it to the device | yes | yes | |
+| Search Downloads, filter it by kind, sort it | no | yes | not built yet on the web |
 | Files of a project: browse, download, edit | yes | no | not built yet |
 | Git changes: review, commit, push, undo a turn | yes | no, only the diffs in tool steps | not built yet |
 | Settings | yes | partly: server, notifications, link to the web | not built yet |
