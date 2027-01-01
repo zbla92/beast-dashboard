@@ -280,7 +280,10 @@ The *spent today* figure and the 7-day bars price the tokens in the local transc
 limits* shows the same 5-hour / 7-day windows as `/usage` inside Claude Code. For that it reads the
 OAuth token Claude Code keeps in `~/.claude/.credentials.json` and asks Anthropic's usage
 endpoint — the token is never sent anywhere else and never refreshed by the dashboard. A Codex login's windows come
-from its own Codex CLI instead, every 15 minutes; see [Login, limits and models](codex.md#login-limits-and-models).
+from its own Codex CLI instead. Both are asked every 15 minutes; see [Login, limits and models](codex.md#login-limits-and-models).
+
+Between two polls the 5-hour and weekly numbers follow what Claude and Codex report with their answers in a running
+chat, with no extra requests. Limits per model come only from the poll.
 
 ## Claude Code versions
 

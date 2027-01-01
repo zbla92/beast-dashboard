@@ -350,7 +350,7 @@ from `initialize`:
 - Limits: `account/rateLimits/read` gives `rateLimits {primary, secondary, planType, rateLimitReachedType, credits}`
   with windows `{usedPercent, windowDurationMins, resetsAt}`; map them by length as for `rate`. Read at most every
   15 minutes per login, from a short-lived app-server with that login's `CODEX_HOME`; a running chat's
-  `account/rateLimits/updated` is fresher.
+  `account/rateLimits/updated` is fresher, and Home shows it until the next read (`lib/live-usage.js`).
 - Models: `model/list {}` gives `data[]` with `id`, `displayName`, `description`, `hidden`, `isDefault`,
   `defaultReasoningEffort` and `supportedReasoningEfforts[].reasoningEffort`.
 
