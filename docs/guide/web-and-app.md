@@ -22,6 +22,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Draft kept per chat | yes | yes | |
 | Queued messages: send now, edit, remove | yes | yes | |
 | Queued messages: change the order | yes | no | not built yet |
+| Queued messages: undo after removing | yes | no | not built yet; it needs more than the queued row (the outbox, the chat screen and an undo bar). Its rows already show the whole message with named buttons |
 | Unconfirmed message: send again or discard | yes | yes | |
 | Stop Claude | yes | yes | |
 | While Claude works: dots that turn into a square for a tool step | yes | yes | |

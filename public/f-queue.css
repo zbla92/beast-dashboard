@@ -11,6 +11,7 @@
 .qmore { align-self: flex-start; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-xs); padding: 2px var(--sp-3); cursor: pointer; }
 .qmore:hover { color: var(--text); }
 .qstack + .cbox2 { padding-top: 0; }
+.toast .qundo { margin-left: 4px; padding: 0 8px; border: 0; background: none; color: var(--accent2); font: inherit; font-weight: 600; cursor: pointer; }
 .turn.user.unsure { opacity: 1; }
 .turn.user.unsure:not(.shell):not(.queued) > .who .dim { color: var(--amber); }
 .unacts { order: 3; display: flex; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-2); }
@@ -24,7 +25,7 @@
   .qtime { display: none; }
   .qacts .ql { display: none; }
   .qacts .btn { width: 36px; height: 34px; padding: 0; justify-content: center; }
-  .qrow.queued:has(.qmove):not(.qextra), .qstack.open .qrow.queued.qextra:has(.qmove) { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
-  .qrow.queued:has(.qmove) .qmeta { grid-area: 2 / 1; }
-  .qrow.queued:has(.qmove) .qacts { grid-area: 1 / 2 / 3; }
+  .qrow.queued:not(.qextra), .qstack.open .qrow.queued.qextra { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
+  .qrow.queued .qtext { grid-column: 1 / -1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; padding-top: var(--sp-1); }
+  .toast .qundo { min-height: 44px; margin: -12px -8px -12px auto; }
 }
