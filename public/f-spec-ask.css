@@ -1,4 +1,4 @@
-.sax-card { gap: 8px; padding: 10px 12px; border: 1px dashed var(--line2); border-radius: 16px; background: var(--panel); max-width: 100%; }
+.sax-card { gap: 8px; padding: 10px 12px; border: 1px dashed var(--line2); border-radius: 16px; background: var(--card-fill); max-width: 100%; }
 .turn.assistant.sax-card:not(.live):not(.cmenu) > .who { order: 0; display: flex; align-items: center; gap: 6px; margin: 0; }
 .turn.assistant.sax-card:not(.live):not(.cmenu) > .who > .ico, .turn.assistant.sax-card:not(.live):not(.cmenu) > .who > span:not(.dim):not(.tdur) { display: inline-block; }
 .turn.assistant.sax-card > .who > .sp { display: block; flex: 1; }
@@ -18,7 +18,7 @@
 .sax-msg { display: inline-flex; align-items: center; gap: 4px; margin: -2px 0 -2px auto; padding: 0 6px; height: 20px; border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; font-size: var(--fs-xs); cursor: pointer; opacity: 0; transition: opacity .12s; }
 .turn:hover .sax-msg, .sax-msg:focus-visible { opacity: .85; }
 .sax-msg:hover { background: var(--fill); opacity: 1; }
-.sax-pill { position: fixed; z-index: 55; display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-3); border: 1px solid var(--line2); border-radius: var(--r); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; cursor: pointer; box-shadow: var(--shadow); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.sax-pill { position: fixed; z-index: 55; display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-3); border: 1px solid var(--line2); border-radius: var(--r); background: var(--card-fill); color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; cursor: pointer; box-shadow: var(--shadow); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
 .sax-pill:hover { background: var(--fill); }
 .sax-ov { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: var(--sp-3); background: var(--scrim); }
 .sax-box { display: flex; flex-direction: column; gap: var(--sp-3); width: min(560px, 100%); max-height: 90vh; max-height: 90dvh; padding: var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--glass-3); box-shadow: var(--hl), var(--shadow-float); backdrop-filter: var(--blur-3); -webkit-backdrop-filter: var(--blur-3); }

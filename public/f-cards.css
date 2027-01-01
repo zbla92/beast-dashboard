@@ -40,7 +40,7 @@
   --card-blur: none;
 }
 
-.tile, .hm-now, .hm-mach, .hm-cl, .an, .runwrap, .tunnels, .wtx-card, .fp2-qrow, .fp2-lr, .fp2-it,.chfile, .ibx-row, .sa-row, .sa-result, .rail-card, .ban, .tcard, .hp-ver, .su-card, .pr-offer, .fr-card, .fp2-auto, .nc-set, .nc-list, .nc-find, .nx, .sugline, .kcard, .cfield, .qlist, .qchip-list, .ccold-card {
+.tile, .hm-now, .hm-mach, .hm-cl, .an, .runwrap, .tunnels, .wtx-card, .fp2-qrow, .fp2-lr, .fp2-it,.chfile, .ibx-row, .sa-row, .sa-result, .rail-card, .ban, .tcard, .hp-ver, .su-card, .pr-offer, .fr-card, .fp2-auto, .nc-set, .nc-list, .nc-find, .nx, .sugline, .kcard, .cfield, .qlist, .qchip-list, .ccold-card, .sp-home, .bt-row, .bot-call, .sax-card, .sax-pill {
   background: var(--card-fill); border-color: var(--card-edge); box-shadow: var(--card-rim), var(--card-lift);
   backdrop-filter: var(--card-blur); -webkit-backdrop-filter: var(--card-blur);
 }

@@ -18,7 +18,7 @@
 .sp-foot .sp-note { color: var(--dim); }
 .sp-note { font-size: var(--fs-sm); }
 .spbox .btn.primary:disabled { opacity: 1; filter: none; background: var(--fill2); color: var(--dim); }
-.sp-home { display: flex; flex-direction: column; padding: var(--sp-3) var(--sp-5); border-radius: var(--r-lg); background: var(--panel); border: 1px solid var(--line2); }
+.sp-home { display: flex; flex-direction: column; padding: var(--sp-3) var(--sp-5); border-radius: var(--r-lg); background: var(--card-fill); border: 1px solid var(--line2); }
 .sp-home-t { margin: 0 0 4px; font-size: var(--fs-lg); font-weight: 600; }
 .sp-home-t .n { color: var(--muted); font-weight: 500; }
 .sp-home-row { display: grid; grid-template-columns: 24px minmax(90px, 180px) minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 10px 4px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; border-radius: 0; }
