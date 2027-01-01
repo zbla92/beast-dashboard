@@ -12,12 +12,32 @@ process.env.XDG_RUNTIME_DIR = tmp;
 process.env.HOME = tmp;
 fs.writeFileSync(path.join(tmp, 'claude-sessions.json'), '{}');
 
-test('a side question that failed keeps its message id for a short while only', async () => {
+const settled = () => new Promise(setImmediate);
+function sideChat({ sides = {}, api, now = () => 1000 } = {}) {
   const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'f-side.js'), 'utf8');
-  const clock = { now: 1000 }, sent = [];
+  const streams = [], timers = [], toasts = [];
   let n = 0;
-  const ctx = vm.createContext({ Date: { now: () => clock.now }, ST: { parent: 'claude-a' }, FEAT: { outbox: { newId: () => 'id' + ++n } }, sideOf: () => ({ name: 'claude-a-side' }), paint() {}, toast() {}, api: async (route, body) => { sent.push(body.msgId); throw new Error('no answer'); } });
-  vm.runInContext(/  const UNSENT = .*/.exec(src)[0] + src.slice(src.indexOf('  async function ask('), src.indexOf('  async function discard(')), ctx);
+  class EventSource {
+    constructor(url) { Object.assign(this, { url, heard: {}, readyState: 1 }); streams.push(this); }
+    addEventListener(ev, fn) { this.heard[ev] = o => fn({ data: JSON.stringify(o) }); }
+    close() { this.readyState = 2; }
+  }
+  EventSource.CLOSED = 2;
+  const ctx = vm.createContext({
+    S: { runtime: { sides } }, FEAT: { outbox: { newId: () => 'id' + ++n } }, Date: { now }, api: Object.assign(api, { ahead: 0 }), EventSource, patch() {}, grow() {}, toast: m => toasts.push(m),
+    HL_QUIET: 40000, LIVE_BACKOFF: [1000, 2000, 5000, 10000], setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout() {},
+  });
+  vm.runInContext(src.slice(src.indexOf('  const blank = '), src.indexOf('  const panelEl = ')) + src.slice(src.indexOf('  function closeStream('), src.indexOf('  async function discard(')) + '; this.ST = ST; this.UNSENT = UNSENT; this.working = working;', ctx);
+  const later = () => { for (const t of timers.splice(0)) if (t.ms < 40000) t.fn(); return settled(); };
+  return { ...ctx, ctx, streams, timers, toasts, later, say: (ev, o = {}) => streams.at(-1).heard[ev](o) };
+}
+const user = (text, ts, id = 'u' + ts) => ({ role: 'user', id, text, ts });
+const answer = (text, ts) => ({ role: 'assistant', id: 'a' + ts, ts, steps: [{ k: 'text', text }] });
+
+test('a side question that failed keeps its message id for a short while only', async () => {
+  const clock = { now: 1000 }, sent = [];
+  const ctx = sideChat({ now: () => clock.now, sides: { 'claude-a': { name: 'claude-a-side' } }, api: async (route, body) => { sent.push(body.msgId); throw new Error('no answer'); } });
+  ctx.ST.parent = 'claude-a';
   await ctx.ask('why?');
   clock.now += 60000;
   await ctx.ask('why?');
@@ -28,23 +48,111 @@ test('a side question that failed keeps its message id for a short while only', 
 });
 
 test('the first side question stays on screen while the side chat opens and answers', async () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'f-side.js'), 'utf8');
-  const heard = {};
-  const reply = { turns: [] };
-  const ST = { parent: 'claude-a', put: new Set(), turns: [], asked: 'why?' };
-  const ctx = vm.createContext({ ST, sideOf: () => ({ at: 0 }), paint() {}, api: async () => reply, EventSource: class { addEventListener(ev, fn) { heard[ev] = o => fn({ data: JSON.stringify(o) }); } close() {} } });
-  vm.runInContext(src.slice(src.indexOf('  function closeStream('), src.indexOf('  async function ask(')), ctx);
-  const settled = () => new Promise(setImmediate);
-  ctx.stream('claude-a-side');
-  heard.snapshot({ state: 'needs-you' });
+  const reply = { name: 'claude-a-side', turns: [] };
+  const { ST, ask, stream, say, working } = sideChat({ api: async () => reply });
+  ST.parent = 'claude-a';
+  await ask('why?');
+  stream('claude-a-side');
+  say('snapshot', { state: 'idle' });
   await settled();
-  heard.state({ state: 'working' });
-  assert.strictEqual(ST.asked, 'why?');
-  reply.turns = [{ role: 'user', text: 'why?', ts: 1 }, { role: 'assistant', steps: [], ts: 2 }];
-  heard.result({});
+  say('state', { state: 'working', since: 1000 });
+  assert.strictEqual(ST.asked['claude-a'].text, 'why?');
+  reply.turns = [user('why?', 1000), answer('because', 1001)];
+  say('delta', { text: 'because' });
+  say('result');
   await settled();
-  assert.strictEqual(ST.asked, '');
+  assert.strictEqual(ST.asked['claude-a'], undefined);
   assert.strictEqual(ST.turns.length, 2);
+  assert.strictEqual(ST.snap.turn, null);
+  assert.strictEqual(working(), false);
+});
+
+test('a side question goes to the side chat of the chat it was asked in, also after a switch', async () => {
+  const sent = [];
+  let opened;
+  const { ST, ask } = sideChat({ sides: { 'claude-b': { name: 'claude-b-side' } }, api: (route, body) => route === 'side-open' ? new Promise(r => { opened = () => r({ name: 'claude-a-side' }); }) : (sent.push(body.session), Promise.resolve({ turns: [] })) });
+  ST.parent = 'claude-a';
+  const asked = ask('why?');
+  ST.parent = 'claude-b';
+  opened();
+  await asked;
+  assert.deepStrictEqual(sent, ['claude-a-side']);
+  assert.deepStrictEqual(Object.keys(ST.asked), ['claude-a']);
+});
+
+test('a failed side question goes back to its own chat, above what was typed there', async () => {
+  const { ST, UNSENT, ask, toasts } = sideChat({ sides: { 'claude-a': { name: 'claude-a-side' } }, api: async () => { throw new Error('no answer'); } });
+  ST.parent = 'claude-a';
+  const asked = ask('why?');
+  UNSENT['claude-a'] = { typed: 'next' };
+  ST.parent = 'claude-b';
+  await asked;
+  assert.strictEqual(UNSENT['claude-a'].typed, 'why?\nnext');
+  assert.strictEqual(UNSENT['claude-b'], undefined);
+  assert.deepStrictEqual(toasts, ['no answer']);
+});
+
+test('the same side question asked again waits for its own turn', async () => {
+  const reply = { turns: [user('why?', 990), answer('because', 991)] };
+  const { ST, ask, stream, say } = sideChat({ sides: { 'claude-a': { name: 'claude-a-side' } }, api: async () => reply });
+  ST.parent = 'claude-a';
+  stream('claude-a-side');
+  say('snapshot', { state: 'idle' });
+  await settled();
+  await ask('why?');
+  await settled();
+  assert.strictEqual(ST.asked['claude-a'].text, 'why?');
+});
+
+test('a side answer stays until the transcript has it, also when reading it fails, and the next question can be sent', async () => {
+  const reply = { turns: [] };
+  let down = true;
+  const { ST, ask, stream, say, later, working } = sideChat({ sides: { 'claude-a': { name: 'claude-a-side' } }, api: async route => { if (down && route.startsWith('transcript')) throw new Error('offline'); return reply; } });
+  ST.parent = 'claude-a';
+  stream('claude-a-side');
+  say('snapshot', { state: 'idle' });
+  await ask('why?');
+  say('state', { state: 'working', since: 1000 });
+  say('delta', { text: 'first\n\nlast' });
+  say('result');
+  say('state', { state: 'idle' });
+  await settled();
+  assert.strictEqual(working(), false);
+  assert.strictEqual(ST.snap.turn.text, 'first\n\nlast');
+  down = false;
+  reply.turns = [user('why?', 1000), answer('first', 1001)];
+  await later();
+  assert.strictEqual(ST.snap.turn.text, 'first\n\nlast');
+  reply.turns = [user('why?', 1000), answer('first\n\nlast', 1001)];
+  await later();
+  assert.strictEqual(ST.snap.turn, null);
+  assert.strictEqual(ST.asked['claude-a'], undefined);
+});
+
+test('a closed side stream opens again and keeps the answer it had', async () => {
+  const { ST, stream, say, streams, later } = sideChat({ sides: { 'claude-a': { name: 'claude-a-side' } }, api: async () => ({ turns: [] }) });
+  ST.parent = 'claude-a';
+  stream('claude-a-side');
+  say('snapshot', { state: 'working', since: 1000, turn: { startedAt: 1000, text: 'half' } });
+  await settled();
+  streams[0].close();
+  say('error');
+  await later();
+  assert.strictEqual(streams.length, 2);
+  assert.strictEqual(ST.snap.turn.text, 'half');
+  say('snapshot', { state: 'idle' });
+  assert.deepStrictEqual([ST.snap.state, ST.snap.turn.text, ST.snap.turn.over], ['idle', 'half', true]);
+});
+
+test('a side question that Claude never took in goes back to the box', async () => {
+  const { ST, UNSENT, ask, stream, say, working } = sideChat({ sides: { 'claude-a': { name: 'claude-a-side' } }, api: async () => ({ turns: [] }) });
+  ST.parent = 'claude-a';
+  stream('claude-a-side');
+  say('snapshot', { state: 'idle' });
+  await ask('why?');
+  say('inbox', { dropped: [{ msgId: 'id1' }] });
+  assert.strictEqual(UNSENT['claude-a'].typed, 'why?');
+  assert.strictEqual(working(), false);
 });
 
 const claude = require('../lib/claude');

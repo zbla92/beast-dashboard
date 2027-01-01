@@ -453,9 +453,10 @@ test("a card that is still loading changes when the input turns out not to show 
 test("the card of a side chat is new when its input comes and when its id is used again", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "public", "f-side.js"), "utf8");
   const { ctx } = boot();
-  ctx.ST = { name: "claude-x", card: null }; ctx.refresh = () => {};
-  vm.runInContext(src.slice(src.indexOf("  function askEl("), src.indexOf("  function bodyItems(")) + "; this.askEl = askEl;", ctx);
-  const loading = ctx.askEl(bare("a", 10)), full = ctx.askEl(perm("a", 10));
+  const children = [], show = el => { children.splice(0, 1, el); return el; };
+  ctx.ST = { name: "claude-x", ui: { body: { children } } }; ctx.refresh = () => {};
+  vm.runInContext(src.slice(src.indexOf("  const keyed = "), src.indexOf("  function liveEl(")) + "; this.askEl = askEl;", ctx);
+  const loading = show(ctx.askEl(bare("a", 10))), full = show(ctx.askEl(perm("a", 10)));
   assert.notStrictEqual(full, loading);
   assert.strictEqual(ctx.askEl(perm("a", 10)), full);
   assert.notStrictEqual(ctx.askEl(perm("a", 20)), full);
