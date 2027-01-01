@@ -192,7 +192,8 @@ body.unseen :is(.lmark, .swp-x, .swp-c) { animation-play-state: paused; }
 .cfield .ckeys .qk .ico, .cacts .qk .ico { width: 18px; height: 18px; }
 .cfield .ckeys .qk:hover, .cacts .qk:hover { background: var(--quiet); color: var(--text); }
 .cfield .ckeys .qk:active, .cacts .qk:active { transform: scale(.92); }
-.cfield .creply { flex: 1 1 auto; width: auto; min-width: 0; padding: 8px 2px 4px; border-radius: 0; font-size: 15px; line-height: 24px; }
+/* line-height stays normal: Safari stretches the caret over any extra line height from the second row on */
+.cfield .creply { flex: 1 1 auto; width: auto; min-width: 0; padding: 11px 2px 4px; border-radius: 0; font-size: 15px; line-height: normal; }
 .cfield .creply::placeholder { color: var(--dim); }
 .cacts { flex: none; align-self: flex-end; display: flex; align-items: center; gap: 6px; padding-bottom: 4px; }
 .cfield:has(.creply:placeholder-shown):not(:has(.cfile)) .csend.primary { background: var(--quiet); box-shadow: none; color: var(--dim); }
@@ -317,7 +318,7 @@ body.recording .cfoot { opacity: .4; pointer-events: none; transition: opacity .
   body.kb-open .cfield .creply { max-height: max(72px, calc(var(--layer-h, 480px) / 3)); }
   .cline { gap: 6px; }
   .ckeys { padding-top: 4px; }
-  .cfield .creply { min-height: 48px; padding: 12px 2px 4px; font-size: var(--fs-lg); }
+  .cfield .creply { min-height: 48px; padding: 14px 2px 4px; font-size: var(--fs-lg); }
   .cfield .ckeys .qk, .cacts .qk, .cacts .csend { width: 40px; height: 40px; min-width: 40px; }
   .cfoot { gap: 4px; margin-top: 4px; }
   .cfield .cfoot .mpill { height: 32px; padding: 0 10px; font-size: var(--fs-sm); }
