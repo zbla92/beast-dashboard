@@ -1,6 +1,7 @@
 .termbar .side-btn { height: 30px; min-width: 30px; padding: 0 8px; position: relative; border: 1px solid var(--line); border-radius: 9px; background: var(--fill); color: var(--muted); box-shadow: var(--hl-soft); }
 .termbar .side-btn:hover { background: var(--fill2); border-color: var(--line2); color: var(--text); }
 .termbar .side-btn.on { border-color: color-mix(in srgb, var(--purple) 50%, transparent); background: color-mix(in srgb, var(--purple) 16%, transparent); color: #d9c3ff; }
+@media (max-width: 900px), (pointer: coarse) { .termbar .side-btn::after { content: ''; position: absolute; inset: min(0px, calc((100% - 40px) / 2)); } }
 .side-dot { position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 2px var(--glass-solid); }
 .side-dot.work { background: var(--purple); animation: blink 1.2s ease-in-out infinite; }
 

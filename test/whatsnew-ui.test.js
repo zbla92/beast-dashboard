@@ -70,6 +70,13 @@ test('removed items are marked and the upgrading text shows under its section', 
   assert.match(body.find('hp-ver')[0].text(), /Upgrading: restart\./);
 });
 
+test('single asterisk italics are stripped, but not in code, bold or globs', async () => {
+  const d = data();
+  d.sections[0].items = [{ md: 'With *Settings →\n  Sessions* on, **bold** stays, `f-*.js` and *.css and src/* stay, *3 need you*.', removed: false }];
+  const body = await render(() => d);
+  assert.match(body.find('hp-ver')[0].text(), /With Settings →\n {2}Sessions on, \*\*bold\*\* stays, `f-\*\.js` and \*\.css and src\/\* stay, 3 need you\./);
+});
+
 test('a new section listed after an old one still goes first', async () => {
   const d = data();
   d.sections.reverse();

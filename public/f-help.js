@@ -84,7 +84,8 @@ FEAT.help = (() => {
   }
 
   const versionLabel = s => s.version === s.upTo ? s.version : `${s.version} – ${s.upTo}`;
-  const guideMd = md => mdLite(md.replace(/\[([^\]\n]+)\]\((?!https?:|~?\/)[^\s()]+\)/g, '$1'));
+  const guideMd = md => mdLite(md.replace(/\[([^\]\n]+)\]\((?!https?:|~?\/)[^\s()]+\)/g, '$1')
+    .replace(/(```[\s\S]*?```|`[^`\n]*`)|(?<![\w*\\/.])\*(?![\s*./])((?:`[^`\n]*`|[^*`\n]|\n(?!\n))+?)(?<![\s*])\*(?![\w*])/g, (m, code, text) => code || text));
 
   function whatsNewSummary(d) {
     if (d.fresh) return `Version ${d.version} · first install`;

@@ -141,6 +141,7 @@
   .maincol > .top { padding: calc(6px + env(safe-area-inset-top, 0px)) 8px 6px; gap: 8px; }
   .maincol > .top > .mbrand { flex: 0 1 auto; gap: 8px; padding: 0 16px 0 5px; }
   .maincol > .top > .topbtns { gap: 8px; }
+  @media (max-width: 374px) { .maincol > .top > .topbtns { gap: 4px; } }
 
   .termside-head { position: absolute; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 2; padding: 6px 8px; }
   .termside-head > .btn { padding: 0 14px; }
