@@ -194,14 +194,16 @@ test('shell: a message claude never took in leaves its bash blocks to the next o
   const sent = async text => { for (let i = 0; i < 200 && !userInputs(r, text).length; i++) await wait(20); return userInputs(r, text)[0]; };
   const blocks = ['<bash-input>echo one</bash-input>', '<bash-stdout>one\n</bash-stdout><bash-stderr></bash-stderr>'];
   await k.ended((await k.op({ op: 'shell', cmd: 'echo one' })).id);
-  await k.op({ op: 'send', text: 'noecho-hang' }); await sent('noecho-hang');
+  await k.op({ op: 'send', text: 'noecho-hang' }); await k.until(e => e.ev === 'delta');
   await k.op({ op: 'interrupt' });
   await inLog(r, /not taken in \(no echo from claude\): noecho-hang/);
   await k.op({ op: 'send', text: 'noecho' });
   assert.deepStrictEqual((await sent('noecho')).map(b => b.text), [...blocks, 'noecho']);
   await inLog(r, /not taken in \(no echo from claude\): noecho\x1b/);
   const file = path.join(r.home, '.claude', 'projects', fs.realpathSync(r.dir).replace(/[^A-Za-z0-9]/g, '-'), SID + '.jsonl');
-  const { uuid } = JSON.parse(fs.readFileSync(path.join(r.dir, 'run', 's.lost'), 'utf8')).list[0];
+  const lost = () => { try { return JSON.parse(fs.readFileSync(path.join(r.dir, 'run', 's.lost'), 'utf8')).list[0]; } catch { return null; } };
+  for (let i = 0; i < 200 && !lost(); i++) await wait(20);
+  const { uuid } = lost();
   fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ type: 'user', uuid }) + '\n');
   await k.op({ op: 'send', text: 'after' });
   assert.strictEqual(await sent('after'), 'after');
