@@ -1,5 +1,13 @@
 # What's new
 
+## 4.40.10
+
+- **Switches in Settings apply at once.** *Save* and *Cancel* show only where there is text to save. Before, *Cancel* kept
+  some switches and dropped others. When a switch can't be saved, it goes back and you see the error.
+- **Every question is asked in the dashboard's own box**, not in the grey browser dialog.
+- **A shorter Options menu in the chat.** *Runner log* and *Restart on new version* are under *Advanced*. *Model* is under
+  the message box, where it already was, and on the phone the back button closes the chat.
+
 ## 4.40.9
 
 - **The chat stays where you left it.** Writing a long message in Safari, a strip that appears above the message box, a jump
