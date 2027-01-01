@@ -167,6 +167,6 @@ test('a quiet Codex chat on the runner of an earlier version moves to the curren
   assert.strictEqual(moved().length, 1);
   assert.match(moved()[0], /=cx-old:/); assert.match(moved()[0], new RegExp(ROLLS['cx-old']));
   assert.match(moved()[0], /codex-runner\.js/); assert.match(moved()[0], /--start\W+resume/); assert.match(moved()[0], /--model\W+m-b/); assert.match(moved()[0], /--effort\W+low/);
-  await new Promise(r => setTimeout(r, 6000));
+  for (let i = 0; i < 3; i++) assert.strictEqual((await post('rescan', {})).status, 200);
   assert.strictEqual(moved().length, 1);
 });
