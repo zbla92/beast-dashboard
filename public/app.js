@@ -1945,7 +1945,7 @@ function composer(box, name, conv, scroller, prevDraft) {
     here()?.ta.focus(); };
   fileIn.addEventListener('change', () => { const fs = [...fileIn.files]; fileIn.value = ''; attachFiles(fs); });
   ta.addEventListener('paste', ev => { const dt = ev.clipboardData; if (!dt) return; const txt = dt.getData('text/plain'); if (keys.paste(txt)) { ev.preventDefault(); return; } if (txt.length >= PASTE_AS_FILE) { ev.preventDefault(); asFile(txt); return; } if (txt) return; const fs = [...(dt.files || [])]; if (fs.length) { ev.preventDefault(); attachFiles(fs); } });
-  const attach = h('button', { class: 'btn sm ghost qk', title: 'attach files — photo, screenshot, CSV, PDF, anything up to 100 MB (or drop / paste them here)', onclick: () => fileIn.click() }, ico('clip', 15));
+  const attach = h('button', { class: 'btn sm ghost qk', title: 'attach files — photo, screenshot, CSV, PDF, video, anything up to 500 MB (or drop / paste them here)', onclick: () => fileIn.click() }, ico('clip', 15));
   // 🎤 hold to talk (Web Speech API; Safari + Chrome): release sends
   const mic = voiceButton(ta, name);
   const tools = h('div', { class: 'ckeys' }, attach, drawBtn, fileIn);
@@ -2075,7 +2075,7 @@ function assistantTurn(turn, ctx) {
   }
   return el;
 }
-const UPLOAD_MAX_MB = 100;   // same as the server
+const UPLOAD_MAX_MB = 500;   // same as the server
 // images: downscaled to 1568px on the long edge (what Claude uses anyway); anything else raw, keeping its name. Returns the server path.
 const PASTE_AS_FILE = 32 * 1024;
 const uploadQuery = ({ keep, session, target }) => (keep ? '&keep=1' : '') + (session ? '&session=' + encodeURIComponent(session) : '') + (target ? '&target=' + encodeURIComponent(JSON.stringify(target)) : '');

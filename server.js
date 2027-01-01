@@ -58,7 +58,8 @@ const sleepMod = require('./lib/sleep');
 const poweroff = require('./lib/poweroff');
 const idlestop = require('./lib/idlestop');
 let POWER_OFF = null;   // { at, error }: the last Shut down; error is set when the machine was still on afterwards
-const UPLOAD_MAX = 100e6;   // /api/paste-image: any file up to this, into <devRoot>/.pasted
+const UPLOAD_MAX = 500e6;   // /api/paste-image: any file up to this, into <devRoot>/.pasted
+const UPLOAD_TIMEOUT = 60 * 60e3;   // a video from a phone on a slow network; Node ends a request after 5 min by itself
 const pastedDir = () => path.join(settings.get().devRoot, '.pasted');
 const push = require('./lib/push');
 const pairing = require('./lib/pairing');
@@ -1943,7 +1944,7 @@ async function handle(req, res) {
     return sendStatic(req, res, fp, url);
   } catch (e) { console.error(e); if (!res.headersSent) json(res, e.status || 500, { error: String(e.message || e) }); else try { res.end(); } catch {} }
 }
-const server = http.createServer(handle);
+const server = http.createServer({ requestTimeout: UPLOAD_TIMEOUT }, handle);
 const tailnetServers = new Map();
 async function bindTailnet(port) {
   const r = await run('tailscale', ['ip'], { timeout: 3000 });
@@ -1952,7 +1953,7 @@ async function bindTailnet(port) {
   for (const [ip, srv] of tailnetServers) if (!ips.includes(ip)) { srv.close(); tailnetServers.delete(ip); console.log(`beast-dash: stopped listening on ${ip}`); }
   for (const ip of ips) {
     if (tailnetServers.has(ip)) continue;
-    const srv = http.createServer(handle); tailnetServers.set(ip, srv);
+    const srv = http.createServer({ requestTimeout: UPLOAD_TIMEOUT }, handle); tailnetServers.set(ip, srv);
     srv.on('error', e => { console.error(`beast-dash: cannot listen on ${ip}:${port} (${e.code || e.message}), retrying`); tailnetServers.delete(ip); });
     srv.listen(port, ip, () => console.log(`beast-dash on http://${ip.includes(':') ? '[' + ip + ']' : ip}:${port}`));
   }

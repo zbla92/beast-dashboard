@@ -208,6 +208,18 @@ test('an uploaded script is text, uploads are private, and no other site can emb
   assert.strictEqual((fs.statSync(path.dirname(up.path)).mode & 0o777).toString(8), '700');
 });
 
+test('a video over 100 MB is taken, and a file over the limit is refused before it is sent', async () => {
+  const size = 120e6;
+  const up = await (await fetch(base + '/api/paste-image?name=clip.mp4', { method: 'POST', body: Buffer.alloc(size) })).json();
+  assert.deepStrictEqual([up.ok, up.size, fs.statSync(up.path).size], [true, size, size]);
+  const refused = await new Promise((resolve, reject) => {
+    const req = http.request(base + '/api/paste-image?name=film.mp4', { method: 'POST', headers: { 'content-length': 501e6 } }, res => { let text = ''; res.on('data', c => { text += c; }); res.on('end', () => { req.destroy(); resolve([res.statusCode, JSON.parse(text).error]); }); });
+    req.on('error', reject);
+    req.flushHeaders();
+  });
+  assert.deepStrictEqual(refused, [413, 'too big — max 500 MB']);
+});
+
 test('a chat that survives the kill is an error and stays on record', async () => {
   const r = await post('stop', { session: 'claude-stuck', force: true });
   assert.strictEqual(r.status, 500);

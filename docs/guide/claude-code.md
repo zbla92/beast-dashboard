@@ -209,7 +209,7 @@ the right, Claude's on the left in the order it happened, tool calls behind a st
 reply (open one for the Edit / Write diff, the Bash command and output, an agent's answer — loaded
 only when opened), *worked 3m 12s* at the end of each turn, and while Claude works a live turn with what it is running and its
 own status line (`✻ Testing… 4m 08s · ↓ 7.5k tokens`) plus ■ Stop. *Files edited* links to the
-diffs. Drop or paste files (or tap 📎) to attach them — they land in `<devRoot>/.pasted/<project>` and show as tiles above the
+diffs. Drop or paste files (or tap 📎) to attach them, up to 500 MB each — they land in `<devRoot>/.pasted/<project>` and show as tiles above the
 text (images as thumbnails with the upload's progress on them, click to open, × to remove); their paths go out at the end of your message. Send while a file uploads and the message goes out once it is in (*Cancel* keeps it in the box); a failed upload stays with *Try again*. A big paste (32 KB and more) is attached as a file instead of flooding the box. ■ Stop interrupts a turn. *Runner log* in the session's Options menu shows the runner's
 terminal output.
 
