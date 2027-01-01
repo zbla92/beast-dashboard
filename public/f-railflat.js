@@ -19,7 +19,7 @@
     const cl = it.claude;
     const inst = instOf(it);
     const project = it.pid ? it.project : '';
-    const title = strip(project, isNewChat(it.name) ? chatTitle(cl) : (cl?.label || withoutLeadingPaths(cl?.title) || ''));
+    const title = strip(project, isNewChat(it.name) ? chatTitle(cl) : (cl?.label || it.rename || withoutLeadingPaths(cl?.title) || ''));
     const copy = inst.wt ? inst.wt.name : inst.n ? '#' + inst.n : '';
     return title ? { name: title, where: [project, copy].filter(Boolean).join(' · ') } : { name: it.project, where: copy };
   }
@@ -44,15 +44,16 @@
 
   const dots = () => h('span', { class: 'rwk' }, h('i'), h('i'), h('i'));
 
+  const age = (since, cls = '') => h('span', { class: `${cls} wtimer`.trim(), 'data-since': since, 'data-fmt': 'row' }, rowAge(since));
+
   function status(it) {
     const cl = it.claude;
     const key = statusKey(cl);
     if (key === 'unknown') return null;
-    const age = cl.since ? ago(cl.since).replace(/\.\d+/, '') : '';
-    if (key === 'idle') return age ? h('span', { class: 'rage' }, age) : null;
+    if (key === 'idle') return cl.since ? age(cl.since, 'rage') : null;
     const word = statusWord(cl, true);
     if (key !== 'working') return h('span', { class: 'rst' }, word);
-    return h('span', { class: 'rst', title: `${word} ${age}`.trim() }, dots(), age);
+    return h('span', { class: 'rst', title: `${word} ${rowAge(cl.since)}`.trim() }, dots(), cl.since ? age(cl.since) : '');
   }
 
   function tip(it, kind) {
@@ -63,5 +64,5 @@
     return [it.name, n.name, n.where, statusTitle(cl), quietText(cl), settled, multiAcct() ? acct(it.account) : '', 'right-click for options'].filter(Boolean).join(' · ');
   }
 
-  FEAT.railflat = { names, strip, sections, shown, css, icon, dots, status, tip };
+  FEAT.railflat = { names, strip, sections, shown, css, icon, dots, age, status, tip };
 })();

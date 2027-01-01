@@ -56,7 +56,6 @@ FEAT.peek = (() => {
   const openOf = () => (R.ck.items || []).find(e => e.kind === 'turn' && e.endAt == null) || null;
   const blockOf = key => [...R.stack.list.children].find(el => el.cvBlock.key === key)?.cvBlock;
   const sumOf = e => e.repos.reduce((t, x) => ({ files: t.files + (x.files || 0), add: t.add + (x.add || 0), del: t.del + (x.del || 0) }), { files: 0, add: 0, del: 0 });
-  const stepText = t => '+' + t.add + ' −' + t.del;
 
   function turnLabel(e) {
     if (e.kind === 'undo') return 'Undo at ' + hm(e.startAt);

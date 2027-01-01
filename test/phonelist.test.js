@@ -29,7 +29,7 @@ const boot = () => {
     isNewChat: () => false, chatTitle: cl => cl.label, withoutLeadingPaths: s => s, home: p => p,
     instOf: it => ({ wt: null, n: +it.name.match(/-(\d+)$/)?.[1] || null }),
   });
-  const words = line('plural') + '\n' + line('ago') + '\n' + part('const STATUS_WORDS', '// which Claude on a project');
+  const words = line('plural') + '\n' + line('ago') + '\n' + line('rowAge') + '\n' +part('const STATUS_WORDS', '// which Claude on a project');
   vm.runInContext(['const FEAT = {};', part('const h = (tag', 'const esc ='), words, read('f-railflat.js'), read('f-phonelist.js')].join('\n'), ctx);
   const FEAT = vm.runInContext('FEAT', ctx);
   FEAT.problems = { previewOf: t => t.replace(/^\[away\] /, '') };
@@ -152,7 +152,7 @@ const bootList = () => {
     isNewChat: () => false, chatTitle: cl => cl.label, withoutLeadingPaths: s => s, home: p => p, instOf: () => ({ wt: null, n: null }),
     byId: () => ({ shop: { name: 'storefront', org: 'Work' }, ops: { name: 'reports', org: 'Ops' } }), acctOfName: () => 'personal',
   });
-  const words = line('plural') + '\n' + line('ago') + '\n' + part('const STATUS_WORDS', '// which Claude on a project');
+  const words = line('plural') + '\n' + line('ago') + '\n' + line('rowAge') + '\n' +part('const STATUS_WORDS', '// which Claude on a project');
   const terms = [app.match(/^function claudeGroups\(.*?^\}$/ms)[0], line('isSpecRun'), line('isClaudeSession'), part('function termSessions', 'function orgGroups'), part('function orgGroups', 'const STATUS_WORDS')];
   vm.runInContext(['const FEAT = {};', part('const h = (tag', 'const esc ='), words, ...terms, read('f-railflat.js'), read('f-phonelist.js')].join('\n'), ctx);
   const FEAT = vm.runInContext('FEAT', ctx);

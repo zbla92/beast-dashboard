@@ -41,12 +41,12 @@ FEAT.phonelist = (() => {
     const n = FEAT.railflat.names(it, kind);
     const p = preview(it, kind);
     const cl = it.claude;
-    const age = statusKey(cl) !== 'unknown' && cl.since ? ago(cl.since).replace(/\.\d+/, '') : '';
+    const since = statusKey(cl) !== 'unknown' && cl.since;
     const name = kind === 'claude' && n.name === it.project && n.where ? `${n.name} ${n.where}` : n.name;
     const working = p.word && statusKey(cl) === 'working';
-    const word = working ? [FEAT.railflat.dots(), `${p.word} ${age}`.trim()] : p.word;
+    const word = working ? [FEAT.railflat.dots(), since ? h('span', null, `${p.word} `, FEAT.railflat.age(since)) : p.word] : p.word;
     return [
-      h('div', { class: 'tl' }, h('div', { class: 'tn' }, name), age && !working ? h('span', { class: 'rage' }, age) : null),
+      h('div', { class: 'tl' }, h('div', { class: 'tn' }, name), since && !working ? FEAT.railflat.age(since, 'rage') : null),
       h('div', { class: 'ts' }, p.word ? h('span', { class: p.css }, word) : null, p.text ? h('em', null, p.text) : null),
     ];
   }

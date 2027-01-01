@@ -813,3 +813,12 @@ test('on the computer there is no suggestion line', () => {
   env.ctx.FEAT.suggest.onState();
   assert.strictEqual(line(env.box), null);
 });
+
+test('Stop says stopped only when the request got through', async () => {
+  const env = boot();
+  env.paint({ state: 'working' });
+  env.stop().fire('click'); env.sends.at(-1).fail(); await settle();
+  assert.deepStrictEqual(env.toasts, ['no connection']);
+  env.stop().fire('click'); env.sends.at(-1).ok(); await settle();
+  assert.deepStrictEqual(env.toasts, ['no connection', 'stopped']);
+});

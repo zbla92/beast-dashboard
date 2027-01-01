@@ -17,7 +17,7 @@ const boot = () => {
     chatTitle: cl => cl.label || cl.title || 'New chat',
     instOf: it => it.inst || { wt: null, n: null },
     home: p => p.replace('/home/me/', '~/'),
-    ago: ts => ts + 'm',
+    rowAge: ts => ts ? ts + 'm' : '',
     orgGroups: list => [{ org: '', items: list.filter(x => !x.org) }, { org: 'acme', items: list.filter(x => x.org) }],
     h: (tag, attrs, ...kids) => ({ tag, attrs, kids }),
     avatar: pid => pid,
@@ -69,6 +69,20 @@ test('a link at the start of a title is left out when words follow it', () => {
   assert.strictEqual(names(item('claude-a', { title: 'https://app.example.com/t/thread-1' })).name, 'thread-1');
 });
 
+test('an open chat is named as its row is', () => {
+  const ctx = {
+    FEAT: { railflat: boot() }, byId: () => ({ p: { name: 'proj' } }),
+  };
+  const title = vm.runInNewContext([app.match(/^const isClaudeSession = .*$/m)[0], app.match(/^const sessTitle = .*$/m)[0], 'sessTitle'].join('\n'), ctx);
+  const of = (claude, more) => title({ name: 'claude-a', project: 'p', claude, ...more });
+  assert.strictEqual(of({ title: 'proj: Scaling' }), 'Scaling');
+  assert.strictEqual(of({ label: 'Report', title: 'Scaling' }), 'Report');
+  assert.strictEqual(of({}), 'proj');
+  assert.strictEqual(of(null, { rename: 'Mine' }), 'Mine');
+  assert.strictEqual(title({ name: 'bd_x', project: 'p' }), 'proj');
+  assert.strictEqual(title({ name: 'sh' }), 'sh');
+});
+
 test('dev servers show their script and port, shells their folder', () => {
   assert.deepStrictEqual(names(item('bd_x', null, { label: 'dev', ports: [{ port: 3000 }] }), 'dev'), { name: 'proj', where: 'dev :3000' });
   assert.deepStrictEqual(names(item('sh', null, { cwd: '/home/me/x' }), 'other'), { name: 'sh', where: '~/x' });
@@ -83,9 +97,10 @@ test('the right side says what to do, or how long it has been', () => {
   assert.deepStrictEqual([...says('agents', 1, { agents: 2 }).kids], ['2 agents']);
   assert.deepStrictEqual([...says('command', 1, { commands: 1 }).kids], ['Command']);
   const working = says('working', 4);
-  assert.deepStrictEqual([working.attrs.title, working.kids[0].attrs.class, working.kids[0].kids.length, working.kids[1]], ['Working 4m', 'rwk', 3, '4m']);
+  assert.deepStrictEqual([working.attrs.title, working.kids[0].attrs.class, working.kids[0].kids.length, [...working.kids[1].kids]], ['Working 4m', 'rwk', 3, ['4m']]);
+  assert.deepStrictEqual([working.kids[1].attrs.class, working.kids[1].attrs['data-since'], working.kids[1].attrs['data-fmt']], ['wtimer', 4, 'row']);
   assert.deepStrictEqual([says('working').attrs.title, says('working').kids[1]], ['Working', '']);
-  assert.deepStrictEqual([...says('idle', 4).kids], ['4m']);
+  assert.deepStrictEqual([says('idle', 4).attrs.class, ...says('idle', 4).kids], ['rage wtimer', '4m']);
   assert.deepStrictEqual([...says('ended', 4).kids], ['Ended']);
   assert.strictEqual(says('unknown', 4), null);
   assert.strictEqual(status(item('a', { state: 'working', since: 4 })), null);

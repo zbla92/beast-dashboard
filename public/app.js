@@ -18,6 +18,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const fmtB = n => { if (n == null) return '–'; const u = ['B', 'K', 'M', 'G', 'T']; let i = 0; while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; } return (i >= 3 ? n.toFixed(1) : Math.round(n)) + u[i]; };
 const fmtRate = n => fmtB(n) + '/s';
 const ago = ts => { if (!ts) return ''; const s = Math.max(0, (Date.now() - ts) / 1000); if (s < 60) return Math.round(s) + 's'; if (s < 3600) return Math.round(s / 60) + 'm'; if (s < 86400) return (s / 3600).toFixed(s < 36000 ? 1 : 0) + 'h'; return Math.round(s / 86400) + 'd'; };
+const rowAge = ts => ago(ts).replace(/\.\d+/, '');
 const fmtUp = s => { const d = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? d + 'd ' + hh + 'h' : hh + 'h ' + m + 'm'; };
 // Orgs are just the top-level folders under devRoot, so their names differ per machine: hash the name
 // onto a fixed palette instead of hardcoding a map. Same folder always gets the same colour.
@@ -477,7 +478,7 @@ function fillLive(el, turn) {
       ...shown.map(t => h('div', { class: 'ltool' + (t.done ? ' done' : '') + (t.error ? ' bad' : '') }, h('span', { class: 'ic' }, t.done ? ico(t.error ? 'x' : 'check', 12) : workIcon(t)), h('span', { class: t.done ? 'mono' : 'mono swp' }, t.done ? t.what || t.name : sweepParts(t.what || t.name)), !t.done && t.at ? h('span', { class: 'lt-t wtimer', 'data-since': t.at }, elapsedTxt(t.at)) : null)));
   }
 }
-const requestHead = (icon, text, at) => h('div', { class: 'who rq-h' }, ico(icon, 14), h('span', { class: 'rq-t' }, text), h('span', { class: 'sp' }), at ? h('span', { class: 'rq-age' }, ago(at)) : null);
+const requestHead = (icon, text, at) => h('div', { class: 'who rq-h' }, ico(icon, 14), h('span', { class: 'rq-t' }, text), h('span', { class: 'sp' }), at ? h('span', { class: 'rq-age wtimer', 'data-since': at, 'data-fmt': 'ago' }, ago(at)) : null);
 const grantLines = grant => grant.flatMap(u => u.type === 'addRules' ? u.rules.map(r => r.ruleContent ? `${r.toolName}(${r.ruleContent})` : `every ${r.toolName} call`)
   : u.type === 'addDirectories' ? u.directories.map(d => `files in ${d}`)
   : ['file edits and simple file commands (mkdir, touch, mv, cp, rm) in the folders of this chat']);
@@ -551,7 +552,7 @@ function askCard(name, req, done) {
     const sync = () => { if (submit) submit.disabled = !ready(); keepAsk(draft, qs.map((q, i) => ({ picked: [...picked[i]], other: other[i] }))); };
     const blocks = qs.map((q, i) => {
       const btns = (q.options || []).map(o => {
-        const b = h('button', { class: 'btn sm cmenu-opt askopt' + (picked[i].has(o.label) ? ' cur' : ''), 'data-k': key(), title: shownText(o.description), onclick: () => {
+        const b = h('button', { class: 'btn sm cmenu-opt askopt' + (picked[i].has(o.label) ? ' cur' : ''), style: o.description ? null : 'justify-content:center', 'data-k': key(), title: shownText(o.description), onclick: () => {
           if (instant) { picked[i] = new Set([o.label]); return reply('allow', answersOf()); }
           if (picked[i].has(o.label)) picked[i].delete(o.label); else { if (!q.multiSelect) picked[i].clear(); picked[i].add(o.label); }
           for (const x of btns) x.classList.toggle('cur', picked[i].has(x._label)); sync();
@@ -843,7 +844,7 @@ const isNewChat = name => /^claude-chat-\d{6}-\d{4}/.test(name || '');
 const withoutLeadingPaths = s => s && (s.replace(/^(?:(?:https?:\/)?\/\S+(?:\s+|$))+/, '') || s.split('/').pop());
 const shortPrompt = s => s && (s.length > 40 ? s.slice(0, 39) + '…' : s);
 const chatTitle = cl => (cl && (cl.label || withoutLeadingPaths(cl.title) || shortPrompt(withoutLeadingPaths(cl.firstPrompt)))) || 'New chat';
-const sessTitle = s => isNewChat(s.name) ? chatTitle(s.claude) : (s.claude?.label || s.rename || (s.project && byId()[s.project]?.name) || s.name);
+const sessTitle = s => isClaudeSession(s) ? FEAT.railflat.names({ ...s, pid: s.project, project: byId()[s.project]?.name || s.cwd?.split('/').pop() || s.name }, 'claude').name : s.rename || byId()[s.project]?.name || s.name;
 const newSessionModal = (tab, text, opts) => FEAT.newchat.open(tab, text, opts);
 function claudeOf(name) { const s = S.runtime.sessions.find(x => x.name === name); return s && s.claude || FEAT.specialists?.phantom(name) || null; }
 const isSpecRun = s => !!s.claude?.specialist;
@@ -1783,7 +1784,7 @@ function keepRows(box, rows) {
 const workIcon = t => t ? gico(toolLook(t).icon, 13) : ico('sparkle', 13);
 const sweepParts = text => [h('span', { class: 'swp-t' }, text), h('span', { class: 'swp-x', 'aria-hidden': 'true' }, h('span', { class: 'swp-c', 'data-t': text }))];
 const elapsedTxt = since => durTxt(Math.max(0, Date.now() - since));
-setInterval(() => { if (!document.hidden) for (const el of document.querySelectorAll('.wtimer[data-since]')) el.textContent = elapsedTxt(+el.dataset.since); }, 1000);
+setInterval(() => { if (!document.hidden) for (const el of document.querySelectorAll('.wtimer[data-since]')) el.textContent = (el.dataset.fmt === 'row' ? rowAge : el.dataset.fmt === 'ago' ? ago : elapsedTxt)(+el.dataset.since); }, 1000);
 document.addEventListener('visibilitychange', () => document.body.classList.toggle('unseen', document.hidden));
 function renderConversation(box, name, t, o) {
   const same = box.dataset.chat === name && box.querySelector('.cscroll > .conv');
@@ -1877,7 +1878,7 @@ function showCursor(ta) {
 }
 function composer(box, name, conv, scroller, prevDraft) {
   let cl, o, busy, justSent, jobs, pick, first, second, shBar, live;
-  const stop = async () => { if (cl.mode !== 'chat') { toast('stop it in its terminal'); return; } const waiting = waitingIn(liveOf(name)).length; try { await api('key', { session: name, key: 'esc' }); } catch {} ta.focus(); toast(waiting ? `stopped — ${waiting} waiting message${waiting > 1 ? 's go' : ' goes'} to ${isCodexChat(cl) ? 'Codex' : 'Claude'} next` : 'stopped'); setTimeout(o.refresh, 600); };
+  const stop = async () => { if (cl.mode !== 'chat') { toast('stop it in its terminal'); return; } const waiting = waitingIn(liveOf(name)).length; try { await api('key', { session: name, key: 'esc' }); } catch (e) { toast(e.message, 'err'); return ta.focus(); } ta.focus(); toast(waiting ? `stopped — ${waiting} waiting message${waiting > 1 ? 's go' : ' goes'} to ${isCodexChat(cl) ? 'Codex' : 'Claude'} next` : 'stopped'); setTimeout(o.refresh, 600); };
   // reply box: textarea that grows to 6 lines; Enter sends, Shift+Enter = newline; Esc button interrupts Claude
   const ta = h('textarea', { class: 'creply', rows: 1, title: 'Enter sends · Shift+Enter = new line', name: 'chatsearch', autocomplete: 'off', autocapitalize: 'sentences', spellcheck: true });
   ta.value = prevDraft;

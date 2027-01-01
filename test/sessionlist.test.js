@@ -34,7 +34,7 @@ const boot = ({ narrow = false } = {}) => {
   const ctx = vm.createContext({
     FEAT: {}, UI: { railShow: 'all' }, S: { settings: {}, projects: [], runtime: { sessions: [] } }, TERM: { open: false, active: null, focus: false, showList: true }, PHONE_MQ: media, matchMedia: () => media,
     document: { createElement: t => new El(t), createTextNode: text => ({ text }), querySelectorAll: () => pills }, $: s => s === '#rail-list' ? rail : list,
-    isNewChat: () => false, chatTitle: cl => cl.label, instOf: () => ({ wt: null, n: null }), home: p => p, ago: () => '1m', withoutLeadingPaths: s => s, orgGroups: items => [{ org: '', items }],
+    isNewChat: () => false, chatTitle: cl => cl.label, instOf: () => ({ wt: null, n: null }), home: p => p, ago: () => '1m', rowAge: () => '1m', withoutLeadingPaths: s => s, orgGroups: items => [{ org: '', items }],
     ico: () => new El('svg'), avatar: () => new El('span'), feat: () => [], openTerm: name => { ctx.opened.push(name); }, railMenu() {}, openMenu() {}, plusClaude() {}, renameDialog() {}, multiAcct: () => false, sessCount: () => ctx.S.runtime.sessions.length, opened: [],
     termSessions: () => { const claude = ctx.S.runtime.sessions.map(s => ({ name: s.name, pid: 'p', project: 'proj', ports: [], claude: s.claude })); return { claude, dev: [], other: [], all: claude }; },
   });
