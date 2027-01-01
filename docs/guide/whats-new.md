@@ -1,5 +1,16 @@
 # What's new
 
+## 4.40.6
+
+- **A chat cut by a restart goes on by itself.** With *Settings → Sessions → Bring chats back after a reboot* on, a chat
+  that was working when the computer went down gets a message after it comes back: check what is already done, don't repeat
+  it, and carry on. A chat you stopped, or one that waits for your answer, only comes back.
+- **Running out of memory no longer ends the chat.** When a build or a test uses up the memory, only that program is
+  stopped and Claude sees that it failed. Before, the whole chat ended with it. Chats that are open now get this too. Linux
+  only.
+- **The dashboard stays quick under load.** When builds and tests use every core, the dashboard gets its share of the CPU
+  first. Linux only.
+
 ## 4.40.5
 
 - **App update 27010110: search and filters in Downloads.** In the phone app Downloads moved to the bar at the bottom,
