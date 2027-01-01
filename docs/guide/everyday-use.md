@@ -228,7 +228,7 @@ Everything has a default that works. These are the ones people change:
 |---|---|
 | *Can't reach beast* | check that Tailscale is on, on this device and on the server |
 | no projects | **Settings → Connection → Projects folder** points to the wrong folder |
-| a chat does not move | Options → **Runner log** shows what it is doing; **Stop**, then write again |
+| a chat does not move | Options → **Advanced** → **Runner log** shows what it is doing; **Stop**, then write again |
 | a session says **Limit** | wait until the limit resets, or turn on *Continue after a usage limit* |
 | the page looks broken on one device | **Settings → Tools → Cached app → Clear** |
 | anything else | **Settings → Tools → Diagnostics → Download** makes one file you can send; it has no messages and no keys in it |

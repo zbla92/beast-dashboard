@@ -201,6 +201,7 @@ input[type=checkbox] { accent-color: var(--accent); }
 .menu .mi.info:hover { background: none; }
 .menu .mi.info .k { color: var(--muted); }
 .menu .mi.info .c { display: flex; align-items: center; gap: 8px; font-family: inherit; font-size: var(--fs-sm); color: var(--text); }
+.menu .mi.info .c:not(:has(*)) { display: block; }
 .menu .mi.info .ebar { margin-left: 0; }
 .menu .mi.dis { opacity: .4; pointer-events: none; }
 .menu .mi.dis[title] { cursor: default; pointer-events: auto; }

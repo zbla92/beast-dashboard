@@ -1056,7 +1056,7 @@ function renderTermPanel(force) {
     cl && !isCodexChat(cl) && cl.state === 'limit' && act && !actLock ? h('button', { class: 'btn sm primary', title: 'start another account in this folder with a summary of where this one stopped', onclick: ev => handoff(ev, { name: TERM.active, account: cl.account, project: act.project }) }, gl('⇄ Hand off')) : null,
     ...feat('termBar', TERM.active),
     cl && !chatMode(TERM.active) ? ctxMeter(TERM.active, cl) : null,
-    h('button', { class: 'btn sm tmore', title: 'session options — model, folder, project, update, new chat, compact, rename, kill…', onclick: ev => sessMenu(ev, TERM.active) }, ico('sliders', 15), h('span', { class: 'desk' }, 'Options'), ico('chevronDown', 13), updatePending ? h('i', { class: 'tdot' }) : null));
+    h('button', { class: 'btn sm tmore', title: 'session options — folder, project, update, new chat, compact, rename, kill…', onclick: ev => sessMenu(ev, TERM.active) }, ico('sliders', 15), h('span', { class: 'desk' }, 'Options'), ico('chevronDown', 13), updatePending ? h('i', { class: 'tdot' }) : null));
   else if (TERM.draft) barAdd(...deskBtns(), h('span', { class: 'tid desk' }, h('span', { class: 'tname' }, 'New chat')), h('span', { class: 'sp' }));
   else barAdd(h('span', { class: 'dim' }, 'Pick a session.'), h('span', { class: 'sp' }));
   fillCtx($('#term-chat'));
@@ -1461,8 +1461,12 @@ function sessMenu(ev, name) {
   const upd = cl && !isCodexChat(cl) && S.claude?.update; const upgrading = CLAUDE_UPGRADING || !!upd?.installing; const updHow = upd?.via === 'native' ? 'claude update' : 'mise upgrade claude';
   const wt = cl && cl.worktree; const where = !cl ? '' : wt ? wt.name + (cl.branch && cl.branch !== wt.name ? ' · ' + cl.branch : '') : cl.branch ? cl.branch : '';
   const title = sessTitle(sess || { name });
+  const restart = !upd && cl && needsRestart(cl);
+  const advanced = menuItems([
+    restart ? { label: 'Restart on new version', sub: wantVersion(cl), icon: ico('refresh', 15), title: `running Claude Code ${cl.version} — restart on ${wantVersion(cl)} (same conversation)`, onclick: () => restartSession({ name, project: sess?.project }) } : null,
+    chat ? { label: logOn ? 'Back to chat' : 'Runner log', icon: ico(logOn ? 'chat' : 'log', 15), onclick: () => setMode(logOn ? 'chat' : 'term') } : null,
+  ]);
   openMenu(ev, menuItems([
-    cl && cl.model ? sessInfoRow('chip', 'Model', modelName(cl.model), cl.model) : null,
     cl && cl.effort ? sessInfoRow('brain', 'Effort', [cl.effort, isCodexChat(cl) ? null : effortBar(cl.effort)], 'how long Claude thinks before it answers') : null,
     where ? sessInfoRow('branch', wt ? 'Worktree' : 'Branch', where, wt ? `git worktree · ${home(wt.path)}` + (cl.branch ? ` · branch ${cl.branch}` : '') : 'branch ' + cl.branch) : null,
     cl && cl.title && cl.title !== title ? sessInfoRow('chat', 'Title', cl.title, cl.title) : null,
@@ -1475,13 +1479,12 @@ function sessMenu(ev, name) {
     moveItem(name, cl),
     proj ? { label: 'Code…', sub: dirty ? dirty + ' changes' : '', icon: ico('code', 15), title: 'what Claude changed, turn by turn, and every file of this chat', onclick: () => FEAT.peek?.showFiles() } : null,
     muteItem(name, cl),
-    upd ? { label: upgrading ? 'Installing update…' : 'Update Claude Code', sub: upgrading ? '' : upd.version, icon: ico('refresh', 15), disabled: upgrading, title: upgrading ? `${updHow} is running…` : upd.via === 'native' ? `Claude Code ${upd.version} is out — install it (${updHow})` : `Claude Code ${upd.version} is out — install it (${updHow}), then restart this session (same conversation, --resume)`, onclick: () => updateClaude({ name, project: sess?.project }) } :
-    cl && needsRestart(cl) ? { label: 'Restart on new version', sub: wantVersion(cl), icon: ico('refresh', 15), title: `running Claude Code ${cl.version} — restart on ${wantVersion(cl)} (same conversation)`, onclick: () => restartSession({ name, project: sess?.project }) } : null,
+    upd ? { label: upgrading ? 'Installing update…' : 'Update Claude Code', sub: upgrading ? '' : upd.version, icon: ico('refresh', 15), disabled: upgrading, title: upgrading ? `${updHow} is running…` : upd.via === 'native' ? `Claude Code ${upd.version} is out — install it (${updHow})` : `Claude Code ${upd.version} is out — install it (${updHow}), then restart this session (same conversation, --resume)`, onclick: () => updateClaude({ name, project: sess?.project }) } : null,
     ...feat('sessMenu', name, sess, cl),
     'sep',
-    chat ? { label: logOn ? 'Back to chat' : 'Runner log', icon: ico(logOn ? 'chat' : 'log', 15), onclick: () => setMode(logOn ? 'chat' : 'term') } : null,
+    advanced.length ? { label: 'Advanced', sub: restart ? 'restart on ' + wantVersion(cl) : '', icon: ico('gear', 15), onclick: () => openMenu({ currentTarget: $('.tmore') }, [{ header: 'Advanced' }, ...advanced]) } : null,
     sess && !IS_PHONE ? { label: 'Copy attach command', sub: mac, icon: ico('copy', 15), onclick: async () => { const ok = await FEAT.preview.copyText(mac); toast(ok ? 'copied' : 'copy failed', ok ? 'ok' : 'err'); } } : null,
-    { label: 'Close view', sub: 'keeps running', icon: ico('x', 15), onclick: () => closeView(name) },
+    PHONE_MQ.matches ? null : { label: 'Close view', sub: 'keeps running', icon: ico('x', 15), onclick: () => closeView(name) },
     sess ? 'sep' : null,
     sess ? { label: 'Kill session', icon: ico('power', 15), danger: true, onclick: () => killSession(name) } : null,
   ]));
