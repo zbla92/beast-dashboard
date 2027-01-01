@@ -133,8 +133,7 @@ Leave them to the user: the sign-in is theirs, and each step ticks itself when i
 The rest is in ⚙ Settings, which writes `state/settings.json`. Worth setting:
 
 - **Projects folder** (`devRoot`) — where projects are scanned (default `~/dev`), and `scanDepth` (default 4).
-- `sshHost` / `sshUser` — the client's `~/.ssh/config` alias, which turns the VS Code button into a
-  working `vscode://vscode-remote/ssh-remote+<host>/<path>` link. Left empty, the button is useless.
+- `sshHost` — the client's `~/.ssh/config` alias for the server, used in the ssh commands the user copies.
   [docs/guide/install.md](docs/guide/install.md#the-ssh-config-block) has a matching ssh config block.
 - `publicHost` — leave empty to auto-detect the Tailscale IPv4.
 - `autoRestore` — bring Claude sessions back after a reboot.
