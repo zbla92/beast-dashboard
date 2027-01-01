@@ -1,5 +1,11 @@
 # What's new
 
+## 4.40.1
+
+- **App update 27010106.** The phone app opens with your chats and numbers as you last saw them, in full colour. While it
+  fetches the new ones, the dot at the top sends out a ring, and it turns green when everything is current. After four
+  seconds the top also says when that state was saved. Only a lost connection turns the screen grey.
+
 ## 4.40.0
 
 - **Attach longer videos.** A file you attach to a chat can now be up to 500 MB instead of 100 MB, and a slow upload is
