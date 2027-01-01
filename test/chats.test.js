@@ -268,25 +268,29 @@ test('a selection outside the chat pane does not hold the rebuild', () => {
   assert.strictEqual(bootSelection({ ancestor: {} }).chatSelected(paneOf({})), false);
 });
 
-const bootFollow = () => {
+const bootFollow = (more = {}) => {
   const t = bootSelection(), on = {}, sized = [], timers = new Map(), nested = { scrollTop: 0, scrollHeight: 0, clientHeight: 0 };
   t.ResizeObserver = class { constructor(fn) { sized.push(fn); } observe() {} };
-  t.getComputedStyle = () => ({ overflowY: 'auto' });
+  t.getComputedStyle = el => ({ overflowY: 'auto', paddingTop: el.paddingTop || '0px', getPropertyValue: () => '' });
   t.setTimeout = fn => { const id = {}; timers.set(id, fn); return id; };
   t.clearTimeout = id => { timers.delete(id); };
   const sc = {
     scrollHeight: 2000, clientHeight: 500, y: 1500,
     get scrollTop() { return this.y; }, set scrollTop(v) { this.y = Math.max(0, Math.min(v, this.scrollHeight - this.clientHeight)); },
-    addEventListener: (ev, fn) => { on[ev] = fn; },
+    addEventListener: (ev, fn) => { on[ev] = fn; }, getBoundingClientRect: () => ({ top: 0 }), ...more,
   };
+  const row = at => ({ isConnected: true, getBoundingClientRect: () => ({ top: at - sc.y }) });
   nested.parentElement = sc;
-  t.followChat(sc, {});
+  const chat = t.followChat(sc, row(0)), laidOut = () => sized.forEach(fn => fn());
+  laidOut();
   return {
-    sc, nested,
-    follows: () => vm.runInContext('following(sc)', Object.assign(t, { sc })),
+    sc, nested, chat, row, laidOut,
+    follows: () => chat.following,
+    readAt: top => { chat.release(); sc.scrollTop = top; on.scroll(); },
+    resize: to => { Object.assign(sc, to); sc.scrollTop = sc.y; laidOut(); },
     fire: (ev, e = {}) => on[ev](e),
     scroll: top => { sc.scrollTop = top; on.scroll(); },
-    grow: by => { sc.scrollHeight += by; sized.forEach(fn => fn()); on.scroll(); },
+    grow: by => { sc.scrollHeight += by; laidOut(); on.scroll(); },
     rest: () => { const due = [...timers.values()]; timers.clear(); due.forEach(fn => fn()); },
   };
 };
@@ -366,8 +370,8 @@ test('a finger that slips on the chat follows again after it lifts, not before',
   f.fire('touchmove', { touches: [{ clientY: 304 }], target: f.sc });
   f.scroll(1496);
   f.rest();
-  assert.strictEqual(f.sc._follow, false);
   f.fire('touchend', { touches: [] });
+  assert.strictEqual(f.follows(), false);
   f.rest();
   assert.strictEqual(f.follows(), true);
 });
@@ -396,46 +400,111 @@ test('a finger on the chat holds the follow scroll, and dragging the reply down 
   assert.strictEqual(f.follows(), false);
 });
 
+test('a finger that rested at the end while the reply grew gets the new text once it lifts', () => {
+  const f = bootFollow();
+  f.fire('touchstart', { touches: [{ clientY: 300 }] });
+  f.grow(104);
+  assert.strictEqual(f.sc.scrollTop, 1500);
+  f.fire('touchend', { touches: [] });
+  f.rest();
+  assert.strictEqual(f.sc.scrollTop, 1604);
+});
+
+test('reaching the end follows again also when the reply grew before the browser told about the scroll', () => {
+  const f = bootFollow();
+  f.readAt(1200);
+  f.sc.scrollTop = 1500; f.sc.scrollHeight += 80; f.fire('scroll');
+  f.laidOut();
+  assert.strictEqual(f.follows(), true);
+  assert.strictEqual(f.sc.scrollTop, 1580);
+});
+
+test('a jump up stays when the reply grows before its scroll event, and a jump that goes nowhere keeps following', () => {
+  const f = bootFollow();
+  f.chat.by(-600);
+  f.sc.scrollHeight += 80; f.laidOut();
+  assert.strictEqual(f.sc.scrollTop, 900);
+  const g = bootFollow();
+  g.chat.jump(() => {});
+  assert.strictEqual(g.follows(), true);
+  g.chat.jump(() => { g.sc.scrollTop = 700; });
+  g.grow(80);
+  assert.strictEqual(g.sc.scrollTop, 700);
+});
+
+test('a message that is held stays in place while the text above it grows, until it is let go or the end is reached', () => {
+  const f = bootFollow();
+  let at = 812;
+  f.chat.hold(() => f.row(at), 4000);
+  assert.deepStrictEqual([f.sc.scrollTop, f.follows()], [800, false]);
+  at += 150; f.grow(150);
+  assert.strictEqual(f.sc.scrollTop, 950);
+  f.chat.jump(() => { f.sc.scrollTop = 300; });
+  at += 50; f.grow(50);
+  assert.strictEqual(f.sc.scrollTop, 300);
+  f.chat.hold(() => f.row(2190), 4000);
+  assert.deepStrictEqual([f.sc.scrollTop, f.follows(), f.chat.held], [1700, true, null]);
+});
+
+test('measuring the message box does not move the chat, also when the browser cuts the scroll meanwhile', () => {
+  const measure = f => f.chat.keep(() => { f.sc.clientHeight = 600; f.sc.scrollTop = f.sc.y; f.sc.clientHeight = 500; });
+  const f = bootFollow();
+  measure(f); f.fire('scroll');
+  assert.deepStrictEqual([f.sc.scrollTop, f.follows()], [1500, true]);
+  f.readAt(1450);
+  measure(f); f.fire('scroll');
+  assert.deepStrictEqual([f.sc.scrollTop, f.follows()], [1450, false]);
+});
+
 test('a chat that gets shorter or taller keeps its bottom edge where it was', () => {
-  const t = bootSelection();
-  const sc = { scrollHeight: 2000, clientHeight: 500, scrollTop: 1500, _follow: false };
-  t.keepBottom(sc);
-  assert.strictEqual(sc.scrollTop, 1500);
-  sc.clientHeight = 260; t.keepBottom(sc);
-  assert.strictEqual(sc.scrollTop, 1740);
-  sc.clientHeight = 0; t.keepBottom(sc);
-  assert.strictEqual(sc.scrollTop, 1740);
-  sc.clientHeight = 500; sc.scrollTop = 1200; t.keepBottom(sc);
-  assert.strictEqual(sc.scrollTop, 1200);
-  sc.clientHeight = 260; t.keepBottom(sc);
-  assert.strictEqual(sc.scrollTop, 1440);
-  sc._follow = true; sc.clientHeight = 400; t.keepBottom(sc);
-  assert.strictEqual(sc.scrollTop, 2000);
+  const f = bootFollow();
+  f.readAt(1500);
+  f.resize({ clientHeight: 260 });
+  assert.strictEqual(f.sc.scrollTop, 1740);
+  f.sc.clientHeight = 0; f.laidOut();
+  assert.strictEqual(f.sc.scrollTop, 1740);
+  f.resize({ clientHeight: 500, y: 1200 });
+  assert.strictEqual(f.sc.scrollTop, 1200);
+  f.resize({ clientHeight: 260 });
+  assert.strictEqual(f.sc.scrollTop, 1440);
+  f.chat.follow();
+  f.resize({ clientHeight: 400 });
+  assert.strictEqual(f.sc.scrollTop, 1600);
+});
+
+test('a banner that appears in the middle of a scroll does not take that scroll back', () => {
+  const f = bootFollow();
+  f.readAt(800);
+  f.sc.scrollTop = 900; f.sc.clientHeight = 440; f.fire('scroll');
+  f.laidOut();
+  assert.strictEqual(f.sc.scrollTop, 960);
+  f.sc.scrollTop = 700; f.sc.clientHeight = 500; f.fire('scroll');
+  f.laidOut();
+  assert.strictEqual(f.sc.scrollTop, 640);
 });
 
 test('a composer that grows over the chat pushes what you were reading up by as much, and keeps a followed chat at its end', () => {
-  const t = bootSelection();
   let tall = 100;
   const set = {}, el = cls => ({ offsetHeight: 40, matches: s => s.includes(cls) });
-  const box = { matches: s => s === '.chatpane', style: { setProperty: (k, v) => { set[k] = v; } }, children: [el('.act-strip'), el('.qpin'), { matches: s => s.includes('.cbox2'), get offsetHeight() { return tall; } }] };
-  const sc = { scrollHeight: 2000, clientHeight: 600, scrollTop: 900, _follow: false, parentElement: box };
-  t.keepBottom(sc);
-  assert.deepStrictEqual([sc.scrollTop, set['--chat-foot']], [900, '140px']);
-  tall = 180; sc.scrollHeight = 2080; t.keepBottom(sc);
-  assert.deepStrictEqual([sc.scrollTop, set['--chat-foot']], [980, '220px']);
-  sc._follow = true; tall = 100; t.keepBottom(sc);
-  assert.deepStrictEqual([sc.scrollTop, set['--chat-foot']], [2080, '140px']);
+  const box = { matches: s => s === '.chatpane', style: { setProperty: (k, v) => { set[k] = v; } }, children: [el('.act-strip'), el('.qpin'), el('.fnd'), { matches: s => s.includes('.cbox2'), get offsetHeight() { return tall; } }] };
+  const f = bootFollow({ clientHeight: 600, parentElement: box });
+  f.readAt(900);
+  assert.deepStrictEqual([f.sc.scrollTop, set['--chat-foot']], [900, '140px']);
+  tall = 180; f.resize({ scrollHeight: 2080 });
+  assert.deepStrictEqual([f.sc.scrollTop, set['--chat-foot']], [980, '220px']);
+  f.chat.follow(); tall = 100; f.resize({});
+  assert.deepStrictEqual([f.sc.scrollTop, set['--chat-foot']], [1480, '140px']);
 });
 
 test('opening and closing the keyboard leaves a chat you scrolled up in exactly where it was', () => {
-  const t = bootSelection();
-  const sc = { scrollHeight: 2110, clientHeight: 800, scrollTop: 1100, paddingTop: '110px', _follow: false };
-  t.keepBottom(sc);
+  const f = bootFollow({ scrollHeight: 2110, clientHeight: 800, paddingTop: '110px' });
+  f.readAt(1100);
   for (let i = 0; i < 3; i++) {
-    Object.assign(sc, { clientHeight: 400, scrollHeight: 2000, paddingTop: '0px' }); t.keepBottom(sc);
-    assert.strictEqual(sc.scrollTop, 1390);
-    Object.assign(sc, { clientHeight: 800, scrollHeight: 2110, paddingTop: '110px', scrollTop: Math.min(sc.scrollTop, 1310) }); t.keepBottom(sc);
-    assert.strictEqual(sc.scrollTop, 1100);
+    f.resize({ clientHeight: 400, scrollHeight: 2000, paddingTop: '0px' }); f.fire('scroll');
+    assert.strictEqual(f.sc.scrollTop, 1390);
+    Object.assign(f.sc, { clientHeight: 800, scrollHeight: 2110, paddingTop: '110px', y: 1310 }); f.fire('scroll');
+    f.laidOut();
+    assert.strictEqual(f.sc.scrollTop, 1100);
   }
 });
 

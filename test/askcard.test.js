@@ -32,7 +32,6 @@ const boot = (o = {}) => {
     liveOf: () => o.lv || null,
     feat: (hook, ...a) => hook === 'requests' && o.extra ? o.extra(...a) : [],
     liveRender() {},
-    following: sc => !!sc._follow,
     syncChildren: (parent, items) => { parent.kids = [...items]; },
     document: { querySelectorAll: () => boxes, addEventListener() {}, activeElement: null },
     setTimeout,
@@ -277,15 +276,13 @@ test('a new working row above a card leaves the card in place, so a field in it 
 test('bug A: a request that arrives through global state is painted into the chat without a transcript render', () => {
   const o = { lv: { pending: [] } };
   const { requestTail, paintRequests, boxes } = boot(o);
-  const sc = { _follow: true, scrollTop: 0, scrollHeight: 900 };
-  const b = { dataset: { chat: 'claude-x' }, querySelector: () => sc };
+  const b = { dataset: { chat: 'claude-x' }, querySelector: () => null };
   boxes.push(b, { dataset: { chat: 'claude-y' }, querySelector: () => null });
   const tail = requestTail(b, 'claude-x');
   assert.strictEqual(tail.kids.length, 0);
   o.extra = () => [{ id: 's:1', at: 1, card: () => ({ tag: 'div', attrs: {}, kids: ['Claude needs FOO'] }) }];
   paintRequests();
   assert.deepStrictEqual(tail.kids.map(textOf), ['Claude needs FOO']);
-  assert.strictEqual(sc.scrollTop, 900);
 });
 
 test('a half-filled question comes back after a look at another chat or a reload, until it is answered', async () => {

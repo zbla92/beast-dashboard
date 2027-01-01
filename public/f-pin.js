@@ -21,17 +21,16 @@
   function attach(conv, box) {
     const scroller = conv.parentElement;
     let cur = null, raf = 0;
-    const insetOf = () => parseFloat(getComputedStyle(scroller).getPropertyValue('--chat-inset')) || 0;
     const txt = h('span', { class: 'qpin-t' });
     // positioned inline: if f-pin.css ever fails to load, the pin is plain but still stays out of the scroller's way
     const pin = h('button', { class: 'qpin hidden', style: 'position:absolute;top:var(--chat-inset,0px);left:0;right:0', title: 'back to the start of this question and its reply', onclick: () => {
       if (!cur || !cur.isConnected) return;
-      scroller.scrollTop += cur.getBoundingClientRect().top - scroller.getBoundingClientRect().top - insetOf() - GAP;
+      scroller._scroll.by(cur.getBoundingClientRect().top - scroller.getBoundingClientRect().top - insetOf(scroller) - GAP);
     } }, ico('arrowUp', 14), txt);
     const update = () => {
       raf = 0;
       if (!scroller.isConnected) { st.stop(); return; }
-      const r = scroller.getBoundingClientRect(), q = r.height ? questionAt(conv, r.top + insetOf()) : null;   // no height: Terminal view, panel closed
+      const r = scroller.getBoundingClientRect(), q = r.height ? questionAt(conv, r.top + insetOf(scroller)) : null;   // no height: Terminal view, panel closed
       if (q === cur) return;
       cur = q; pin.classList.toggle('hidden', !q);
       if (!q) return;
@@ -61,6 +60,7 @@
     const go = () => {
       const cards = openCards(scroller), card = cards.find(outOfView(scroller)) || cards[0];
       if (!card) return;
+      scroller._scroll.release();
       card.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       card.querySelector('.scinput, .btn.primary, button, input, textarea')?.focus({ preventScroll: true });
     };

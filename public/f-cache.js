@@ -36,23 +36,17 @@ FEAT.cache = (() => {
         h('b', null, 'Your next message compacts this chat first'),
         h('span', null, `The cache expired with ${fmtTok(cl.ctx.used)} tokens in the chat`)),
       h('div', { class: 'ccold-acts' },
-        h('button', { class: 'btn sm ghost', title: 'send your next message without compacting, until this chat runs again', onclick: () => { dismissed.set(name, cl.usage && cl.usage.cacheAt); reshape(el.parentElement, () => el.remove()); } }, 'Send as is'),
+        h('button', { class: 'btn sm ghost', title: 'send your next message without compacting, until this chat runs again', onclick: () => { dismissed.set(name, cl.usage && cl.usage.cacheAt); el.remove(); } }, 'Send as is'),
         h('button', { class: 'btn sm ghost', title: 're-reads nothing: starts with an empty context, this conversation stays as it is', onclick: () => newChatHere(name) }, 'New chat'),
         h('button', { class: 'btn sm primary', title: 'also re-reads the context once, but every turn after it starts small', onclick: () => compactSession(name) }, 'Compact now'))));
     return el;
   }
 
-  function reshape(box, change) {
-    const sc = box && box.querySelector(':scope > .cscroll'), pinned = sc && following(sc);
-    change(sc);
-    if (pinned) sc.scrollTop = sc.scrollHeight;
-  }
-
   function paintBox(box) {
     const name = box.dataset.chat, cl = claudeOf(name), found = box.querySelector(':scope > .ccold');
     const on = compacts(name, cl) && !pending(name);
-    if (on && !found) reshape(box, sc => { if (sc) sc.after(notice(name, cl)); });
-    else if (!on && found) reshape(box, () => found.remove());
+    if (on && !found) box.querySelector(':scope > .cscroll')?.after(notice(name, cl));
+    else if (!on && found) found.remove();
   }
 
   function onState() {

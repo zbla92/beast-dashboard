@@ -24,10 +24,8 @@ FEAT.suggest = (() => {
     const box = C && C.el.closest('[data-chat]'); if (!box) return;
     const s = offer(box.dataset.chat, C), old = C.el.querySelector(':scope > .sugline');
     if (old ? s && old.dataset.id === s.id : !s) return;
-    const sc = box.querySelector('.cscroll'), stuck = sc && following(sc);
     old?.remove();
     if (s) C.el.querySelector(':scope > .cfield').before(h('button', { type: 'button', class: 'sugline', 'data-id': s.id, title: s.text, onmousedown: ev => ev.preventDefault(), onclick: () => take(C, s) }, s.text));
-    if (stuck) sc.scrollTop = sc.scrollHeight;
   }
 
   const inBox = box => sync(box.querySelector(':scope > .cbox2')?._c);

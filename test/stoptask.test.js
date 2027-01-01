@@ -153,7 +153,6 @@ function bootUi(live) {
     h: (tag, attrs, ...kids) => node(tag, attrs, kids),
     document: { addEventListener() {}, querySelectorAll: sel => sel === '[data-chat]' ? [box] : [], hidden: false },
     setInterval() {}, setTimeout() {},
-    following: () => false,
     liveOf: () => live.snap,
     claudeOf: () => ({ mode: 'chat', state: 'idle', waitingOn: { agents: [], shells: [] } }),
     inBackground: () => false, stateKey: () => '', statusTitle: () => '',

@@ -47,7 +47,7 @@ FEAT.find = (() => {
     if (!el.checkVisibility()) el.closest('.turn:not(.steps)')?.querySelector(':scope > .tfold, :scope > .who > .tsteps')?.click();
     el.closest('.tgroup:not(.open)')?.querySelector(':scope > .tg-sum').click();
     el.closest('.trow:not(.open)')?.querySelector(':scope > .tr-sum').click();
-    el.scrollIntoView({ block: 'center' });
+    el.closest('.cscroll')._scroll.jump(() => el.scrollIntoView({ block: 'center' }));
   };
 
   const show = idx => {

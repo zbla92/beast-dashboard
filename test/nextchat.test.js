@@ -28,7 +28,7 @@ const boot = () => {
     document: { createElement: t => new El(t), createTextNode: text => ({ text }) }, ico: name => { const el = new El('svg'); el.className = name; return el; },
     S: { runtime: { sessions } }, TERM: { active: 'claude-b' }, Date: { now: () => now }, queueMicrotask: f => f(),
     setTimeout: f => { timers.set(++ids, f); return ids; }, clearTimeout: id => timers.delete(id),
-    termSessions: () => ({ claude: sessions.filter(s => !s.bot) }), sessTitle: s => s.claude.label, pinBottom: sc => pinned.push(sc),
+    termSessions: () => ({ claude: sessions.filter(s => !s.bot) }), sessTitle: s => s.claude.label,
     openTerm: name => { opened.push(name); ctx.TERM.active = name; show(); },
   });
   vm.runInContext(['const FEAT = {};', part('const h = (tag', 'const esc ='), app.match(/^const plural = .*$/m)[0], part('const STATUS_WORDS', '// which Claude on a project'), read('f-nextchat.js')].join('\n'), ctx);
@@ -40,7 +40,7 @@ const boot = () => {
   const set = (name, key) => { const cl = sessions.find(s => s.name === name).claude; cl.status = { key }; cl.needsYou = key !== 'working'; next.onState(); };
   const drop = name => sessions.splice(sessions.findIndex(s => s.name === name), 1);
   let scroller, conv;
-  const show = (box = { id: 'term-chat' }) => { scroller = new El('div'); conv = new El('div'); scroller.append(conv); next.conversation(ctx.TERM.active, conv, box); };
+  const show = (box = { id: 'term-chat' }) => { scroller = Object.assign(new El('div'), { _scroll: { pin() { pinned.push(this.of); } } }); scroller._scroll.of = scroller; conv = new El('div'); scroller.append(conv); next.conversation(ctx.TERM.active, conv, box); };
   const row = () => conv.nextElementSibling;
   const btn = () => row().childNodes[0];
   const text = () => btn().className.includes('none') ? null : btn().childNodes.slice(1, 3).map(x => x.textContent).join(' / ');

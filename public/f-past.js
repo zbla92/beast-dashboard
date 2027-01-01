@@ -52,7 +52,7 @@ FEAT.past = (() => {
     if (!t.file) return { turns: t.turns, el: null, more: false, count: t.turns.length };
     const scroller = same && box.querySelector('.cscroll');
     follow(st, t);
-    if (scroller && !st.loading && Date.now() - st.scrolledAt > TRIM_MS && following(scroller) && size(st) > KEEP) restart(st);
+    if (scroller && !st.loading && Date.now() - st.scrolledAt > TRIM_MS && scroller._scroll.following && size(st) > KEEP) restart(st);
     if (!st.loaded && !st.groups.length) st.more = t.total > t.turns.length || !!t.more || !!t.past;
     return { turns: [...st.own, ...st.win], el: view(st, scroller && scroller.querySelector('.conv')), more: st.more, count: size(st) + st.win.length };
   }
@@ -83,7 +83,7 @@ FEAT.past = (() => {
     const anchor = [...scroller.querySelectorAll('.conv > .turn, .conv > .tevent, .cpast > *')].find(el => el.getBoundingClientRect().bottom > top);
     const was = anchor && anchor.getBoundingClientRect().top;
     scroller.style.overflowAnchor = 'none';
-    change(() => anchor?.isConnected ? anchor.getBoundingClientRect().top - was : 0);
+    scroller._scroll.keep(() => change(() => anchor?.isConnected ? anchor.getBoundingClientRect().top - was : 0), anchor);
     scroller.scrollHeight;
     scroller.style.overflowAnchor = '';
   }
@@ -92,10 +92,7 @@ FEAT.past = (() => {
     const scroller = box.querySelector('.cscroll'), pad = scroller.querySelector(':scope > .cpad');
     keepPlace(scroller, moved => {
       renderConversation(box, st.name, st.t, st.o);
-      if (following(scroller)) return;
-      pad.style.height = Math.max(0, pad.getBoundingClientRect().height - moved()) + 'px';
-      const left = moved();
-      if (Math.abs(left) >= 1) scroller.scrollTop += left;
+      if (!scroller._scroll.following) pad.style.height = Math.max(0, pad.getBoundingClientRect().height - moved()) + 'px';
     });
   }
 
@@ -107,11 +104,8 @@ FEAT.past = (() => {
     clearTimeout(st.rest);
     if (!st.more && above(scroller) >= 0) return;
     const wait = st.more ? st.scrolledAt + (pad.offsetHeight < PAD_LOW ? PAUSE_MS : REST_MS) - Date.now() : 0;
-    if (scroller._touch != null || wait > 0) { st.rest = setTimeout(() => refill(box), Math.max(wait, PAUSE_MS)); return; }
-    keepPlace(scroller, moved => {
-      pad.style.height = height + 'px';
-      if (following(scroller)) pinBottom(scroller); else scroller.scrollTop += moved();
-    });
+    if (scroller._scroll.touched || wait > 0) { st.rest = setTimeout(() => refill(box), Math.max(wait, PAUSE_MS)); return; }
+    keepPlace(scroller, () => { pad.style.height = height + 'px'; });
   }
 
   async function load(box, n = PAGE) {

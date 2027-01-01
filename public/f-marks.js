@@ -28,7 +28,6 @@ FEAT.marks = (() => {
     const ticks = h('div', { class: 'marks-t' }), when = h('div', { class: 'marks-w' }), words = h('div', { class: 'marks-x' });
     const card = h('div', { class: 'marks-c hidden' }, when, words);
     const rail = h('div', { class: 'marks hidden', style: 'position:absolute', role: 'slider', tabindex: '0', 'aria-label': 'Your messages', 'aria-orientation': 'vertical', 'aria-valuemin': '1' }, ticks, card);
-    const insetOf = () => parseFloat(getComputedStyle(scroller).getPropertyValue('--chat-inset')) || 0;
 
     async function ask(oldest) {
       asked = oldest;
@@ -49,14 +48,14 @@ FEAT.marks = (() => {
       words.textContent = brief(m.text) || 'your message';
       rail.setAttribute('aria-valuenow', at + 1); rail.setAttribute('aria-valuetext', words.textContent);
       const top = rail.offsetTop, y = (at + .5) * step, half = card.offsetHeight / 2, foot = scroller._foot || 0;
-      card.style.top = Math.max(insetOf() + 8 + half - top, Math.min(scroller.offsetTop + scroller.clientHeight - foot - 8 - half - top, y)) + 'px';
+      card.style.top = Math.max(insetOf(scroller) + 8 + half - top, Math.min(scroller.offsetTop + scroller.clientHeight - foot - 8 - half - top, y)) + 'px';
     }
 
     function update() {
       raf = 0;
       if (!scroller.isConnected) { st.stop(); return; }
       const view = scroller.getBoundingClientRect(); if (!view.height) return;
-      const shown = rows(conv), inset = insetOf(), foot = scroller._foot || 0;
+      const shown = rows(conv), inset = insetOf(scroller), foot = scroller._foot || 0;
       const oldest = shown[0]?._turn.id || '';
       if (asked !== oldest && !marks.some(m => m.id === oldest)) ask(oldest);
       const all = merge(marks, shown.map(el => el._turn)), room = view.height - inset - foot - MARGIN * 2;
@@ -82,23 +81,10 @@ FEAT.marks = (() => {
     }
     const schedule = () => { if (!raf) raf = requestAnimationFrame(update); };
 
-    function settleOn(el, turn) {
-      const until = Date.now() + HOLD_MS;
-      const place = () => {
-        if (jumping !== turn || !el.isConnected) return;
-        const off = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - insetOf() - GAP;
-        if (Math.abs(off) >= 1) scroller.scrollTop += off;
-        if (Date.now() < until) requestAnimationFrame(place);
-        else if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 4) scroller._follow = true;
-      };
-      place();
-      if (!calm()) el.animate([{ opacity: .35 }, { opacity: 1 }], { duration: 700, easing: 'ease-out' });
-    }
-
     async function go(m) {
       if (!m) return;
-      const turn = ++jumping, followed = scroller._follow, find = () => rows(conv).find(el => el._turn.id === m.id), here = () => jumping === turn && box._marks === st && scroller.isConnected;
-      Object.assign(scroller, { _follow: false, _away: false, _from: null });
+      const turn = ++jumping, followed = scroller._scroll.following, find = () => rows(conv).find(el => el._turn.id === m.id), here = () => jumping === turn && box._marks === st && scroller.isConnected;
+      scroller._scroll.release();
       let el = find();
       if (!el) rail.classList.add('busy');
       while (!el && here() && box._past?.more) {
@@ -112,8 +98,9 @@ FEAT.marks = (() => {
       if (jumping === turn) rail.classList.remove('busy');
       if (!here()) return;
       el ||= rows(conv).find(x => m.ts && x._turn.ts >= m.ts && rows(conv)[0]._turn.ts <= m.ts);
-      if (el) settleOn(el, turn);
-      else { scroller._follow = followed; toast('Could not load that message', 'err'); }
+      if (!el) { if (followed) scroller._scroll.follow(); toast('Could not load that message', 'err'); return; }
+      scroller._scroll.hold(() => el.isConnected && el, HOLD_MS);
+      if (!calm()) el.animate([{ opacity: .35 }, { opacity: 1 }], { duration: 700, easing: 'ease-out' });
     }
 
     const indexAt = e => Math.max(0, Math.min(list.length - 1, Math.floor((e.clientY - rail.getBoundingClientRect().top) / step)));
@@ -122,7 +109,7 @@ FEAT.marks = (() => {
     rail.addEventListener('pointerleave', () => point(-1));
     rail.addEventListener('blur', () => point(-1));
     rail.addEventListener('click', e => go(list[indexAt(e)]));
-    rail.addEventListener('wheel', e => { halt(); if (e.deltaY < 0) Object.assign(scroller, { _follow: false, _away: false }); scroller.scrollTop += e.deltaY; }, { passive: true });
+    rail.addEventListener('wheel', e => { halt(); scroller._scroll.by(e.deltaY); }, { passive: true });
     rail.addEventListener('keydown', e => {
       const from = at >= 0 ? at : +rail.getAttribute('aria-valuenow') - 1;
       const to = { ArrowUp: from - 1, ArrowDown: from + 1, Home: 0, End: list.length - 1 }[e.key];

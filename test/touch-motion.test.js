@@ -90,9 +90,9 @@ test('a side panel moves only what is on screen, and not when the chat was switc
   for (const p of parts) Object.assign(p, { getBoundingClientRect: p.box, matches: () => false, parentElement: { matches: s => s === '.conv' }, animate: frames => { moved.push([p.name, frames[0].transform]); return { cancel() {} }; } });
   const classes = new Set();
   const main = { offsetWidth: 1, classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) } };
-  const scroller = { scrollTop: 0, scrollHeight: 900 };
+  const kept = [], scroller = { _scroll: { following: true, keep: (change, el) => { change(); kept.push(el.name); } } };
   const chat = { classList: { contains: () => false }, getBoundingClientRect: () => ({ top: 0, bottom: 800 }), querySelectorAll: () => parts, querySelector: () => scroller };
-  const ctx = vm.createContext({ FEAT: {}, TERM: { active: 'a' }, $: sel => sel === '.termmain' ? main : chat, following: () => true, matchMedia: () => ({ matches: false }) });
+  const ctx = vm.createContext({ FEAT: {}, TERM: { active: 'a' }, $: sel => sel === '.termmain' ? main : chat, matchMedia: () => ({ matches: false }) });
   vm.runInContext(read('f-pane.js'), ctx);
   const open = () => { for (const p of parts) p.left -= 80; };
   ctx.FEAT.pane.glide(open);
@@ -101,7 +101,7 @@ test('a side panel moves only what is on screen, and not when the chat was switc
   assert.strictEqual(classes.has('pane-still'), false);
   ctx.FEAT.pane.glide(open);
   assert.deepStrictEqual(moved, [['seen', 'translate(80px, 0px)']]);
-  assert.strictEqual(scroller.scrollTop, 900);
+  assert.deepStrictEqual(kept, ['seen']);
 });
 
 test('opening the side chat focuses its field without scrolling the chat away', () => {

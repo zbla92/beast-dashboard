@@ -317,56 +317,85 @@ function chatSelected(pane) {
   const a = document.activeElement; if (a && pane.contains(a) && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT')) return false;
   return pane.contains(sel.getRangeAt(0).commonAncestorContainer);
 }
-const following = sc => sc._touch == null && (sc._follow ?? sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60);
-const pinBottom = sc => { if (following(sc)) sc.scrollTop = sc.scrollHeight; };
 function scrollsInside(sc, el) {
   for (; el && el !== sc; el = el.parentElement) if (el.scrollTop > 0 && el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) return true;
   return false;
 }
-const SLIP = 12, SLIP_MS = 200;
-function followChat(sc, conv) {
-  Object.assign(sc, { _follow: true, _away: false, _top: sc.scrollTop, _max: sc.scrollHeight - sc.clientHeight, _touch: null, _from: null });
-  const release = el => { if (sc._follow && sc.scrollTop > 0 && !scrollsInside(sc, el)) { sc._follow = false; sc._away = false; sc._from = Math.min(sc.scrollTop, sc.scrollHeight - sc.clientHeight); } };
-  let rest = 0;
-  const settle = () => {
-    clearTimeout(rest);
-    if (sc._follow || sc._from == null) return;
-    rest = setTimeout(() => {
-      if (sc._follow || sc._touch != null) return;
-      const slipped = sc._from - sc.scrollTop <= SLIP;
-      sc._from = null;
-      if (slipped) { sc._follow = true; pinBottom(sc); }
-    }, SLIP_MS);
-  };
-  sc.addEventListener('wheel', e => { if (e.deltaY < 0 && !e.ctrlKey) release(e.target); settle(); }, { passive: true });
-  sc.addEventListener('touchstart', e => { sc._touch = e.touches[0].clientY; }, { passive: true });
-  sc.addEventListener('touchmove', e => { const y = e.touches[0].clientY; if (y > sc._touch) release(e.target); sc._touch = y; }, { passive: true });
-  for (const ev of ['touchend', 'touchcancel']) sc.addEventListener(ev, e => { if (!e.touches.length) { sc._touch = null; settle(); } }, { passive: true });
-  sc.addEventListener('scroll', () => {
-    const max = sc.scrollHeight - sc.clientHeight, top = Math.min(sc.scrollTop, max), left = max - top;   // Safari scrolls past the end and bounces back
-    if (sc._follow) { if (top < sc._top - 1 && max >= sc._max) { sc._follow = false; sc._away = left > 4; } }
-    else if (left > 4) sc._away = true;
-    else if (sc._away) sc._follow = true;
-    sc._top = top; sc._max = max; markBottom(sc); settle();
-  }, { passive: true });
-  new ResizeObserver(() => keepBottom(sc)).observe(sc);
-  new ResizeObserver(() => pinBottom(sc)).observe(conv);
-}
+const insetOf = sc => parseFloat(getComputedStyle(sc).getPropertyValue('--chat-inset')) || 0;
 const seenHeight = sc => sc.clientHeight && sc.clientHeight - (sc._foot || 0);
 const bottomEdge = sc => sc.scrollTop + seenHeight(sc) - (parseFloat(getComputedStyle(sc).paddingTop) || 0);
-function markBottom(sc) { if (seenHeight(sc) === sc._h) sc._edge = bottomEdge(sc); }
+const END = 4, SLIP = 12, SLIP_MS = 200, HOLD_GAP = 12;
+function followChat(sc, conv) {
+  let follow = true, away = false, touch = null, from = null, held = null, rest = 0, top = 0, max = 0, height = 0, edge = 0;
+  const room = () => sc.scrollHeight - sc.clientHeight;
+  const note = () => { max = room(); top = Math.min(sc.scrollTop, max); if (seenHeight(sc) === height) edge = bottomEdge(sc); };
+  const read = moved => {
+    if (!sc.clientHeight) return;
+    const wide = room(), at = Math.min(sc.scrollTop, wide), left = wide - at;   // Safari scrolls past the end and bounces back
+    const reached = moved ? left <= END : at >= top && (left <= END || Math.abs(at - max) <= END);
+    if (follow) { if (at < top - 1 && (moved || wide >= max)) { follow = false; away = left > END; } }
+    else if (!away) away = left > END;
+    else if (reached) follow = true;
+    if (at > top || left > END) edge += at - top;
+    note();
+  };
+  const toEnd = () => { sc.scrollTop = sc.scrollHeight; note(); };
+  const by = px => { if (Math.abs(px) >= 1) sc.scrollTop += px; read(true); };
+  const align = () => {
+    if (!held || Date.now() > held.until) return;
+    const el = !follow && held.find();
+    if (el) by(el.getBoundingClientRect().top - sc.getBoundingClientRect().top - (held.off ?? insetOf(sc) + HOLD_GAP));
+    if (!el || follow) held = null;
+  };
+  const fit = () => {
+    fitFoot(sc);
+    const now = seenHeight(sc);
+    if (follow && touch == null) toEnd();
+    else if (height && now) sc.scrollTop += edge - bottomEdge(sc);
+    height = now; note();
+  };
+  const scroll = {
+    get following() { read(); return follow && touch == null; },
+    get touched() { return touch != null; },
+    get held() { return held; },
+    by,
+    pin() { if (scroll.following) toEnd(); },
+    follow() { follow = true; held = null; toEnd(); },
+    release() { follow = away = false; from = held = null; },
+    jump(move) { held = null; move(); read(true); },
+    hold(find, ms, off) { held = { find, off, until: Date.now() + ms }; follow = false; away = true; from = null; align(); return held; },
+    drop() { held = null; },
+    keep(change, el = conv) {
+      const stuck = scroll.following, was = el.getBoundingClientRect().top;
+      change();
+      if (!stuck) by(el.isConnected ? el.getBoundingClientRect().top - was : 0);
+      else if (follow) toEnd();
+    },
+  };
+  const letGo = el => { if (follow && sc.scrollTop > 0 && !scrollsInside(sc, el)) { follow = away = false; from = Math.min(sc.scrollTop, room()); } };
+  const settle = () => {
+    clearTimeout(rest);
+    if (!follow && from == null) return;
+    rest = setTimeout(() => {
+      if (touch != null) return;
+      if (!follow && from != null) follow = from - sc.scrollTop <= SLIP;
+      from = null; scroll.pin();
+    }, SLIP_MS);
+  };
+  sc.addEventListener('wheel', e => { if (e.deltaY < 0 && !e.ctrlKey) letGo(e.target); settle(); }, { passive: true });
+  sc.addEventListener('touchstart', e => { touch = e.touches[0].clientY; }, { passive: true });
+  sc.addEventListener('touchmove', e => { const y = e.touches[0].clientY; if (y > touch) letGo(e.target); touch = y; }, { passive: true });
+  for (const ev of ['touchend', 'touchcancel']) sc.addEventListener(ev, e => { if (!e.touches.length) { touch = null; settle(); } }, { passive: true });
+  sc.addEventListener('scroll', () => { read(); settle(); }, { passive: true });
+  new ResizeObserver(() => { fit(); align(); }).observe(sc);
+  new ResizeObserver(() => { scroll.pin(); align(); }).observe(conv);
+  return sc._scroll = scroll;
+}
 function fitFoot(sc) {
   if (!sc.clientHeight || !sc.parentElement?.matches('.chatpane')) return;
-  const foot = [...sc.parentElement.children].reduce((sum, el) => sum + (el === sc || el.matches('.qpin, .marks') ? 0 : el.offsetHeight), 0);
+  const foot = [...sc.parentElement.children].reduce((sum, el) => sum + (el === sc || el.matches('.qpin, .marks, .fnd') ? 0 : el.offsetHeight), 0);
   if (foot === sc._foot) return;
   sc._foot = foot; sc.parentElement.style.setProperty('--chat-foot', foot + 'px');
-}
-function keepBottom(sc) {
-  fitFoot(sc);
-  const now = seenHeight(sc);
-  if (following(sc)) sc.scrollTop = sc.scrollHeight;
-  else if (sc._h && now && sc._edge != null) sc.scrollTop += sc._edge - bottomEdge(sc);
-  sc._h = now; sc._edge = now ? bottomEdge(sc) : null;
 }
 async function renderChatPane(force) {
   const pane = $('#term-chat'); if (!pane) return; const name = TERM.active; const on = TERM.open && name && chatMode(name);
@@ -454,9 +483,7 @@ function paintLive() {
     if (!els.length) return liveRender(false);
     const free = els.filter(el => !chatSelected(el.closest('.cscroll')));
     HL.held = free.length < els.length;
-    const stuck = free.map(el => el.closest('.cscroll')).filter(sc => sc && following(sc));
     for (const el of free) fillLive(el, HL.snap && HL.snap.turn);
-    for (const sc of stuck) sc.scrollTop = sc.scrollHeight;
   }, 80);
 }
 function fillLive(el, turn) {
@@ -607,9 +634,7 @@ function requestTail(box, name, refresh) {
 function paintRequests(name) {
   for (const b of document.querySelectorAll('[data-chat]')) {
     const r = REQS.get(b); if ((name && b.dataset.chat !== name) || !r || !r.el.isConnected) continue;
-    const sc = b.querySelector('.cscroll'), stuck = sc && following(sc);
     requestTail(b, b.dataset.chat);
-    if (stuck) sc.scrollTop = sc.scrollHeight;
     feat('requestsShown', b);
   }
 }
@@ -1791,7 +1816,7 @@ function renderConversation(box, name, t, o) {
   // same chat re-rendering: the live box wins; another chat was shown here before: this chat's saved draft
   const prevDraft = same && box.querySelector('.creply') ? box.querySelector('.creply').value : loadDraft(name);
   box.dataset.chat = name;
-  const atBottom = !same || following(box.querySelector('.cscroll'));
+  const atBottom = !same || box.querySelector('.cscroll')._scroll.following;
   const hadFocus = takeRefocus(box, name) || (document.activeElement && document.activeElement.classList.contains('creply'));
   // drop local echoes once the transcript has them (or after a minute)
   const lastUser = [...t.turns].reverse().find(x => x.role === 'user');
@@ -1802,6 +1827,7 @@ function renderConversation(box, name, t, o) {
   if (!same) box.innerHTML = '';
   const scroller = same ? box.querySelector('.cscroll') : h('div', { class: 'cscroll' });
   const conv = same ? scroller.querySelector('.conv') : h('div', { class: 'conv' });
+  if (!same) followChat(scroller, conv);
   const past = FEAT.past.merge(box, name, t, o, !!same);
   const bar = h('div', { class: 'logbar cbar' }, h('span', { class: 'dim' }, `${past.count}${past.more ? '+' : ''} turns`), h('span', { style: 'flex:1' }),
     past.more ? h('button', { class: 'btn sm colder', onclick: () => FEAT.past.load(box) }, gl('↑ older')) : null,
@@ -1842,7 +1868,7 @@ function renderConversation(box, name, t, o) {
   [...conv.children].forEach((el, i, all) => el.classList.toggle('near', i >= all.length - 8));
   feat('conversation', name, conv, box, o, t);
   if (same) scroller.querySelector(':scope > .cbar').replaceWith(bar);
-  else { scroller.append(bar, conv); dropZone(box, scroller); followChat(scroller, conv); FEAT.past.watch(box, scroller); }
+  else { scroller.append(bar, conv); dropZone(box, scroller); FEAT.past.watch(box, scroller); }
   if (!keptComp) box.append(scroller, C.el);
   const stk = FEAT.queue ? FEAT.queue.stack(name, { waiting: inbox.filter(m => !starts(m)), jobs: queued, all: jobs, C, refresh: o.refresh }) : null, oldStk = box.querySelector(':scope > .qstack');
   if (stk) { if (oldStk) oldStk.replaceWith(stk); else C.el.before(stk); } else if (oldStk) oldStk.remove();
@@ -1851,8 +1877,8 @@ function renderConversation(box, name, t, o) {
   box.classList.remove('cdrop');
   if (!keptComp) { C.grow(); if (hadFocus) C.ta.focus({ preventScroll: true }); }
   fitFoot(scroller);
-  if (!FEAT.openat.place(box, name, t.turns, working || justSent || inbox.length > 0 || FEAT.pin.waiting(name) > 0) && atBottom) scroller.scrollTop = scroller.scrollHeight;
-  setTimeout(() => { pinBottom(scroller); FEAT.past.check(box); FEAT.past.measure(scroller); }, 0);
+  if (!FEAT.openat.place(box, name, t.turns, working || justSent || inbox.length > 0 || FEAT.pin.waiting(name) > 0) && atBottom) scroller._scroll.follow();
+  setTimeout(() => { FEAT.past.check(box); FEAT.past.measure(scroller); }, 0);
 }
 function pendingTurn(conv, name, pm, C) {
   const again = pm.dropped || (pm.lost && FEAT.outbox.offered(name, pm)), state = pm.sent ? ' sent' : !pm.lost ? ' sending…' : pm.dropped ? 'Not delivered' : again ? 'Not confirmed' : 'Not confirmed · checking…';
@@ -1884,7 +1910,7 @@ function composer(box, name, conv, scroller, prevDraft) {
   ta.value = prevDraft;
   if (IS_PHONE) new ResizeObserver(() => { if (document.activeElement === ta && document.body.classList.contains('kb-open')) showCursor(ta); }).observe(ta);
   let syncAct = () => {};
-  const grow = () => { ta.style.height = '0px'; ta.style.height = Math.min(Math.max(IS_PHONE ? 48 : 56, ta.scrollHeight), 10 * 24 + 12) + 'px'; saveDraft(name, ta.value); syncAct(); };   // every change goes through grow() -> the draft is saved
+  const grow = () => { scroller._scroll.keep(() => { ta.style.height = '0px'; ta.style.height = Math.min(Math.max(IS_PHONE ? 48 : 56, ta.scrollHeight), 10 * 24 + 12) + 'px'; }); saveDraft(name, ta.value); syncAct(); };   // every change goes through grow() -> the draft is saved
   const shellMode = () => cl.mode === 'chat' && !!FEAT.shell && FEAT.shell.is(ta.value);
   const here = () => ta.isConnected ? el._c : [...document.querySelectorAll('[data-chat] .cbox2')].find(x => x.closest('[data-chat]').dataset.chat === name)?._c;
   const change = fn => { const c = here(); if (!c) { saveDraft(name, fn(loadDraft(name))); return; } c.ta.value = fn(c.ta.value); c.grow(); };
@@ -1922,7 +1948,7 @@ function composer(box, name, conv, scroller, prevDraft) {
   };
   const send = async () => { if (keys.stops(ta.value, 'send')) return; if (shellMode()) return runShell(); if (waitsForFile('send')) return; const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) return; const ahead = FEAT.cache?.ahead(name, typed, busy || justSent), chips = FEAT.quotes?.take(name, typed); FEAT.plan2?.answersSent(chips); ta.value = ''; grow();
     if (ahead) return deliver(FEAT.outbox.add(name, { text: v, typed, chips, prompts: [...ahead, v] }), 'queued — goes out after compacting');
-    const pm = FEAT.outbox.add(name, { text: v, typed, chips }), echo = pendingTurn(conv, name, pm); conv.append(echo); scroller._follow = true; scroller.scrollTop = scroller.scrollHeight;
+    const pm = FEAT.outbox.add(name, { text: v, typed, chips }), echo = pendingTurn(conv, name, pm); conv.append(echo); scroller._scroll.follow();
     await deliver(pm); if (!PENDING[name].includes(pm)) echo.remove(); };
   ta.addEventListener('input', grow);
   const queue = async () => { if (keys.stops(ta.value, 'queue')) return; if (shellMode()) return runShell(); if (waitsForFile('queue')) return; const typed = ta.value.trim(), v = FEAT.quotes ? FEAT.quotes.message(name, typed) : typed; if (!v) { toast('type the message first'); ta.focus(); return; } const chips = FEAT.quotes?.take(name, typed); ta.value = ''; grow();

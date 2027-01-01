@@ -30,12 +30,9 @@ FEAT.pane = (() => {
     if (calm.matches || isPhone() || chat.classList.contains('hidden')) { change(); return; }
     const before = visible(chat), scroller = chat.querySelector('.cscroll');
     for (const run of P.runs) run.cancel();
-    const pinned = !!scroller && following(scroller);
+    const pinned = !!scroller && scroller._scroll.following;
     const first = before.find(([el]) => el.parentElement.matches('.conv'))?.[0];
-    const top = first?.getBoundingClientRect().top;
-    change();
-    if (pinned) scroller.scrollTop = scroller.scrollHeight;
-    else if (first) scroller.scrollTop += first.getBoundingClientRect().top - top;
+    if (scroller) scroller._scroll.keep(change, first); else change();
     const after = before.map(([el]) => el.getBoundingClientRect());
     P.runs = before.map(([el, from], i) => motion(el, from, after[i], pinned));
   }

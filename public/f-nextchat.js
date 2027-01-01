@@ -53,7 +53,7 @@ FEAT.nextchat = (() => {
       queueMicrotask(() => {
         if (!conv.parentElement || conv.nextElementSibling === row) return;
         conv.after(row);
-        pinBottom(conv.parentElement);
+        conv.parentElement._scroll.pin();
       });
     },
     onState() { if (row.isConnected) update(); },

@@ -44,10 +44,10 @@ FEAT.pictures = (() => {
 
   function keepPlace(el, change) {
     const sc = el.closest('.cscroll');
-    if (!sc || CSS.supports('overflow-anchor', 'auto') || following(sc)) { change(); return; }
+    if (!sc || CSS.supports('overflow-anchor', 'auto') || sc._scroll.following) { change(); return; }
     const height = sc.scrollHeight, above = el.getBoundingClientRect().top < sc.getBoundingClientRect().top;
     change();
-    if (above) sc.scrollTop += sc.scrollHeight - height;
+    if (above) sc._scroll.by(sc.scrollHeight - height);
   }
 
   const px = value => value + 'px';

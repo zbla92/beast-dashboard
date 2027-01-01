@@ -217,10 +217,8 @@ FEAT.quotes = (() => {
     for (const [id, el] of host._els) el.classList.toggle('active', id === host._active);
   }
   const reshape = (name, host, change) => {
-    const sc = host.parentElement && host.parentElement.querySelector(':scope > .cscroll'), pinned = sc && following(sc);
     change();
     paintHead(host, inTray(name));
-    if (pinned) sc.scrollTop = sc.scrollHeight;
   };
   const showActive = host => {
     const el = host.classList.contains('open') && host._els.get(host._active);
@@ -249,8 +247,7 @@ FEAT.quotes = (() => {
   function mount(box) {
     const name = box.dataset.chat, c = composerOf(box);
     if (!c) return;
-    const list = inTray(name), found = box.querySelector(':scope > .qchips'), sc = box.querySelector(':scope > .cscroll');
-    const pinned = sc && following(sc), shown = found ? found._rows.children.length : 0;
+    const list = inTray(name), found = box.querySelector(':scope > .qchips');
     const active = found && found.contains(document.activeElement) && document.activeElement.classList.contains('qchip-ask') ? document.activeElement : null;
     if (list.length) {
       const host = found || trayEl(name), els = host._els;
@@ -269,7 +266,6 @@ FEAT.quotes = (() => {
     } else if (found) found.remove();
     if (active && !active.isConnected) c.ta.focus({ preventScroll: true });
     c.sync();
-    if (pinned && list.length !== shown) sc.scrollTop = sc.scrollHeight;
   }
 
   const reveal = name => {

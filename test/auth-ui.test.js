@@ -34,7 +34,7 @@ const build = (auth, extra = {}) => {
   const top = { parentElement: null, inserted: [], querySelector: () => null, insertBefore(el) { top.inserted.push(el); el.parentElement = top; } };
   const intervals = [];
   const sandbox = {
-    SHARED_CHAT: require('../public/shared-chat'), FEAT: {}, calls, modal, top, intervals, toasts: [], boxes: [], following: () => false,
+    SHARED_CHAT: require('../public/shared-chat'), FEAT: {}, calls, modal, top, intervals, toasts: [], boxes: [],
     h: (tag, attrs, ...kids) => node(tag, attrs, kids),
     ico: n => ({ nodeType: 1, tag: 'svg', attrs: { n }, kids: [] }),
     $: () => modal,

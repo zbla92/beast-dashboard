@@ -44,7 +44,7 @@ const build = ({ claude, state = 'sent', auth = {} }) => {
   const sc = { after: el => { box.row = el; el.remove = () => { box.row = null; }; } };
   const sandbox = {
     SHARED_CHAT: shared, FEAT: {}, PENDING: {}, S: { claude: { auth } },
-    h: (tag, attrs, ...kids) => node(tag, attrs, kids), ico: () => null, following: () => false,
+    h: (tag, attrs, ...kids) => node(tag, attrs, kids), ico: () => null,
     claudeOf: () => claude, toast: m => toasts.push(m), repaintChat() {},
     api: async (p, body) => { calls.push([p, body.session]); },
     document: { querySelectorAll: () => [box] },

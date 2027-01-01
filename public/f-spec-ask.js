@@ -188,7 +188,7 @@ FEAT.specAsk = (() => {
       const sc = box.querySelector(':scope > .cscroll'), conv = sc && sc.querySelector(':scope > .conv');
       if (!conv) continue;
       conv.append(el);
-      sc.scrollTop = sc.scrollHeight;
+      sc._scroll.follow();
       return;
     }
   };
