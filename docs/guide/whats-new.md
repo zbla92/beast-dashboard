@@ -1,5 +1,11 @@
 # What's new
 
+## 4.40.4
+
+- **App update 27010109.** A tighter Mission Control in the phone app: every limit is one line, so the card is less than
+  half as tall, and under the title you see how many chats need you, work and are done. The chats that need you come
+  first, then the working ones and the plans, and the computer and the spending are below them.
+
 ## 4.40.3
 
 - **App update 27010108.** Calmer colours in the phone app: the limit cards are dark again and only the name of the login
