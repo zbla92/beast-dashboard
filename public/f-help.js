@@ -6,7 +6,6 @@ FEAT.help = (() => {
   const LAYER = { el: null, layered: false, onClose: null };
   const find = id => HELP.find(t => t.id === id) || null;
   const tintOf = t => TINTS[Math.max(0, HELP.indexOf(t)) % TINTS.length];
-  const isPhone = () => matchMedia('(max-width: 900px)').matches;
   const badge = (t, size, cls) => h('span', { class: cls, style: `--tint:${tintOf(t)}` }, ico(t.icon, size));
 
   function closeTip(pop = true, refocus = false) {

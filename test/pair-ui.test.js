@@ -31,7 +31,7 @@ const boot = ({ answers = {}, sub = null, yes = true, at = 'http://127.0.0.1:878
     pushStatus: async () => sub, clearDevice: async () => { done.cleared++; },
     toast: (m, kind) => toasts.push([m, kind]), confirmBox: async ({ title, text }) => { asked.push(title + ' ' + text); return yes; },
     setTimeout: (f, ms) => timers.push({ f, ms }), location: Object.assign(new URL(at), { reload: () => { done.reloads++; } }),
-    IS_PHONE: hand, matchMedia: () => ({ matches: hand }),
+    IS_PHONE: hand, matchMedia: () => ({ matches: hand }), day: () => '1 Jan 2027', time: () => '1 Jan, 12:00',
     setInterval: f => { ticks.set(ticks.size + 1, f); return ticks.size; }, clearInterval: id => { if (ticks.has(id)) ticks.set(id, null); },
   };
   vm.runInNewContext(src, ctx);

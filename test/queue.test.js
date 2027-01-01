@@ -11,6 +11,7 @@ test('waiting status and tooltip follow the agent in each chat', () => {
   const h = (tag, attrs, ...kids) => ({ ...attrs, kids, append(...items) { kids.push(...items); } });
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/f-queue.js'), 'utf8'), {
     FEAT, h, claudeOf: name => ({ account: name }), isCodexChat: chat => chat.account === 'work',
+    hm: () => '12:00',
   });
   for (const [name, agent] of [['work', 'Codex'], ['personal', 'Claude']]) {
     const stack = FEAT.queue.stack(name, { waiting: [{ text: 'hello', at: 0 }], jobs: [] });

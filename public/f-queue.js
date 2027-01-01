@@ -2,7 +2,6 @@
 FEAT.queue = (() => {
   const KEY = 'bd.chat.followUp', SHOW = 3, UNDO_MS = 8000;
   const more = new Set(), dropping = new Set(), renamed = new Map();
-  const hm = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const followUp = () => { try { return localStorage.getItem(KEY) === 'queue' ? 'queue' : 'steer'; } catch { return 'steer'; } };
   const setFollowUp = v => { try { localStorage.setItem(KEY, v === 'queue' ? 'queue' : 'steer'); } catch {} };
 

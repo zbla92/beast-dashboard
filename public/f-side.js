@@ -20,7 +20,6 @@ FEAT.side = (() => {
 
   const UNSENT = {}, SAME_MS = 120000, LOST_MS = 60000;
 
-  const isPhone = () => matchMedia('(max-width: 900px)').matches;
   const sideOf = parent => ((S.runtime && S.runtime.sides) || {})[parent] || null;
   const persist = () => { try { localStorage.setItem(SHOWN_KEY, JSON.stringify(SHOWN)); } catch {} };
   const answerText = turn => (turn.steps || []).filter(st => st.k === 'text').map(st => st.text).join('\n\n');

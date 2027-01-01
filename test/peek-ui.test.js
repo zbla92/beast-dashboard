@@ -156,7 +156,7 @@ async function boot({ state = 'working', ck = [turn()] } = {}) {
   const ctx = vm.createContext({
     FEAT: { code, pane: { glide: change => change() }, pin: { waiting: () => 0 } }, S: { runtime: { sessions: [{ name: 'claude-a', claude }] } }, TERM: { open: true, active: 'claude-a' }, UI: {}, CHAT_FIRST_N: 40,
     document: { getElementById: () => frames, addEventListener: (type, fn) => env.keys.push(fn), activeElement: null, body: new El('body') },
-    matchMedia: () => ({ matches: false }), loadShared: url => ctx.api(url), localStorage: { getItem: k => (k === 'bd.peek' ? '{"on":true}' : null), setItem() {} }, ResizeObserver: class { observe() {} },
+    isPhone: () => false, hm: () => '12:00', loadShared: url => ctx.api(url), localStorage: { getItem: k => (k === 'bd.peek' ? '{"on":true}' : null), setItem() {} }, ResizeObserver: class { observe() {} },
     setTimeout: (fn, ms) => { env.timers.set(++nextTimer, { fn, ms }); return nextTimer; }, clearTimeout: id => env.timers.delete(id), queueMicrotask, clock: () => env.clock,
     h: (tag, props, ...kids) => new El(tag, props, kids.flat()), icon: () => new El('svg'), ico: () => new El('svg'), isBusy: c => c?.state === 'working', statusKey: () => 'idle', statusTitle: () => '', statusWord: () => 'Working', chatTitle: () => 'Shop', stCss: () => 'idle',
     durTxt: () => '1s', withoutLeadingPaths: s => s, plural: (n, w) => `${n} ${w}`, langOf: () => '', toast() {}, openMenu: (ev, items) => { env.menu = items; }, pushLayer() {}, popLayer() {}, feat() {}, renderTermPanel() {}, $: () => new El('div'),

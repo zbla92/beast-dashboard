@@ -20,11 +20,10 @@ FEAT.peek = (() => {
   const MAX_TURNS = 30;
   const EDITS = ['Edit', 'MultiEdit', 'Write'];
   const USER_KEYS = ['PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', 'Home', 'End', ' '];
-  const phone = () => matchMedia('(max-width: 900px)').matches;
   const saved = (() => { try { return JSON.parse(localStorage.getItem('bd.peek')) || {}; } catch { return {}; } })();
-  const PK = { on: !phone() && !!saved.on, w: saved.w, full: !!saved.full, rail: saved.rail !== false, wrap: saved.wrap !== false, split: !!saved.split };
+  const PK = { on: !isPhone() && !!saved.on, w: saved.w, full: !!saved.full, rail: saved.rail !== false, wrap: saved.wrap !== false, split: !!saved.split };
   const R = { host: null, sess: null, scope: null, ck: null, items: [], file: null, keep: 0, cur: null, want: null, pop: false, layer: false, railSig: '', fileSig: '', retSig: '', now: null, nowId: null, nowSig: '', auto: true, dot: false, ended: null, follow: true, missed: 0, fallSig: '', seg: 'changed', segAuto: true, readsOpen: false, tx: new Map(), st: new Map(), treeSig: '' };
-  const save = () => localStorage.setItem('bd.peek', JSON.stringify({ on: !phone() && PK.on, w: PK.w, full: PK.full, rail: PK.rail, wrap: PK.wrap, split: PK.split }));
+  const save = () => localStorage.setItem('bd.peek', JSON.stringify({ on: !isPhone() && PK.on, w: PK.w, full: PK.full, rail: PK.rail, wrap: PK.wrap, split: PK.split }));
 
   const defaultWidth = fw => Math.max(MIN_W, Math.min(MAX_DEFAULT, fw - 400));
   const clampWidth = (w, fw) => Math.max(MIN_W, Math.min(w ?? defaultWidth(fw), fw - MIN_CHAT));
@@ -45,11 +44,10 @@ FEAT.peek = (() => {
   const claude = name => S.runtime.sessions.find(s => s.name === name)?.claude || null;
   const live = () => TERM.open && !!TERM.active && !!claude(TERM.active);
   const panelOn = () => PK.on && live();
-  const isFull = fw => !phone() && (PK.full || fw < SIDE_MIN);
-  const wrapOn = () => PK.wrap || phone();
+  const isFull = fw => !isPhone() && (PK.full || fw < SIDE_MIN);
+  const wrapOn = () => PK.wrap || isPhone();
   const splitFits = () => R.scroll.clientWidth >= SPLIT_MIN;
   const expandable = () => R.scope.kind === 'wip' || R.scope.id === openOf()?.id;
-  const hm = ts => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const baseOf = rel => rel.slice(rel.lastIndexOf('/') + 1);
   const dirOf = rel => rel.slice(0, rel.lastIndexOf('/') + 1);
   const turnsOf = () => (R.ck.items || []).filter(e => e.kind === 'turn' && e.endAt != null);
@@ -317,7 +315,7 @@ FEAT.peek = (() => {
   }
 
   function setFull(v) {
-    if (phone()) return;
+    if (isPhone()) return;
     PK.full = v; save();
     paint();
   }
@@ -325,7 +323,7 @@ FEAT.peek = (() => {
   function toggle(v) {
     PK.on = v ?? !PK.on;
     if (!PK.on) PK.full = false;
-    if (phone()) {
+    if (isPhone()) {
       if (PK.on && !R.layer) { R.layer = true; pushLayer('peek'); }
       if (!PK.on && R.layer) { R.layer = false; popLayer(); }
     } else save();
@@ -342,8 +340,8 @@ FEAT.peek = (() => {
 
   function toChat() {
     if (!panelOn()) return false;
-    if (!phone() && !isFull(frames().clientWidth)) return false;
-    if (phone() || !PK.full) toggle(false); else setFull(false);
+    if (!isPhone() && !isFull(frames().clientWidth)) return false;
+    if (isPhone() || !PK.full) toggle(false); else setFull(false);
     return true;
   }
 
@@ -355,7 +353,7 @@ FEAT.peek = (() => {
     const f = R.file; const x = R.items.find(y => y.key === R.cur);
     const at = f ? rootInfo(f.root).path + '/' + f.rel : x && x.root + '/' + x.rel;
     openMenu(ev, [
-      { label: 'Open in Code view', sub: phone() ? '' : FEAT.code.codeKey(), onclick: () => FEAT.code.open({ session: R.sess, root: f ? f.root : R.items[0]?.rid }) },
+      { label: 'Open in Code view', sub: isPhone() ? '' : FEAT.code.codeKey(), onclick: () => FEAT.code.open({ session: R.sess, root: f ? f.root : R.items[0]?.rid }) },
       ...(f ? [{ label: 'Edit in Code view', onclick: () => FEAT.code.open({ session: R.sess, root: f.root, file: f.rel }) }] : []),
       ...(at ? [{ label: 'Copy path', onclick: async () => { const ok = await FEAT.preview.copyText(at); toast(ok ? 'Copied' : 'copy failed', ok ? 'ok' : 'err'); } }] : []),
       ...(f ? [{ label: 'Download', onclick: () => h('a', { href: `/api/download/${enc(f.root)}?path=${enc(f.rel)}`, download: baseOf(f.rel) }).click() }] : []),
@@ -613,8 +611,8 @@ FEAT.peek = (() => {
     if (fr.classList.contains('ws-on') !== on) FEAT.pane.glide(show); else show();
     if (!on) { clearTimeout(R.now.timer); R.nowSig = ''; return; }
     if (R.sess !== TERM.active) reset();
-    R.wide = !phone() && (full ? fw : w) >= RAIL_MIN;
-    R.narrow = phone() || (full ? fw : w) < NARROW;
+    R.wide = !isPhone() && (full ? fw : w) >= RAIL_MIN;
+    R.narrow = isPhone() || (full ? fw : w) < NARROW;
     R.allBtn.hidden = R.narrow;
     R.host.classList.toggle('wide', R.wide);
     R.host.classList.toggle('rail-on', R.wide ? PK.rail : R.pop);
@@ -624,7 +622,7 @@ FEAT.peek = (() => {
     R.splitBtn.hidden = !splitFits();
     R.splitBtn.classList.toggle('on', PK.split);
     R.fullBtn.classList.toggle('on', full);
-    R.fullBtn.hidden = phone() || fw < SIDE_MIN;
+    R.fullBtn.hidden = isPhone() || fw < SIDE_MIN;
     paintRet(claude(TERM.active));
     paintBody();
     if (R.scroll.clientWidth) R.stack.repaintAll();
@@ -652,7 +650,7 @@ FEAT.peek = (() => {
     if (mod && ev.altKey && (ev.code === 'KeyF' || ev.code === 'KeyE') && live()) {
       ev.preventDefault(); ev.stopPropagation();
       if (ev.code === 'KeyF') toggle();
-      else if (!phone()) { if (!PK.on) toggle(true); setFull(!PK.full); }
+      else if (!isPhone()) { if (!PK.on) toggle(true); setFull(!PK.full); }
       return;
     }
     if (mod && !ev.altKey && !ev.shiftKey && ev.code === 'KeyP' && live()) {

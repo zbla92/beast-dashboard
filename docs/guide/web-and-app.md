@@ -91,6 +91,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Feature | Web | App | Why one side does not have it |
 |---|---|---|---|
 | Chat list, fixed order, which chats wait for you | yes | yes | |
+| Jump to the next chat that waits | yes, at phone width | yes | the row over the composer is made for a phone; a wide window has no button for it |
 | Mute, mark unread, folders, snooze | yes | no | not built yet |
 | Rename, Kill | yes | yes | |
 | New chat: project and account, opens an empty chat | yes | yes | |
@@ -122,7 +123,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Search Downloads, filter it by kind, sort it | no | yes | not built yet on the web |
 | Files of a project: browse, download, edit | yes | no | not built yet |
 | Git changes: review, commit, push, undo a turn | yes | no, only the diffs in tool steps | not built yet |
-| Settings | yes | partly: server, notifications, link to the web | not built yet |
+| Settings | yes | partly: server, notifications, auto-send after dictation, link to the web, Updates, What's new, Privacy policy, Disconnect (Leave demo in the demo) | the other settings of the web are not built yet |
 | Bots | yes | no | not built yet |
 | Pair a device | yes | yes | |
 | List and remove paired devices | yes | no | not built yet |

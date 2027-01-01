@@ -3,8 +3,6 @@ FEAT.pair = (() => {
   const ASK_EVERY = 3000, LOOK_EVERY = 1000, PAIRED_MS = 2500;
   const HERE = /^(localhost|127\.[\d.]+|\[::1\])$/;
   const st = { refused: false, asked: 0, panel: null };
-  const day = t => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
-  const time = t => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const post = (path, body) => fetch('/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(e => { throw cutOff(e); }).then(async r => {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw cutOff(Object.assign(new Error(j.error || r.statusText), { status: r.status, said: !!j.error }));

@@ -2,7 +2,7 @@
 FEAT.gestures = (() => {
   const EDGE = 24, SLOP = 10, SWITCH = 60, FOLLOW = 36, HOLD_MS = 500, BACK_MS = 220, KEYS_DOWN = 40;
   const HOLD_ON = '.gs-msg.user, .gs-msg > .ttext', HOLD_OFF = 'pre, .mcode, a, button, input, textarea, select, summary, .mpath, .gs-pick';
-  const on = IS_PHONE && TOUCH, NARROW = window.matchMedia('(max-width: 900px)');
+  const on = IS_PHONE && TOUCH;
   const ui = { stop: null, row: null, pick: null };
 
   const inEdge = x => x < EDGE;
@@ -129,7 +129,7 @@ FEAT.gestures = (() => {
     ui.stop?.();
     const el = ev.target;
     if (UI.menuOpen) { if (!el.closest('#menu') && !UI.menuAnchor?.contains(el)) closeMenu(); return; }
-    if (ev.touches.length > 1 || el.closest('.gs-acts') || !NARROW.matches || document.body.classList.contains('recording')) return;
+    if (ev.touches.length > 1 || el.closest('.gs-acts') || !isPhone() || document.body.classList.contains('recording')) return;
     if (FEAT.native?.inApp && el.closest('.cscroll') && document.activeElement.matches('textarea')) dragKeys(ev);
     if (ui.pick && el.closest('.cscroll') && !ui.pick.contains(el)) unpick();
     const row = el.closest('#term-list .titem'), edge = inEdge(ev.touches[0].clientX);

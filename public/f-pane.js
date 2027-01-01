@@ -3,7 +3,6 @@ FEAT.pane = (() => {
   const TIMING = { duration: 380, easing: 'cubic-bezier(.22,1,.36,1)' };
   const PARTS = '.conv > *, :scope > .cbox2 > *, :scope > .act-strip > *, :scope > .qpin';
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const isPhone = () => matchMedia('(max-width: 900px)').matches;
   const P = { shown: null, runs: [] };
 
   function visible(chat) {

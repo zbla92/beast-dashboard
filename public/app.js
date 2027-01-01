@@ -19,6 +19,9 @@ const fmtB = n => { if (n == null) return '–'; const u = ['B', 'K', 'M', 'G', 
 const fmtRate = n => fmtB(n) + '/s';
 const ago = ts => { if (!ts) return ''; const s = Math.max(0, (Date.now() - ts) / 1000); if (s < 60) return Math.round(s) + 's'; if (s < 3600) return Math.round(s / 60) + 'm'; if (s < 86400) return (s / 3600).toFixed(s < 36000 ? 1 : 0) + 'h'; return Math.round(s / 86400) + 'd'; };
 const rowAge = ts => ago(ts).replace(/\.\d+/, '');
+const hm = ts => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const day = ts => new Date(ts).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+const time = ts => new Date(ts).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const fmtUp = s => { const d = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? d + 'd ' + hh + 'h' : hh + 'h ' + m + 'm'; };
 // Orgs are just the top-level folders under devRoot, so their names differ per machine: hash the name
 // onto a fixed palette instead of hardcoding a map. Same folder always gets the same colour.
@@ -310,8 +313,9 @@ function gl(label, size = 14) {
   return GLYPH[label.trim()] ? [ico(GLYPH[label.trim()], size)] : [label];
 }
 // Terminal / Chat is ONE global switch for this device (Mac, phone …): every Claude session shows the same way.
-const IS_PHONE = matchMedia('(max-width: 900px)').matches;
 const PHONE_MQ = matchMedia('(max-width: 900px)');
+const IS_PHONE = PHONE_MQ.matches;
+const isPhone = () => PHONE_MQ.matches;
 PHONE_MQ.addEventListener('change', () => render());
 const TERM = { open: false, active: null, draft: false, showList: false, listKey: '', view: {}, chatEv: {}, chatN: 40, born: new Map() };
 let CLAUDE_UPGRADING = false;   // mise upgrade claude in flight (see updateClaude)
@@ -1127,7 +1131,7 @@ const titleOf = need => (need ? `(${need}) ` : '') + 'Beast Code';
 const usd = v => v == null ? '–' : v < 10 ? '$' + v.toFixed(2) : '$' + v.toFixed(0);
 // plan limits (5 h session / 7 d / Fable) per account, as Claude Code's /usage shows them
 const inStr = ts => { const s = Math.max(0, (ts - Date.now()) / 1000); const mm = Math.round(s / 60); if (s < 60) return '<1m'; if (mm < 60) return mm + 'm'; if (mm < 1440) return Math.floor(mm / 60) + 'h ' + (mm % 60) + 'm'; return Math.floor(mm / 1440) + 'd ' + Math.floor(mm % 1440 / 60) + 'h'; };
-const whenStr = ts => { const d = new Date(ts); const hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); return Math.abs(ts - Date.now()) < 86400e3 && d.getDate() === new Date().getDate() ? hm : d.toLocaleDateString([], { weekday: 'short' }) + ' ' + hm; };
+const whenStr = ts => { const d = new Date(ts); return Math.abs(ts - Date.now()) < 86400e3 && d.getDate() === new Date().getDate() ? hm(ts) : d.toLocaleDateString([], { weekday: 'short' }) + ' ' + hm(ts); };
 const resetStr = ts => ts ? whenStr(ts) + ' (in ' + inStr(ts) + ')' : '';
 const RESET_NOTE = 'next window starts with your next message';
 const limCls = w => !w || w.pct == null || w.reset ? '' : w.pct >= 90 || w.severity === 'critical' ? 'hot' : w.pct >= 70 || (w.severity && w.severity !== 'normal') ? 'warn' : '';
@@ -1491,7 +1495,7 @@ function sessMenu(ev, name) {
     'sep',
     advanced.length ? { label: 'Advanced', sub: restart ? 'restart on ' + wantVersion(cl) : '', icon: ico('gear', 15), onclick: () => openMenu({ currentTarget: $('.tmore') }, [{ header: 'Advanced' }, ...advanced]) } : null,
     sess && !IS_PHONE ? { label: 'Copy attach command', sub: mac, icon: ico('copy', 15), onclick: async () => { const ok = await FEAT.preview.copyText(mac); toast(ok ? 'copied' : 'copy failed', ok ? 'ok' : 'err'); } } : null,
-    PHONE_MQ.matches ? null : { label: 'Close view', sub: 'keeps running', icon: ico('x', 15), onclick: () => closeView(name) },
+    isPhone() ? null : { label: 'Close view', sub: 'keeps running', icon: ico('x', 15), onclick: () => closeView(name) },
     sess ? 'sep' : null,
     sess ? { label: 'Kill session', icon: ico('power', 15), danger: true, onclick: () => killSession(name) } : null,
   ]));
@@ -2898,8 +2902,6 @@ function settingsModal(section) {
   const paintDevices = async () => {
     const { devices } = await api('push/devices');
     const mine = await pushDeviceId();
-    const day = t => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
-    const time = t => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     devHead.querySelector('.sr-h').textContent = (devices.length ? 'remove the ones you no longer use' : 'none yet') + (mine && !devices.some(d => d.id === mine) ? ' · this browser is missing: Disable, then Enable' : '');
     for (const el of devRows) el.remove();
     devRows = devices.map(d => {

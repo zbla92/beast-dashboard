@@ -5,7 +5,6 @@ FEAT.code = (() => {
   const WSC = new Map();
   const chains = new Map();
   const POP = { close: null, anchor: null };
-  const phone = () => matchMedia('(max-width: 900px)').matches;
   const touch = () => matchMedia('(hover: none)').matches;
   const readPrefs = () => { try { return JSON.parse(localStorage.getItem('bd.code.prefs')) || {}; } catch { return {}; } };
   const readDrafts = () => { try { return JSON.parse(sessionStorage.getItem('bd.code.drafts')) || []; } catch { return []; } };
@@ -1042,7 +1041,7 @@ FEAT.code = (() => {
 
     function openRow(f, sec) {
       C.sel = sec + ':' + f.rel;
-      if (phone()) { C.one = f.rel; enterView(); paint(); return; }
+      if (isPhone()) { C.one = f.rel; enterView(); paint(); return; }
       if ((PREF.scope === 'staged' && !isStaged(f)) || (PREF.scope === 'unstaged' && !isChange(f))) setScope('all');
       paint();
       D.stack.scrollTo(f.rel);
@@ -1051,20 +1050,20 @@ FEAT.code = (() => {
     function enterView() {
       if (C.step === 'view') return;
       C.step = 'view';
-      if (phone()) { pushLayer('code'); C.layers = 1; }
+      if (isPhone()) { pushLayer('code'); C.layers = 1; }
     }
 
     function closeView() { C.step = 'list'; C.one = null; }
 
     function dropViewLayer() {
-      if (C.layers && phone()) { C.layers = 0; popLayer(); }
+      if (C.layers && isPhone()) { C.layers = 0; popLayer(); }
     }
 
     function openFile(rel, mode = 'auto', line = 0) {
       TREE.sel = rel; TREE.mode = mode; TREE.line = line; TREE.editing = false;
       stamp.tree = null;
       setTab('files');
-      if (phone()) enterView();
+      if (isPhone()) enterView();
       paint();
     }
 
@@ -1110,7 +1109,7 @@ FEAT.code = (() => {
       D.treeHost.replaceChildren(box);
       tabFiles(box, { id: C.root, isGit: true, name: r.name, rel: '', path: r.path }, { st: TREE, key: 'bd.code.fopen', newIn: dir => findFile(dir + '/') });
       D.fileV.replaceChildren(box.querySelector('.fprev'));
-      box.addEventListener('click', ev => { if (ev.target.closest('.frow.file') && phone()) { enterView(); paint(); } });
+      box.addEventListener('click', ev => { if (ev.target.closest('.frow.file') && isPhone()) { enterView(); paint(); } });
     }
 
     function buildHistory() {
@@ -1186,7 +1185,7 @@ FEAT.code = (() => {
       C.commit = { root: C.root, hash: c.hash, subject: c.subject, short: c.short };
       C.commitData = null;
       const tok = ++stamp.commitTok; const id = C.root;
-      if (phone()) enterView();
+      if (isPhone()) enterView();
       paint();
       const d = await api(`git/${enc(id)}/commit/${enc(c.hash)}`).catch(e => ({ error: e.message, files: [] }));
       if (tok !== stamp.commitTok) return;
@@ -1249,7 +1248,7 @@ FEAT.code = (() => {
     }
 
     function serverRow(s) {
-      const pick = () => { C.port = s.port; if (phone()) enterView(); paint(); };
+      const pick = () => { C.port = s.port; if (isPhone()) enterView(); paint(); };
       return h('div', {
         class: 'cv-row', role: 'button', tabindex: '0', 'data-key': String(s.port), title: urlOfPort(s.port),
         onclick: pick, onkeydown: onActivate(pick),
@@ -1411,7 +1410,7 @@ FEAT.code = (() => {
       show(D.vScope, true);
       setText(D.vScopeT, SCOPES[PREF.scope]);
       show(D.vMeta, false); stamp.meta = '';
-      const one = phone() ? C.one : null;
+      const one = isPhone() ? C.one : null;
       const shown = one ? orderedFiles().filter(f => f.rel === one) : scopeFiles();
       const list = orderedFiles();
       const pos = list.findIndex(f => f.rel === one);
@@ -1477,7 +1476,7 @@ FEAT.code = (() => {
 
     function pickRepo(id) {
       closePop();
-      if (phone() && C.step === 'view') { closeView(); dropViewLayer(); }
+      if (isPhone() && C.step === 'view') { closeView(); dropViewLayer(); }
       select(id);
     }
 
@@ -1584,7 +1583,7 @@ FEAT.code = (() => {
       D.branchAhead = h('span', { class: 'cv-arrow', hidden: true, title: 'Commits to push' });
       D.branchBehind = h('span', { class: 'cv-arrow', hidden: true, title: 'Commits to pull' });
       D.branchBtn = h('button', { class: 'cv-branch', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', title: 'Switch or create a branch', onclick: openBranches }, ic('branch', 15), D.branchName, D.branchAhead, D.branchBehind, h('span', { class: 'cv-chev' }, ic('chevronDown', 14)));
-      const pickTab = key => { if (phone() && C.step === 'view') { closeView(); dropViewLayer(); } setTab(key); paint(); };
+      const pickTab = key => { if (isPhone() && C.step === 'view') { closeView(); dropViewLayer(); } setTab(key); paint(); };
       D.seg = h('div', { class: 'cv-seg', role: 'tablist', 'aria-label': 'Code sections' }, TABS.map(([key, label, icon]) => h('button', {
         class: 'cv-segb', role: 'tab', title: label, 'aria-label': label, 'data-tab': key, onclick: () => pickTab(key),
       }, ic(icon, 17), h('span', { class: 'cv-segt' }, label))));
@@ -1666,7 +1665,7 @@ FEAT.code = (() => {
       if (!f || w.line) { openFile(w.rel, w.line ? 'content' : 'auto', w.line); return; }
       C.sel = secOf(f) + ':' + f.rel;
       setTab('changes');
-      if (phone()) { C.one = f.rel; enterView(); return; }
+      if (isPhone()) { C.one = f.rel; enterView(); return; }
       setScope('all');
       queueMicrotask(() => D.stack.scrollTo(f.rel));
     }
@@ -1713,7 +1712,7 @@ FEAT.code = (() => {
       ensureRoot();
       if (C.root) loadDetail(C.root);
       resolveWant();
-      if (phone()) D.el.dataset.step = C.step; else delete D.el.dataset.step;
+      if (isPhone()) D.el.dataset.step = C.step; else delete D.el.dataset.step;
       paintHead();
       if (!C.root) return;
       paintTab();
@@ -1733,7 +1732,7 @@ FEAT.code = (() => {
     function back(fromButton) {
       if (!active() || C.step !== 'view') return false;
       closeView();
-      if (phone() && C.layers) { C.layers = 0; if (fromButton) popLayer(); }
+      if (isPhone() && C.layers) { C.layers = 0; if (fromButton) popLayer(); }
       paint();
       return true;
     }
@@ -1768,11 +1767,11 @@ FEAT.code = (() => {
       if (UI.drawer) closeDrawer(false);
       if (TERM.open) closeTermPanel(false);
       C.fromTerm = fromTerm;
-      const need = phone() && o.file ? 1 : 0;
+      const need = isPhone() && o.file ? 1 : 0;
       if (o.file) C.want = { root: target || C.root, rel: o.file };
       if (need) C.step = 'view';
       setView('code');
-      if (phone()) {
+      if (isPhone()) {
         const have = C.layers + reuse;
         if (reuse && have <= need) retop('code');
         if (have < need) pushLayer('code');

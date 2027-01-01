@@ -92,7 +92,7 @@ test('a side panel moves only what is on screen, and not when the chat was switc
   const main = { offsetWidth: 1, classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) } };
   const kept = [], scroller = { _scroll: { following: true, keep: (change, el) => { change(); kept.push(el.name); } } };
   const chat = { classList: { contains: () => false }, getBoundingClientRect: () => ({ top: 0, bottom: 800 }), querySelectorAll: () => parts, querySelector: () => scroller };
-  const ctx = vm.createContext({ FEAT: {}, TERM: { active: 'a' }, $: sel => sel === '.termmain' ? main : chat, matchMedia: () => ({ matches: false }) });
+  const ctx = vm.createContext({ FEAT: {}, TERM: { active: 'a' }, $: sel => sel === '.termmain' ? main : chat, matchMedia: () => ({ matches: false }), isPhone: () => false });
   vm.runInContext(read('f-pane.js'), ctx);
   const open = () => { for (const p of parts) p.left -= 80; };
   ctx.FEAT.pane.glide(open);

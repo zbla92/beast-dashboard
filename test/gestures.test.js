@@ -10,7 +10,7 @@ const src = read('f-gestures.js');
 const boot = (phone = true, touch = true, { menuOpen = false, recording = false, narrow = true } = {}) => {
   const listens = [], state = { start: null, closed: 0 };
   const sandbox = {
-    FEAT: {}, IS_PHONE: phone, TOUCH: touch, UI: { menuOpen }, closeMenu: () => { state.closed++; }, window: { matchMedia: () => ({ matches: narrow }) },
+    FEAT: {}, IS_PHONE: phone, TOUCH: touch, UI: { menuOpen }, closeMenu: () => { state.closed++; }, isPhone: () => narrow,
     document: { body: { classList: { contains: () => recording } }, addEventListener: (type, fn, o) => { listens.push([type, o.passive]); state.start = fn; } },
   };
   vm.runInNewContext(src, sandbox);

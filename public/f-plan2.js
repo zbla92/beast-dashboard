@@ -37,7 +37,6 @@
   const LOOSE_SHORT = { waiting: 'waiting', stuck: 'step unchanged', idle: 'quiet', gone: 'chat gone', released: 'no chat', nearly: 'nearly done', replaced: 'replaced', quiet: 'quiet' };
 
   const enabled = () => !!(S.settings && S.settings.plans);
-  const isPhone = () => matchMedia('(max-width: 900px)').matches;
   const planFor = (sums, name) => sums.find(p => !p.archived && p.sessions.includes(name)) || null;
   const clock = iso => iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
   const dayMonth = ts => new Date(ts).toLocaleDateString([], { day: 'numeric', month: 'short' });

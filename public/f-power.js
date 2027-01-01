@@ -5,7 +5,6 @@
 // the state carries the reason (S.host.powerOff.error), the row shows it, and the phone gets a push.
 FEAT.power = (() => {
   const hostName = () => S.settings.serverName || S.host.hostname || 'the server';
-  const hm = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   function modal() {
     const m = $('#modal'); m.classList.remove('hidden');
