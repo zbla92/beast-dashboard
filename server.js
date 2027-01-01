@@ -301,6 +301,7 @@ const problems = require('./lib/problems').createProblems({
   file: path.join(STATE, 'problems.json'),
   caller: req => secrets.caller(req),
   fromChat: req => secrets.fromChat(req),
+  isBot: cwd => specialists.inBotRoot(cwd),
   onSave: (p, values) => botAccess.save(p, values),
   onLoggedIn: p => botAccess.loggedIn(p),
   onSeen: p => botAccess.settled(p),

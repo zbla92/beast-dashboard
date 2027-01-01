@@ -46,6 +46,12 @@ test('a problem card shows the chat, the kind, the time and the text', () => {
   assert.ok(text.includes('Shop') && text.includes('missing file') && text.includes('2m') && text.includes('no .env here'));
 });
 
+test('a repeated report shows how many times it came', () => {
+  const { problems } = boot([report]);
+  assert.ok(textOf(problems.card({ ...report, count: 7 })).includes('7 times'));
+  assert.ok(!textOf(problems.card(report)).includes('times'));
+});
+
 test('a chat gets one request per unseen report of its own, oldest first, and seen ones leave', async () => {
   const { problems, painted, state } = boot([{ ...report, id: 'p2', at: 5 }, report, { ...report, id: 'p3', session: 'claude-b' }]);
   assert.deepStrictEqual(problems.requests('claude-a').map(r => [r.id, r.at]), [['p:p2', 5], ['p:p1', 1]]);

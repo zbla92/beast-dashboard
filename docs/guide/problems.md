@@ -52,8 +52,12 @@ A report:
 | `kind` | `missing-file`, `credential`, `tool`, `task` or `other` |
 | `text` | the report, trimmed, at most 2000 characters (longer text is cut); line breaks are kept |
 | `seen` | `false` until you mark it seen in the dashboard |
+| `count` | only on a report that came more than once: how many times |
 | `login` | only on a card that asks for a login: `{ bot, site, user, password }`, the last two being credential names (bots, section 7), or `{ bot, site: null }` when the bot named no site |
 | `access` | only on a card that asks for a key: `{ bot, name }` |
+
+A report with the same folder (so the same bot), kind and text as one that is still unseen adds no row: that one
+gets a higher `count`, the new `at` and the newest `session`, and moves to the top.
 
 ## Cards that ask for access
 

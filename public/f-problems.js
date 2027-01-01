@@ -36,7 +36,7 @@ FEAT.problems = (() => {
     if (isNeed(r)) return needCard(r, done);
     const seen = h('button', { class: 'btn ghost ibx-btn', type: 'button', title: 'mark as seen', onclick: () => markSeen(r, seen, done) }, 'Seen');
     return h('div', { class: 'ibx-row prcard rq rq-prob', 'data-id': r.id },
-      h('div', { class: 'ibx-head rq-h' }, ico('alert', 14), h('span', { class: 'rq-t' }, claudeOf(r.session)?.label || r.session), h('span', { class: 'badge tag' }, KINDS[r.kind] || r.kind), h('span', { class: 'sp' }), h('span', { class: 'rq-age' }, ago(r.at))),
+      h('div', { class: 'ibx-head rq-h' }, ico('alert', 14), h('span', { class: 'rq-t' }, claudeOf(r.session)?.label || r.session), h('span', { class: 'badge tag' }, KINDS[r.kind] || r.kind), r.count > 1 ? h('span', { class: 'badge tag' }, `${r.count} times`) : null, h('span', { class: 'sp' }), h('span', { class: 'rq-age' }, ago(r.at))),
       h('div', { class: 'prtext' }, r.text),
       h('div', { class: 'ibx-acts' }, h('span', { class: 'sp' }), seen));
   }

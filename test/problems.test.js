@@ -213,6 +213,25 @@ test('seen marks a report, takes it off the unseen list and survives a restart',
   assert.deepEqual(again.unseen(), []);
 });
 
+test('the same report from the same bot or chat raises the count and time of the unseen one', async t => {
+  let now = 1000;
+  const d = await dash(t, tmpDir(t), { now: () => now, isBot: cwd => cwd.startsWith('/work/bots/') });
+  const card = { session: 'claude-a', cwd: '/work/bots/browser', kind: 'tool', text: 'upload is refused' };
+  const id = d.p.raise(card);
+  const other = d.p.raise({ ...card, session: 'claude-c', cwd: '/work/b' });
+  const second = d.p.raise({ ...card, session: 'claude-d', cwd: '/work/b' });
+  assert.equal(d.p.all()[0].count, undefined);
+  now = 2000;
+  assert.equal(d.p.raise({ ...card, session: 'claude-b' }), id);
+  assert.deepEqual(d.p.all().map(p => [p.id, p.session, p.at, p.count]), [[id, 'claude-b', 2000, 2], [second, 'claude-d', 1000, undefined], [other, 'claude-c', 1000, undefined]]);
+  assert.equal(d.p.raise(card), id);
+  assert.equal(d.p.all()[0].count, 3);
+  assert.notEqual(d.p.raise({ ...card, kind: 'other' }), id);
+  assert.notEqual(d.p.raise({ ...card, text: 'upload failed' }), id);
+  d.p.closeCards(undefined);
+  assert.notEqual(d.p.raise(card), id);
+});
+
 function fake(t, status, body) {
   const seen = [];
   const srv = http.createServer((req, res) => {

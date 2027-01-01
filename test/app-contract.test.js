@@ -364,6 +364,8 @@ async function walkThrough() {
   inChat('bd-sudo', '--note', 'For the test', 'true');
   inChat('bd-report', 'The build is red');
   await until('the cards', () => state.secrets.length === 2 && state.problems.length === 1);
+  inChat('bd-report', 'The build is red');
+  await until('the repeated report', () => state.problems[0].count === 2);
   await call('GET state');
   const card = kind => state.secrets.find(c => c.kind === kind).id;
   await call('POST secret/:id/answer', { params: { id: card('secret') }, body: { use: '/demo/blog', all: true } });

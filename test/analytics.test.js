@@ -441,6 +441,8 @@ test('A5: same kind twice in 7 days for a bot, a site or a chat', () => {
   assert.deepStrictEqual(alarmsOf({ problems: [p('tool', HOUR), p('other', HOUR)] }, 'A5'), []);
   const site = alarmsOf({ problems: [p('missing-file', HOUR, { login: { site: 'example.com' } }), p('missing-file', 2 * HOUR, { login: { site: 'example.com' } })] }, 'A5');
   assert.deepStrictEqual(site.map(a => [a.text, a.ref]), [['Missing-file problem reported 2 times for example.com', { kind: 'site', id: 'example.com' }]]);
+  assert.deepStrictEqual(alarmsOf({ problems: [p('tool', HOUR, { count: 3, earlier: [NOW - 2 * HOUR, NOW - 3 * HOUR] })] }, 'A5').map(a => a.text), ['Tool problem reported 3 times for claude-a']);
+  assert.deepStrictEqual(alarmsOf({ problems: [p('tool', HOUR, { count: 2, earlier: [NOW - 8 * DAY] })] }, 'A5'), []);
 });
 
 test('A6 and A7: pace before reset, limits errors and staleness', () => {

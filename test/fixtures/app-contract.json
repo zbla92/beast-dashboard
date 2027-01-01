@@ -225,7 +225,7 @@
       "at": "number"
     },
     "SecretSource": { "project": "string", "name": "string" },
-    "ProblemCard": { "id": "string", "session": "string", "text": "string", "at": "number", "seen": "boolean" },
+    "ProblemCard": { "id": "string", "session": "string", "text": "string", "at": "number", "seen": "boolean", "count?": "number" },
 
     "Stats": {
       "ts": "number",
