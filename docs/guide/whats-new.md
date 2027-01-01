@@ -1,5 +1,13 @@
 # What's new
 
+## 4.39.0
+
+- **A chat opens where you start reading.** That is your last message, so you read a long answer from its start. If you
+  already read the answer, it opens at what came since. A chat you left scrolled up opens where you left it.
+- **Old background updates fold.** A short update from a background task goes under one line, *2 earlier updates*, once
+  a newer one follows. Answers to your messages, questions and failures stay in sight, and Find still reaches the rest.
+- **App update 27010103.** The phone app does both too.
+
 ## 4.38.0
 
 - **Usage limits follow your work.** The 5-hour and weekly numbers now move while your chats are working, not only every
