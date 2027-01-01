@@ -7,7 +7,8 @@ lib/runtime.js       processes, ports, tmux sessions, containers — attributed 
 lib/probe.js         process table, ports and GPU from probe/ (Rust, no crates), Node fallback
 lib/recall.js        reads and searches every chat through recall/ (Rust, no crates); off without the binary
 lib/memory.js        quotes from old chats for bd-recall    lib/mask.js  hides keys in them
-lib/detach.js        moves tmux/socat into their own systemd scopes, so they outlive the service
+lib/detach.js        moves tmux/socat into their own systemd scopes, so they outlive the service, and each chat into a scope
+                     that survives when one program in it runs out of memory
 lib/headless.js      chats: one headless claude -p per chat, in a tmux pane, behind a unix socket
 lib/claude.js        session state from hooks; restore after reboot
 lib/usage.js         transcript cost        lib/limits.js   plan limits

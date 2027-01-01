@@ -24,7 +24,7 @@ const rt = require('./lib/runtime');
 const sys = require('./lib/sys');
 const hogs = require('./lib/hogs');
 const probe = require('./lib/probe');
-const { detachHelpers } = require('./lib/detach');
+const { detachHelpers, protectChats } = require('./lib/detach');
 // a process's cwd -> the project it runs in (deepest matching project path)
 hogs.setResolver(cwd => { const id = rt.attributeTo(projects, cwd); return id ? projects.find(p => p.id === id) : null; });
 const expose = require('./lib/expose');
@@ -498,7 +498,7 @@ async function tickBody() {
     await probeHealth();
     await claudeVersion();
     weeklyDigest().catch(() => {}); backupState();
-    if (!TEST) detachHelpers().catch(e => console.error('detach', e));
+    if (!TEST) detachHelpers().then(() => protectChats(rt.panesOf(isChat))).catch(e => console.error('detach', e));
     if (!TEST) startWindows();
     pushState(false);
     autoRestore(snap.sessions.length).catch(e => console.error('auto-restore', e));

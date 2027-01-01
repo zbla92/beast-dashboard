@@ -98,4 +98,4 @@ for i in $(seq 120); do
   sleep 0.5
 done
 echo "Released $VERSION, live has it"
-git diff --name-only "$BEFORE" HEAD | grep -E '^(term|probe|recall|systemd|bin/.*\.service|install\.sh)' | sed 's/^/also changed, run .\/install.sh --update in the live folder: /' || true
+git diff --name-only "$BEFORE" HEAD | grep -E '^(term|probe|recall|systemd|beast-dash\.service|bin/.*\.service|install\.sh)' | sed 's/^/also changed, run .\/install.sh --update in the live folder: /' || true

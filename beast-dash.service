@@ -12,6 +12,7 @@ ExecStart=__NODE_DIR__/node __REPO__/server.js
 Restart=always
 RestartSec=2
 KillMode=process
+CPUWeight=1000
 
 [Install]
 WantedBy=default.target
