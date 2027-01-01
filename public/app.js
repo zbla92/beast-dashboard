@@ -131,6 +131,18 @@ function announce() {
   }
 }
 async function act(label, p, confirms) { try { const r = await p; if (r?.out || confirms) toast(label + (r?.out ? '\n' + r.out.split('\n').slice(-3).join('\n') : ''), 'ok'); return r; } catch (e) { toast(label + ' failed: ' + e.message, 'err'); throw e; } }
+let SAVING = Promise.resolve();
+function saveSettings(patch) {
+  const saved = SAVING.then(() => api('settings', patch(S.settings))).then(r => { S.settings = { ...S.settings, ...r }; });
+  SAVING = saved.catch(() => {});
+  return saved;
+}
+async function applySwitch(box, patch) {
+  const on = box.checked; box.disabled = true;
+  try { await saveSettings(patch); return true; }
+  catch (e) { box.checked = !on; toast('Saving settings failed: ' + e.message, 'err'); return false; }
+  finally { box.disabled = false; }
+}
 
 // ---------- feature modules (public/f-*.js, ) ----------
 // Each f-<name>.js registers FEAT.<name> = { hooks }. app.js calls a hook on every feature that has it, in load order;
@@ -1617,7 +1629,7 @@ function renderTunnels() {
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') doExpose(); });
     el.append(
       h('h3', null, gl('⇄ Exposed ports (socat → '), h('span', { class: 'mono', id: 'tun-ip' }, S.host.tsIp || '?'), ')', h('span', { class: 'sp' }),
-        h('label', { class: 'sw-row', style: 'margin:0;font-size:12px;color:var(--muted)' }, h('input', { type: 'checkbox', id: 'tun-auto', checked: S.settings.autoExpose, onchange: async e => { const box = e.target, on = box.checked; if (on && !await askAutoExpose()) { box.checked = false; return; } box.checked = on; api('settings', { autoExpose: on }).then(() => toast('autoExpose ' + (on ? 'on' : 'off'))); } }), 'auto-expose loopback ports'),
+        h('label', { class: 'sw-row', style: 'margin:0;font-size:12px;color:var(--muted)' }, h('input', { type: 'checkbox', id: 'tun-auto', checked: S.settings.autoExpose, onchange: async e => { const box = e.target, on = box.checked; if (on && !await askAutoExpose()) { box.checked = false; return; } box.checked = on; if (await applySwitch(box, () => ({ autoExpose: on }))) toast('autoExpose ' + (on ? 'on' : 'off')); } }), 'auto-expose loopback ports'),
         h('button', { class: 'btn sm', onclick: () => act('Rebuild tunnels', api('expose-rebuild', {}), true) }, gl('↻ Rebuild all')),
         h('button', { class: 'btn sm ghost', onclick: () => { UI.showTunnels = false; renderTunnels(); } }, gl('✕'))),
       h('div', { class: 'row', style: 'border-top:0;padding-top:0' }, h('span', null, 'Expose manually:'), inp, h('button', { class: 'btn sm', onclick: doExpose }, 'expose'), h('span', { class: 'note', style: 'margin:0' }, 'Manual ports are pinned: they stay forwarded until you remove them, even if nothing listens yet.')),
@@ -2859,7 +2871,16 @@ function settingsModal(section) {
   // iOS-style grouped settings: a titled group of rows, label + hint on the left, the control on the right
   const sect = (id, title, icon, tint, ...rows) => h('section', { class: 'sg sm-pane', 'data-sec': id, 'data-title': title, 'data-icon': icon, 'data-tint': tint }, h('div', { class: 'sg-t' }, h('span', { class: 'sg-ic', style: `--tint:${tint}` }, ico(icon, 16)), title, typeof helpTip === 'function' && SECT_HELP[id] ? helpTip(SECT_HELP[id]) : null), h('div', { class: 'sg-b' }, ...rows.filter(Boolean)));
   const row = (label, hint, ctl, cls = '') => h('div', { class: 'sr ' + cls }, h('div', { class: 'sr-l' }, h('div', { class: 'sr-k' }, label), hint ? h('div', { class: 'sr-h' }, hint) : null), h('div', { class: 'sr-c' }, ctl));
-  const sw = (checked, attrs = {}) => h('label', { class: 'sw' }, h('input', { type: 'checkbox', checked, ...attrs }), h('i'));
+  const windowOf = (a, on) => ({ on, start: m.querySelector(`input[data-ws-start="${a}"]`).value || '07:00', end: m.querySelector(`input[data-ws-end="${a}"]`).value || '22:00' });
+  const flip = e => {
+    const box = e.target, on = box.checked, { f, n: k, ws, nav } = box.dataset;
+    const win = ws && windowOf(ws, on);
+    applySwitch(box, now => f ? { [f]: on }
+      : k ? { notify: { ...now.notify, [k]: on } }
+      : ws ? { windowStart: { [ws]: win } }
+      : { hiddenNav: on ? (now.hiddenNav || []).filter(x => x !== nav) : [...new Set([...(now.hiddenNav || []), nav])] });
+  };
+  const sw = (checked, attrs = {}) => h('label', { class: 'sw' }, h('input', { type: 'checkbox', checked, onchange: flip, ...attrs }), h('i'));
   const txt = (k, extra = {}) => { const i = h('input', { class: 'txt', value: s[k] ?? '', ...extra }); i.dataset.k = k; return i; };
   const devHead = row('Registered devices', 'loading…', null);
   devHead.tabIndex = -1;
@@ -2888,7 +2909,7 @@ function settingsModal(section) {
     devHead.after(...devRows);
   };
   paintDevices().catch(e => { devHead.querySelector('.sr-h').textContent = e.message; });
-  const auto = h('input', { type: 'checkbox', checked: s.autoExpose, onchange: async e => { if (e.target.checked && !s.autoExpose && !await askAutoExpose()) e.target.checked = false; } });
+  const auto = h('input', { type: 'checkbox', checked: s.autoExpose, onchange: async e => { const box = e.target, on = box.checked; if (on && !await askAutoExpose()) { box.checked = false; return; } applySwitch(box, () => ({ autoExpose: on })); } });
   const n = s.notify || {};
   const ncb = (k, l, hint) => row(l, hint, sw(n[k] !== false && (k !== 'digest' || n.digest), { 'data-n': k }));
   const wsLast = r => !r ? '' : ' · last ' + new Date(r.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) + ' ' + (r.ok == null ? 'sending…' : r.ok ? 'ok' : 'failed' + (r.error ? ': ' + r.error : ''));
@@ -2936,7 +2957,7 @@ function settingsModal(section) {
         row('Suggested reply on the phone', 'Claude chats only · tap it to put it in the box, nothing is sent · one extra request after every turn, so it uses some of your limit · running chats pick this up when their Claude process next starts', sw(!!s.promptSuggestions, { 'data-f': 'promptSuggestions' })),
         row('Messages during a turn', 'chat sessions, this device · ' + (IS_PHONE ? 'the send button does this, the second button the other' : 'Enter does this, Alt+Enter the other'), h('span', { class: 'seg' }, [['steer', 'Send now'], ['queue', 'After the turn']].map(([v, l]) => h('button', { class: 'segb' + (followUp() === v ? ' on' : ''), title: v === 'steer' ? 'goes into the running turn — Claude reads it as soon as it can, a running command moves to the background · Codex reads it when the turn ends' : 'waits in the queue and goes out when the turn is over', onclick: ev => { FEAT.queue?.setFollowUp(v); for (const b of ev.currentTarget.parentElement.children) b.classList.toggle('on', b === ev.currentTarget); renderChatPane(true); } }, l)))),
         row('Full-width chat', 'this device · the chat uses the whole pane instead of a centred column', sw(chatWide(), { onchange: e => setChatWide(e.target.checked) })),
-        row('Sidebar', 'tick what to show · hidden items stay in the Cmd/Ctrl+K palette', h('span', { class: 'navpick' }, NAV_ITEMS.map(([id, l]) => h('label', { class: 'navpick-i' }, h('input', { type: 'checkbox', 'data-nav': id, checked: !(s.hiddenNav || []).includes(id) }), l)))),
+        row('Sidebar', 'tick what to show · hidden items stay in the Cmd/Ctrl+K palette', h('span', { class: 'navpick' }, NAV_ITEMS.map(([id, l]) => h('label', { class: 'navpick-i' }, h('input', { type: 'checkbox', 'data-nav': id, checked: !(s.hiddenNav || []).includes(id), onchange: flip }), l)))),
         row('Tell me about new Beast Code versions', 'asks GitHub once an hour and shows a window with Update now; nothing is installed until you press it', sw(s.dashUpdate !== false, { 'data-f': 'dashUpdate' })),
         row('Update Claude Code automatically', 'checks every hour and installs a new release. If that fails, Mission Control shows an Update button', sw(s.claudeAutoUpdate !== false, { 'data-f': 'claudeAutoUpdate' })),
         row('Move chats to a new Claude Code', 'when a new version passes the start check, chat sessions restart on it one by one (idle now, busy ones after their turn)', sw(s.chatAutoUpgrade !== false, { 'data-f': 'chatAutoUpgrade' })),
@@ -2960,7 +2981,7 @@ function settingsModal(section) {
   ].filter(Boolean);
   const KEY = 'bd.settingsSection';
   const title = h('h3', null, 'Settings');
-  const back = h('button', { class: 'btn sm ghost icon sm-back', title: 'back', 'aria-label': 'back', onclick: () => { box.classList.remove('sm-open'); title.textContent = 'Settings'; } }, ico('arrowLeft', 15));
+  const back = h('button', { class: 'btn sm ghost icon sm-back', title: 'back', 'aria-label': 'back', onclick: () => { box.classList.remove('sm-open'); title.textContent = 'Settings'; foot.classList.add('hidden'); } }, ico('arrowLeft', 15));
   const items = panes.map(p => h('button', { class: 'sm-item', 'data-sec': p.dataset.sec, style: `--tint:${p.dataset.tint}`, onclick: () => { show(p.dataset.sec, true); try { localStorage.setItem(KEY, p.dataset.sec); } catch {} } }, h('span', { class: 'sm-ico' }, ico(p.dataset.icon, 16)), h('span', { class: 'sm-nm' }, p.dataset.title), h('span', { class: 'sm-go' }, ico('chevronRight', 14))));
   const show = (id, open) => {
     const cur = panes.find(x => x.dataset.sec === id) || panes[0];
@@ -2969,11 +2990,27 @@ function settingsModal(section) {
     const tipId = open && IS_PHONE ? SECT_HELP[cur.dataset.sec] : null;
     title.replaceChildren(open && IS_PHONE ? cur.dataset.title : 'Settings', ...(tipId && typeof helpTip === 'function' ? [helpTip(tipId)] : []));
     box.classList.toggle('sm-open', !!open);
+    foot.classList.toggle('hidden', (IS_PHONE && !open) || !cur.querySelector('[data-k], [data-q], [data-acct]'));
   };
+  const save = async () => {
+    const patch = {}, quiet = {};
+    for (const i of box.querySelectorAll('input[data-q]')) quiet[i.dataset.q] = i.value;
+    for (const i of box.querySelectorAll('input[data-k]')) patch[i.dataset.k] = i.type === 'number' ? +i.value : i.value.trim();
+    patch.accountLabels = { ...(s.accountLabels || {}) };
+    for (const i of box.querySelectorAll('input[data-acct]')) patch.accountLabels[i.dataset.acct] = i.value.trim() || i.dataset.acct;
+    const ws = box.querySelectorAll('input[data-ws]');
+    if (ws.length) patch.windowStart = Object.fromEntries([...ws].map(i => [i.dataset.ws, windowOf(i.dataset.ws, i.checked)]));
+    patch.accounts = [...box.querySelectorAll('[data-xacc]')].map(accValue).filter(a => a.id || a.dir);
+    patch.folderAccounts = [...box.querySelectorAll('[data-xlock]')].map(r => { const account = r.querySelector('[data-lacct]').value; const more = [...r.querySelectorAll('[data-lalso]')].filter(i => i.checked && i.dataset.lalso !== account).map(i => i.dataset.lalso); return { path: r.querySelector('[data-lpath]').value.trim(), account, ...(more.length ? { accounts: [account, ...more] } : {}) }; });
+    patch.memoryScope = box.querySelector('[data-mem]').value;
+    await act('Saving settings', saveSettings(now => ({ ...patch, notify: { ...now.notify, ...quiet } })));
+    m.classList.add('hidden');
+  };
+  const foot = h('div', { class: 'foot' }, h('button', { class: 'btn ghost', onclick: () => m.classList.add('hidden') }, 'Cancel'), h('button', { class: 'btn primary', onclick: save }, 'Save'));
   const box = h('div', { class: 'box settings setmodal' },
     h('div', { class: 'sh' }, back, title, h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost icon', title: 'close (Esc)', onclick: () => m.classList.add('hidden') }, ico('x', 15))),
     h('div', { class: 'sbody sm-wrap' }, h('nav', { class: 'sm-nav', 'aria-label': 'Settings sections' }, items), h('div', { class: 'sm-main' }, panes)),
-    h('div', { class: 'foot' }, h('button', { class: 'btn ghost', onclick: () => m.classList.add('hidden') }, 'Cancel'), h('button', { class: 'btn primary', onclick: async () => { const patch = { autoExpose: auto.checked, notify: { ...(s.notify || {}) } }; for (const i of box.querySelectorAll('input[data-f]')) patch[i.dataset.f] = i.checked; for (const i of box.querySelectorAll('input[data-n]')) patch.notify[i.dataset.n] = i.checked; for (const i of box.querySelectorAll('input[data-q]')) patch.notify[i.dataset.q] = i.value; for (const i of box.querySelectorAll('input[data-k]')) patch[i.dataset.k] = i.type === 'number' ? +i.value : i.value.trim(); patch.hiddenNav = [...box.querySelectorAll('input[data-nav]')].filter(i => !i.checked).map(i => i.dataset.nav); patch.accountLabels = { ...(s.accountLabels || {}) }; for (const i of box.querySelectorAll('input[data-acct]')) patch.accountLabels[i.dataset.acct] = i.value.trim() || i.dataset.acct; const ws = box.querySelectorAll('input[data-ws]'); if (ws.length) { patch.windowStart = { ...(s.windowStart || {}) }; for (const i of ws) { const a = i.dataset.ws; patch.windowStart[a] = { on: i.checked, start: box.querySelector(`input[data-ws-start="${a}"]`).value || '07:00', end: box.querySelector(`input[data-ws-end="${a}"]`).value || '22:00' }; } } patch.accounts = [...box.querySelectorAll('[data-xacc]')].map(accValue).filter(a => a.id || a.dir); patch.folderAccounts = [...box.querySelectorAll('[data-xlock]')].map(r => { const account = r.querySelector('[data-lacct]').value; const more = [...r.querySelectorAll('[data-lalso]')].filter(i => i.checked && i.dataset.lalso !== account).map(i => i.dataset.lalso); return { path: r.querySelector('[data-lpath]').value.trim(), account, ...(more.length ? { accounts: [account, ...more] } : {}) }; }); patch.memoryScope = box.querySelector('[data-mem]').value; await act('Saving settings', api('settings', patch)); m.classList.add('hidden'); } }, 'Save')));
+    foot);
   m.replaceChildren(box);
   const linked = panes.some(x => x.dataset.sec === section);
   show(linked ? section : (() => { try { return localStorage.getItem(KEY); } catch { return null; } })(), linked);
