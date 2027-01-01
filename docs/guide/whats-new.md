@@ -1,5 +1,19 @@
 # What's new
 
+## 4.40.8
+
+- **Not delivered, with Send again.** When Claude stops or restarts before it took your message in, the message stays in
+  the chat with *Not delivered* and a *Send again* button. Before, it vanished. If it did arrive after all, *Send again*
+  doesn't send it twice. A chat gets this the next time it starts.
+- **Queued messages wait for the usage limit.** They go out after the limit resets, also when the chat was restarted in the
+  meantime. Before, they were used up on the limit error.
+- **A notification that could not connect is tried again**, twice, and only when it is certain that no device got it.
+- **A message that was already sent can't be taken out of the queue.** *Cancel* and *Edit* say so, so the same text doesn't
+  go out twice.
+- **Bringing chats back after a reboot doesn't stop halfway.** When one chat can't be opened, the rest still come back.
+- **App update 27010112.** The phone app shows *Not delivered* too. It stays quiet for the chat you are reading when a link,
+  a plan or questions are open over it, and a tap on a notification keeps the chat that is already open.
+
 ## 4.40.7
 
 - **Stop says "stopped" only when it stopped.** When the dashboard can't be reached, Stop now shows the error. Before, it
