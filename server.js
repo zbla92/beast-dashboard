@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 try { fs.writeFileSync('/proc/self/comm', 'beast-dash'); } catch {}
 const { spawn } = require('child_process');
-const { run, readBody, corrupted, readJson, writeJson, lockDir, flushCaches, dayWindow, readSmall, STATE, ROOT, HOME, appVersion } = require('./lib/util');
+const { run, readBody, corrupted, readJson, writeJson, lockDir, sweepState, pruneBackups, flushCaches, dayWindow, readSmall, STATE, ROOT, HOME, appVersion } = require('./lib/util');
 const { gitRead } = require('./lib/gitread');
 const { createWhisper } = require('./lib/whisper');
 const { createBundle } = require('./lib/ui-bundle');
@@ -624,16 +624,16 @@ async function dailySummary() {
   const parts = []; if (need) parts.push(`${need} session${need > 1 ? 's' : ''} need you`); parts.push(`yesterday $${u.total.yesterday.toFixed(0)} · ${commits} commits`);
   push.notify({ title: '☀️ Good morning', body: parts.join(' · ').slice(0, 120), url: '/', tag: 'daily' }).catch(() => {});
 }
-// Nightly backup of the dashboard's own state (sessions, labels, push subscriptions, settings, schedule): state-backups/, keep 7.
+// Nightly backup of the dashboard's own state (sessions, labels, push subscriptions, settings, schedule): state-backups/, keep 7, and 3 of those made before an update.
 let lastBackupDay = '';
 function backupState() {
   const day = dayWindow(0).key; if (lastBackupDay === day) return; lastBackupDay = day;
   const dir = path.join(__dirname, 'state-backups'); fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const out = path.join(dir, `state-${day}.tar.gz`); if (fs.existsSync(out)) return;
-  run('tar', ['-czf', out, '-C', path.join(__dirname, 'state'), '--exclude=logs', '--exclude=usage-cache.json', '--exclude=claude-lkg', '--exclude=app-updates.gz', '--exclude=thumbs', '--exclude=./recall', '--exclude=*apns.env*', '--exclude=push-ios.json*', '--exclude=push.json*', '--exclude=pairing.json*', '--exclude=local-token', '.'], { timeout: 60000 }).then(r => {
+  run('tar', ['-czf', out, '-C', path.join(__dirname, 'state'), '--exclude=usage-cache.json', '--exclude=claude-lkg', '--exclude=app-updates.gz', '--exclude=thumbs', '--exclude=./recall', '--exclude=*apns.env*', '--exclude=push-ios.json*', '--exclude=push.json*', '--exclude=pairing.json*', '--exclude=local-token', '.'], { timeout: 60000 }).then(r => {
     if (!r.ok && r.code !== 1) return console.error('backup failed', r.stderr);
     fs.chmodSync(out, 0o600);
-    const files = fs.readdirSync(dir).filter(f => f.startsWith('state-')).sort(); while (files.length > 7) { try { fs.unlinkSync(path.join(dir, files.shift())); } catch {} }
+    pruneBackups(dir);
   }).catch(e => console.error('backup:', e.message));
 }
 // Auto-restore after a reboot, or when every session vanished at once while the dashboard runs (lib/autorestore.js).
@@ -1977,6 +1977,7 @@ async function bindTailnet(port) {
 
 (async () => {
   const s = settings.get();
+  sweepState();
   lockDir(STATE); lockDir(path.join(__dirname, 'state-backups'));
   pairing.boot();
   await rescan();

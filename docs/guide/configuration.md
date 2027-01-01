@@ -49,7 +49,8 @@ into it when idle, as before). If one device looks broken: ⚙ Settings → **Ca
 Clear**, or open `/?reset-cache`. Plain HTTP has no service worker and loads from the server as always.
 Pictures stay in the browser's own cache, which checks each one with the server before showing it.
 
-Nightly and before an update, `state/` is tarred into `state-backups/` (also gitignored) — download the latest from Settings.
+Nightly and before an update, `state/` is tarred into `state-backups/` (also gitignored): the newest 7 nightly
+and 3 update backups are kept — download the latest from Settings.
 The Apple push key (`apns.env`) and the devices registered for push (`push-ios.json`, `push.json`) are left out: keep the
 `.p8` file, and turn push on again on each device after restoring a backup. The [paired devices](access.md#paired-devices)
 (`pairing.json`, `local-token`) are left out too, so a restored copy starts with none. Only your user can read both folders.
