@@ -7,6 +7,8 @@
 - **App update 27010105, from TestFlight or Google Play.** In the phone app, *Photos* is now *Photos, videos*, so you can
   send a video to a chat. On the iPhone, the chat menu opens again after you swipe it away while it is still opening.
   This one is a new build, so the app sends you to the store for it.
+- **Every chat notification opens its chat.** When several had waited while you were at the computer, they came as one,
+  *3 sessions need you*, which opened only the list. Now each chat sends its own, and a tap opens that chat.
 
 ## 4.39.1
 

@@ -26,24 +26,19 @@ test('a held push is dropped when the session no longer needs you, or is not all
   assert.deepStrictEqual(out, []);
 });
 
-test('several missed pushes become one combined push that opens the dashboard, each with its own tag', () => {
-  const { h, out, clock } = rig();
-  for (const n of ['b', 'c', 'd', 'e']) h.hold('claude-' + n, item(n));
+test('several missed pushes go out one by one, so each opens its own chat', () => {
+  const { h, out } = rig();
+  for (const n of ['b', 'c']) h.hold('claude-' + n, item(n));
   h.hold('claude-b', item('b'));
-  assert.strictEqual(h.release([item('a')]), 5);
-  assert.deepStrictEqual(out[0].items, ['a', 'c', 'd', 'e', 'b']);
-  assert.deepStrictEqual(out[0].payload, { title: '5 sessions need you', body: 'a · c · d +2', url: '/', tag: 'held-1000' });
-  h.hold('claude-x', item('x')); h.hold('claude-y', item('y'));
-  clock.t = 2000;
-  h.release();
-  assert.strictEqual(out[1].payload.tag, 'held-2000');
+  assert.strictEqual(h.release([item('a')]), 3);
+  assert.deepStrictEqual(out, ['a', 'c', 'b'].map(n => ({ payload: item(n).push, items: [n] })));
 });
 
-test('two missed pushes from the same session name it once', () => {
+test('two missed pushes from the same session both open it', () => {
   const { h, out } = rig();
-  h.hold('task-1', item('a', { kind: 'done' }));
+  h.hold('sched-1', item('a', { kind: 'done' }));
   assert.strictEqual(h.release([item('a', { kind: 'done' })]), 2);
-  assert.deepStrictEqual(out[0].payload, { title: 'a · 2 updates', body: 'a', url: '/', tag: 'held-1000' });
+  assert.deepStrictEqual(out.map(x => x.payload.url), ['/?term=claude-a', '/?term=claude-a']);
 });
 
 test('a done push released with nothing else held goes out as itself', () => {
@@ -61,7 +56,7 @@ test('held pushes older than the max age are dropped, and only the newest ones a
   assert.strictEqual(h.list().length, MAX_HELD);
   assert.strictEqual(h.list()[0][0], 'sched-5');
   assert.strictEqual(h.release(), MAX_HELD);
-  assert.ok(!out[0].items.includes('old'));
+  assert.ok(!out.some(x => x.items.includes('old')));
 });
 
 test('the held list survives a restart: list() saved as JSON loads back with its hold time', () => {
