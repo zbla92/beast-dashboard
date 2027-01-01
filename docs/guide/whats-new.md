@@ -1,5 +1,13 @@
 # What's new
 
+## 4.38.0
+
+- **Usage limits follow your work.** The 5-hour and weekly numbers now move while your chats are working, not only every
+  15 minutes. Claude and Codex report them with their answers, so nothing extra is asked. Limits per model still
+  refresh every 15 minutes.
+- **App update 27010102.** The phone app shows the same live numbers, and works out your pace from the moment each
+  number was read.
+
 ## 4.37.3
 
 - **App update 27010101.** The phone app connects with one wait less, so your chats are live a moment sooner when you
