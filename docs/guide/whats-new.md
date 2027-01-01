@@ -1,5 +1,10 @@
 # What's new
 
+## 4.37.3
+
+- **App update 27010101.** The phone app connects with one wait less, so your chats are live a moment sooner when you
+  open it or come back to it. You notice it most on a slow network.
+
 ## 4.37.2
 
 - **No more banner after the server sleeps.** Port forwards come back by themselves. If one is stuck, press *Rebuild all*
