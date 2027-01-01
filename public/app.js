@@ -415,7 +415,7 @@ function liveStream(name, again) {
   const saw = list => { for (const m of list) HL.seen.add(m.id); };
   on('ping', () => {});
   on('snapshot', o => { HL.snap = { ...o, pending: o.pending || [], inbox: o.inbox || [] }; HL.up = true; HL.retry = 0; saw(HL.snap.inbox); dropAsks(name, HL.snap.pending); paintRequests(name); liveRender(true); });
-  on('inbox', o => { if (!HL.snap) HL.snap = { pending: [] }; const gone = (HL.snap.inbox || []).some(m => !o.inbox.some(x => x.id === m.id)); HL.snap.inbox = o.inbox || []; saw(HL.snap.inbox); liveRender(false); if (gone) setTimeout(() => liveRender(false), 900); });
+  on('inbox', o => { if (!HL.snap) HL.snap = { pending: [] }; const gone = (HL.snap.inbox || []).some(m => !o.inbox.some(x => x.id === m.id)); HL.snap.inbox = o.inbox || []; HL.snap.dropped = o.dropped || []; saw(HL.snap.inbox); liveRender(false); if (gone) setTimeout(() => liveRender(false), 900); });
   on('gone', () => { if (HL.snap) HL.snap.stale = true; });
   on('delta', o => { const t = turn(); if (t.text.length < 200 * 1024) t.text += o.text; paintLive(); });
   on('block', () => { const t = HL.snap && HL.snap.turn; if (t && t.text) t.text += '\n\n'; });
@@ -446,7 +446,7 @@ setInterval(() => { if (!document.hidden) liveHeal(); }, 5000);
 const liveOf = name => HL.name === name && HL.up && HL.snap ? HL.snap : null;
 const turnAt = lv => !lv ? 0 : lv.state === 'working' && lv.since ? lv.since : lv.turn ? lv.turn.startedAt : 0;
 const waitingIn = lv => turnAt(lv) ? (lv.inbox || []).filter(m => m.at > turnAt(lv) + 1500) : [];
-function liveKey(name) { const l = liveOf(name); return l ? [l.state, l.turn ? 1 : 0, l.pending.map(x => x.rid).join(','), l.error || '', (l.inbox || []).map(x => x.id).join(','), (l.shells || []).map(x => x.id + x.state).join(',')].join('/') : ''; }
+function liveKey(name) { const l = liveOf(name); return l ? [l.state, l.turn ? 1 : 0, l.pending.map(x => x.rid).join(','), l.error || '', (l.inbox || []).map(x => x.id).join(','), (l.dropped || []).map(x => x.id).join(','), (l.shells || []).map(x => x.id + x.state).join(',')].join('/') : ''; }
 function paintLive() {
   if (HL.timer) return;
   HL.timer = setTimeout(() => {
@@ -1855,10 +1855,10 @@ function renderConversation(box, name, t, o) {
   setTimeout(() => { pinBottom(scroller); FEAT.past.check(box); FEAT.past.measure(scroller); }, 0);
 }
 function pendingTurn(conv, name, pm, C) {
-  const again = pm.lost && FEAT.outbox.offered(name, pm), state = pm.sent ? ' sent' : !pm.lost ? ' sending…' : again ? 'Not confirmed' : 'Not confirmed · checking…';
-  const had = [...conv.children].find(x => x._pm === pm && x._state === state); if (had) return had;
-  const el = h('div', { class: 'turn user pending' + (pm.lost ? ' unsure' : '') }, h('div', { class: 'who' }, gl('❯ you'), h('span', { class: 'dim', title: pm.lost ? 'The connection dropped before an answer came back, so this may or may not have arrived' : '' }, state)), userBody(pm.text),
-    again ? h('div', { class: 'unacts' }, h('button', { class: 'btn sm ghost', title: 'forget this message', onclick: () => C.discard(pm) }, 'Discard'), h('button', { class: 'btn sm primary', title: 'it is not in the chat, so send it once more', onclick: () => C.again(pm) }, 'Send again')) : null);
+  const again = pm.dropped || (pm.lost && FEAT.outbox.offered(name, pm)), state = pm.sent ? ' sent' : !pm.lost ? ' sending…' : pm.dropped ? 'Not delivered' : again ? 'Not confirmed' : 'Not confirmed · checking…';
+  const had = [...conv.children].find(x => x._state === state && (x._pm === pm || (pm.dropped && x._pm.uid === pm.uid))); if (had) return had;
+  const el = h('div', { class: 'turn user pending' + (pm.lost ? ' unsure' : '') }, h('div', { class: 'who' }, gl('❯ you'), h('span', { class: 'dim', title: pm.dropped ? 'Claude stopped before it took this message in' : pm.lost ? 'The connection dropped before an answer came back, so this may or may not have arrived' : '' }, state)), userBody(pm.text),
+    again ? h('div', { class: 'unacts' }, pm.dropped ? null : h('button', { class: 'btn sm ghost', title: 'forget this message', onclick: () => C.discard(pm) }, 'Discard'), h('button', { class: 'btn sm primary', title: 'it is not in the chat, so send it once more', onclick: () => C.again(pm) }, 'Send again')) : null);
   return Object.assign(el, { _pm: pm, _state: state });
 }
 function repaintChat(name) {
@@ -1893,13 +1893,14 @@ function composer(box, name, conv, scroller, prevDraft) {
   const runShell = async () => { if (shelling) return; FEAT.files.cancelSend(name); const v = ta.value; shelling = true; ta.value = ''; grow(); try { if (!(await FEAT.shell.run(name, v))) { change(now => now || v); here()?.ta.focus(); } } finally { shelling = false; } };
   const deliver = async (pm, note = 'queued') => {
     const { state, error } = await FEAT.outbox.deliver(name, pm);
-    if (state === 'refused') { toast(error, 'err'); putBack(pm.typed); FEAT.quotes?.restore(name, pm.chips || []); FEAT.plan2?.answersBack(pm.chips); }
+    if (state === 'refused' && FEAT.outbox.undelivered(name).some(x => x.uid === pm.uid)) toast(error, 'err');
+    else if (state === 'refused') { toast(error, 'err'); putBack(pm.typed); FEAT.quotes?.restore(name, pm.chips || []); FEAT.plan2?.answersBack(pm.chips); }
     if (state === 'sent' && pm.prompts) toast(note, 'ok');
     if (state === 'lost' && !here() && PENDING[name].includes(pm)) toast('Not confirmed: open the chat to check your message', 'err');
     repaintChat(name);
     for (const ms of [400, 1200, 2500, 5000, ...(state === 'lost' ? [FEAT.outbox.CHECK + 200, FEAT.outbox.CHECK_BLIND + 200] : [])]) setTimeout(o.refresh, ms);
   };
-  const again = pm => { const go = FEAT.outbox.claim(name, pm) ? deliver(pm) : null; repaintChat(name); return go; };
+  const again = pm => { const own = pm.dropped ? FEAT.outbox.resend(name, pm) : FEAT.outbox.claim(name, pm) && pm, go = own ? deliver(own) : null; repaintChat(name); return go; };
   const discard = pm => { FEAT.outbox.discard(name, pm); repaintChat(name); };
   const asFile = txt => attachFiles([new File([txt], `paste-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}.txt`, { type: 'text/plain' })]);
   const insert = txt => { if (txt.length >= PASTE_AS_FILE) return asFile(txt); ta.setRangeText(txt, ta.selectionStart, ta.selectionEnd, 'end'); grow(); ta.focus(); };

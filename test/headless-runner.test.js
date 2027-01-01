@@ -13,7 +13,7 @@ const SID = '11111111-2222-4333-8444-555555555555';
 function runner(t, start = 'new', extraEnv = {}, extraArgs = [], claude = FAKE) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-hl-'));
   const sock = path.join(dir, 'run', 's.sock'), argsLog = path.join(dir, 'args.jsonl');
-  const p = spawn(process.execPath, [RUNNER, '--sock', sock, '--cwd', dir, '--session-id', SID, '--start', start, '--claude', claude, '--name', 'claude-test', ...extraArgs],
+  const p = spawn(process.execPath, [RUNNER, ...extraArgs, '--sock', sock, '--cwd', dir, '--session-id', SID, '--start', start, '--claude', claude, '--name', 'claude-test'],
     { env: { ...process.env, FAKE_ARGS: argsLog, CLAUDE_CODE_CHILD_SESSION: '1', ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; p.stdout.on('data', d => { log += d; });
   t.after(() => { try { p.kill('SIGKILL'); } catch {} });
@@ -671,6 +671,120 @@ test('inbox: messages claude never took in are dropped and logged when claude ex
   await inLog(r, /not taken in \(claude exited\): lost one/);
   k.clear(); await k.op({ op: 'send', text: 'back' }); await k.until(e => e.ev === 'result');
   assert.strictEqual(k.text(), 'Echo: back');
+});
+
+const snap = async (t, r) => { const k = await client(t, r.sock); k.c.write('{"op":"hello"}\n'); return k.until(e => e.ev === 'snapshot'); };
+const lose = async (k, text, msgId, more) => {
+  k.clear(); await k.op({ op: 'send', text: 'die' }); await k.until(e => e.ev === 'delta');
+  const ack = await k.op({ op: 'send', text, msgId, ...more });
+  await k.until(e => e.ev === 'state' && e.state === 'exited');
+  return ack;
+};
+const texts = list => list.map(d => d.text);
+
+test('dropped: a message claude never took in is told with the inbox event and the snapshot, and the same id sends it once', async t => {
+  const r = runner(t); const k = await client(t, r.sock);
+  const ack = await lose(k, 'lost one', 'one');
+  const told = await k.until(e => e.ev === 'inbox' && e.dropped.length);
+  const { at, ...rest } = told.dropped[0];
+  assert.deepStrictEqual(rest, { id: ack.id, msgId: 'one', text: 'lost one', why: 'claude exited' });
+  assert.ok(Math.abs(at - Date.now()) < 5000);
+  assert.deepStrictEqual(told.inbox, []);
+  assert.deepStrictEqual((await snap(t, r)).dropped, told.dropped);
+  k.clear();
+  const [first, second] = await Promise.all([k.op({ op: 'send', text: 'lost one', msgId: 'one' }), k.op({ op: 'send', text: 'lost one', msgId: 'one' })]);
+  assert.deepStrictEqual([first.repeat, second.repeat, second.id], [undefined, true, first.id]);
+  assert.deepStrictEqual(k.evs.find(e => e.ev === 'inbox').dropped, []);
+  await k.until(e => e.ev === 'result' && e.subtype === 'success');
+  assert.strictEqual(k.text(), 'Echo: lost one');
+  assert.strictEqual((await k.op({ op: 'send', text: 'lost one', msgId: 'one' })).repeat, true);
+});
+
+test('dropped: two lost messages stay until each is sent again, an automatic message removes neither and a new one of yours removes both', async t => {
+  const r = runner(t, 'new', { BD_HL_SEEN_MS: '1' }); const k = await client(t, r.sock);
+  const two = async () => {
+    k.clear(); await k.op({ op: 'send', text: 'die' }); await k.until(e => e.ev === 'delta');
+    await k.op({ op: 'send', text: 'same', msgId: 'a' }); await k.op({ op: 'send', text: 'same', msgId: 'b' });
+    await k.until(e => e.ev === 'inbox' && e.dropped.length === 2);
+    await new Promise(res => setTimeout(res, 20));
+  };
+  const say = async (text, more) => { k.clear(); await k.op({ op: 'send', text, ...more }); await k.until(e => e.ev === 'result' && e.subtype === 'success'); return (await snap(t, r)).dropped.map(d => d.msgId); };
+  await two();
+  assert.deepStrictEqual(await say('resume'), ['a', 'b']);
+  assert.deepStrictEqual(await say('queued', { msgId: 'job', steer: false }), ['a', 'b']);
+  assert.deepStrictEqual(await say('same', { msgId: 'a' }), ['b']);
+  assert.deepStrictEqual(await say('same', { msgId: 'b' }), []);
+  await k.op({ op: 'send', text: 'hi', msgId: 'c' });
+  const r2 = runner(t, 'new', { BD_HL_SEEN_MS: '1' }), k2 = await client(t, r2.sock);
+  await lose(k2, 'gone', 'a'); await new Promise(res => setTimeout(res, 20));
+  await k2.op({ op: 'send', text: 'something else', msgId: 'z' });
+  await k2.until(e => e.ev === 'result' && e.subtype === 'success');
+  assert.deepStrictEqual((await snap(t, r2)).dropped, []);
+});
+
+test('dropped: a message sent right after the loss does not take the notice away before it could be read', async t => {
+  const r = runner(t); const k = await client(t, r.sock);
+  await lose(k, 'gone', 'a');
+  await k.op({ op: 'send', text: 'typed meanwhile', msgId: 'b' });
+  await k.until(e => e.ev === 'result' && e.subtype === 'success');
+  assert.deepStrictEqual(texts((await snap(t, r)).dropped), ['gone']);
+});
+
+test('dropped: what the transcript already holds was taken in, so it is not reported and its id stays refused', async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-hl-home-')); t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const link = path.join(home, 'link'); fs.symlinkSync(fs.mkdtempSync(path.join(home, 'real-')), link);
+  const r = runner(t, 'new', { HOME: home }, ['--cwd', link]); const k = await client(t, r.sock);
+  const file = path.join(home, '.claude', 'projects', fs.realpathSync(link).replace(/[^A-Za-z0-9]/g, '-'), SID + '.jsonl');
+  const ids = () => JSON.parse(fs.readFileSync(path.join(r.dir, 'run', 's.lost'), 'utf8')).list.map(d => d.uuid);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  await lose(k, 'late', 'a');
+  const [uuid] = ids();
+  fs.writeFileSync(file, JSON.stringify({ type: 'user', uuid }) + '\n');
+  assert.strictEqual((await k.op({ op: 'send', text: 'late', msgId: 'a' })).repeat, true);
+  assert.deepStrictEqual((await snap(t, r)).dropped, []);
+  k.clear(); await k.op({ op: 'send', text: 'die' }); await k.until(e => e.ev === 'delta');
+  await k.op({ op: 'send', text: 'kept', msgId: 'b' });
+  fs.appendFileSync(file, JSON.stringify({ type: 'attachment', attachment: { source_uuid: ids()[0] } }) + '\n');
+  await k.until(e => e.ev === 'state' && e.state === 'exited');
+  assert.deepStrictEqual((await snap(t, r)).dropped, []);
+  assert.strictEqual((await k.op({ op: 'send', text: 'kept', msgId: 'b' })).repeat, true);
+});
+
+test('dropped: a message you stopped and a slash command without an echo are not reported', async t => {
+  const r = runner(t, 'new', { BD_HL_SWEEP_MS: '200', FAKE_NO_UUID: '1' }); const k = await client(t, r.sock);
+  await k.op({ op: 'send', text: 'noecho-hang', msgId: 'a' }); await k.until(e => e.ev === 'delta');
+  await k.op({ op: 'interrupt' });
+  await inLog(r, /not taken in \(no echo from claude\): noecho-hang/);
+  await k.op({ op: 'send', text: '/noecho', msgId: 'b' });
+  await inLog(r, /not taken in \(no echo from claude\): \/noecho/);
+  await k.op({ op: 'send', text: 'noecho', msgId: 'c' });
+  await inLog(r, /not taken in \(no echo from claude\): noecho\x1b/);
+  assert.deepStrictEqual((await snap(t, r)).dropped.map(d => [d.msgId, d.why]), [['c', 'no echo from claude']]);
+});
+
+test('dropped: a new runner for the same conversation still tells what was lost or was waiting, another conversation does not', async t => {
+  const r = runner(t); const k = await client(t, r.sock);
+  await lose(k, 'lost', 'a');
+  await k.op({ op: 'send', text: 'hang' }); await k.until(() => k.text().endsWith('Thinking'));
+  await k.op({ op: 'send', text: 'waiting' });
+  const next = sid => {
+    const p = spawn(process.execPath, [RUNNER, '--sock', r.sock, '--cwd', r.dir, '--session-id', sid, '--start', 'resume', '--claude', FAKE], { env: { ...process.env, FAKE_ARGS: r.argsLog }, stdio: 'ignore' });
+    t.after(() => { try { p.kill('SIGKILL'); } catch {} });
+    return p;
+  };
+  const stop = async p => { const gone = new Promise(done => p.on('exit', done)); p.kill('SIGTERM'); await gone; };
+  await stop(r.p);
+  const p = next(SID), after = (await snap(t, r)).dropped;
+  assert.deepStrictEqual(after.map(d => [d.text, d.why]), [['lost', 'claude exited'], ['waiting', 'the chat restarted']]);
+  assert.ok(after.every(d => d.msgId));
+  const k2 = await client(t, r.sock), ack = await k2.op({ op: 'send', text: 'waiting', msgId: after[1].msgId });
+  assert.ok(!after.some(d => d.id === ack.id) && !ack.repeat);
+  await k2.until(e => e.ev === 'result' && e.subtype === 'success');
+  assert.deepStrictEqual(texts((await snap(t, r)).dropped), ['lost']);
+  await stop(p);
+  next('99999999-8888-4777-8666-555555555555');
+  assert.deepStrictEqual((await snap(t, r)).dropped, []);
+  assert.ok(!fs.existsSync(path.join(r.dir, 'run', 's.lost')));
 });
 
 test('inbox: a restart sends the waiting messages to the new claude under the same id', async t => {

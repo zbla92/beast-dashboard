@@ -88,7 +88,7 @@ async function turn(text, uuid, content = text) {
     replay('<command-name>/compact</command-name>\n            <command-message>compact</command-message>\n            <command-args></command-args>', uuid);
     done(); return;
   }
-  if (!/^noecho/.test(text)) replay(content, uuid);
+  if (/^\/?noecho/.test(text)) await sleep(5); else replay(content, uuid);
   emit({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', resetsAt: 1793275200, unifiedWindows: { five_hour: { utilization: 0.07, resetsAt: 1793275200 }, seven_day: { utilization: 0.3, resetsAt: 1793779200 } } } });
   if (text === 'stray') { await say('Working'); suggest('Too early'); await sleep(50); return done(); }
   if (text === 'crash') { process.stderr.write('boom: fake crash\n'); process.exit(3); }

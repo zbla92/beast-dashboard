@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 const pub = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
 const app = pub('app.js');
-const src = [app.slice(app.indexOf('async function api('), app.indexOf('function toast(')), pub('key-shapes.js'), pub('f-keys.js'), pub('f-outbox.js')].join('\n');
+const src = [app.slice(app.indexOf('async function api('), app.indexOf('function toast(')), pub('shared-chat.js'), pub('key-shapes.js'), pub('f-keys.js'), pub('f-outbox.js')].join('\n');
 const A = 'claude-a', T0 = 1_700_000_000_000;
 
 function browser({ ahead = 0, store = {}, now = T0 } = {}) {
@@ -307,6 +307,44 @@ test('a key in a message does not reach the storage', async () => {
   const after = browser({ store: b.store });
   after.box.settle(A, [after.turn('t1', 'use ' + key)]);
   assert.strictEqual(after.list().length, 0);
+});
+
+test('a message the runner dropped shows once as lost, and Send again sends it once with its own id', async () => {
+  const b = browser(), { pm, done, call } = b.start('hello');
+  call.answer(200, { ok: true, id: 'm-1' });
+  await done;
+  const gone = { id: 'm-1', msgId: pm.uid, text: 'hello', at: T0, why: 'claude exited' };
+  b.live.inbox = [b.note('m-1', 'hello', T0)]; b.box.settle(A, []);
+  b.live.inbox = []; b.live.dropped = [gone]; b.box.settle(A, []);
+  const [lost, ...rest] = b.box.shown(A);
+  assert.deepStrictEqual([lost.uid, lost.text, lost.dropped, rest.length], [pm.uid, 'hello', true, 0]);
+  const press = () => { const own = b.box.resend(A, lost); return own && b.box.deliver(A, own); };
+  const [one, two] = [press(), press()];
+  assert.strictEqual(two, null);
+  assert.deepStrictEqual(b.asked.slice(1).map(x => [x.url, x.body]), [['/api/send', { session: A, text: 'hello', msgId: pm.uid }]]);
+  assert.deepStrictEqual([...b.box.shown(A)].map(x => !!x.dropped), [false]);
+  b.asked[1].answer(200, { ok: true, id: 'm-2' });
+  assert.strictEqual((await one).state, 'sent');
+  b.live.dropped = []; b.live.inbox = [b.note('m-2', 'hello')]; b.box.settle(A, []);
+  assert.strictEqual(b.box.shown(A).length, 0);
+  b.live.inbox = []; b.box.settle(A, [b.turn('t1', 'hello')]);
+  assert.strictEqual(b.box.shown(A).length, 0);
+  assert.strictEqual(b.box.resend(A, lost), null);
+});
+
+test('a Send again that is refused leaves the message lost, and one without an answer becomes lost again once the runner says so', async () => {
+  const b = browser(), gone = { id: 'm-1', msgId: 'u1', text: 'hello', at: T0, why: 'claude exited' };
+  b.live.dropped = [gone];
+  const press = () => b.box.deliver(A, b.box.resend(A, b.box.shown(A)[0]));
+  const refused = press(); b.asked[0].answer(409, { error: 'busy' });
+  assert.strictEqual((await refused).state, 'refused');
+  assert.deepStrictEqual([...b.box.shown(A)].map(x => x.dropped), [true]);
+  const unsure = press(); b.asked[1].drop();
+  assert.strictEqual((await unsure).state, 'lost');
+  assert.deepStrictEqual([...b.box.shown(A)].map(x => !!x.dropped), [false]);
+  b.clock.now += 1000; b.ctx.HL.at = b.clock.now; b.box.settle(A, []);
+  assert.deepStrictEqual([...b.box.shown(A)].map(x => [x.uid, x.dropped]), [['u1', true]]);
+  assert.deepStrictEqual(Object.keys(b.store), []);
 });
 
 test('a full or closed storage does not stop Send again', async () => {

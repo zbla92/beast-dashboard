@@ -173,6 +173,8 @@ const SHARED_CHAT = (() => {
     return first ? first.id : null;
   }
 
+  const undelivered = (live, sending) => (live?.dropped || []).filter(d => !sending.includes(d.msgId)).sort((a, b) => a.at - b.at);
+
   const SHOW_WIDTHS = [320, 390, 520, 728, 1000];
   const SHOW = /^show:([a-z0-9]{16})(?:\?h=(\d{1,5}(?:,\d{1,5}){4}))?$/;
   const fitShow = height => Math.min(4000, Math.max(40, Math.ceil(height)));
@@ -437,6 +439,6 @@ const SHARED_CHAT = (() => {
     return { columns, gap: PICTURE_GAP, width, height: Math.round(width * 3 / 4), wideFirst: columns === 2 && shown % 2 === 1, shown, more: count - shown };
   }
 
-  return { MAKE_PLAN, planContinue, planUpdate, planClearing, planRunsIn, planRun, PACE_LEN, pace, toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, eventText, lastAnswer, opensAt, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard, REASKS, reask, longChat, CONTINUE_FRESH };
+  return { MAKE_PLAN, planContinue, planUpdate, planClearing, planRunsIn, planRun, PACE_LEN, pace, toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, eventText, lastAnswer, opensAt, undelivered, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard, REASKS, reask, longChat, CONTINUE_FRESH };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;

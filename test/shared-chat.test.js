@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { toolLook, modelName, applyOps, visibleText, commandOf, taskText, eventText, lastAnswer, opensAt, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, pictureText, pictureTile, pictureGrid, signInUrl, codeProblem, signInCard, planContinue, planUpdate, planClearing, planRunsIn, planRun } = require('../public/shared-chat');
+const { toolLook, modelName, applyOps, visibleText, commandOf, taskText, eventText, lastAnswer, opensAt, undelivered, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, pictureText, pictureTile, pictureGrid, signInUrl, codeProblem, signInCard, planContinue, planUpdate, planClearing, planRunsIn, planRun } = require('../public/shared-chat');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const between = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to));
@@ -391,6 +391,15 @@ test('background work is named by its description, or by the step of the command
   assert.strictEqual(taskText('npm run dev'), 'npm run dev');
   assert.strictEqual(taskText('cd ~/dev/app'), 'cd ~/dev/app');
   assert.strictEqual(taskText(''), '');
+});
+
+test('a lost message shows until this device is sending it again, and a runner that does not tell shows none', () => {
+  const lost = (msgId, at) => ({ id: 'm-' + at, msgId, text: 'hello', at, why: 'claude exited' });
+  const live = { dropped: [lost('b', 2), lost('a', 1)] };
+  assert.deepStrictEqual(undelivered(live, []).map(d => d.msgId), ['a', 'b']);
+  assert.deepStrictEqual(undelivered(live, ['a']).map(d => d.msgId), ['b']);
+  assert.deepStrictEqual(undelivered({ inbox: [] }, []), []);
+  assert.deepStrictEqual(undelivered(null, []), []);
 });
 
 test('a chat opens at your last message, or at the update that came after what you read', () => {

@@ -24,6 +24,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Queued messages: change the order | yes | no | not built yet |
 | Queued messages: undo after removing | yes | no | not built yet; it needs more than the queued row (the outbox, the chat screen and an undo bar). Its rows already show the whole message with named buttons |
 | Unconfirmed message: send again or discard | yes | yes | |
+| A message Claude never took in says Not delivered, with Send again | yes | yes | |
 | Stop Claude | yes | yes | |
 | While Claude works: dots that turn into a square for a tool step | yes | yes | |
 | Background tasks in the working row, open for progress and time | yes, as a count, one task by its name | yes, as a count | the name is not built in the app yet |

@@ -43,7 +43,7 @@ if (!SOCK || !/^[0-9a-f-]{36}$/.test(SID || '') || !['new', 'resume', 'fork'].in
 }
 
 const MAX_LINE = 4 * 1024 * 1024, MAX_TEXT = 200 * 1024, MAX_SEND = 100000;
-const CLOCK = path.join(path.dirname(SOCK), path.basename(SOCK, '.sock') + '.clock'), CLOCK_HOOK = path.join(__dirname, 'run-clock.sh'), SIDE_HOOK = path.join(__dirname, 'side-note.sh');
+const CLOCK = path.join(path.dirname(SOCK), path.basename(SOCK, '.sock') + '.clock'), LOST = CLOCK.replace(/clock$/, 'lost'), CLOCK_HOOK = path.join(__dirname, 'run-clock.sh'), SIDE_HOOK = path.join(__dirname, 'side-note.sh');
 const INHERITED = ['CLAUDECODE', 'CLAUDE_EFFORT', 'CLAUDE_PID'];
 const KEEP = ['CLAUDE_CODE_AUTO_COMPACT_WINDOW'];
 
@@ -53,8 +53,9 @@ const clients = new Set();
 let child = null, hasConversation = arg('start') === 'resume', stopping = false, seq = 0, stderrTail = '';
 let restarting = false, heard = false, unheard = [], sentWhileWorking = false;
 const queued = [], inbox = [], tookIn = new Set(), mine = new Set();
-let msgSeq = 0, dying = null, lastOut = 0, endAt = 0, sweepTimer = null;
-const SWEEP_MS = +process.env.BD_HL_SWEEP_MS || 4000;
+let msgSeq = 0, dying = null, lastOut = 0, endAt = 0, sweepTimer = null, dropped = [], unsentBlocks = [];
+const SWEEP_MS = +process.env.BD_HL_SWEEP_MS || 4000, SEEN_MS = +process.env.BD_HL_SEEN_MS || 10000;
+const EXITED = 'claude exited', NO_ECHO = 'no echo from claude', RESTARTED = 'the chat restarted';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 let current = SID, childAt = 0;
 const MODELS = ['default', 'opus', 'sonnet', 'haiku', 'fable'], EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -68,12 +69,13 @@ const line = s => { out((midLine ? '\n' : '') + s + '\n'); midLine = false; };
 const clock = () => new Date().toTimeString().slice(0, 8);
 
 function snapshot() {
-  return { ev: 'snapshot', v: 4, sessionId: current, state: S.state, since: S.since, turn: S.turn, pending: [...pending.values()].map(p => p.req), inbox: inboxList(),
+  return { ev: 'snapshot', v: 4, sessionId: current, state: S.state, since: S.since, turn: S.turn, pending: [...pending.values()].map(p => p.req), inbox: inboxList(), dropped: droppedList(),
     rate: S.rate, ctx: S.ctx, model: S.model, effort: S.effort, version: S.version, claude: CLAUDE, childAt, caps: S.caps, error: S.error, shells: shells.list(), addDirs: [...ADD_DIRS],
     tasks: taskList(), wake: S.wake, lastResult: S.lastResult, suggestion: S.suggestion, stopTask: true, msgIds: true };
 }
 function inboxList() { return inbox.map(m => ({ id: m.id, text: m.text, at: m.at })); }
-function emitInbox() { emit({ ev: 'inbox', inbox: inboxList() }); }
+function droppedList() { return dropped.map(d => ({ id: d.id, msgId: d.msgId, text: d.text, at: d.at, why: d.why })); }
+function emitInbox() { emit({ ev: 'inbox', inbox: inboxList(), dropped: droppedList() }); saveLost(); }
 function emit(o) { const l = JSON.stringify(o) + '\n'; for (const c of clients) c.write(l); }
 function setState(state) { if (S.state === state) return; S.state = state; S.since = Date.now(); emit({ ev: 'state', state, since: S.since }); }
 
@@ -86,7 +88,9 @@ function childEnv() {
 }
 
 const configDir = () => ACCOUNT === 'personal' ? path.join(process.env.HOME || '', '.claude') : arg('config-dir') || require('../lib/accounts').configDir(ACCOUNT);
-const forked = () => fs.existsSync(path.join(configDir(), 'projects', CWD.replace(/[^A-Za-z0-9]/g, '-'), SID + '.jsonl'));
+const REAL_CWD = (() => { try { return fs.realpathSync(CWD); } catch { return CWD; } })();
+const transcriptOf = id => path.join(configDir(), 'projects', REAL_CWD.replace(/[^A-Za-z0-9]/g, '-'), id + '.jsonl');
+const forked = () => fs.existsSync(transcriptOf(SID));
 
 function binVersion(bin) {
   let p = path.isAbsolute(bin) ? bin : (process.env.PATH || '').split(':').filter(Boolean).map(d => path.join(d, bin)).find(executable);
@@ -99,7 +103,7 @@ function binVersion(bin) {
 function follow(id) {
   if (!UUID.test(id || '') || id === current || id === FORK) return;
   line(dim(`[${clock()}] conversation is now ${id} (was ${current})`));
-  current = id; hasConversation = true; S.suggestion = null;
+  current = id; hasConversation = true; S.suggestion = null; saveLost();
   emit(snapshot());
 }
 
@@ -191,7 +195,7 @@ function ended(p, reason) {
   child = null;
   for (const [id, w] of ctlWait) { ctlWait.delete(id); w({ subtype: 'error', error: 'claude exited' }); }
   line(dim(`[${clock()}] claude exited (${reason})`) + (S.error ? '  ' + S.error : ''));
-  dropUntaken('claude exited');
+  dropUntaken(EXITED);
   endTurn('exited', reason);
   clearRoster();
   setState('exited');
@@ -565,6 +569,7 @@ function interrupt() {
   for (const rid of [...pending.keys()]) respond(rid, { behavior: 'deny', message: 'Interrupted by user' });
   write({ type: 'control_request', request_id: `int-${++seq}`, request: { subtype: 'interrupt' } });
   bg.interrupted = true;
+  if (!stopping) { for (const m of inbox) if (!tookIn.has(m.id)) m.stopped = true; saveLost(); }
   line(dim(`[${clock()}] interrupt`));
 }
 
@@ -578,7 +583,28 @@ function endingIn(open, e, t) {
   for (let i = e - 1; rest && i >= 0; i--) { const n = cut(rest, flat(open[i].text)); if (n !== null) { run.unshift(open[i]); rest = n; } }
   return rest === '' ? run : null;
 }
+const lostOf = (m, why) => ({ id: m.id, msgId: m.msgId || m.uuid, text: m.text, at: m.at, why, uuid: m.uuid, file: transcriptOf(current), lostAt: Date.now() });
+const inTranscript = d => { try { return fs.readFileSync(d.file).includes(d.uuid); } catch { return false; } };
+function saveLost() {
+  if (stopping || EXIT_AFTER_RESULT) return;
+  const list = [...dropped, ...inbox.filter(m => !m.stopped).map(m => lostOf(m, RESTARTED))];
+  try { if (list.length) fs.writeFileSync(LOST, JSON.stringify({ sessionId: current, list }), { mode: 0o600 }); else fs.rmSync(LOST, { force: true }); } catch {}
+}
+function loadLost() {
+  let kept; try { kept = JSON.parse(fs.readFileSync(LOST, 'utf8')); } catch { return; }
+  if (kept.sessionId !== SID) return fs.rmSync(LOST, { force: true });
+  for (const d of kept.list) { if (inTranscript(d)) taken.add(d.msgId, d.id); else dropped.push({ ...d, lostAt: Date.now() }); }
+  msgSeq = Math.max(...kept.list.map(d => +d.id.slice(2)));
+}
+function foundLate(d) {
+  dropped = dropped.filter(x => x !== d);
+  taken.add(d.msgId, d.id);
+  line(dim(`  ↳ claude took in after all: ${clean(short(flat(d.text), 120))}`));
+  emitInbox();
+}
 function takeIn(o) {
+  const late = o.uuid && dropped.find(d => d.uuid === o.uuid);
+  if (late) foundLate(late);
   const t = flat(replayText(o.message && o.message.content)), open = inbox.filter(m => !queued.includes(m));
   if (!open.length) return;
   const own = o.uuid ? open.find(m => m.uuid === o.uuid) : null;
@@ -586,13 +612,22 @@ function takeIn(o) {
   let run = own ? endingIn(open, open.indexOf(own), t) || [own] : null;
   for (let e = 0; !run && t && e < open.length; e++) run = endingIn(open, e, t);
   if (!run) return;
+  dropped = dropped.filter(d => !run.some(m => m.typed && m.at > d.lostAt + SEEN_MS));
   for (const m of run) { inbox.splice(inbox.indexOf(m), 1); if (tookIn.delete(m.id)) line(dim(`  ↳ claude took in: ${clean(short(flat(m.text), 120))}`)); }
   emitInbox();
 }
 function dropUntaken(why, which = () => true) {
   const lost = inbox.filter(m => !queued.includes(m) && which(m));
   if (!lost.length) return;
-  for (const m of lost) { inbox.splice(inbox.indexOf(m), 1); tookIn.delete(m.id); taken.drop(m.msgId); line(dim(`  ✗ not taken in (${why}): ${clean(short(flat(m.text), 120))}`)); }
+  for (const m of lost) {
+    inbox.splice(inbox.indexOf(m), 1); tookIn.delete(m.id);
+    const d = lostOf(m, why);
+    if (inTranscript(d)) continue;
+    taken.drop(m.msgId); line(dim(`  ✗ not taken in (${why}): ${clean(short(flat(m.text), 120))}`));
+    if (m.blocks.length) unsentBlocks.push({ d, blocks: m.blocks });
+    if (m.stopped || EXIT_AFTER_RESULT || (why === NO_ECHO && m.text.startsWith('/'))) continue;
+    dropped.push(d);
+  }
   unheard = unheard.filter(m => inbox.includes(m));
   emitInbox();
 }
@@ -602,11 +637,13 @@ function sweep() {
   if (!child || restarting || S.turn || S.state !== 'idle') return;
   const wait = lastOut + SWEEP_MS - Date.now();
   if (wait > 0) { sweepTimer = setTimeout(sweep, wait); return; }
-  dropUntaken('no echo from claude', stale);
+  dropUntaken(NO_ECHO, stale);
 }
 
 function send(text, deadline, steer, msgId) {
-  const m = { id: `m-${++msgSeq}`, uuid: randomUUID(), text, at: Date.now(), blocks: text.startsWith('/') ? [] : shells.take(), ...(steer === false ? { steer } : {}), msgId };
+  const again = dropped.find(d => d.msgId === msgId);
+  dropped = dropped.filter(d => again ? d !== again : flat(d.text) !== flat(text));
+  const m = { id: `m-${++msgSeq}`, uuid: randomUUID(), text, at: Date.now(), blocks: text.startsWith('/') ? [] : [...unsentBlocks.splice(0).filter(u => !inTranscript(u.d)).flatMap(u => u.blocks), ...shells.take()], ...(steer === false ? { steer } : {}), msgId, typed: !!msgId && steer !== false && !again };
   mine.add(m.uuid);
   taken.add(msgId, m.id);
   inbox.push(m); emitInbox();
@@ -630,7 +667,7 @@ function restart() {
   if (restarting) return;
   if (!child) { startChild(); return; }
   const old = child;
-  dropUntaken('no echo from claude', stale);
+  dropUntaken(NO_ECHO, stale);
   dying = old; child = null; restarting = true;
   endTurn('restarted', 'restart');
   clearRoster();
@@ -687,6 +724,8 @@ function onClientOp(c, m) {
     case 'hello': c.write(JSON.stringify(snapshot()) + '\n'); return;
     case 'send': {
       const had = taken.of(m.msgId); if (had) return c.write(JSON.stringify({ ev: 'ack', cid: m.cid, id: had, repeat: true }) + '\n');
+      const late = dropped.find(d => d.msgId === m.msgId && inTranscript(d));
+      if (late) { foundLate(late); return c.write(JSON.stringify({ ev: 'ack', cid: m.cid, id: late.id, repeat: true }) + '\n'); }
       if (stopping) return fail('runner is stopping');
       const text = typeof m.text === 'string' ? m.text : '';
       if (!text.trim() || text.length > MAX_SEND) return fail(`text must be 1..${MAX_SEND} chars`);
@@ -811,6 +850,7 @@ function readOnlyPane() {
 line(dim(`beast-dash chat session ${NAME}  — type in the dashboard chat, this pane only shows a log`));
 readOnlyPane();
 clockOff();
+loadLost();
 serve();
 startChild();
 const STREAM_ERRORS = ['EPIPE', 'EIO', 'ERR_STREAM_DESTROYED', 'ERR_STREAM_WRITE_AFTER_END'];

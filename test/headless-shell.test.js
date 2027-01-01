@@ -25,7 +25,7 @@ function runner(t, extraEnv = {}, cwd = null) {
     const pid = fs.existsSync(pidf) ? +fs.readFileSync(pidf, 'utf8').trim() : 0;
     if (pid && alive(pid) && fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(MARK)) try { process.kill(pid, 'SIGKILL'); } catch {}
   });
-  return { p, sock, dir, pidf, log: () => log, inputs: () => fs.existsSync(input) ? fs.readFileSync(input, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : [] };
+  return { p, sock, dir, home, pidf, log: () => log, inputs: () => fs.existsSync(input) ? fs.readFileSync(input, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : [] };
 }
 
 async function client(t, sock) {
@@ -187,6 +187,24 @@ test('shell: a message re-sent after a restart keeps its bash blocks', async t =
   const sent = userInputs(r, 'keep me');
   assert.strictEqual(sent.length, 2); assert.deepStrictEqual(sent[0], sent[1]);
   assert.deepStrictEqual(sent[0].map(b => b.text), ['<bash-input>echo kept</bash-input>', '<bash-stdout>kept\n</bash-stdout><bash-stderr></bash-stderr>', 'keep me']);
+});
+
+test('shell: a message claude never took in leaves its bash blocks to the next one, also when you stopped it, unless the transcript has it', async t => {
+  const r = runner(t, { BD_HL_SWEEP_MS: '200', FAKE_NO_UUID: '1' }); const k = await client(t, r.sock);
+  const sent = async text => { for (let i = 0; i < 200 && !userInputs(r, text).length; i++) await wait(20); return userInputs(r, text)[0]; };
+  const blocks = ['<bash-input>echo one</bash-input>', '<bash-stdout>one\n</bash-stdout><bash-stderr></bash-stderr>'];
+  await k.ended((await k.op({ op: 'shell', cmd: 'echo one' })).id);
+  await k.op({ op: 'send', text: 'noecho-hang' }); await sent('noecho-hang');
+  await k.op({ op: 'interrupt' });
+  await inLog(r, /not taken in \(no echo from claude\): noecho-hang/);
+  await k.op({ op: 'send', text: 'noecho' });
+  assert.deepStrictEqual((await sent('noecho')).map(b => b.text), [...blocks, 'noecho']);
+  await inLog(r, /not taken in \(no echo from claude\): noecho\x1b/);
+  const file = path.join(r.home, '.claude', 'projects', fs.realpathSync(r.dir).replace(/[^A-Za-z0-9]/g, '-'), SID + '.jsonl');
+  const { uuid } = JSON.parse(fs.readFileSync(path.join(r.dir, 'run', 's.lost'), 'utf8')).list[0];
+  fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ type: 'user', uuid }) + '\n');
+  await k.op({ op: 'send', text: 'after' });
+  assert.strictEqual(await sent('after'), 'after');
 });
 
 test('shell: output is capped at 64 KB with cut, claude gets the last 30000 chars of each stream with a cut note', async t => {

@@ -52,7 +52,9 @@ FEAT.outbox = (() => {
   }
 
   function track(name, extra) {
-    const room = roomOf(name), { receipts } = room;
+    const room = roomOf(name), dropped = liveOf(name)?.dropped || [];
+    room.receipts = room.receipts.filter(r => !dropped.some(d => r.inbox === inboxKey(d)));
+    const { receipts } = room;
     const sent = new Set(list(name).map(pm => keyOf(pm.text)));
     if (extra) sent.add(keyOf(extra));
     const known = new Set([...sent, ...receipts.map(r => r.text)]);
@@ -99,9 +101,9 @@ FEAT.outbox = (() => {
   }
 
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  function add(name, { text, typed, chips, prompts }) {
+  function add(name, { text, typed, chips, prompts, uid = newId() }) {
     track(name, text);
-    const pm = { uid: newId(), text, typed, chips, prompts, ts: Date.now(), tries: 0, lost: 0, sid: liveOf(name)?.sessionId, before: roomOf(name).receipts.filter(r => r.text === keyOf(text)) };
+    const pm = { uid, text, typed, chips, prompts, ts: Date.now(), tries: 0, lost: 0, sid: liveOf(name)?.sessionId, before: roomOf(name).receipts.filter(r => r.text === keyOf(text)) };
     PENDING[name] = [...list(name), pm];
     return pm;
   }
@@ -112,6 +114,7 @@ FEAT.outbox = (() => {
     if (!list(name).length && !room.receipts.length) return;
     track(name);
     const live = liveOf(name), seen = HL.name === name ? HL.seen : null;
+    for (const d of live?.dropped || []) for (const pm of list(name).filter(x => x.uid === d.msgId)) if (pm.sent ? pm.id === d.id : pm.lost && HL.at > pm.lost) drop(name, pm);
     for (const pm of list(name).filter(x => x.sent)) {
       const cleared = pm.text.trim() === '/clear' && pm.sid && live?.sessionId && live.sessionId !== pm.sid;
       const shows = cleared || pm.receipt.turn || (pm.receipt.inbox || '').includes('@') || (pm.id && seen?.has(pm.id));
@@ -126,7 +129,9 @@ FEAT.outbox = (() => {
     for (const pm of list(name)) if (!pm.sent) save(name, pm);
   }
 
-  const shown = name => list(name).filter(pm => pm.sent || pm.lost || (!pm.prompts && !free(name, pm)));
+  const undelivered = name => SHARED_CHAT.undelivered(liveOf(name), list(name).map(pm => pm.uid)).map(d => ({ uid: d.msgId, text: d.text, lost: d.at, dropped: true }));
+  const shown = name => [...undelivered(name), ...list(name).filter(pm => pm.sent || pm.lost || (!pm.prompts && !free(name, pm)))];
+  const resend = (name, pm) => undelivered(name).some(x => x.uid === pm.uid) ? add(name, { text: pm.text, typed: pm.text, chips: [], uid: pm.uid }) : null;
   function offered(name, pm) {
     const live = liveOf(name), heard = live && !live.stale && HL.at >= pm.lost;
     return !!pm.lost && (READ_AT.get(name) || 0) >= pm.lost + (heard ? CHECK : CHECK_BLIND);
@@ -197,5 +202,5 @@ FEAT.outbox = (() => {
     } catch {}
   }
 
-  return { CHECK, CHECK_BLIND, newId, add, settle, shown, offered, deliver, claim, discard: drop, onState };
+  return { CHECK, CHECK_BLIND, newId, add, settle, shown, offered, undelivered, resend, deliver, claim, discard: drop, onState };
 })();

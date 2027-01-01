@@ -423,6 +423,10 @@ async function walkThrough() {
   await crashing.next('snapshot');
   await call('POST send', { body: { session: hello, text: 'crash' } });
   await until('the error of a chat', () => crashing.of('snapshot').some(s => s.error));
+  await call('POST send', { body: { session: hello, text: 'die' } });
+  await crashing.next('delta');
+  await call('POST send', { body: { session: hello, text: 'never taken in', msgId: crypto.randomUUID() } });
+  await until('a message that was never taken in', () => crashing.of('inbox').some(e => e.dropped.length) && crashing.of('snapshot').some(s => s.dropped.length));
   const { models } = await call('POST codex-models', { body: { account: 'codex' } });
   assert.strictEqual(models.length, 2);
   const { name: codex } = await call('POST chat-new', { body: { cwd: shop, account: 'codex', text: 'ask later' } });
