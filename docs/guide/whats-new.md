@@ -1,5 +1,12 @@
 # What's new
 
+## 4.40.2
+
+- **App update 27010107.** Mission Control in the phone app opens with the limits of one login, and you swipe sideways, or
+  tap a dot, for the next one. The chats that need you come right under it, and the computer after them. Every login has
+  the colour it has on the web: on the limits, the spending and the chats. The clock under *Listening* counts again while
+  you dictate; it stood at 0:00.
+
 ## 4.40.1
 
 - **App update 27010106.** The phone app opens with your chats and numbers as you last saw them, in full colour. While it
