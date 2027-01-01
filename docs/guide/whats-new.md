@@ -1,5 +1,10 @@
 # What's new
 
+## 4.40.3
+
+- **App update 27010108.** Calmer colours in the phone app: the limit cards are dark again and only the name of the login
+  has its colour. In the chats only the name of the project has it.
+
 ## 4.40.2
 
 - **App update 27010107.** Mission Control in the phone app opens with the limits of one login, and you swipe sideways, or
