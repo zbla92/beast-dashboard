@@ -4,12 +4,12 @@
   "sha256": "579aebf02fe25e5494b3dabfbbc93ddb94d5ad879f04e64a055abc4296c1104e",
   "stores": {
     "ios": {
-      "build": 26123005,
-      "fingerprint": "ee97fe3a0ca2b4b6907db332928de121700093727aac0fcd7e132c3d5eaefa98"
+      "build": 27010104,
+      "fingerprint": "c93930468bb0c4be09ac58aeeb337308a88f2947586a09457b1d8cea8d0a22e2"
     },
     "android": {
-      "build": 26123005,
-      "fingerprint": "d047c9768ca3ff1c7b4e00df67d65694dfa19f1a706dcaa095f597634a937092"
+      "build": 27010104,
+      "fingerprint": "0676613452b370055030c09c5da719f725f23ca23762e051502e3226f3009cc3"
     }
   }
 }
