@@ -246,7 +246,7 @@ logs `claim cleared`.
 | `validate [file]` | parses the plan (or a file) and prints errors and warnings | |
 | `context` | SessionStart hook mode, below | |
 | `use <topic>` / `use --clear` | the session claims a plan of this repo / drops its claim | release on the plan left |
-| `start <T>` | → doing. Refused if done or blocked by an open question | start |
+| `start <T> [--force]` | → doing. Refused if done or blocked by an open question. Also refused, naming the chat, when the step is already doing and the session of its last `start` is another one that tmux still has; `--force` takes it over. The same session, a session that is gone, and a caller or a start without a session are allowed | start |
 | `done <T> [--gate "<text>"]` | → done, gate `✓ <text>` (no `--gate` clears the gate). Refused if blocked. The last open task adds ` · plan finished. The user decides in the dashboard whether to archive it; archive only when the user says so.` to the output | done (+ phase, finish) |
 | `undo <T>` | → open (`[ ]`, gate gone; `[?]` when an open question still blocks it). On a finished plan also → active. Already open or blocked: exit 0, `already open`, nothing written | undo (+ reopen) |
 | `fail <T> --gate "<text>"` | → failed, gate `✗ <text>` | fail |

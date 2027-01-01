@@ -181,6 +181,31 @@ test('start, done, fail with events and canonical output', t => {
   assert.doesNotMatch(e.planText('search-v2'), /T1 Index schema · Opus · gate/);
 });
 
+test('start refuses a step another live chat is doing, unless forced', t => {
+  const e = env(t);
+  seed(e);
+  const fake = tmp(t);
+  fs.writeFileSync(path.join(fake, 'tmux'), '#!/bin/sh\n[ "$1 $2 $3" = "has-session -t =claude-a" ]\n', { mode: 0o755 });
+  const start = (...args) => e.run(['start', 'T1', ...args], { env: { PATH: `${fake}:${process.env.PATH}` } });
+  assert.equal(start('--session', 'claude-a').code, 0);
+  const before = [e.planText('search-v2'), e.events('search-v2')];
+  const refused = start('--session', 'claude-b');
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /T1 is already being done by the chat claude-a;.*--force/);
+  assert.deepEqual([e.planText('search-v2'), e.events('search-v2')], before);
+  assert.equal(start('--session', 'claude-a').code, 0);
+  assert.equal(start().code, 0);
+  assert.equal(start('--session', 'claude-b').code, 0);
+  assert.equal(start('--session', 'claude-a').code, 0);
+  assert.equal(start('--session', 'claude-b', '--force').code, 0);
+  assert.equal(e.events('search-v2').at(-1).session, 'claude-b');
+  assert.equal(start('--session', 'claude-a').code, 0);
+  assert.equal(start('--session', 'claude-b').code, 1);
+  e.run(['use', 'search-v2', '--session', 'claude-a']);
+  e.run(['use', '--clear', '--session', 'claude-a']);
+  assert.equal(start('--session', 'claude-b').code, 0);
+});
+
 test('refused changes exit 1 and leave the file untouched', t => {
   const e = env(t);
   seed(e);

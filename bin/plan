@@ -12,7 +12,7 @@ const ANSWERED_MAX = 3;
 const OPEN_MAX = 8;
 const ARCHIVE_DECISION = 'The user decides in the dashboard whether to archive it; archive only when the user says so.';
 const VALUE_FLAGS = ['plan', 'repo', 'session', 'title', 'goal', 'gate', 'blocks', 'detail', 'task', 'topic', 'outcome', 'by', 'days'];
-const BOOL_FLAGS = ['all', 'json', 'clear'];
+const BOOL_FLAGS = ['all', 'json', 'clear', 'force'];
 const GLOBAL_FLAGS = ['plan', 'repo', 'session'];
 const COMMANDS = {
   new: { min: 1, max: 1, flags: ['title', 'goal'] },
@@ -23,7 +23,7 @@ const COMMANDS = {
   context: { min: 0, max: 0, flags: [] },
   check: { min: 0, max: 0, flags: [] },
   use: { min: 0, max: 1, flags: ['clear'] },
-  start: { min: 1, max: 1, flags: [] },
+  start: { min: 1, max: 1, flags: ['force'] },
   done: { min: 1, max: 1, flags: ['gate'] },
   undo: { min: 1, max: 1, flags: [] },
   fail: { min: 1, max: 1, flags: ['gate'] },
@@ -49,7 +49,7 @@ const USAGE = `usage: plan <command> [args] [flags]
   context                                    SessionStart hook output (reads hook JSON on stdin)
   check                                      hook output after a git commit or push (reads hook JSON on stdin)
   use <topic> | use --clear                  claim a plan for this session / drop the claim (logs release)
-  start <T>                                  task -> doing
+  start <T> [--force]                        task -> doing (--force: even if another live chat has it)
   done <T> [--gate "<text>"]                 task -> done
   undo <T>                                   task -> open again, gate gone
   fail <T> --gate "<text>"                   task -> failed
@@ -137,6 +137,13 @@ function tmuxSession(env) {
     const out = execFileSync('tmux', ['display-message', '-p', '-t', env.TMUX_PANE, '#S'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim();
     return out || null;
   } catch { return null; }
+}
+
+function sessionAlive(name) {
+  try {
+    execFileSync('tmux', ['has-session', '-t', '=' + name], { stdio: 'ignore', timeout: 2000 });
+    return true;
+  } catch { return false; }
 }
 
 function repoArg(flags) {
@@ -309,7 +316,11 @@ const commands = {
 
   start(ctx, [id]) {
     requireTaskId(id);
-    const r = mutate(ctx, locate(ctx), doc => ({ events: [...pf.start(doc, id), ...pf.reopen(doc)], title: pf.findTask(doc, id).title }));
+    const r = mutate(ctx, locate(ctx), (doc, events) => {
+      const holder = !ctx.flags.force && pf.startedElsewhere(doc, events, id, ctx.session);
+      if (holder && sessionAlive(holder)) throw new PlanError(`${id} is already being done by the chat ${holder}; take another step, or plan start ${id} --force if that chat is not working on it`);
+      return { events: [...pf.start(doc, id), ...pf.reopen(doc)], title: pf.findTask(doc, id).title };
+    });
     return `${id} doing · ${r.title}`;
   },
 
