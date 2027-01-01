@@ -1,5 +1,13 @@
 # What's new
 
+## 4.40.0
+
+- **Attach longer videos.** A file you attach to a chat can now be up to 500 MB instead of 100 MB, and a slow upload is
+  no longer cut off after 5 minutes.
+- **App update 27010105, from TestFlight or Google Play.** In the phone app, *Photos* is now *Photos, videos*, so you can
+  send a video to a chat. On the iPhone, the chat menu opens again after you swipe it away while it is still opening.
+  This one is a new build, so the app sends you to the store for it.
+
 ## 4.39.1
 
 - **App update 27010104, from TestFlight or Google Play.** When the phone app closed a menu at the same moment as you
