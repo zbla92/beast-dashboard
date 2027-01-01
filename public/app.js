@@ -1597,9 +1597,8 @@ function renderTunnels() {
   $('#tun-other').textContent = S.runtime.otherPorts.length ? 'Other listening ports: ' + S.runtime.otherPorts.map(p => `${p.addr}:${p.port}${p.proc ? ' (' + p.proc + ')' : ''}`).join(', ') : '';
 }
 function renderBanner() {
-  const el = $('#banner'); if (!el) return; const lr = S.host.lastResume; const ts = S.host.tailscale;
+  const el = $('#banner'); if (!el) return; const ts = S.host.tailscale;
   const parts = [];
-  if (lr && Date.now() - lr < 6 * 3600e3 && localStorage.getItem('bd.dismissResume') !== String(lr)) parts.push(h('div', { class: 'ban' }, h('b', null, ico('clock', 14), ' The server woke up ' + ago(lr) + ' ago.'), ' Sessions, containers and forwards on the server are still here. On your laptop: reconnect VS Code (Reload Window) / restart your tunnel if you use one.', h('span', { style: 'flex:1' }), h('button', { class: 'btn sm', onclick: () => act('Recover', api('recover', {})) }, gl('↻ Recover forwards')), h('button', { class: 'btn sm ghost', onclick: () => { localStorage.setItem('bd.dismissResume', String(lr)); renderBanner(); } }, gl('✕'))));
   for (const c of (S.host.stateErrors || [])) parts.push(h('div', { class: 'ban err' }, h('b', null, ico('alert', 14), ' ' + c.file.split('/').pop() + ' was not valid JSON'), ` — the dashboard started with defaults for it. The original is kept as ${c.savedAs}; fix it there and move it back, then restart beast-dash.`));
   const cv = S.host.claudeVer;
   if (cv && (cv.error || cv.pin)) {
@@ -2895,8 +2894,7 @@ function settingsModal(section) {
         lockList,
         row('Chats may look up', 'What a chat finds with bd-recall. All logins means Claude on one login may read text from chats of another.', h('select', { class: 'txt', 'data-mem': true }, h('option', { value: 'own', selected: s.memoryScope !== 'all' }, 'Own login'), h('option', { value: 'all', selected: s.memoryScope === 'all' }, 'All logins')))),
       sect('connection', 'Connection', 'link', 'var(--cyan)',
-        row('SSH host alias', 'as in ~/.ssh/config on your laptop · used for VS Code links and copied ssh commands', txt('sshHost', { placeholder: 'myserver' })),
-        row('SSH user', 'empty if the alias sets it', txt('sshUser')),
+        row('SSH host alias', 'as in ~/.ssh/config on your laptop · used in copied ssh commands', txt('sshHost', { placeholder: 'myserver' })),
         row('Public host for port links', `empty = ${S.host.tsIp || 'tailscale IP'}${S.host.tsName ? ' · "' + S.host.tsName + '" if MagicDNS works' : ''}`, txt('publicHost', { placeholder: S.host.tsIp || '' })),
         row('Projects folder', 'where your projects are looked for', txt('devRoot')),
         row('Scan depth', '', txt('scanDepth', { type: 'number', class: 'txt sm' })),

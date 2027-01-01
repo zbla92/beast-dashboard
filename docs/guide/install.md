@@ -80,7 +80,7 @@ Open it. A card on Mission Control takes you through the rest:
 That is the whole setup. Everything else has defaults, and [the guide](everyday-use.md) shows the rest in ten minutes.
 
 Optional: **Settings → Connection → SSH host alias** is the name of this server in `~/.ssh/config` on your laptop. It
-makes the *VS Code* button open the folder over Remote-SSH and the *copy ssh command* actions work.
+makes the *copy ssh command* actions work.
 
 To try it without installing anything: `node server.js` and open `http://localhost:8787`.
 
@@ -95,7 +95,7 @@ Host myserver
     User youruser
 ```
 
-Then put `myserver` into `sshHost` (and `youruser` into `sshUser`) in ⚙ Settings.
+Then put `myserver` into `sshHost` in ⚙ Settings.
 
 ## Setting it up with an AI agent
 

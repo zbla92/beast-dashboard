@@ -1,5 +1,12 @@
 # What's new
 
+## 4.37.2
+
+- **No more banner after the server sleeps.** Port forwards come back by themselves. If one is stuck, press *Rebuild all*
+  under **Settings → Tools → Tunnels**.
+- **The last VS Code leftovers are gone.** The VS Code button was removed long ago. Now the *SSH user* setting, which
+  nothing used, is gone too. *SSH host alias* stays for the copied ssh commands.
+
 ## 4.37.1
 
 - **Happy New Year! 🎉** The clock just struck midnight, so this release brings no changes, only good wishes. Thank you

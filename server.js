@@ -351,12 +351,12 @@ let lastStateJson = '';
 function stateObj() {
   icons.poll(projects);
   const s = settings.get();
-  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { version: appVersion(), update: dashUpdate.status(), test: TEST, nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, devRootReal: roots.realp(s.devRoot), devRootIssue, firstRun: firstRun.status(), user: process.env.USER || 'user', lastResume: LAST_RESUME, startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), planAuto: planAuto.all(), auth: authLogin.state() }, health: health.all(), secrets: secrets.pending(), problems: problems.unseen(), setupScan: setupScan.brief(), stats: sys.latest(), statsHistory: sys.history() };
+  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { version: appVersion(), update: dashUpdate.status(), test: TEST, nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, devRootReal: roots.realp(s.devRoot), devRootIssue, firstRun: firstRun.status(), user: process.env.USER || 'user', startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: limits.all(), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), planAuto: planAuto.all(), auth: authLogin.state() }, health: health.all(), secrets: secrets.pending(), problems: problems.unseen(), setupScan: setupScan.brief(), stats: sys.latest(), statsHistory: sys.history() };
 }
 let ACCTS = null, acctsAt = 0;
 const nameSuffix = () => new RegExp('-(' + [...new Set([...accounts(), 'company'])].filter(a => a !== 'personal').join('|') + ')$');
 function accounts() { if (!ACCTS || Date.now() - acctsAt > 30000) { acctsAt = Date.now(); ACCTS = logins.ids(settings.get()); } return ACCTS; }
-let TS_IP = null, TS_INFO = null, LAST_RESUME = null, LAST_TICK = Date.now();
+let TS_IP = null, TS_INFO = null, LAST_TICK = Date.now();
 // front-end build id = newest mtime of public/*: a client that sees it change reloads itself, so a PWA that sat open
 // on the phone for hours never runs yesterday's app.js against today's server
 let BUILD = 0, buildAt = 0;
@@ -469,7 +469,7 @@ function tick() {
 async function tickBody() {
   try {
     const now = Date.now();
-    if (now - LAST_TICK > 45000) { LAST_RESUME = now; console.log(`resume detected (gap ${Math.round((now - LAST_TICK) / 1000)}s)`); }
+    if (now - LAST_TICK > 45000) console.log(`resume detected (gap ${Math.round((now - LAST_TICK) / 1000)}s)`);
     LAST_TICK = now;
     TS_IP = await expose.tailscaleIp(); TS_INFO = await expose.tailscaleInfo();
     let snap = await rt.snapshot(projects);
@@ -1868,12 +1868,6 @@ async function api(req, res, url, device) {
         }, (r.delay + poweroff.CHECK_AFTER) * 1000).unref();
       }
       return json(res, r.ok ? 200 : 500, r);
-    }
-    case 'recover': { // after suspend/resume: refresh tailscale info, rebuild forwards, force state push
-      TS_INFO = null; TS_IP = null; const ts = await run('tailscale', ['status', '--json'], { timeout: 5000 });
-      for (const e of snapshot.exposures.filter(e => expose.ours(e, null))) await expose.unexpose(e.pid);
-      await new Promise(r => setTimeout(r, 700)); await tick(); LAST_RESUME = null; pushState(true);
-      return json(res, 200, { ok: true, tailscale: ts.ok ? 'ok' : (ts.stderr || 'unreachable').trim(), exposures: snapshot.exposures.length });
     }
     case 'settings': { const r = await saveSettings(b); return r.error ? json(res, 400, { error: r.error }) : json(res, 200, r.settings); }
     case 'project-new': {
