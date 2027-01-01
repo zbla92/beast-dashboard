@@ -31,7 +31,7 @@ test('the event log never grows past its cap and keeps the newest rows', t => {
 
 test('runnerEvents: one row per start and per exit, plus lost connections and failed turns', () => {
   const live = { 'claude-chat-a': { sessionId: SID, state: 'idle', childAt: 10, version: '2.1.314' } }, got = [];
-  const on = eventlog.runnerEvents(n => live[n], (kind, f) => got.push([kind, f]));
+  const on = eventlog.runnerEvents(n => live[n], (kind, f) => got.push([kind, f]), 10);
   const a = live['claude-chat-a'];
   on('claude-chat-a', { ev: 'snapshot' }); on('claude-chat-a', { ev: 'snapshot' });
   on('claude-chat-a', { ev: 'state', state: 'working' });
@@ -46,6 +46,16 @@ test('runnerEvents: one row per start and per exit, plus lost connections and fa
   assert.deepStrictEqual(got.map(g => g[0]), ['runner-up', 'turn-failed', 'runner-exited', 'runner-gone', 'runner-up']);
   assert.strictEqual(got[2][1].error, 'no space left');
   assert.ok(!JSON.stringify(got).includes('private'));
+});
+
+test('runnerEvents: a chat that already ran when the dashboard started is not logged as started, its restart is', () => {
+  const live = { 'claude-chat-a': { sessionId: SID, state: 'idle', childAt: Date.now() - 60000 } }, got = [];
+  const on = eventlog.runnerEvents(n => live[n], (kind, f) => got.push([kind, f.startedAt]));
+  on('claude-chat-a', { ev: 'snapshot' });
+  assert.deepStrictEqual(got, []);
+  const childAt = live['claude-chat-a'].childAt = Date.now() + 1;
+  on('claude-chat-a', { ev: 'snapshot' });
+  assert.deepStrictEqual(got, [['runner-up', childAt]]);
 });
 
 test('cleaner hides the home folder, keys, passwords and mail addresses', () => {

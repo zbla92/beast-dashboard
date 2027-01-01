@@ -26,7 +26,7 @@ are in it, and an error keeps its own text, so look the file over before you pos
 | `kind` | |
 |---|---|
 | `dashboard-started` | the dashboard started: `version`, `pid` |
-| `runner-up` | the dashboard connected to a chat's process, new or already running; `startedAt` is when the process started |
+| `runner-up` | a chat's process started while the dashboard was running; `startedAt` is when the process started |
 | `runner-exited` | a chat's process ended, with `error` |
 | `runner-gone` | the dashboard lost the connection to a chat's process |
 | `turn-failed` | a turn ended with something other than success: `subtype`, `reason` |
