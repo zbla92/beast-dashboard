@@ -1,5 +1,10 @@
 # What's new
 
+## 4.39.1
+
+- **App update 27010104, from TestFlight or Google Play.** When the phone app closed a menu at the same moment as you
+  swiped it away, the whole app could shut down. This one is a new build, so the app sends you to the store for it.
+
 ## 4.39.0
 
 - **A chat opens where you start reading.** That is your last message, so you read a long answer from its start. If you
