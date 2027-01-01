@@ -24,7 +24,7 @@ function sideChat({ sides = {}, api, now = () => 1000 } = {}) {
   }
   EventSource.CLOSED = 2;
   const ctx = vm.createContext({
-    S: { runtime: { sides } }, FEAT: { outbox: { newId: () => 'id' + ++n } }, Date: { now }, api: Object.assign(api, { ahead: 0 }), EventSource, patch() {}, grow() {}, toast: m => toasts.push(m),
+    S: { runtime: { sides } }, FEAT: { outbox: { newId: () => 'id' + ++n } }, Date: { now }, api: Object.assign(api, { ahead: 0 }), EventSource, SHARED_CHAT: require('../public/shared-chat'), patch() {}, grow() {}, toast: m => toasts.push(m),
     HL_QUIET: 40000, LIVE_BACKOFF: [1000, 2000, 5000, 10000], setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout() {},
   });
   vm.runInContext(src.slice(src.indexOf('  const blank = '), src.indexOf('  const panelEl = ')) + src.slice(src.indexOf('  function closeStream('), src.indexOf('  async function discard(')) + '; this.ST = ST; this.UNSENT = UNSENT; this.working = working;', ctx);

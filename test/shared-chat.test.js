@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { toolLook, modelName, applyOps, visibleText, commandOf, taskText, eventText, lastAnswer, opensAt, undelivered, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, pictureText, pictureTile, pictureGrid, signInUrl, codeProblem, signInCard, planContinue, planUpdate, planClearing, planRunsIn, planRun } = require('../public/shared-chat');
+const { toolLook, modelName, applyOps, visibleText, commandOf, taskText, eventText, lastAnswer, opensAt, undelivered, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, pictureText, pictureTile, pictureGrid, signInUrl, codeProblem, signInCard, planContinue, planUpdate, planClearing, planRunsIn, planRun, workOf } = require('../public/shared-chat');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const between = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to));
@@ -400,6 +400,31 @@ test('a lost message shows until this device is sending it again, and a runner t
   assert.deepStrictEqual(undelivered(live, ['a']).map(d => d.msgId), ['b']);
   assert.deepStrictEqual(undelivered({ inbox: [] }, []), []);
   assert.deepStrictEqual(undelivered(null, []), []);
+});
+
+test('a chat works since its turn began, by its live stream first and by its record when the stream is down', () => {
+  const live = (state, since, more) => ({ up: true, state, since, turn: null, ...more });
+  const chat = (state, since) => ({ mode: 'chat', hooked: true, state, since });
+  const rests = { working: false, since: null };
+  assert.deepStrictEqual(workOf(live('working', 1000, { turn: { startedAt: 1200 } }), chat('working', 9000)), { working: true, since: 1000 });
+  assert.deepStrictEqual(workOf(live('idle', 500, { turn: { startedAt: 1200 } }), chat('working', 9000)), { working: true, since: 1200 });
+  assert.deepStrictEqual(workOf(null, chat('working', 1000)), { working: true, since: 1000 });
+  assert.deepStrictEqual(workOf({ up: false, state: 'idle' }, chat('working', 1000)), { working: true, since: 1000 });
+  assert.deepStrictEqual(workOf(live('idle', 9000), chat('working', 1000)), rests);
+  assert.deepStrictEqual(workOf(live('idle', 9000), chat('limit', 9000)), rests);
+  assert.deepStrictEqual(workOf(null, chat('limit', 9000)), rests);
+  assert.deepStrictEqual(workOf(live('working', 1000, { stale: true, turn: { startedAt: 1000 } }), chat('needs-you', 9000)), rests);
+  assert.deepStrictEqual(workOf(live('idle', 500, { stale: true }), chat('working', 1000)), { working: true, since: 1000 });
+  assert.deepStrictEqual(workOf(live('working', 1000), chat('background', 9000)), { working: true, since: 1000 });
+  assert.deepStrictEqual(workOf(null, chat('background', 9000)), rests);
+});
+
+test('an unfinished tool call means work only in a terminal chat that has no hooks', () => {
+  const page = { pending: 'Bash', since: 1000 };
+  assert.deepStrictEqual(workOf(null, { state: 'unknown', hooked: false }, page), { working: true, since: 1000 });
+  assert.deepStrictEqual(workOf(null, { state: 'unknown', hooked: false }, { pending: null, since: 1000 }), { working: false, since: null });
+  assert.deepStrictEqual(workOf(null, { state: 'needs-you', hooked: true }, page), { working: false, since: null });
+  assert.deepStrictEqual(workOf(null, { state: 'idle', mode: 'chat', hooked: false }, page), { working: false, since: null });
 });
 
 test('a chat opens at your last message, or at the update that came after what you read', () => {

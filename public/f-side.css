@@ -30,8 +30,9 @@ body:not(.term-open) .side-panel.sheet { display: none; }
 .side-live i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: blink 1.2s ease-in-out infinite; }
 .side-main { flex: none; display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--st-work) 9%, transparent); font-size: var(--fs-xs); color: var(--st-work); }
 .side-main i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: blink 1.2s ease-in-out infinite; }
-.side-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 12px; padding: 14px; }
-.side-body > * { min-width: 0; max-width: 100%; }
+.side-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 14px; }
+.side-conv { display: flex; flex-direction: column; gap: 12px; }
+.side-conv > * { min-width: 0; max-width: 100%; }
 .side-body .turn { font-size: 13.5px; line-height: 1.55; }
 .side-body .turn.user { align-self: flex-end; max-width: 88%; }
 .side-body .ttext p { margin: 0 0 8px; }

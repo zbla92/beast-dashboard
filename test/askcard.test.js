@@ -451,7 +451,7 @@ test("the card of a side chat is new when its input comes and when its id is use
   const src = fs.readFileSync(path.join(__dirname, "..", "public", "f-side.js"), "utf8");
   const { ctx } = boot();
   const children = [], show = el => { children.splice(0, 1, el); return el; };
-  ctx.ST = { name: "claude-x", ui: { body: { children } } }; ctx.refresh = () => {};
+  ctx.ST = { name: "claude-x", ui: { conv: { children } } }; ctx.refresh = () => {};
   vm.runInContext(src.slice(src.indexOf("  const keyed = "), src.indexOf("  function liveEl(")) + "; this.askEl = askEl;", ctx);
   const loading = show(ctx.askEl(bare("a", 10))), full = show(ctx.askEl(perm("a", 10)));
   assert.notStrictEqual(full, loading);

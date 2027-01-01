@@ -109,6 +109,23 @@ test('mark unread rewinds the watermark and sticks against watching until a new 
   assert.strictEqual(claude.info(name).unseen, false);
 });
 
+test('a permission answered inside a turn keeps the time the turn began', t => {
+  const name = 'claude-seen-turn', hook = hookOf(name);
+  const live = { state: 'working', since: 1000, turn: { startedAt: 1000 }, pending: [] };
+  claude.markChat(name, { cwd: tmp, account: 'personal', sessionId: '11111111-2222-4333-8444-555555555557' });
+  claude.setLive(n => n === name ? live : null);
+  t.after(() => claude.setLive(() => null));
+  const seen = () => { const i = claude.info(name); return [i.state, i.since]; };
+  hook({ hook_event_name: 'UserPromptSubmit', prompt: 'go' }, 1000);
+  assert.deepStrictEqual(seen(), ['working', 1000]);
+  hook({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'ls' } }, 5000);
+  live.pending = [{ rid: 'r1', kind: 'permission', tool: 'Bash', at: 5000 }];
+  assert.deepStrictEqual(seen(), ['permission', 5000]);
+  live.pending = [];
+  hook({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' } }, 9000);
+  assert.deepStrictEqual(seen(), ['working', 1000]);
+});
+
 test('mark unread needs a completion to rewind to', () => {
   const name = 'claude-seen-g';
   hookOf(name)({ hook_event_name: 'UserPromptSubmit', prompt: 'go' }, 1000);

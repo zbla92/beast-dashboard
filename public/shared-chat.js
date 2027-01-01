@@ -439,6 +439,16 @@ const SHARED_CHAT = (() => {
     return { columns, gap: PICTURE_GAP, width, height: Math.round(width * 3 / 4), wideFirst: columns === 2 && shown % 2 === 1, shown, more: count - shown };
   }
 
-  return { MAKE_PLAN, planContinue, planUpdate, planClearing, planRunsIn, planRun, PACE_LEN, pace, toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, eventText, lastAnswer, opensAt, undelivered, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard, REASKS, reask, longChat, CONTINUE_FRESH };
+  function workOf(live, claude, page) {
+    if (live && live.up !== false && !live.stale) {
+      const working = live.state === 'working' || !!live.turn;
+      return { working, since: working ? (live.state === 'working' && live.since) || live.turn?.startedAt || null : null };
+    }
+    if (claude?.state === 'working') return { working: true, since: claude.since || null };
+    const working = claude?.mode !== 'chat' && !claude?.hooked && !!page?.pending;
+    return { working, since: working ? page.since || null : null };
+  }
+
+  return { workOf, MAKE_PLAN, planContinue, planUpdate, planClearing, planRunsIn, planRun, PACE_LEN, pace, toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, eventText, lastAnswer, opensAt, undelivered, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard, REASKS, reask, longChat, CONTINUE_FRESH };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;

@@ -440,12 +440,12 @@ function liveStream(name, again) {
   if (!name) return;
   const es = HL.es = new EventSource('/api/hl-live/' + encodeURIComponent(name));
   const on = (ev, fn) => es.addEventListener(ev, e => { if (HL.es !== es) return; HL.at = Date.now(); let o; try { o = JSON.parse(e.data); } catch { return; } fn(o); });
-  const turn = () => { if (!HL.snap) HL.snap = { state: 'working', pending: [] }; if (!HL.snap.turn) HL.snap.turn = { startedAt: (HL.snap.state === 'working' && HL.snap.since) || Date.now(), text: '', tools: [] }; return HL.snap.turn; };
+  const turn = () => { if (!HL.snap) HL.snap = { state: 'working', pending: [] }; if (!HL.snap.turn) HL.snap.turn = { startedAt: turnAt(HL.snap) || Date.now(), text: '', tools: [] }; return HL.snap.turn; };
   const saw = list => { for (const m of list) HL.seen.add(m.id); };
   on('ping', () => {});
   on('snapshot', o => { HL.snap = { ...o, pending: o.pending || [], inbox: o.inbox || [] }; HL.up = true; HL.retry = 0; saw(HL.snap.inbox); dropAsks(name, HL.snap.pending); paintRequests(name); liveRender(true); });
   on('inbox', o => { if (!HL.snap) HL.snap = { pending: [] }; const gone = (HL.snap.inbox || []).some(m => !o.inbox.some(x => x.id === m.id)); HL.snap.inbox = o.inbox || []; HL.snap.dropped = o.dropped || []; saw(HL.snap.inbox); liveRender(false); if (gone) setTimeout(() => liveRender(false), 900); });
-  on('gone', () => { if (HL.snap) HL.snap.stale = true; });
+  on('gone', () => { if (HL.snap) HL.snap.stale = true; liveRender(false); });
   on('delta', o => { const t = turn(); if (t.text.length < 200 * 1024) t.text += o.text; paintLive(); });
   on('block', () => { const t = HL.snap && HL.snap.turn; if (t && t.text) t.text += '\n\n'; });
   on('tool', o => { turn().tools.push({ id: o.id, name: o.name, what: o.what, done: false, at: o.at || Date.now() }); paintLive(); });
@@ -473,9 +473,9 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) live
 window.addEventListener('online', () => liveHeal(true));
 setInterval(() => { if (!document.hidden) liveHeal(); }, 5000);
 const liveOf = name => HL.name === name && HL.up && HL.snap ? HL.snap : null;
-const turnAt = lv => !lv ? 0 : lv.state === 'working' && lv.since ? lv.since : lv.turn ? lv.turn.startedAt : 0;
+const turnAt = lv => SHARED_CHAT.workOf(lv).since || 0;
 const waitingIn = lv => turnAt(lv) ? (lv.inbox || []).filter(m => m.at > turnAt(lv) + 1500) : [];
-function liveKey(name) { const l = liveOf(name); return l ? [l.state, l.turn ? 1 : 0, l.pending.map(x => x.rid).join(','), l.error || '', (l.inbox || []).map(x => x.id).join(','), (l.dropped || []).map(x => x.id).join(','), (l.shells || []).map(x => x.id + x.state).join(',')].join('/') : ''; }
+function liveKey(name) { const l = liveOf(name); return l ? [l.state, l.stale ? 1 : 0, l.turn ? 1 : 0, l.pending.map(x => x.rid).join(','), l.error || '', (l.inbox || []).map(x => x.id).join(','), (l.dropped || []).map(x => x.id).join(','), (l.shells || []).map(x => x.id + x.state).join(',')].join('/') : ''; }
 function paintLive() {
   if (HL.timer) return;
   HL.timer = setTimeout(() => {
@@ -1820,7 +1820,8 @@ function renderConversation(box, name, t, o) {
   const hadFocus = takeRefocus(box, name) || (document.activeElement && document.activeElement.classList.contains('creply'));
   // drop local echoes once the transcript has them (or after a minute)
   const lastUser = [...t.turns].reverse().find(x => x.role === 'user');
-  const lv = (claudeOf(name) || {}).mode === 'chat' ? liveOf(name) : null;
+  const cl = claudeOf(name) || {}, lv = cl.mode === 'chat' ? liveOf(name) : null;
+  const work = SHARED_CHAT.workOf(lv, cl, t), running = work.working && lv ? lv.turn : null;
   FEAT.outbox.settle(name, t.turns);
   const mine = FEAT.outbox.shown(name), going = mine.find(pm => !pm.lost);
   box._again = () => renderConversation(box, name, t, o);
@@ -1836,16 +1837,13 @@ function renderConversation(box, name, t, o) {
   const items = past.el ? [past.el] : [];
   const inbox = lv && !lv.stale ? lv.inbox || [] : [];
   const starts = m => !turnAt(lv) || m.at <= turnAt(lv) + 1500;
-  const shownTurns = lv && lv.turn ? past.turns.filter(x => !(x.role === 'assistant' && (x.ts || 0) >= lv.turn.startedAt - 3000)) : past.turns;
+  const shownTurns = running ? past.turns.filter(x => !(x.role === 'assistant' && (x.ts || 0) >= running.startedAt - 3000)) : past.turns;
   const withModel = shownTurns.filter(x => x.model);
   const switched = new Map(withModel.slice(1).map((x, i) => [x, withModel[i].model]).filter(([x, from]) => modelName(x.model) !== modelName(from)));
   for (const turn of shownTurns) { if (switched.has(turn)) items.push(modelMark(switched.get(turn), turn.model)); let el = turn.h && old.get(turn.h); if (!el) { el = convTurn(turn, name); if (turn.h) el.dataset.h = turn.h; } el._turn = turn; items.push(el); }
   const jobs = (S.claude?.schedule || []).filter(j => j.session === name && j.state !== 'done' && j.state !== 'failed'), clearing = FEAT.clearing.current(jobs);
   if (!t.turns.length && !mine.length && !clearing) items.push(h('div', { class: 'dim', style: 'padding:24px 4px' }, 'New conversation — nothing said yet. Type your first message below.'));
-  const cl = claudeOf(name) || {};
-  // busy: hooks / pane say so, or the transcript ends in a tool call that hasn't returned yet (Claude is running it)
-  const busy = lv ? lv.state === 'working' || !!lv.turn : cl.state === 'working' || cl.state === 'background' || !!t.pending; const justSent = !!going;
-  const working = lv ? lv.state === 'working' || !!lv.turn : cl.state === 'working' || !!t.pending;
+  const busy = work.working || ((!lv || lv.stale) && cl.state === 'background'); const justSent = !!going;
   const compKey = [name, cl.account, cl.state, cl.model, cl.effort, canSwitchModel(cl), busy, justSent, jobs.map(j => j.id + j.state + (j.idx || 0)).join(','), followUp()].join('|');
   const keptComp = same && box.querySelector('.cbox2'); const C = keptComp ? keptComp._c : composer(box, name, conv, scroller, prevDraft);
   C.update(cl, o, busy, justSent, jobs, compKey);
@@ -1854,13 +1852,13 @@ function renderConversation(box, name, t, o) {
   for (const pm of mine) items.push(pendingTurn(conv, name, pm, C));
   // Feedback right away: a "working" turn appears the moment you send (before the hooks confirm it), with a Stop that
   // interrupts Claude and puts your text back in the box. Esc in the box does the same.
-  const since = (lv && ((lv.turn && lv.turn.startedAt) || (lv.state === 'working' && lv.since))) || t.since || (justSent ? going.at : null);
+  const since = work.since || (busy && cl.since) || (justSent ? going.ts : null);
   let liveEl = null;
   const mark = cl.apiProvider ? ['sparkle', 'assistant'] : isCodexChat(cl) ? ['gpt', 'Codex'] : ['claude', 'Claude'];
-  const step = busy && !lv && !inBackground(cl) ? (cl.state === 'working' ? cl.lastTool || t.pending : t.pending || cl.lastTool) : null;
+  const step = work.working && !lv ? cl.lastTool || t.pending : null;
   if (clearing) items.push(FEAT.clearing.row(conv, clearing, mark));
-  else if (busy || justSent) items.push(liveEl = h('div', { class: 'turn assistant live' }, h('div', { class: 'who' }, h('span', { class: 'lmark ' + mark[0] + (step ? ' tool' : ''), role: 'img', 'aria-label': mark[1] }, mark[0] === 'claude' ? FEAT.dots.mark() : ico(mark[0], 15)), h('span', { class: 'lwork' }, inBackground(cl) ? statusTitle(cl) + ' · ' : (busy ? 'Working' : 'Starting') + (since ? ' for ' : ''), since ? h('span', { class: 'wtimer', 'data-since': since }, elapsedTxt(since)) : '…'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost stopb', title: cl.mode === 'chat' ? 'interrupt (Esc) — messages already sent stay with Claude and run next' : 'interrupt (Esc) — your message goes back into the box', onclick: C.stop }, gl('■ Stop'))), step ? h('div', { class: 'ag-now' }, h('span', { class: 'ic' }, workIcon()), h('span', { class: 'mono swp' }, sweepParts(step))) : null));
-  if (liveEl && lv) { liveEl.insertBefore(h('div', { class: 'ltools' }), liveEl.children[1]); liveEl.insertBefore(h('div', { class: 'ttext ltext hidden' }), liveEl.children[2]); fillLive(liveEl, lv.turn); }
+  else if (busy || justSent) items.push(liveEl = h('div', { class: 'turn assistant live' }, h('div', { class: 'who' }, h('span', { class: 'lmark ' + mark[0] + (step ? ' tool' : ''), role: 'img', 'aria-label': mark[1] }, mark[0] === 'claude' ? FEAT.dots.mark() : ico(mark[0], 15)), h('span', { class: 'lwork' }, !work.working && inBackground(cl) ? statusTitle(cl) + ' · ' : (busy ? 'Working' : 'Starting') + (since ? ' for ' : ''), since ? h('span', { class: 'wtimer', 'data-since': since }, elapsedTxt(since)) : '…'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost stopb', title: cl.mode === 'chat' ? 'interrupt (Esc) — messages already sent stay with Claude and run next' : 'interrupt (Esc) — your message goes back into the box', onclick: C.stop }, gl('■ Stop'))), step ? h('div', { class: 'ag-now' }, h('span', { class: 'ic' }, workIcon()), h('span', { class: 'mono swp' }, sweepParts(step))) : null));
+  if (liveEl && lv) { liveEl.insertBefore(h('div', { class: 'ltools' }), liveEl.children[1]); liveEl.insertBefore(h('div', { class: 'ttext ltext hidden' }), liveEl.children[2]); fillLive(liveEl, running); }
   if (lv && lv.error && !busy) items.push(h('div', { class: 'turn assistant' }, h('div', { class: 'who' }, gl('⚠ chat runner')), h('div', { class: 'mono dim' }, lv.error)));
   items.push(requestTail(box, name, o.refresh), ...feat('convTail', name, lv, t));
   const read = atBottom ? [] : [...conv.children].filter(el => el._turn && !el._turn.replaced && seenIn(scroller, el)).map(el => el._turn.id);
@@ -1877,7 +1875,7 @@ function renderConversation(box, name, t, o) {
   box.classList.remove('cdrop');
   if (!keptComp) { C.grow(); if (hadFocus) C.ta.focus({ preventScroll: true }); }
   fitFoot(scroller);
-  if (!FEAT.openat.place(box, name, t.turns, working || justSent || inbox.length > 0 || FEAT.pin.waiting(name) > 0) && atBottom) scroller._scroll.follow();
+  if (!FEAT.openat.place(box, name, t.turns, work.working || justSent || inbox.length > 0 || FEAT.pin.waiting(name) > 0) && atBottom) scroller._scroll.follow();
   setTimeout(() => { FEAT.past.check(box); FEAT.past.measure(scroller); }, 0);
 }
 function pendingTurn(conv, name, pm, C) {

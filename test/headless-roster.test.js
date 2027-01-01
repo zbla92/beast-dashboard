@@ -204,6 +204,15 @@ test('a level bringing an owed task back clears owed; child exit clears the rost
   assert.deepStrictEqual([s.lastResult.end, s.lastResult.subtype], ['turn', 'success']);
 });
 
+test('apply starts a turn when the chat began to work, not at its first words or tool', () => {
+  for (const first of [{ ev: 'delta', text: 'x' }, { ev: 'tool', id: 't1', name: 'Read', what: 'a' }]) {
+    const snap = { turn: null, pending: [] };
+    headless.apply(snap, { ev: 'state', state: 'working', since: 1000 });
+    headless.apply(snap, first);
+    assert.strictEqual(snap.turn.startedAt, 1000);
+  }
+});
+
 test('apply keeps tasks, wake and lastResult, and an old runner snapshot stays without a roster', () => {
   const old = { turn: { text: 'x', tools: [] }, pending: [] };
   headless.apply(old, { ev: 'result', subtype: 'success', reason: 'completed', isError: false });

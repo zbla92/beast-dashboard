@@ -26,7 +26,8 @@ FEAT.side = (() => {
   const answerText = turn => (turn.steps || []).filter(st => st.k === 'text').map(st => st.text).join('\n\n');
   const now = () => Date.now() + (api.ahead || 0);
   const waiting = q => !!q && q.step !== 'over';
-  const working = () => ST.snap.state === 'working' || waiting(ST.asked[ST.parent]);
+  const work = () => SHARED_CHAT.workOf({ ...ST.snap, turn: ST.snap.turn?.over ? null : ST.snap.turn });
+  const working = () => work().working || waiting(ST.asked[ST.parent]);
   const panelEl = () => $('#side-panel:not(.leaving)');
   const maxWidth = room => Math.max(MIN_W, room - MIN_CHAT);
   const clampWidth = (w, room) => Math.max(MIN_W, Math.min(w, maxWidth(room)));
@@ -124,7 +125,7 @@ FEAT.side = (() => {
     on('snapshot', o => {
       tries = 0;
       const old = ST.snap.turn;
-      ST.snap = { state: o.state, since: o.since, pending: o.pending || [], turn: o.turn || (old && { ...old, over: true }) };
+      ST.snap = { state: o.state, since: o.since, stale: o.stale, pending: o.pending || [], turn: o.turn || (old && { ...old, over: true }) };
       dropped(o);
       if (o.state === 'working') refresh(); else end(o.state);
     });
@@ -209,7 +210,7 @@ FEAT.side = (() => {
         h('span', { class: 'dim side-hint' }, 'whole answer · select text to put a part')));
   }
 
-  const keyed = (key, make) => [...ST.ui.body.children].find(el => el._key === key) || Object.assign(make(), { _key: key });
+  const keyed = (key, make) => [...ST.ui.conv.children].find(el => el._key === key) || Object.assign(make(), { _key: key });
 
   const turnEl = turn => keyed(JSON.stringify([turn.h || turn.id, ST.put.has(turn.ts)]), () => turn.role === 'assistant' ? answerBlock(turn) : convTurn(turn, ST.name));
 
@@ -224,7 +225,7 @@ FEAT.side = (() => {
   }
 
   function workingRow(q) {
-    const since = String(waiting(q) ? q.at : ST.turns.findLast(t => t.role === 'user')?.ts || ST.snap.since);
+    const since = String(waiting(q) ? q.at : work().since);
     const el = keyed('work', () => h('div', { class: 'side-meta' }, h('span', { class: 'lmark claude', role: 'img', 'aria-label': 'Claude' }, FEAT.dots.mark()), h('span', null, 'Working for ', h('span', { class: 'wtimer' }))));
     const timer = el.querySelector('.wtimer');
     if (timer.dataset.since !== since) { timer.dataset.since = since; timer.textContent = elapsedTxt(+since); }
@@ -253,19 +254,13 @@ FEAT.side = (() => {
     return el;
   }
 
-  function follow(body, change) {
-    const atBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 60;
-    change();
-    if (atBottom) body.scrollTop = body.scrollHeight;
-  }
-
   function patch() {
     const { ui } = ST; if (!ui) return;
     ui.discard.classList.toggle('hidden', !ST.name);
     ui.busy.classList.toggle('hidden', !isBusy(claudeOf(ST.parent)));
-    ui.button.classList.toggle('stop', ST.snap.state === 'working');
+    ui.button.classList.toggle('stop', work().working);
     ui.held = !!ST.name && chatSelected(ui.body);
-    if (!ui.held) follow(ui.body, () => syncChildren(ui.body, bodyItems()));
+    if (!ui.held) ui.body._scroll.keep(() => syncChildren(ui.conv, bodyItems()));
   }
 
   const grow = ta => { ta.style.height = '0px'; ta.style.height = ta.scrollHeight + 2 + 'px'; };
@@ -302,7 +297,7 @@ FEAT.side = (() => {
     const fileIn = h('input', { type: 'file', multiple: true, style: 'display:none' });
     fileIn.addEventListener('change', () => { const files = [...fileIn.files]; fileIn.value = ''; attachFiles(files); });
     const clip = h('button', { class: 'side-clip', 'aria-label': 'attach files', title: 'Attach files (or drop / paste them here)', onclick: () => fileIn.click() }, ico('clip', 16));
-    const button = h('button', { class: 'csend primary side-send', 'aria-label': 'send', onclick: () => { if (ST.snap.state === 'working') api('key', { session: ST.name, key: 'esc' }).catch(e => toast(e.message, 'err')); else send(); } }, ico('send', 16), h('i'));
+    const button = h('button', { class: 'csend primary side-send', 'aria-label': 'send', onclick: () => { if (work().working) api('key', { session: ST.name, key: 'esc' }).catch(e => toast(e.message, 'err')); else send(); } }, ico('send', 16), h('i'));
     const el = h('div', { class: 'side-comp' }, clip, ta, button, fileIn);
     return { el, ta, button, keys };
   }
@@ -339,13 +334,14 @@ FEAT.side = (() => {
     const phone = isPhone(), { el: comp, ta, button, keys } = composer(), confirm = confirmCard(), pop = popover();
     const discard = h('button', { class: 'side-tx danger', title: 'Delete this side chat', onclick: () => confirm.classList.remove('hidden') }, ico('trash', 15), h('span', { class: 'side-lbl' }, 'Discard'));
     const busy = phone ? h('div', { class: 'side-main' }, h('i'), 'Main chat is working') : h('span', { class: 'side-live' }, h('i'), 'Main chat still working');
-    const body = h('div', { class: 'side-body' });
+    const conv = h('div', { class: 'side-conv' }), body = h('div', { class: 'side-body' }, conv);
+    followChat(body, conv);
     const view = h('div', { class: 'side-view' },
       h('div', { class: 'side-head' }, ico('sideChat', 16), h('b', null, 'Side chat'), h('span', { class: 'side-badge' }, 'not saved to chat'), h('span', { style: 'flex:1' }), discard,
         h('button', { class: 'side-x', 'aria-label': 'hide side chat', title: 'Hide, keeps the side chat', onclick: hide }, ico('x', 16))),
       phone ? busy : h('div', { class: 'side-sub' }, h('span', null, 'Fork of this chat · writes nothing back'), h('span', { style: 'flex:1' }), busy),
       body, confirm);
-    ST.ui = { body, discard, busy, confirm, pop, ta, button, held: false };
+    ST.ui = { body, conv, discard, busy, confirm, pop, ta, button, held: false };
     const panel = h('div', { id: 'side-panel', class: 'side-panel' + (phone ? ' sheet' : '') }, phone ? null : gripEl(), view, comp, pop);
     keys.shown();
     panel.addEventListener('dragover', ev => { if (!hasFiles(ev)) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; });
