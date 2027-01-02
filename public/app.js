@@ -1848,6 +1848,13 @@ const sweepParts = text => [h('span', { class: 'swp-t' }, text), h('span', { cla
 const elapsedTxt = since => durTxt(Math.max(0, Date.now() - since));
 setInterval(() => { if (!document.hidden) for (const el of document.querySelectorAll('.wtimer[data-since]')) el.textContent = (el.dataset.fmt === 'row' ? rowAge : el.dataset.fmt === 'ago' ? ago : elapsedTxt)(+el.dataset.since); }, 1000);
 document.addEventListener('visibilitychange', () => document.body.classList.toggle('unseen', document.hidden));
+function besideLive(turns, startedAt) {
+  const prompt = turns.findLastIndex(x => x.role === 'user' && Math.abs((x.ts || 0) - startedAt) <= 1500);
+  return turns.filter((x, i) => {
+    const ts = x.ts || 0;
+    return x.role !== 'assistant' || ts < startedAt - 3000 || (ts < startedAt && (!!x.answered || i < prompt));
+  });
+}
 function renderConversation(box, name, t, o) {
   const same = box.dataset.chat === name && box.querySelector('.cscroll > .conv');
   // same chat re-rendering: the live box wins; another chat was shown here before: this chat's saved draft
@@ -1874,7 +1881,7 @@ function renderConversation(box, name, t, o) {
   const items = past.el ? [past.el] : [];
   const inbox = lv && !lv.stale ? lv.inbox || [] : [];
   const starts = m => !turnAt(lv) || m.at <= turnAt(lv) + 1500;
-  const shownTurns = running ? past.turns.filter(x => !(x.role === 'assistant' && (x.ts || 0) >= running.startedAt - 3000)) : past.turns;
+  const shownTurns = running ? besideLive(past.turns, running.startedAt) : past.turns;
   const withModel = shownTurns.filter(x => x.model);
   const switched = new Map(withModel.slice(1).map((x, i) => [x, withModel[i].model]).filter(([x, from]) => modelName(x.model) !== modelName(from)));
   for (const turn of shownTurns) { if (switched.has(turn)) items.push(modelMark(switched.get(turn), turn.model)); let el = turn.h && old.get(turn.h); if (!el) { el = convTurn(turn, name); if (turn.h) el.dataset.h = turn.h; } el._turn = turn; items.push(el); }
