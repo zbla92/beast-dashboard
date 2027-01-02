@@ -1,5 +1,10 @@
 # What's new
 
+## 4.40.11
+
+- **An answer no longer vanishes when you reply at once.** When you sent a message within 3 seconds of an answer, that
+  answer was hidden until the next one was done. It now stays in the chat.
+
 ## 4.40.10
 
 - **Switches in Settings apply at once.** *Save* and *Cancel* show only where there is text to save. Before, *Cancel* kept
