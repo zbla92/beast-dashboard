@@ -73,6 +73,7 @@
     "POST plan-restore": { "body": ["id"], "reply": "PlanMoved" },
     "POST watching": { "body": ["id", "session", "active"], "reply": "Done" },
     "POST claude-seen": { "body": ["session"], "reply": "Done" },
+    "POST claude-unread": { "body": ["session"], "reply": "Done" },
     "POST claude-handled": { "body": ["session"], "reply": "Handled" },
     "GET glance/:session": { "reply": "Glance" },
     "POST claude-long-dismiss": { "body": ["session"], "reply": "Done" },

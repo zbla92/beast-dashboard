@@ -362,6 +362,7 @@ async function walkThrough() {
   await call('GET state');
   await call('POST claude-seen', { body: { session: old } });
   await call('POST claude-handled', { body: { session: old }, status: 409 });
+  await call('POST claude-unread', { body: { session: old } });
   await hook('Stop', { last_assistant_message: 'All done. Shall I go on?' });
   await until('a question', () => chat(old).status.asks === 'Shall I go on?' && chat(old).unseen);
   replies.glance = await call('GET glance/:session', { params: { session: old } });
