@@ -28,7 +28,7 @@ FEAT.home = (() => {
     const of = kind => list.filter(c => c.kind === kind);
     const names = cs => cs.map(c => sessTitle(c.x)).join(', ');
     const line = (cs, sig, word, detail = names(cs)) => ({ n: cs.length, name: cs[0].x.name, sig, word, detail });
-    const you = of('you'), fresh = of('fresh'), open = of('open');
+    const you = of('you'), fresh = of('fresh'), open = of('open'), limit = list.filter(c => c.sig.id === 'limit');
     const [head, ...more] = [['working', 'working'], ['quiet', 'quiet'], ['background', 'in background']]
       .map(([id, word]) => ({ word, cs: of('machine').filter(c => c.sig.id === id) })).filter(p => p.cs.length);
     return [
@@ -36,6 +36,7 @@ FEAT.home = (() => {
       fresh.length ? line(fresh, signalOf({ status: { key: 'done' } }), 'new') : null,
       head ? line(head.cs, head.cs[0].sig, head.word, more.length ? more.map(p => `${p.cs.length} ${p.word}`).join(' · ') : names(head.cs)) : null,
       open.length ? line(open, (open.find(c => c.sig.id === 'question') || open[0]).sig, 'unanswered') : null,
+      limit.length ? line(limit, limit[0].sig, 'at the limit') : null,
     ].filter(Boolean);
   }
   function chatsNow(s) {
@@ -47,7 +48,7 @@ FEAT.home = (() => {
       NOW.el.replaceChildren(h('span', { class: 'hm-nk' }, 'Chats now'),
         ...(lines.length ? lines.map(l => h('button', { class: 'hm-cq', type: 'button', title: l.detail, onclick: () => openTerm(l.name) },
           h('i', { class: 'hm-cg', style: `--st:var(--st-${l.sig.tone});color:var(--st)`, 'aria-hidden': 'true' }, FEAT.signal?.glyph(l.sig)),
-          h('b', null, l.n), h('span', null, l.word), h('em', null, l.detail))) : [h('div', { class: 'hm-cq' }, 'All quiet')]),
+          h('b', null, l.n), h('span', null, l.word), h('em', null, l.detail))) : [h('div', { class: 'hm-cq' }, 'Nothing is running and nothing waits for you')]),
         NOW.cpu);
     }
     NOW.cpu.textContent = NOW.cpu.title = s.cpuBy?.chats.length ? SHARED_CHAT.cpuLine(s.cpuBy) : '';

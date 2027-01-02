@@ -26,7 +26,7 @@ test('the Chats now card counts who needs you, who is new, what works and what i
   const { card } = boot(sessions);
   const got = lines(card(null));
   const { you, fresh, machine, open } = SHARED_CHAT.rollupOf(sessions.map(s => s.claude));
-  assert.deepStrictEqual(got.map(l => l[1]), ['need you', 'new', 'working', 'unanswered']);
+  assert.deepStrictEqual(got.map(l => l[1]), ['need you', 'new', 'working', 'unanswered', 'at the limit']);
   assert.deepStrictEqual([got[0][0], got[1][0], got[3][0]], [you, fresh, open].map(String));
   const rest = [...got[2][2].matchAll(/(\d+)/g)].map(m => Number(m[1]));
   assert.strictEqual(rest.reduce((a, b) => a + b, Number(got[2][0])), machine);
@@ -40,7 +40,7 @@ test('a line opens the first chat of its kind, with the glyph of the signal feat
   const first = id => sessions.find(s => SHARED_CHAT.signalOf(s.claude).id === id).name;
   assert.strictEqual(opened[1], first('done'));
   assert.strictEqual(opened[2], first('working'));
-  assert.deepStrictEqual(buttons.map(b => b.kids[0].kids[0]), ['bang', 'check', 'dots', 'ask']);
+  assert.deepStrictEqual(buttons.map(b => b.kids[0].kids[0]), ['bang', 'check', 'dots', 'ask', 'bars']);
 });
 
 test('the counts stand in the card alone, and a page with no numbers to show has no empty row', () => {
@@ -48,10 +48,10 @@ test('the counts stand in the card alone, and a page with no numbers to show has
   assert.strictEqual(now()[0], null);
 });
 
-test('with nothing open the card says All quiet, and the CPU line shows only for a busy chat', () => {
+test('with nothing open the card says so, and the CPU line shows only for a busy chat', () => {
   const { card } = boot([]);
   const el = card({ used: 77, chats: [], other: { pct: 77, top: null } });
-  assert.deepStrictEqual(lines(el), [['All quiet']]);
+  assert.deepStrictEqual(lines(el), [['Nothing is running and nothing waits for you']]);
   assert.strictEqual(el.kids.at(-1).textContent, '');
   assert.strictEqual(card({ used: 84, chats: [{ name: 'claude-a', title: 'worker-api', pct: 58, top: 'vitest', n: 14 }], other: { pct: 26, top: null } }), el);
   assert.strictEqual(el.kids.at(-1).textContent, '84% used: worker-api 58% (vitest ×14)');

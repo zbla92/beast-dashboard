@@ -67,9 +67,9 @@ FEAT.signal = (() => {
   }
 
   function rollup(claudes) {
-    const { you, fresh, machine } = rollupOf(claudes);
+    const { you, fresh } = rollupOf(claudes), busy = claudes.filter(c => signalOf(c).id === 'working').length;
     const part = (n, id, mark, what) => n ? h('span', { class: 'sig-' + id, 'aria-label': `${n} ${what}` }, mark(), n) : null;
-    const parts = [part(you, 'you', () => shape('bang'), you === 1 ? 'needs you' : 'need you'), part(fresh, 'done', () => shape('check'), 'done'), part(machine, 'working', dots, 'working')].filter(Boolean);
+    const parts = [part(you, 'you', () => shape('bang'), you === 1 ? 'needs you' : 'need you'), part(fresh, 'done', () => shape('check'), 'done'), part(busy, 'working', dots, 'working')].filter(Boolean);
     return parts.length ? h('span', { class: 'sgr' }, parts) : null;
   }
 

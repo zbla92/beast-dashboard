@@ -112,7 +112,7 @@ test('a group says how many need you, are done and work, and nothing when it is 
   const all = fixture.map((f, i) => item('c' + i, f.claude));
   const [name, sum] = title({ title: 'acme', items: all });
   assert.strictEqual(name, 'acme');
-  assert.deepStrictEqual(sum.kids.map(k => k.attrs['aria-label']), ['5 need you', '1 done', '6 working']);
+  assert.deepStrictEqual(sum.kids.map(k => k.attrs['aria-label']), ['5 need you', '1 done', '3 working']);
   assert.strictEqual(title({ title: 'acme', items: [item('a', { status: { key: 'idle' } })] })[1], null);
 });
 
