@@ -92,6 +92,7 @@ let pushTimer = null, pushForced = false;
 const claudever = require('./lib/claudever');
 const claudeupdate = require('./lib/claudeupdate');
 const dashupdate = require('./lib/dashupdate');
+const installcount = require('./lib/installcount');
 claudever.init({ stateDir: STATE, versionsDir: process.env.BD_CLAUDE_VERSIONS, link: process.env.BD_CLAUDE_LINK, fake: TEST && !(process.env.BD_CLAUDE_VERSIONS && process.env.BD_CLAUDE_LINK) ? (process.env.BD_FAKE_CLAUDE || 'claude') : null, onChange: (st, prev) => { pushState(false); if (st.using && st.using !== prev) setTimeout(rollChats, 0); } });
 headless.init({ port: settings.get().port, test: TEST, claudeBin: () => claudever.chatBin() });
 const autorestore = require('./lib/autorestore');
@@ -1135,6 +1136,7 @@ const dashUpdate = dashupdate.create({
   version: appVersion, root: __dirname, port: () => settings.get().port, settings,
   startChat: b => TEST ? { status: 409, body: { error: 'a test copy never updates itself' } } : newChat(b),
   chatAlive: name => !snapshotReady || snapshot.sessions.some(s => s.name === name),
+  countInstall: installcount.create({ version: appVersion, settings }),
   onChange: () => pushState(false),
   ...(TEST ? { originUrl: async () => 'https://github.com/test/test.git', fetchRelease: async () => readJson(process.env.BD_FAKE_RELEASE || '', null) } : {}),
 });

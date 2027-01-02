@@ -105,13 +105,21 @@ its verification, and what to say when something is missing. Point your agent at
 
 > Read AGENT-SETUP.md in this repo and install Beast Code on this machine.
 
+## The daily count
+
+So that we know how many installs are in use, the dashboard sends one small request a day to `beastcode.farmablaz.com`:
+its version, Linux or Mac, and whether it is the first one ever, this week and this month. There is no ID in it and
+nothing about you, your projects or your chats, and the site does not store the IP address. Switch it off in Settings →
+Sessions → Count this install; with the check for new versions off, it is not sent either. The code is
+[`lib/installcount.js`](../../lib/installcount.js).
+
 ## Update
 
 When a new release is out, a window in the dashboard says so, with what is new in it. **Update now** opens a chat in the
 folder the dashboard runs from: Claude runs the update below, checks that the dashboard came back, and if something
 stops it, says what is wrong and asks before it fixes anything. **Later** closes the window on every device for that
 version; the line in Mission Control stays. The check asks GitHub once an hour which release is the latest and sends nothing about
-you; switch it off in Settings → Sessions. From 4.4.1 or older, update by hand once:
+you; switch it off in Settings → Sessions. Once a day it also sends [the daily count](#the-daily-count). From 4.4.1 or older, update by hand once:
 
 ```bash
 ./install.sh --update          # ./install-mac.sh --update on a Mac

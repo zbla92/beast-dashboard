@@ -1,5 +1,12 @@
 # What's new
 
+## 4.40.14
+
+- **We count how many installs are in use.** Once a day the dashboard sends its version, Linux or Mac, and whether it is
+  the first count ever, this week and this month. No ID, nothing about you, your projects or your chats, and the IP
+  address is not stored. Switch it off in Settings → Sessions → *Count this install*. See
+  [The daily count](install.md#the-daily-count).
+
 ## 4.40.13
 
 - **You see which chats have a plan.** The ring of the plan in the list of chats is bigger and in colour: blue while the
