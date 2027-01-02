@@ -22,7 +22,39 @@ FEAT.home = (() => {
     const rows = [...groups.values()].sort((a, b) => b.idle - a.idle);
     return rows.length ? { rows, hours } : null;
   }
-  function homeNow() {
+  const NOW = { el: null, cpu: null, sig: '' };
+  function chatLines() {
+    const { signalOf, rollupOf } = SHARED_CHAT;
+    const list = chats().map(x => ({ x, sig: signalOf(x.claude), kind: Object.entries(rollupOf([x.claude])).find(([, n]) => n)?.[0] }));
+    const of = kind => list.filter(c => c.kind === kind);
+    const names = cs => cs.map(c => sessTitle(c.x)).join(', ');
+    const line = (cs, sig, word, detail = names(cs)) => ({ n: cs.length, name: cs[0].x.name, sig, word, detail });
+    const you = of('you'), fresh = of('fresh'), open = of('open');
+    const [head, ...more] = [['working', 'working'], ['quiet', 'quiet'], ['background', 'in background']]
+      .map(([id, word]) => ({ word, cs: of('machine').filter(c => c.sig.id === id) })).filter(p => p.cs.length);
+    return [
+      you.length ? line(you, signalOf({ status: { key: 'permission' } }), you.length === 1 ? 'needs you' : 'need you') : null,
+      fresh.length ? line(fresh, signalOf({ status: { key: 'done' } }), 'new') : null,
+      head ? line(head.cs, head.cs[0].sig, head.word, more.length ? more.map(p => `${p.cs.length} ${p.word}`).join(' · ') : names(head.cs)) : null,
+      open.length ? line(open, open[0].sig, 'unanswered') : null,
+    ].filter(Boolean);
+  }
+  function chatsNow(s) {
+    const lines = chatLines(); const sig = JSON.stringify(lines.map(l => [l.n, l.name, l.sig.shape, l.sig.fill, l.word, l.detail]));
+    NOW.el ||= h('div', { class: 'hm-chats', 'data-k': 'chats-now' });
+    NOW.cpu ||= h('div', { class: 'hm-ccpu' });
+    if (sig !== NOW.sig) {
+      NOW.sig = sig;
+      NOW.el.replaceChildren(h('span', { class: 'hm-nk' }, 'Chats now'),
+        ...(lines.length ? lines.map(l => h('button', { class: 'hm-cq', type: 'button', title: l.detail, onclick: () => openTerm(l.name) },
+          h('i', { class: 'hm-cg', style: `--st:var(--st-${l.sig.tone});color:var(--st)`, 'aria-hidden': 'true' }, FEAT.signal?.glyph(l.sig)),
+          h('b', null, l.n), h('span', null, l.word), h('em', null, l.detail))) : [h('div', { class: 'hm-cq' }, 'All quiet')]),
+        NOW.cpu);
+    }
+    NOW.cpu.textContent = NOW.cpu.title = s.cpuBy?.chats.length ? SHARED_CHAT.cpuLine(s.cpuBy) : '';
+    return NOW.el;
+  }
+  function homeNow(s) {
     const now = Date.now(); const sess = chats();
     const working = sess.filter(x => statusKey(x.claude) === 'working'); const need = needCount();
     const agents = sess.flatMap(x => (x.claude.bgTasks || []).filter(t => t.status === 'running').map(t => `${t.description || t.type} · ${sessTitle(x)}`));
@@ -37,7 +69,7 @@ FEAT.home = (() => {
       closing ? cell('plans', 'warn', closing.n === 1 ? 'Plan to close' : 'Plans to close', closing.n, closing.finished ? `${closing.finished} finished` : 'left behind', 'Finished plans waiting to be archived and plans nobody works on', () => FEAT.plan2.openAll(null, true)) : null,
       soon ? cell('soon', 'warn', 'Stopping soon', soon.rows.length, `unused for ${soon.hours} h`, soon.rows.map(r => `${r.name} · idle ${fmtDur(r.idle)}`).join('\n'), jump('running')) : null,
     ].filter(Boolean);
-    return h('div', { class: 'hm-now' }, cells);
+    return [h('div', { class: 'hm-now' }, cells), chatsNow(s)];
   }
 
   function meter(label, w, kind, L, what) {

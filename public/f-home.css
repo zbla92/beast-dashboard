@@ -1,5 +1,17 @@
 .stats { display: flex; flex-direction: column; gap: 12px; }
-.hm-now, .hm-mach, .hm-cl { --hm-card: var(--card-fill, var(--panel)); }
+.hm-now, .hm-chats, .hm-mach, .hm-cl { --hm-card: var(--card-fill, var(--panel)); }
+
+.hm-chats { display: flex; flex-direction: column; min-width: 0; padding: 11px 10px 8px; border: 1px solid var(--card-edge, var(--line)); border-radius: var(--r-xl); background: var(--hm-card); }
+.hm-chats > .hm-nk { padding: 0 6px 4px; }
+.hm-cq { display: flex; align-items: center; gap: 8px; min-width: 0; height: 30px; padding: 0 6px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text); font: inherit; text-align: left; white-space: nowrap; }
+button.hm-cq { cursor: pointer; }
+button.hm-cq:hover { background: var(--fill); }
+.hm-cg { flex: none; display: inline-flex; justify-content: center; width: 20px; }
+.hm-cg .rwk i { opacity: 1; animation: none; }
+.hm-cq > b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+.hm-cq > em { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; color: var(--dim); }
+.hm-ccpu { margin: 4px 6px 0; padding: 7px 0 2px; border-top: 1px solid var(--hair); font-size: var(--fs-sm); color: var(--muted); }
+.hm-ccpu:empty { display: none; }
 
 .hm-now { display: flex; flex-wrap: wrap; gap: 1px; border: 1px solid var(--card-edge, var(--line)); border-radius: var(--r-xl); background: var(--hm-card); overflow: hidden; }
 .hm-nw { display: flex; flex-direction: column; min-width: 0; flex: 1 1 118px; padding: 11px 12px 12px 16px; border: 0; box-shadow: 0 0 0 1px var(--hair); background: none; color: var(--text); font: inherit; text-align: left; }

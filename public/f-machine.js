@@ -9,7 +9,7 @@ FEAT.machine = (() => {
   function cells(s) {
     const memPct = s.mem.used / s.mem.total * 100; const d = s.disks?.[0]; const b = s.battery; const diskPct = d ? d.used / d.size * 100 : 0;
     return [
-      { k: 'cpu', label: 'CPU', v: s.cpu.pct.toFixed(0), unit: '%', cls: level(s.cpu.pct, 60, 85), chip: tempChip(s.cpu.temp, 'CPU (Tctl)'), sub: `load ${s.load[0].toFixed(2)} · ${plural(s.cpu.count, 'core')} · up ${fmtUp(s.uptime)}`, title: `load ${s.load.map(x => x.toFixed(2)).join(' ')}` },
+      { k: 'cpu', label: 'CPU', v: (s.cpuBy?.used ?? s.cpu.pct).toFixed(0), unit: '%', cls: level(s.cpuBy?.used ?? s.cpu.pct, 60, 85), chip: tempChip(s.cpu.temp, 'CPU (Tctl)'), sub: `load ${s.load[0].toFixed(2)} · ${plural(s.cpu.count, 'core')} · up ${fmtUp(s.uptime)}`, title: `load ${s.load.map(x => x.toFixed(2)).join(' ')}` },
       { k: 'mem', label: 'Memory', v: fmtB(s.mem.used), unit: '/ ' + fmtB(s.mem.total), cls: level(memPct, 75, 90), sub: memPct.toFixed(0) + '% used', title: `cache ${fmtB(s.mem.cached)}${s.mem.swapUsed > 50e6 ? ' · swap ' + fmtB(s.mem.swapUsed) : ''}` },
       s.gpu ? { k: 'gpu', label: 'GPU', v: s.gpu.util, unit: '%', cls: s.gpu.util > 85 ? 'warn' : '', chip: tempChip(s.gpu.temp, 'GPU'), sub: fmtB(s.gpu.memUsed) + ' VRAM', title: `${s.gpu.name.replace('NVIDIA GeForce ', '')} · ${fmtB(s.gpu.memUsed)}/${fmtB(s.gpu.memTotal)}${s.gpu.power ? ' · ' + s.gpu.power.toFixed(0) + 'W' : ''}` } : null,
       { k: 'net', label: 'Network', v: fmtRate(s.net.rxRate), unit: '↓', chip: tempChip(s.temps?.nic, 'ethernet controller'), sub: '↑ ' + fmtRate(s.net.txRate), title: Object.keys(s.net.ifaces).join(', ') },
@@ -43,13 +43,39 @@ FEAT.machine = (() => {
     M.tip.replaceChildren(h('span', { class: 'hm-tt' }, `Core ${core + 1}${i === rows.length - 1 || !t ? '' : ' · ' + ago(t) + ' ago'}`), h('b', { class: 'hm-tv' }, v + '%'));
   }
 
+  const B = { el: null, sig: '', rows: [] };
+  function loadRows(by) {
+    if (!by) return [];
+    const { used, chats, other } = by;
+    const rows = chats.map((c, i) => ({ tone: i % 2 ? 'bg' : 'work', chat: c.name, name: c.title, what: c.top && c.top + (c.n > 1 ? ` ×${c.n}` : ''), pct: c.pct }));
+    if (other.pct > 0) rows.push({ tone: 'idle', name: 'Not a chat', what: chats.length ? other.top?.replace(/ \d+%/g, '') : other.top || 'many small processes', pct: other.pct });
+    if (!chats.length && used > other.pct) rows.push({ tone: 'work', name: 'All chats', pct: used - other.pct });
+    return rows;
+  }
+  function loadBlock(by) {
+    const rows = loadRows(by); const sig = rows.map(r => `${r.tone} ${r.chat || r.name}`).join();
+    if (sig !== B.sig) {
+      B.sig = sig;
+      B.rows = rows.map(r => {
+        const colour = `background:var(--st-${r.tone})`; const e = { seg: h('i', { style: colour }), name: h('span'), what: h('em'), pct: h('b') };
+        e.line = h(r.chat ? 'button' : 'div', { class: 'hm-byl', type: r.chat ? 'button' : null, onclick: r.chat ? ev => { ev.stopPropagation(); openTerm(r.chat); } : null }, h('u', { style: colour }), e.name, e.what, e.pct);
+        return e;
+      });
+      B.el.replaceChildren(...(rows.length ? [h('div', { class: 'hm-stack' }, B.rows.map(e => e.seg)), ...B.rows.map(e => e.line)] : []));
+    }
+    rows.forEach((r, i) => {
+      const e = B.rows[i]; e.seg.style.width = r.pct + '%';
+      e.name.textContent = r.name; e.what.textContent = e.what.title = r.what || ''; e.pct.textContent = r.pct + '%';
+    });
+  }
+
   function build(list) {
-    M.cells = {};
+    M.cells = {}; B.sig = '';
     const make = c => {
       const e = { chip: h('span'), v: h('div', { class: 'hm-mv' }), sub: h('div', { class: 'hm-ms' }) };
       e.box = h('div', { class: 'hm-mc', 'data-k': c.k, onclick: c.k === 'net' ? null : () => sysModal(c.k) },
         h('div', { class: 'hm-mk' }, h('span', null, c.label), e.chip), e.v, e.sub,
-        c.k === 'cpu' ? heatmap() : COLOUR[c.k] ? (e.canvas = h('canvas')) : c.pct != null ? h('i', { class: 'hm-bar' }, e.bar = h('b')) : null);
+        c.k === 'cpu' ? [B.el = h('div', { class: 'hm-by' }), heatmap()] : COLOUR[c.k] ? (e.canvas = h('canvas')) : c.pct != null ? h('i', { class: 'hm-bar' }, e.bar = h('b')) : null);
       M.cells[c.k] = e;
       return e.box;
     };
@@ -66,6 +92,7 @@ FEAT.machine = (() => {
       e.chip.replaceChildren(...[c.chip].filter(Boolean)); e.v.replaceChildren(String(c.v), h('small', null, c.unit)); e.sub.textContent = c.sub; e.sub.title = c.title;
       if (e.bar) e.bar.style.width = Math.min(100, c.pct) + '%';
     }
+    loadBlock(s.cpuBy);
     return M.el;
   }
 

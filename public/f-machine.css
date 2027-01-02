@@ -19,6 +19,18 @@
 .hm-mc.cpu { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); column-gap: 12px; align-items: baseline; }
 .hm-mc.cpu .hm-mk { grid-column: 1 / -1; }
 .hm-mc.cpu .hm-ms { text-align: right; }
+.hm-mc.cpu:has(.hm-byl) { grid-template-rows: auto auto auto minmax(0, 1fr); }
+.hm-by { grid-column: 1 / -1; display: flex; flex-direction: column; min-width: 0; margin-top: 8px; }
+.hm-by:empty { display: none; }
+.hm-stack { display: flex; height: 8px; margin-bottom: 4px; border-radius: 4px; overflow: hidden; background: var(--fill2); }
+.hm-stack > i { display: block; height: 100%; }
+.hm-byl { display: flex; align-items: center; gap: 8px; min-width: 0; height: 26px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; white-space: nowrap; }
+button.hm-byl { cursor: pointer; }
+button.hm-byl:hover > span { text-decoration: underline; }
+.hm-byl > u { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.hm-byl > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hm-byl > em { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; color: var(--dim); }
+.hm-byl > b { font: 600 var(--fs-xs) var(--mono); }
 .hm-heat { position: relative; grid-column: 1 / -1; align-self: stretch; min-height: 128px; margin-top: 8px; touch-action: pan-y; cursor: crosshair; }
 .hm-heat canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .hm-hx { position: absolute; border-radius: 1px; box-shadow: 0 0 0 1.5px var(--text); opacity: 0; pointer-events: none; }
