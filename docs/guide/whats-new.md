@@ -1,5 +1,11 @@
 # What's new
 
+## 4.40.15
+
+- **See how many installs of Beast Code are in use.** Home shows the number for today, this week and this month, with a
+  bar for each of the last 30 days. It is refreshed once an hour. The count began with 4.40.14, so it grows as
+  dashboards update. With *Count this install* off, the card is gone too.
+
 ## 4.40.14
 
 - **We count how many installs are in use.** Once a day the dashboard sends its version, Linux or Mac, and whether it is

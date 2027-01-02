@@ -366,7 +366,7 @@ let lastStateJson = '';
 function stateObj() {
   icons.poll(projects);
   const s = settings.get();
-  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { version: appVersion(), update: dashUpdate.status(), test: TEST, nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, devRootReal: roots.realp(s.devRoot), devRootIssue, firstRun: firstRun.status(), user: process.env.USER || 'user', startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: liveUsage.display(limits.all()), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), planAuto: planAuto.all(), auth: authLogin.state() }, health: health.all(), secrets: secrets.pending(), problems: problems.unseen(), setupScan: setupScan.brief(), stats: sys.latest(), statsHistory: sys.history() };
+  return { projects: projects.map(p => ({ ...p, git: gitStatus[p.id] || null })), wip: wip.state(), runtime: { ...snapshot, manual: expose.manual(), idle: idleStop.idle() }, settings: s, host: { version: appVersion(), update: dashUpdate.status(), installs: installs.status(), test: TEST, nextWake: s.sleepButton ? (sleepMod.nextWake() || 0) && sleepMod.nextWake().getTime() : 0, powerOff: s.shutdownButton ? POWER_OFF : null, tsIp: TS_IP, tsName: expose.tailscaleName(), tailscale: TS_INFO, chatRoll: ROLL, publicHost: s.publicHost || TS_IP || 'localhost', hostname: require('os').hostname(), home: require('os').homedir(), devRoot: s.devRoot, devRootReal: roots.realp(s.devRoot), devRootIssue, firstRun: firstRun.status(), user: process.env.USER || 'user', startedAt: STARTED_AT, build: build(), pushSubs: push.subscriptions().length, probe: probe.status(), stateErrors: corrupted(), claudeVer: claudever.status(), accounts: accounts() }, claude: { restorable: claude.restorable(), usage: usage.summary(), limits: liveUsage.display(limits.all()), windowStart: windowStarter.status(), installed: CLAUDE_VERSION, update: CLAUDE_UPDATE || claudeUpdater.status(), schedule: schedule.all(), planAuto: planAuto.all(), auth: authLogin.state() }, health: health.all(), secrets: secrets.pending(), problems: problems.unseen(), setupScan: setupScan.brief(), stats: sys.latest(), statsHistory: sys.history() };
 }
 let ACCTS = null, acctsAt = 0;
 const nameSuffix = () => new RegExp('-(' + [...new Set([...accounts(), 'company'])].filter(a => a !== 'personal').join('|') + ')$');
@@ -1132,11 +1132,12 @@ function planSweep() {
     planStore.sweep(planFinishedPush, { projects });
   } catch (e) { console.error('plan sweep', e); }
 }
+const installs = installcount.create({ version: appVersion, settings, onChange: () => pushState(false) });
 const dashUpdate = dashupdate.create({
   version: appVersion, root: __dirname, port: () => settings.get().port, settings,
   startChat: b => TEST ? { status: 409, body: { error: 'a test copy never updates itself' } } : newChat(b),
   chatAlive: name => !snapshotReady || snapshot.sessions.some(s => s.name === name),
-  countInstall: installcount.create({ version: appVersion, settings }),
+  countInstall: installs.tick,
   onChange: () => pushState(false),
   ...(TEST ? { originUrl: async () => 'https://github.com/test/test.git', fetchRelease: async () => readJson(process.env.BD_FAKE_RELEASE || '', null) } : {}),
 });

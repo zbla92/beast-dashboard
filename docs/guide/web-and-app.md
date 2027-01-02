@@ -116,6 +116,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Pace: when a limit runs out | yes | yes | |
 | Spend at API prices | yes: up to a year | partly: up to 14 days | the older days need their own request, not built yet |
 | Analytics, cost by model and subagent | yes | no | not built yet |
+| How many installs of Beast Code are in use | yes | no | not built yet |
 | Machine load | yes | yes | |
 | Ports, containers, stop services, keep one from stopping when unused | yes | no | not built yet |
 | Open a file named in a chat | yes | yes | in an HTML file scripts run only on the phone |

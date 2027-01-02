@@ -109,8 +109,10 @@ its verification, and what to say when something is missing. Point your agent at
 
 So that we know how many installs are in use, the dashboard sends one small request a day to `beastcode.farmablaz.com`:
 its version, Linux or Mac, and whether it is the first one ever, this week and this month. There is no ID in it and
-nothing about you, your projects or your chats, and the site does not store the IP address. Switch it off in Settings →
-Sessions → Count this install; with the check for new versions off, it is not sent either. The code is
+nothing about you, your projects or your chats, and the site does not store the IP address. The totals are public: the
+dashboard asks for them once an hour and shows them on Home under **Beast Code in use**. Days are in UTC. Switch it off in
+Settings → Sessions → Count this install, and nothing is sent, nothing is asked and the card is gone; the same goes when
+the check for new versions is off. The code is
 [`lib/installcount.js`](../../lib/installcount.js).
 
 ## Update
