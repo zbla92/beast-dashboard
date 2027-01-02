@@ -41,15 +41,16 @@ FEAT.phonelist = (() => {
   function button(it) {
     if (!it.claude) return null;
     const F = FEAT.signal, sig = F.of(it.name, it.claude);
-    let from = null;
+    let from = null, moved = 0;
     return h('button', {
       type: 'button', class: 'sgb', 'aria-label': `${FEAT.railflat.names(it, 'claude').name}, ${F.title(it.name, it.claude, it.load)}`,
-      onpointerdown: ev => { from = [ev.clientX, ev.clientY]; },
+      onpointerdown: ev => { from = [ev.clientX, ev.clientY]; moved = 0; },
+      onpointerup: ev => { moved = from ? Math.hypot(ev.clientX - from[0], ev.clientY - from[1]) : 0; },
       onclick: ev => {
         ev.stopPropagation();
-        const moved = from ? Math.hypot(ev.clientX - from[0], ev.clientY - from[1]) : 0;
-        from = null;
-        if (moved <= TAP_SLOP) FEAT.glance.sheet(it.name);
+        const tapped = moved <= TAP_SLOP;
+        from = null; moved = 0;
+        if (tapped) FEAT.glance.sheet(it.name);
       },
     }, F.glyph(sig), sig.going ? F.time(sig.since, 'going') : null);
   }

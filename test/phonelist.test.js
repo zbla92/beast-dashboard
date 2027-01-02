@@ -153,13 +153,17 @@ test('every signal has its word, glyph and time on the phone row, and its name f
 test('the status button opens the sheet and not the chat, and a swipe that starts on it opens nothing', () => {
   const pl = boot(), btn = pl.button(chat('working'));
   let through = 0;
-  const click = x => btn.on.click({ clientX: x, clientY: 0, stopPropagation: () => { through++; } });
-  btn.on.pointerdown({ clientX: 0, clientY: 0 });
-  click(3);
+  const touch = (up, click = up) => {
+    btn.on.pointerdown({ clientX: 0, clientY: 0 });
+    btn.on.pointerup({ clientX: up, clientY: 0 });
+    btn.on.click({ clientX: click, clientY: 0, stopPropagation: () => { through++; } });
+  };
+  touch(3);
   assert.deepStrictEqual([pl.sheets, through], [['claude-shop'], 1]);
-  btn.on.pointerdown({ clientX: 0, clientY: 0 });
-  click(40);
+  touch(40);
   assert.deepStrictEqual([pl.sheets.length, through], [1, 2]);
+  touch(0, 14);
+  assert.deepStrictEqual([pl.sheets.length, through], [2, 3], 'a browser moves the click of a tap beside the button onto it');
 });
 
 test('two untitled chats of one project stay apart', () => {
