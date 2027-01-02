@@ -145,6 +145,14 @@ test('background work does not count as needing the user, in the title and on th
   assert.strictEqual(ctx.document.title, '(3) Beast Code');
 });
 
+test('a card that waits needs the user whatever the chat does', () => {
+  const { needsYou, statusTitle } = helpers();
+  for (const key of ['working', 'agents', 'command', 'waiting', 'idle']) assert.strictEqual(needsYou(chat(key, { needs: true })), true, key);
+  assert.strictEqual(needsYou(chat('working', { needs: false })), false);
+  assert.strictEqual(statusTitle(chat('working', { needs: true })), 'Needs you · Working');
+  assert.strictEqual(statusTitle(chat('permission', { needs: true })), helpers().statusWord(chat('permission')));
+});
+
 test('no view keeps its own status words', () => {
   const own = ['f-bots.js', 'f-bot-settings.js', 'f-setup.js'];
   for (const file of fs.readdirSync(pub).filter(f => f.endsWith('.js'))) {

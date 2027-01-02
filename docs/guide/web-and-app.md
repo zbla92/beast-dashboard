@@ -78,6 +78,8 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Approve a plan, or keep planning with a note on what to change | yes | yes | |
 | The note of a refusal in a Codex chat: Codex gets it as a message right after the refusal | yes | yes | |
 | Secret cards, also with the value of another project or for all projects | yes | yes | |
+| Delete on the Mac: the paths, the command, Allow and Decline | yes | yes | |
+| A chat that works but waits for a card says Needs you in the list | yes | yes | |
 | Problem and access cards | yes | partly: shows the text, opens the browser to answer | not built yet |
 | Plans: see progress, answer open questions | yes | yes | |
 | Plans: a ring with the progress in the list of chats | yes | yes | |

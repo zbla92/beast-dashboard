@@ -7,6 +7,13 @@
   that already has such a name gets a proper one with your next message in it.
 - **Messages from other chats show in the chat again.** You saw the answer but not what it answered. Press the line
   *Message from …* to read the message.
+- **A chat that works but waits for you says so.** When a card for a secret, your sudo password, a login or a delete on
+  the Mac is open, the list of chats shows an orange dot and *Needs you* beside the working dots, and the chat counts
+  as waiting.
+- **Deleting on the Mac has Allow and Decline in the phone app too.** The app showed it as a secret, with a field for a
+  value and without the paths. The phone gets this by itself from your dashboard.
+- **A notification starts with what is needed.** The name of the chat came first, and a long one hid the rest. Now it is
+  *Needs permission · chat name*, and a delete on the Mac also says what it is for.
 
 ## 4.40.17
 

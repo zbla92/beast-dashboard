@@ -688,7 +688,7 @@ async function decorateClaude(snap, now) {
   claude.reconcile(names, now);
   forgetDoneState();
   claude.refreshTitles();
-  for (const s of snap.sessions) if (isClaude(s)) { if (watching.watched(s.name)) claude.autoSeen(s.name); s.claude = claude.info(s.name); s.claude.usage = usage.bySession(s.claude.sessionId); s.claude.ctx = ctxOf(s); liveModel(s); s.claude.cache = usage.cacheOf(s.claude); Object.assign(s.claude, await whereIs(s)); if (s.claudeVersion) s.claude.version = s.claudeVersion; s.claude.waitingOn = waitsFor(claude.get(s.name), s.claude.mode === 'chat' ? headless.live(s.name) : terminalRoster(claude.get(s.name))); s.claude.status = statusOf(s.claude, s.claude.mode === 'chat' ? headless.live(s.name) : null, s.claude.waitingOn, { heardAt: headless.heardAt(s.name) }); if (s.claude.mode !== 'chat') rosterChanged(s.name); if (s.claude.state === 'needs-you' && holds(s.claude.waitingOn)) s.claude.needsYou = false; const long = longchat.of(s.name, s.claude, analytics.compactsOf(s.claude.sessionId), isBotSession(s.name)); if (long) s.claude.long = long; const st = settle.of(s.name); if (st && !settle.wake(s.name, s.claude.state, s.claude.doneAt || s.claude.since || 0)) { s.claude.settled = st; s.claude.needsYou = false; } }
+  for (const s of snap.sessions) if (isClaude(s)) { if (watching.watched(s.name)) claude.autoSeen(s.name); s.claude = claude.info(s.name); s.claude.usage = usage.bySession(s.claude.sessionId); s.claude.ctx = ctxOf(s); liveModel(s); s.claude.cache = usage.cacheOf(s.claude); Object.assign(s.claude, await whereIs(s)); if (s.claudeVersion) s.claude.version = s.claudeVersion; s.claude.waitingOn = waitsFor(claude.get(s.name), s.claude.mode === 'chat' ? headless.live(s.name) : terminalRoster(claude.get(s.name))); s.claude.status = statusOf(s.claude, s.claude.mode === 'chat' ? headless.live(s.name) : null, s.claude.waitingOn, { heardAt: headless.heardAt(s.name), needs: cardWaits(s.name) }); if (s.claude.mode !== 'chat') rosterChanged(s.name); if (s.claude.state === 'needs-you' && holds(s.claude.waitingOn)) s.claude.needsYou = false; const long = longchat.of(s.name, s.claude, analytics.compactsOf(s.claude.sessionId), isBotSession(s.name)); if (long) s.claude.long = long; const st = settle.of(s.name); if (st && !settle.wake(s.name, s.claude.state, s.claude.doneAt || s.claude.since || 0)) { s.claude.settled = st; s.claude.needsYou = false; } }
   if (Date.now() - lastUsageScan > 30000) { lastUsageScan = Date.now(); usage.scan(Object.values(claude.all()).map(r => r.transcriptPath)).then(() => pushState(false)); }
 }
 // Where a Claude session actually works: its branch, and whether that is a git worktree apart from the project
@@ -774,22 +774,23 @@ function chatAskPush(name, req) {
   const r = { ...(claude.get(name) || {}), tmux: name }; const who = whoOf(r);
   const question = req.kind === 'question';
   if (question && planGoesOn(name)) return;
-  const title = question ? `${who} · question` : `${who} · needs permission`;
+  const title = question ? `Question · ${who}` : `Needs permission · ${who}`;
   const shown = question ? { body: oneLine(req.questions?.[0]?.question || req.what || 'Claude asks you something', 80), kind: 'question' } : push.permissionOf(req);
   if (pushClear('permission', name)) pushOrHold(name, { who, session: name, kind: 'permission', gate: 'permission', push: { title, ...shown, url: `/?term=${encodeURIComponent(name)}`, tag: name, session: name, since: req.at, ...push.askOf(req) }, check: { type: 'ask', session: name, rid: req.rid, at: req.at } });
   broadcast('ding', { tmux: name, state: 'permission', title });
 }
+const cardWaits = name => secrets.pending().some(c => c.session === name) || problems.unseen().some(p => p.session === name && (p.login || p.access));
 function secretAsked(card) {
   const who = whoOf({ ...(claude.get(card.session) || {}), tmux: card.session });
-  const title = `${who} · ${{ sudo: 'needs your sudo password', mac: 'wants to delete files on your Mac' }[card.kind] || 'needs a secret'}`;
-  const body = oneLine(card.kind === 'mac' ? card.paths.join(', ') : card.kind === 'sudo' ? card.command : `${card.name} for ${path.basename(card.file)}`, 80);
+  const title = `${{ sudo: 'Needs your sudo password', mac: 'Wants to delete on your Mac' }[card.kind] || 'Needs a secret'} · ${who}`;
+  const body = oneLine(card.kind === 'mac' ? [card.note, card.paths.join(', ')].filter(Boolean).join(' · ') : card.kind === 'sudo' ? card.command : `${card.name} for ${path.basename(card.file)}`, 80);
   if (pushClear('permission', card.session, null)) deliverPush({ title, body, url: `/?term=${encodeURIComponent(card.session)}`, tag: 'secret-' + card.id, session: card.session, kind: 'secret' }, [{ session: card.session, kind: 'secret', check: { type: 'secret', session: card.session, id: card.id, at: card.at } }]);
   broadcast('ding', { tmux: card.session, state: 'permission', title });
 }
 function problemReported(p) {
   if (!p.login && !p.access) return;
   const who = whoOf({ ...(claude.get(p.session) || {}), tmux: p.session });
-  if (pushClear('problem', p.session)) pushOrHold('problem-' + p.id, { who, session: p.session, kind: 'problem', gate: 'problem', push: { title: `${who} · ${p.login ? 'needs a login' : 'needs a key'}`, body: oneLine(p.text.split('\n')[0], 80), url: `/?term=${encodeURIComponent(p.session)}`, tag: 'problem-' + p.id, session: p.session, kind: 'problem' }, check: { type: 'seen', session: p.session, at: p.at } });
+  if (pushClear('problem', p.session)) pushOrHold('problem-' + p.id, { who, session: p.session, kind: 'problem', gate: 'problem', push: { title: `${p.login ? 'Needs a login' : 'Needs a key'} · ${who}`, body: oneLine(p.text.split('\n')[0], 80), url: `/?term=${encodeURIComponent(p.session)}`, tag: 'problem-' + p.id, session: p.session, kind: 'problem' }, check: { type: 'seen', session: p.session, at: p.at } });
 }
 headless.onEvent((name, o) => { if (o.ev === 'pending') chatAskPush(name, o.req); });
 headless.onEvent((name, o) => claude.onRunner(name, o));
@@ -926,7 +927,7 @@ claude.onChange((ev, r, prev) => {
   if (r.state === 'needs-you' && prev.state !== 'working' && prev.state !== 'background' && !(prev.state === 'permission' && ev === 'Stop')) return;
   const now = Date.now();
   const who = whoOf(r);
-  const title = r.state === 'permission' ? `${who} · needs permission` : r.state === 'error' ? `${who} · error` : r.state === 'limit' ? `${who} · usage limit` : `${who} · done`;
+  const title = r.state === 'permission' ? `Needs permission · ${who}` : r.state === 'error' ? `${who} · error` : r.state === 'limit' ? `${who} · usage limit` : `${who} · done`;
   const watched = r.state === 'needs-you' && watching.watched(r.tmux, now);
   if (watched) setTimeout(() => { claude.seen(r.tmux); pushState(true); }, 0);   // after the other listeners saw needs-you
   if (r.state === 'needs-you') {

@@ -63,6 +63,19 @@ test('a chat outside every project keeps its title and says no project', () => {
   assert.deepStrictEqual(names(item('claude-chat-1', { title: 'Chat' }, { pid: null, project: 'me' })), { name: 'Chat', where: '' });
 });
 
+test('a chat that works while a card waits keeps its dots and says Needs you', () => {
+  const { status, css } = boot();
+  const it = (key, needs) => item('a', { state: 'working', since: 4, status: { key, needs } });
+  const el = status(it('working', true));
+  assert.strictEqual(el.attrs.class, 'rst rask');
+  assert.strictEqual(el.attrs.title, 'Needs you · Working');
+  assert.strictEqual(el.kids[0].attrs.class, 'rwk');
+  assert.strictEqual(el.kids[1], 'Needs you');
+  assert.match(css(it('working', true), 'claude', false), / st-working need asks$/);
+  assert.doesNotMatch(css(it('working', false), 'claude', false), /need|asks/);
+  assert.strictEqual(status(it('permission', true)).kids[0], 'Allow');
+});
+
 test('a link at the start of a title is left out when words follow it', () => {
   assert.strictEqual(names(item('claude-a', { title: 'https://app.example.com/t/1 read this' })).name, 'read this');
   assert.strictEqual(names(item('claude-a', { title: '/tmp/a.png /tmp/b.png fix this' })).name, 'fix this');

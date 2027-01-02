@@ -27,14 +27,15 @@ FEAT.phonelist = (() => {
     const cl = it.claude;
     const key = statusKey(cl);
     const quiet = key === 'idle' || key === 'unknown';
-    const plan = quiet && !!FEAT.plan2?.planOf(it.name)?.waiting.length;
+    const asks = cardWaits(cl);
+    const plan = !asks && quiet && !!FEAT.plan2?.planOf(it.name)?.waiting.length;
     const own = key === 'permission' ? cl.ask?.what
       : key === 'question' ? plain(cl.ask?.questions?.[0]?.question)
       : key === 'limit' ? plain(cl.limitText)
       : key === 'working' ? quietText(cl) || asked(cl.lastPrompt) || plain(cl.lastMessage)
       : plain(cl?.lastMessage);
-    const word = plan ? 'Plan question' : quiet ? '' : statusWord(cl, true);
-    return { word, css: plan ? 'rst rplan' : 'rst', text: own || asked(cl?.lastPrompt) || where };
+    const word = asks ? 'Needs you' : plan ? 'Plan question' : quiet ? '' : statusWord(cl, true);
+    return { word, css: asks ? 'rst rask' : plan ? 'rst rplan' : 'rst', text: own || asked(cl?.lastPrompt) || where };
   }
 
   function lines(it, kind) {

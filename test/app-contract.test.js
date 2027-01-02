@@ -363,13 +363,17 @@ async function walkThrough() {
   inChat('bd-secret', 'DEMO_KEY', '--note', 'For the test');
   inChat('bd-sudo', '--note', 'For the test', 'true');
   inChat('bd-report', 'The build is red');
-  await until('the cards', () => state.secrets.length === 2 && state.problems.length === 1);
+  const askMac = `require("${path.join(app, 'bin', 'bd-ask')}").call(${port}, "POST", "/api/secret/ask", ${JSON.stringify({ kind: 'mac', argv: ['rm', 'a'], cwd: '~/copy', paths: ['a'], note: 'For the test' })}, 60000)`;
+  tmux('new-window', '-d', '-t', old, '-c', shop, `'${process.execPath}' -e '${askMac}'`);
+  await until('the cards', () => state.secrets.length === 3 && state.problems.length === 1);
+  await until('the chat says it needs the user', () => chat(old).status.needs === true);
   inChat('bd-report', 'The build is red');
   await until('the repeated report', () => state.problems[0].count === 2);
   await call('GET state');
   const card = kind => state.secrets.find(c => c.kind === kind).id;
   await call('POST secret/:id/answer', { params: { id: card('secret') }, body: { use: '/demo/blog', all: true } });
   await call('POST secret/:id/decline', { params: { id: card('sudo') } });
+  await call('POST secret/:id/answer', { params: { id: card('mac') }, body: {} });
 
   const slow = call('POST send', { body: { session: quietChat, text: 'say nothing' }, status: 400 });
   const aside = call('POST side-open', { body: { session: old } }).then(() => until('the side chat in the state', () => state.runtime.sides[old]));

@@ -61,6 +61,14 @@ test('every state says its word and what matters in that chat', () => {
   for (const [key, more, word, text] of cases) assert.deepStrictEqual(shown(pl, chat(key, { ...last, ...more })), [word, text], key);
 });
 
+test('a chat with a card that waits says Needs you, and its own text stays', () => {
+  const pl = boot();
+  const status = key => ({ key, agents: 1, commands: 1, queued: 0, needs: true });
+  assert.deepStrictEqual(shown(pl, chat('working', { lastPrompt: 'clean the cache', status: status('working') })), ['Needs you', 'You: clean the cache']);
+  assert.deepStrictEqual(shown(pl, chat('idle', { lastMessage: 'Done', status: status('idle') })), ['Needs you', 'Done']);
+  assert.deepStrictEqual(shown(pl, chat('permission', { ask: { what: 'ls' }, status: status('permission') })), ['Allow', 'ls']);
+});
+
 test('a working chat says it is quiet, and an automatic prompt is never shown', () => {
   const pl = boot();
   assert.deepStrictEqual(shown(pl, chat('working', { lastPrompt: 'go', status: { key: 'working', quietSince: Date.now() - 600000 } })), ['Working', 'Quiet for 10 min']);

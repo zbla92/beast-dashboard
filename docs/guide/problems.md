@@ -120,8 +120,8 @@ the unseen reports only, each in the shape above (`seen` is always `false` there
 is marked seen.
 
 A report sends no push: the agent carries on and nothing waits for you. Only a card that asks for access sends one:
-`kind: "problem"`, tag `problem-<id>`, link `/?term=<session>`, title `<chat> · needs a login` or
-`<chat> · needs a key`, body the first line of the text (at most 80 characters).
+`kind: "problem"`, tag `problem-<id>`, link `/?term=<session>`, title `Needs a login · <chat>` or
+`Needs a key · <chat>`, body the first line of the text (at most 80 characters).
 It follows the same switches as the other pushes (Settings → notify, where `notify.problem: false` turns it off,
 muted chats, side chats, quiet hours), at most one per chat in 30 seconds, and while you are at the dashboard it is
 held like a done push and dropped if you open that chat before it goes out.

@@ -940,17 +940,18 @@ const PILLS = { permission: ['perm', '!'], question: ['input', '?'], limit: ['li
 const statusKey = cl => cl?.status?.key || 'unknown';
 const statusWord = (cl, short = false) => STATUS_WORDS[statusKey(cl)](cl?.status)[short ? 1 : 0];
 const inBackground = cl => ['agents', 'command', 'waiting'].includes(statusKey(cl));
+const cardWaits = cl => !!cl?.status?.needs && !['permission', 'question'].includes(statusKey(cl));
 function statusTitle(cl) {
-  const key = statusKey(cl); const queued = inBackground(cl) ? cl.status.queued : 0;
-  if (key === 'waiting' && queued) return `${queued} queued`;
-  return [statusWord(cl), key === 'agents' && cl.status.commands ? STATUS_WORDS.command(cl.status)[0] : '', queued ? `${queued} queued` : ''].filter(Boolean).join(' · ');
+  const key = statusKey(cl); const queued = inBackground(cl) ? cl.status.queued : 0; const needs = cardWaits(cl) ? 'Needs you' : '';
+  if (key === 'waiting' && queued) return [needs, `${queued} queued`].filter(Boolean).join(' · ');
+  return [needs, statusWord(cl), key === 'agents' && cl.status.commands ? STATUS_WORDS.command(cl.status)[0] : '', queued ? `${queued} queued` : ''].filter(Boolean).join(' · ');
 }
 const quietText = cl => cl?.status?.quietSince ? `Quiet for ${Math.floor((Date.now() - cl.status.quietSince) / 60000)} min` : '';
 const unseenOf = cl => !!cl && (cl.state === 'needs-you' || cl.state === 'error') && cl.unseen !== false;
 const seenFinished = cl => !!cl && (cl.state === 'needs-you' || cl.state === 'error') && statusKey(cl) === 'idle';
 const stCss = cl => STATE_CSS[statusKey(cl)];
 const isBusy = cl => !!cl && ['working', 'background', 'permission'].includes(cl.state);
-const needsYou = cl => !!cl && !!cl.needsYou && !inBackground(cl);
+const needsYou = cl => !!cl && (!!cl.status?.needs || !!cl.needsYou && !inBackground(cl));
 function statePill(cl, small = false) {
   const pill = PILLS[statusKey(cl)]; if (!pill) return null;
   const [css, glyph] = pill;

@@ -74,6 +74,12 @@ test('a dev server is counted and never changes the key', () => {
   assert.strictEqual(s.servers, 1);
 });
 
+test('a card that waits is told beside the key and never changes it', () => {
+  const s = statusOf(info({ state: 'working' }), live(), {}, { needs: true });
+  assert.deepStrictEqual([s.key, s.needs], ['working', true]);
+  assert.strictEqual(statusOf(info(), live(), {}).needs, false);
+});
+
 test('a background state with nothing left to name is waiting, not done', () => {
   assert.strictEqual(key({ state: 'background' }), 'waiting');
   assert.strictEqual(key({ state: 'background' }, { agents: [agent] }), 'agents');

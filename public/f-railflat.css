@@ -12,6 +12,7 @@
 .rav .av .oi { display: none; }
 .rav .rdot { display: none; position: absolute; right: -3px; bottom: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--st); box-shadow: 0 0 0 2px var(--glass-solid); }
 :is(.st-background, .st-needs-you, .st-permission, .st-error, .st-limit) > .rav > .rdot { display: block; }
+.asks > .rav > .rdot { display: block; background: var(--st-perm); }
 .rrow.on .rdot { box-shadow: 0 0 0 2px #232324; }
 
 .rail-show { position: relative; display: flex; gap: 0; height: 32px; margin: 2px 4px 8px; padding: 3px; border-radius: 16px; background: var(--well); box-shadow: var(--well-edge); }
@@ -34,6 +35,7 @@
 .rrow.settled:is(:hover, .on) .rnm b, .titem.settled:is(:hover, .on) .tn { color: var(--text); }
 :is(.rrow, .titem).settled .av { opacity: .55; }
 .rst { flex: none; display: inline-flex; align-items: baseline; gap: 6px; color: var(--st); font-size: var(--fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rst.rask { color: var(--st-perm); }
 .rage { flex: none; color: var(--dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .rwk { display: inline-flex; gap: 3px; align-self: center; }
 .rwk i { width: 4px; height: 4px; border-radius: 50%; background: var(--st); opacity: .25; animation: rwk 1.2s ease-in-out infinite; }

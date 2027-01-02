@@ -172,7 +172,7 @@
       "long?": "LongChat"
     },
     "LongChat": { "compacts": "number" },
-    "ChatStatus": { "key": "string", "since": "number|null", "agents": "number", "commands": "number", "servers?": "number" },
+    "ChatStatus": { "key": "string", "since": "number|null", "agents": "number", "commands": "number", "servers?": "number", "needs?": "boolean" },
     "WaitingOn": { "agents": "Waiting[]", "shells": "Waiting[]" },
     "Waiting": { "description": "string" },
     "Ctx": { "used": "number", "window": "number", "compactAt?": "number|null" },
@@ -219,6 +219,7 @@
       "note": "string|null",
       "command": "string|null",
       "cwd": "string|null",
+      "paths": "string[]|null",
       "keep": "boolean",
       "all?": "boolean",
       "others?": "SecretSource[]",

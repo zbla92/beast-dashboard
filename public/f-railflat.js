@@ -38,7 +38,7 @@
     return { ...S3, claude: keep(S3.claude), dev: keep(S3.dev), other: keep(S3.other) };
   }
 
-  const css = (it, kind, active) => `k-${kind}${it.claude ? ' st-' + stCss(it.claude) : ''}${needsYou(it.claude) ? ' need' : ''}${it.claude?.settled ? ' settled' : ''}${active ? ' on' : ''}`;
+  const css = (it, kind, active) => `k-${kind}${it.claude ? ' st-' + stCss(it.claude) : ''}${needsYou(it.claude) ? ' need' : ''}${cardWaits(it.claude) ? ' asks' : ''}${it.claude?.settled ? ' settled' : ''}${active ? ' on' : ''}`;
 
   const icon = (it, kind) => h('span', { class: 'rav' }, kind === 'other' ? ico('terminal', 15) : avatar(it.pid, 'sm'), h('i', { class: 'rdot' }));
 
@@ -49,6 +49,7 @@
   function status(it) {
     const cl = it.claude;
     const key = statusKey(cl);
+    if (cardWaits(cl)) return h('span', { class: 'rst rask', title: statusTitle(cl) }, key === 'working' ? dots() : null, 'Needs you');
     if (key === 'unknown') return null;
     if (key === 'idle') return cl.since ? age(cl.since, 'rage') : null;
     const word = statusWord(cl, true);
