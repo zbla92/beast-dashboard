@@ -26,7 +26,6 @@ body.chat-wide { --chat-col: 100%; --chat-user-max: 100%; }
 .tcrumb.wt .tcrumb-b { color: var(--orange); }
 .termbar .tid .tacc { background: none; padding: 0 2px; }
 .termmain:has(#term-chat:not(.hidden)) .termbar .tid .tacc { display: none; }
-.termbar .cst.idle, .termbar .cst.unknown, .termbar .cst.ended, .termbar .cst.working, .termbar .cst.background { padding: 0 4px; background: none; font-size: var(--fs-xs); }
 .termbar .tmore, .termbar .fp2-btn, .termbar .cvfiles, .termbar > .btn.icon.desk { height: 30px; min-width: 30px; border: 1px solid var(--line); border-radius: 9px; background: var(--fill); color: var(--muted); box-shadow: var(--hl-soft); }
 .termbar .tmore:hover, .termbar .fp2-btn:hover, .termbar .cvfiles:hover, .termbar > .btn.icon.desk:hover { background: var(--fill2); border-color: var(--line2); color: var(--text); }
 .termbar > .btn.icon.desk.on, .termbar .fp2-btn.on, .termbar .cvfiles.on { border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }

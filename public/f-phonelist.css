@@ -1,5 +1,7 @@
 @media (max-width: 900px) {
-  .termside-head > .btn.waitpill { position: relative; margin-left: auto; color: var(--signal); font-weight: 600; line-height: calc(var(--pill) - 2px); }
+  .termside-head > .btn.waitpill { position: relative; margin-left: auto; color: var(--st-perm); font-weight: 600; line-height: calc(var(--pill) - 2px); }
+  .waitpill .sgl { --st: currentColor; align-self: center; }
+  .waitpill .sgl svg { width: 12px; height: 12px; }
   .termside-head > .btn.waitpill.on { background: var(--lg-fill-on); color: var(--text); }
   .termside-head > .btn.waitpill::after { content: ''; position: absolute; inset: min(0px, calc((100% - 44px) / 2)); }
 }

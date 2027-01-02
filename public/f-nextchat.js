@@ -32,10 +32,11 @@ FEAT.nextchat = (() => {
   function update() {
     if (ui.active !== TERM.active) { release(); ui.active = TERM.active; ui.offer = null; ui.tapped = Date.now(); }
     if (ui.press) return;
-    const waits = new Set(FEAT.phonelist.waiting().filter(it => statusKey(it.claude) !== 'limit').map(it => it.name));
+    const waits = new Set(FEAT.phonelist.waiting().map(it => it.name));
     ui.offer = pick(termSessions().claude.map(it => ({ name: it.name, waits: waits.has(it.name) })), ui.active, ui.offer);
     const s = S.runtime.sessions.find(x => x.name === ui.offer);
-    const title = s ? sessTitle(s) : '', state = s ? statusWord(s.claude) : '', css = s ? 'nx st-' + stCss(s.claude) : 'nx none';
+    const sig = s && SHARED_CHAT.signalOf(s.claude);
+    const title = s ? sessTitle(s) : '', state = s ? sig.word : '', css = s ? 'nx sig-' + sig.id : 'nx none';
     const key = JSON.stringify([title, state, css]);
     if (key === ui.key) return;
     ui.key = key;

@@ -1,6 +1,6 @@
 /* Beast Dash — frontend (vanilla JS, no deps) */
 'use strict';
-const { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, wantOf, eventText } = SHARED_CHAT;
+const { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, wantOf, eventText, signalOf, signalTitle, rollupOf } = SHARED_CHAT;
 const $ = (s, el = document) => el.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
   const el = document.createElement(tag);
@@ -137,7 +137,7 @@ function announce() {
     const cl = s.claude; if (!cl) continue;
     const key = seenFinished(cl) ? (cl.interrupted ? 'stopped' : 'done') : statusKey(cl);
     const was = announced.get(s.name); announced.set(s.name, key);
-    if (was && was !== key && !['unknown', 'idle'].includes(key) && (needsYou(cl) || (TERM.open && TERM.active === s.name))) el.textContent = `${sessTitle(s)}: ${STATUS_WORDS[key](cl.status)[0]}`;
+    if (was && was !== key && !['unknown', 'idle'].includes(key) && (needsYou(cl) || ['done', 'stopped'].includes(key) || (TERM.open && TERM.active === s.name))) el.textContent = `${sessTitle(s)}: ${STATUS_WORDS[key](cl.status)[0]}`;
   }
 }
 async function act(label, p, confirms) { try { const r = await p; if (r?.out || confirms) toast(label + (r?.out ? '\n' + r.out.split('\n').slice(-3).join('\n') : ''), 'ok'); return r; } catch (e) { toast(label + ' failed: ' + e.message, 'err'); throw e; } }
@@ -730,7 +730,6 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) liveS
 function openTerm(session, o = {}) {   // o.chat: this tab just started it as a chat (see bornChat)
   if (o.chat) TERM.born.set(session, Date.now());
   TERM.open = true; TERM.showList = false; TERM.active = session; TERM.draft = false;
-  const cl = claudeOf(session); if (cl && unseenOf(cl)) api('claude-seen', { session }).catch(() => {});
   renderTermPanel(true); renderChatPane(true); renderRail();
   if (o.replace) retop('nav'); else navTo();   // each chat you open is a history entry: Back returns to the one before
 }
@@ -903,7 +902,7 @@ function termSessions(withRuns) {
   const P = byId(); const out = { claude: [], dev: [], other: [], all: [] };
   for (const s of S.runtime.sessions) {
     if (!withRuns && isSpecRun(s)) continue;
-    const pr = P[s.project]; const item = { name: s.name, pid: s.project, project: pr?.name || s.cwd?.split('/').pop() || '?', org: pr?.org || '', group: pr?.group, cpu: s.cpu, mem: s.mem, started: s.startedAt, cwd: s.cwd, current: s.current, attached: s.attached, activity: s.activity, ports: (s.ports || []).filter(p => !p.ephemeral), managed: s.managed, rename: s.rename || null, claude: s.claude || null };
+    const pr = P[s.project]; const item = { name: s.name, pid: s.project, project: pr?.name || s.cwd?.split('/').pop() || '?', org: pr?.org || '', group: pr?.group, cpu: s.cpu, mem: s.mem, started: s.startedAt, cwd: s.cwd, current: s.current, attached: s.attached, activity: s.activity, ports: (s.ports || []).filter(p => !p.ephemeral), managed: s.managed, rename: s.rename || null, claude: s.claude || null, load: s.load };
     if (isClaudeSession(s)) out.claude.push({ ...item, account: s.claude?.account || acctOfName(s.name) });
     else if (s.managed) out.dev.push({ ...item, label: s.label });
     else out.other.push(item);
@@ -935,8 +934,6 @@ const STATUS_WORDS = {
   unknown: () => ['No signal yet', '—'],
 };
 const STATE_CSS = { permission: 'permission', question: 'permission', limit: 'limit', error: 'error', working: 'working', agents: 'background', command: 'background', waiting: 'background', stopped: 'needs-you', done: 'needs-you', idle: 'idle', ended: 'ended', unknown: 'unknown' };
-const STATE_ICON = { working: '●', background: '◐', permission: '⚠', 'needs-you': '✓', error: '✗', limit: '⏳', idle: '○', unknown: '·', ended: '■' };
-const PILLS = { permission: ['perm', '!'], question: ['input', '?'], limit: ['limit', '⏳'], error: ['failed', '✕'], working: ['working', '●'], agents: ['waiting', '○'], command: ['waiting', '○'], waiting: ['waiting', '○'], stopped: ['stopped', '■'], done: ['done', '✓'] };
 const statusKey = cl => cl?.status?.key || 'unknown';
 const statusWord = (cl, short = false) => STATUS_WORDS[statusKey(cl)](cl?.status)[short ? 1 : 0];
 const inBackground = cl => ['agents', 'command', 'waiting'].includes(statusKey(cl));
@@ -946,25 +943,11 @@ function statusTitle(cl) {
   if (key === 'waiting' && queued) return [needs, `${queued} queued`].filter(Boolean).join(' · ');
   return [needs, statusWord(cl), key === 'agents' && cl.status.commands ? STATUS_WORDS.command(cl.status)[0] : '', queued ? `${queued} queued` : ''].filter(Boolean).join(' · ');
 }
-const quietText = cl => cl?.status?.quietSince ? `Quiet for ${Math.floor((Date.now() - cl.status.quietSince) / 60000)} min` : '';
-const unseenOf = cl => !!cl && (cl.state === 'needs-you' || cl.state === 'error') && cl.unseen !== false;
 const seenFinished = cl => !!cl && (cl.state === 'needs-you' || cl.state === 'error') && statusKey(cl) === 'idle';
 const stCss = cl => STATE_CSS[statusKey(cl)];
 const isBusy = cl => !!cl && ['working', 'background', 'permission'].includes(cl.state);
-const needsYou = cl => !!cl && (!!cl.status?.needs || !!cl.needsYou && !inBackground(cl));
-function statePill(cl, small = false) {
-  const pill = PILLS[statusKey(cl)]; if (!pill) return null;
-  const [css, glyph] = pill;
-  return h('span', { class: 'spill s-' + css + (small ? ' sm' : ''), title: statusTitle(cl) }, h('i', null, glyph), statusWord(cl, small));
-}
-const stateKey = cl => cl ? [statusKey(cl), statusTitle(cl), quietText(cl)].join('|') : '';
-function stateBadge(cl, compact = false) {
-  if (!cl) return null; const key = statusKey(cl);
-  const pill = statePill(cl, compact); if (pill) return pill;
-  if (key === 'idle') return h('span'); const at = cl.since; const st = stCss(cl);
-  if (compact) return h('span', { class: 'cst ' + st, title: statusTitle(cl) }, h('i', null, gico(STATE_ICON[st], 11)), at && key !== 'unknown' ? h('b', null, ' ' + ago(at)) : null);
-  return h('span', { class: 'cst ' + st, title: statusTitle(cl) + (at ? ' since ' + new Date(at).toLocaleTimeString() : '') }, h('i', null, gico(STATE_ICON[st], 11)), ' ', statusWord(cl, true), at && key !== 'unknown' ? h('b', null, ' ' + ago(at)) : null);
-}
+const needsYou = cl => signalOf(cl).counts;
+const stateKey = cl => { const s = signalOf(cl); return cl ? [statusKey(cl), statusTitle(cl), s.id, s.long, s.fill, s.dim].join('|') : ''; };
 // which Claude on a project this is: the base one (by account), a numbered extra instance, or a git worktree
 function instOf(it) {
   const cl = it.claude || {};
@@ -993,19 +976,22 @@ function renderSessionList(S3) {
       kind === 'claude' && it.pid ? { label: 'Another Claude on this project', short: 'New chat', icon: 'plus', onclick: () => plusClaude({ currentTarget: btn, stopPropagation() {} }, it.pid) } : null,
       { label: 'Rename', icon: 'pencil', onclick: () => renameDialog(it.name) },
     ].filter(Boolean);
-    const row = h('div', { class: 'titem ' + L.css(it, kind, TERM.active === it.name), onclick: () => openTerm(it.name), title: it.name, 'data-session': it.name },
+    const row = h('div', { class: 'titem ' + L.css(it, kind, TERM.active === it.name), onclick: () => openTerm(it.name), 'data-session': it.name },
       L.icon(it, kind),
-      h('div', { class: 'tt' }, FEAT.phonelist.lines(it, kind)));
+      h('div', { class: 'tt' }, FEAT.phonelist.lines(it, kind)),
+      FEAT.phonelist.button(it));
     row._acts = acts;
-    return Object.assign(row, { _key: [kind, it.name, it.pid].join(), _status: statusKey(it.claude) });
+    return Object.assign(row, { _key: [kind, it.name, it.pid].join(), _status: stateKey(it.claude) });
   };
-  const rows = L.sections(FEAT.phonelist.shown(S3)).flatMap(s => [
-    s.title ? Object.assign(h('div', { class: 'tsec' }, s.title), { _key: 'sec:' + s.title }) : null,
+  const all = new Map(L.sections(S3).map(s => [s.title, s]));
+  const rows = [FEAT.signal.bar(), ...L.sections(FEAT.phonelist.shown(S3)).flatMap(s => [
+    s.title ? Object.assign(h('div', { class: 'tsec' }, L.title(all.get(s.title))), { _key: 'sec:' + s.title }) : null,
     Object.assign(h('div', { class: 'tcard' }), { _key: 'card:' + s.kind + s.title, _rows: s.items.map(it => item(it, s.kind)) }),
-  ]).filter(Boolean);
+  ])].filter(Boolean);
   if (!sessCount()) rows.push(Object.assign(h('div', { class: 'note', style: 'padding:12px' }, 'No chats are open. Start one with New chat.'), { _key: 'empty' }));
   keepRows($('#term-list'), rows);
   feat('termRows');
+  FEAT.signal.tick();
 }
 function renderTermPanel(force) {
   const el = $('#termpanel'); const live = sessCount(); $('#term-count').textContent = live;
@@ -1072,6 +1058,7 @@ function renderTermPanel(force) {
   else if (TERM.draft) barAdd(...deskBtns(), h('span', { class: 'tid desk' }, h('span', { class: 'tname' }, 'New chat')), h('span', { class: 'sp' }));
   else barAdd(h('span', { class: 'dim' }, 'Pick a session.'), h('span', { class: 'sp' }));
   fillCtx($('#term-chat'));
+  FEAT.signal.tick();
 }
 async function restoreClaude(tmux) {
   try {
@@ -1099,7 +1086,7 @@ async function claudeMenu(ev, p) {
     { header: 'New chat' },
     ...accts.map(a => ({ label: two ? acctName(a) : 'New chat', sub: 'open an empty chat', icon: '◇', onclick: () => newSessionModal('new', '', { project: p.id, account: a }) })),
     mine.length ? 'sep' : null,
-    ...mine.map(s => ({ label: nice(s.name), sub: (s.claude && (statusTitle(s.claude) + (s.claude.title ? ' · ' + s.claude.title : ''))) || 'running → open', icon: '●', cur: true, onclick: () => openTerm(s.name) })),
+    ...mine.map(s => ({ label: nice(s.name), sub: (s.claude && (signalTitle(signalOf(s.claude), Date.now()) + (s.claude.title ? ' · ' + s.claude.title : ''))) || 'running → open', icon: '●', cur: true, onclick: () => openTerm(s.name) })),
     'sep',
     ...accts.map(a => { const l = last && last[a]; return { label: two ? 'Resume last chat · ' + acctName(a) : 'Resume last chat in this folder', sub: l ? (l.title || 'previous conversation').slice(0, 50) + ' · ' + ago(l.lastAt) + ' ago' : last ? 'no earlier conversation in this folder' : '', icon: '↺', disabled: !!last && !l, onclick: () => startClaude(p, a, { resume: true }) }; }),
     p.isGit ? 'sep' : null,
@@ -1126,7 +1113,7 @@ function showNeed(need) {
   (need ? navigator.setAppBadge?.(need) : navigator.clearAppBadge?.())?.catch(() => {});
 }
 const needCount = () => S.runtime.sessions.filter(s => needsYou(s.claude)).length;
-const titleOf = need => (need ? `(${need}) ` : '') + 'Beast Code';
+const titleOf = need => (need ? `(${need}) ` : rollupOf(S.runtime.sessions.map(s => s.claude)).fresh ? '• ' : '') + 'Beast Code';
 
 // ---------- stats ----------
 const usd = v => v == null ? '–' : v < 10 ? '$' + v.toFixed(2) : '$' + v.toFixed(0);
@@ -1288,6 +1275,9 @@ function renderRailFoot() {
     b.title = bat ? `Battery ${v}% · ${batLine(bt)} — click: 24 h history` : `${l} ${v.toFixed(0)}%${t ? ' · ' + t.toFixed(0) + ' °C' : ''} — click: 24 h history`;
     b.querySelector('b').style.width = Math.min(100, Math.max(2, v)) + '%'; b.querySelector('.rv').replaceChildren(...(bat && bt.ac ? [ico('zap', 11)] : []), v.toFixed(0) + '%');
   });
+  const by = s.cpuBy, hot = by && (by.used >= 50 || s.cpu.temp >= 80);
+  const top = hot && by.chats.slice(0, 1).map(c => `${c.title} ${c.pct}%${c.top ? ` · ${c.top}${c.n > 1 ? ` ×${c.n}` : ''}` : ''}`)[0];
+  $('#rail-cpu')?.replaceChildren(...hot ? [h('b', null, `CPU ${by.used}%${s.cpu.temp ? ` · ${s.cpu.temp.toFixed(0)}°` : ''}`), h('span', null, top || `Not a chat ${by.other.pct}%${by.other.top ? ` · ${by.other.top}` : ''}`)] : []);
 }
 // Heavy processes: only when something keeps a core or the GPU busy or holds a lot of memory. One row per process — what it is
 // (in words), its project, CPU as a share of the whole machine, memory, GPU, for how long, a tip when there's a known fix,
@@ -1488,6 +1478,7 @@ function sessMenu(ev, name) {
     cl && !isCodexChat(cl) ? { label: 'Compact context', sub: c ? fmtTok(c.used) + ' · ' + ctxPct(c) + '%' : '', icon: ico('compact', 15), disabled: !canCompact(cl), title: idle ? 'summarise the conversation and continue with a smaller context' : 'only when Claude is idle', onclick: () => compactSession(name) } : null,
     cl ? { label: 'Rename…', icon: ico('pencil', 15), onclick: () => renameDialog(name) } : null,
     unreadItem(name, cl),
+    handledItem(name, cl),
     moveItem(name, cl),
     proj ? { label: 'Code…', sub: dirty ? dirty + ' changes' : '', icon: ico('code', 15), title: 'what Claude changed, turn by turn, and every file of this chat', onclick: () => FEAT.peek?.showFiles() } : null,
     muteItem(name, cl),
@@ -1511,6 +1502,7 @@ function railMenu(ev, name) {
     cl ? { label: 'New chat here', icon: ico('plus', 15), onclick: () => newChatHere(name) } : null,
     'sep',
     unreadItem(name, cl),
+    handledItem(name, cl),
     muteItem(name, cl),
     moveItem(name, cl),
     'sep',
@@ -1519,6 +1511,7 @@ function railMenu(ev, name) {
 }
 const menuItems = items => items.filter(Boolean).filter((x, i, a) => x !== 'sep' || (i > 0 && a[i - 1] !== 'sep' && i < a.length - 1));
 const unreadItem = (name, cl) => seenFinished(cl) ? { label: 'Mark unread', icon: ico('bell', 15), title: 'show it as done again until someone opens it', onclick: () => api('claude-unread', { session: name }).then(() => toast('marked unread')).catch(e => toast(e.message, 'err')) } : null;
+const handledItem = (name, cl) => cl?.status?.open ? { label: 'No reply needed', icon: ico('check', 15), onclick: () => FEAT.signal.handled(name) } : null;
 const moveItem = (name, cl) => cl && cl.mode === 'chat' && FEAT.session?.move ? { label: 'Move to folder…', icon: ico('folder', 15), disabled: !restingState(cl), title: 'same conversation, Claude continues in another project or folder (only when idle)', onclick: () => FEAT.session.move(name) } : null;
 function muteItem(name, cl) {
   const muted = (S.settings.muted || []).includes(name);
@@ -1835,6 +1828,7 @@ function keepRow(old, row) {
   const next = parts.map((x, i) => old._parts[old._sigs.indexOf(sigs[i])] || x);
   if (old._cls !== cls) old.className = [cls, ...[...old.classList].filter(c => c.startsWith('gs-'))].join(' ');
   if (old.title !== row.title) old.title = row.title;
+  if (old.ariaLabel !== row.ariaLabel) old.ariaLabel = row.ariaLabel;
   syncChildren(old, [...next, ...[...old.children].filter(x => !old._parts.includes(x))]);
   const status = old._status !== row._status && old.querySelector('.rst');
   if (status) fadeIn(status);
@@ -2689,7 +2683,7 @@ function keysStayOnPage(frame) {
   addEventListener('blur', pull);
   return frame;
 }
-const OVERLAY_OPEN = { drawer: () => !!UI.drawer, modal: modalOpen, palette: () => PAL.open, tip: () => !!FEAT.help?.tipOpen(), help: () => !!FEAT.help?.layerOpen(), peek: () => !!FEAT.peek?.sheetOpen() };   // the Code steps are judged by FEAT.code
+const OVERLAY_OPEN = { drawer: () => !!UI.drawer, modal: modalOpen, palette: () => PAL.open, tip: () => !!FEAT.help?.tipOpen(), help: () => !!FEAT.help?.layerOpen(), peek: () => !!FEAT.peek?.sheetOpen(), glance: () => !!FEAT.glance?.sheetOpen() };   // the Code steps are judged by FEAT.code
 const NEW_CHAT = '+new';
 function curLoc() { return { v: UI.view, t: TERM.open ? (IS_PHONE && TERM.showList ? '' : TERM.draft ? NEW_CHAT : TERM.active || '') : null }; }
 const sameLoc = (a, b) => !!a && !!b && a.v === b.v && a.t === b.t;
@@ -2798,6 +2792,7 @@ function closeOverlays(left) {
       // pushState here has no user gesture, and Chrome would then make the next Back jump over the entry below.
       if (modalOpen()) { if (one) { LAYERS.modal = true; LAYERS.depth++; LAYERS.reuse = false; layerForward(); return true; } $('#modal').classList.add('hidden'); }
     }
+    else if (FEAT.glance?.sheetOpen()) FEAT.glance.closeSheet(false);
     else if (FEAT.peek?.sheetOpen()) FEAT.peek.closeSheet();
     else if (UI.drawer) closeDrawer(false);
     else if (left[0] && left[0].bd === 'term' && TERM.open) closeTermPanel(false);   // an entry from before pages were entries (a reload onto an update)
@@ -3080,21 +3075,23 @@ let railKey = '';
 function renderRail() {
   const el = $('#rail-list'); if (!el || !FEAT.railflat || PHONE_MQ.matches || (TERM.open && TERM.focus)) return;
   const S3 = termSessions(); const act = TERM.open ? TERM.active : null; const min = Math.floor(Date.now() / 60000);
-  const key = JSON.stringify([S.settings?.hiddenNav, UI.railShow, act, min, S.projects.length, S3.all.map(x => [x.name, x.pid, x.claude?.state, stateKey(x.claude), x.claude?.needsYou, x.claude?.label, x.rename, x.claude?.title, x.claude?.firstPrompt, x.claude?.since, x.claude?.worktree?.name, x.claude?.settled?.at, x.claude?.settled?.until, x.project, x.label, x.current, x.cwd, x.ports.map(p => p.port)]), feat('termBarKey', act)]);
+  const key = JSON.stringify([S.settings?.hiddenNav, UI.railShow, act, min, FEAT.signal.offline(), S.projects.length, S3.all.map(x => [x.name, x.pid, x.claude?.state, x.claude && FEAT.signal.key(x.name, x.claude), x.load, x.claude?.label, x.rename, x.claude?.title, x.claude?.firstPrompt, x.claude?.since, x.claude?.worktree?.name, x.claude?.settled?.at, x.claude?.settled?.until, x.project, x.label, x.current, x.cwd, x.ports.map(p => p.port)]), feat('termBarKey', act)]);
   if (key === railKey) return; railKey = key;
   for (const b of document.querySelectorAll('#rail-show .segb')) { b.classList.toggle('on', b.dataset.show === UI.railShow); b.setAttribute('aria-pressed', String(b.dataset.show === UI.railShow)); }
   const L = FEAT.railflat;
   const row = (it, kind) => {
     const n = L.names(it, kind);
-    const btn = h('button', { class: 'rrow ' + L.css(it, kind, act === it.name), title: L.tip(it, kind), onclick: () => openTerm(it.name), oncontextmenu: ev => { ev.preventDefault(); railMenu(ev, it.name); } },
+    const btn = h('button', { class: 'rrow ' + L.css(it, kind, act === it.name), title: it.claude ? null : L.tip(it, kind), 'aria-label': it.claude ? `${n.name}, ${FEAT.signal.title(it.name, it.claude, it.load)}` : null, 'data-session': it.claude ? it.name : null, onclick: () => openTerm(it.name), oncontextmenu: ev => { ev.preventDefault(); railMenu(ev, it.name); } },
       L.icon(it, kind),
       h('span', { class: 'rnm' }, h('b', null, n.name), n.where ? h('em', null, n.where) : null),
       ...feat('termItem', it.name),
       L.status(it));
-    return Object.assign(btn, { _key: [kind, it.name, it.pid].join(), _status: statusKey(it.claude) });
+    return Object.assign(btn, { _key: [kind, it.name, it.pid].join(), _status: stateKey(it.claude) });
   };
-  const out = L.sections(L.shown(S3, UI.railShow)).flatMap(s => [s.title ? Object.assign(h('div', { class: 'rsec' }, s.title), { _key: 'sec:' + s.title }) : null, ...s.items.map(it => row(it, s.kind))]).filter(Boolean);
-  keepRows(el, out.length ? out : [Object.assign(h('div', { class: 'rempty' }, S3.all.length ? `No ${UI.railShow} sessions.` : 'No sessions yet.'), { _key: 'empty' })]);
+  const all = new Map(L.sections(S3).map(s => [s.title, s]));
+  const out = L.sections(L.shown(S3, UI.railShow)).flatMap(s => [s.title ? Object.assign(h('div', { class: 'rsec' }, L.title(all.get(s.title))), { _key: 'sec:' + s.title }) : null, ...s.items.map(it => row(it, s.kind))]).filter(Boolean);
+  keepRows(el, [FEAT.signal.bar(), ...out.length ? out : [Object.assign(h('div', { class: 'rempty' }, S3.all.length ? `No ${UI.railShow} sessions.` : 'No sessions yet.'), { _key: 'empty' })]].filter(Boolean));
+  FEAT.signal.tick();
 }
 
 // ---------- events ----------
@@ -3256,7 +3253,7 @@ const PAL = { open: false, q: '', idx: 0, shownQ: null, keys: [] };
 function paletteItems() {
   const q = PAL.q.toLowerCase().trim(); const items = [];
   const S3 = termSessions();
-  for (const it of S3.claude) items.push({ kind: 'claude', name: it.name, label: isNewChat(it.name) ? chatTitle(it.claude) : it.project + (it.name.match(/-wt-([^-]+)/) ? ' · ' + it.name.match(/-wt-([^-]+)/)[1] : '') + (instNum(it) ? ' #' + instNum(it) : ''), sub: (it.claude ? statusWord(it.claude) + (it.claude.title ? ' · ' + it.claude.title : '') : '') || it.name, tag: it.account, icon: it.claude ? STATE_ICON[stCss(it.claude)] : '✦', cls: 'st-' + stCss(it.claude), hay: [it.project, it.name, it.claude?.label, it.claude?.title, it.claude?.firstPrompt, it.claude?.lastPrompt, it.account].join(' '), run: () => openTerm(it.name), rank: 1 });
+  for (const it of S3.claude) items.push({ kind: 'claude', name: it.name, label: isNewChat(it.name) ? chatTitle(it.claude) : it.project + (it.name.match(/-wt-([^-]+)/) ? ' · ' + it.name.match(/-wt-([^-]+)/)[1] : '') + (instNum(it) ? ' #' + instNum(it) : ''), sub: (it.claude ? [signalOf(it.claude).long, it.claude.title].filter(Boolean).join(' · ') : '') || it.name, tag: it.account, icon: it.claude ? FEAT.signal.glyph(signalOf(it.claude)) || '○' : '✦', cls: FEAT.signal.css(signalOf(it.claude)), hay: [it.project, it.name, it.claude?.label, it.claude?.title, it.claude?.firstPrompt, it.claude?.lastPrompt, it.account].join(' '), run: () => openTerm(it.name), rank: 1 });
   for (const it of S3.dev) items.push({ kind: 'dev', label: (it.rename || it.project) + ' · ' + it.label, sub: it.ports.map(p => ':' + p.port).join(' ') || it.name, icon: '▶', hay: [it.rename, it.project, it.label, it.name].join(' '), run: () => openTerm(it.name), rank: 10 });
   for (const it of S3.other) items.push({ kind: 'other', label: it.rename || it.name, sub: it.rename ? it.name + ' · ' + it.cwd : it.cwd, icon: '⌨', hay: [it.rename, it.name, it.cwd].join(' '), run: () => openTerm(it.name), rank: 11 });
   items.push({ kind: 'action', label: 'New chat', sub: 'pick a folder and open an empty chat', icon: '＋', hay: 'new chat session claude start', run: () => newSessionModal('new'), rank: 28 },
@@ -3491,6 +3488,7 @@ function pruneChats() {
 function restoreState(rec) {
   if (!rec || LIVE.base) return;
   if (!(Date.now() - rec.at < STATE_KEEP_MS) || !rec.data || !rec.data.projects) { LOCAL.del('state'); return; }
+  LIVE.lastMsg = rec.at;
   try { applyState(structuredClone(rec.data), true); } catch { LOCAL.del('state'); return; }
   SAVED.stale = true; feat('stale', true);
 }

@@ -38,32 +38,15 @@
     return { ...S3, claude: keep(S3.claude), dev: keep(S3.dev), other: keep(S3.other) };
   }
 
-  const css = (it, kind, active) => `k-${kind}${it.claude ? ' st-' + stCss(it.claude) : ''}${needsYou(it.claude) ? ' need' : ''}${cardWaits(it.claude) ? ' asks' : ''}${it.claude?.settled ? ' settled' : ''}${active ? ' on' : ''}`;
+  const css = (it, kind, active) => `k-${kind}${it.claude ? ' ' + FEAT.signal.css(FEAT.signal.of(it.name, it.claude)) : ''}${active ? ' on' : ''}`;
 
-  const icon = (it, kind) => h('span', { class: 'rav' }, kind === 'other' ? ico('terminal', 15) : avatar(it.pid, 'sm'), h('i', { class: 'rdot' }));
+  const icon = (it, kind) => h('span', { class: 'rav' }, kind === 'other' ? ico('terminal', 15) : avatar(it.pid, 'sm'));
 
-  const dots = () => h('span', { class: 'rwk' }, h('i'), h('i'), h('i'));
+  const status = it => it.claude ? [FEAT.signal.chip(it.load), FEAT.signal.mark(FEAT.signal.of(it.name, it.claude))] : null;
 
-  const age = (since, cls = '') => h('span', { class: `${cls} wtimer`.trim(), 'data-since': since, 'data-fmt': 'row' }, rowAge(since));
+  const title = s => [s.title, FEAT.signal.rollup(s.items.map(it => it.claude))];
 
-  function status(it) {
-    const cl = it.claude;
-    const key = statusKey(cl);
-    if (cardWaits(cl)) return h('span', { class: 'rst rask', title: statusTitle(cl) }, key === 'working' ? dots() : null, 'Needs you');
-    if (key === 'unknown') return null;
-    if (key === 'idle') return cl.since ? age(cl.since, 'rage') : null;
-    const word = statusWord(cl, true);
-    if (key !== 'working') return h('span', { class: 'rst' }, word);
-    return h('span', { class: 'rst', title: `${word} ${rowAge(cl.since)}`.trim() }, dots(), cl.since ? age(cl.since) : '');
-  }
+  const tip = (it, kind) => [it.name, names(it, kind).where].filter(Boolean).join(' · ');
 
-  function tip(it, kind) {
-    const cl = it.claude;
-    const n = names(it, kind);
-    if (!cl) return [it.name, n.where].join(' · ');
-    const settled = cl.settled ? 'snoozed' : '';
-    return [it.name, n.name, n.where, statusTitle(cl), quietText(cl), settled, multiAcct() ? acct(it.account) : '', 'right-click for options'].filter(Boolean).join(' · ');
-  }
-
-  FEAT.railflat = { names, strip, sections, shown, css, icon, dots, age, status, tip };
+  FEAT.railflat = { names, strip, sections, shown, css, icon, status, title, tip };
 })();

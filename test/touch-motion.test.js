@@ -3,6 +3,8 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const SHARED_CHAT = require('../public/shared-chat.js');
+const { signalOf } = SHARED_CHAT;
 
 const pub = path.join(__dirname, '..', 'public');
 const read = f => fs.readFileSync(path.join(pub, f), 'utf8');
@@ -11,10 +13,10 @@ const line = name => app.match(new RegExp(`^const ${name} = .*$`, 'm'))?.[0] || 
 const fn = name => app.match(new RegExp(`^function ${name}\\(.*?^\\}$`, 'ms'))?.[0] || '';
 const words = app.slice(app.indexOf('const STATUS_WORDS'), app.indexOf('// which Claude on a project'));
 
-const chat = (name, key, cl) => ({ name, claude: { state: key === 'done' ? 'needs-you' : 'working', label: name, needsYou: key === 'permission', status: { key: key === 'done' ? 'idle' : key, agents: 0, commands: 0, queued: 0 }, ...cl } });
+const chat = (name, key, cl) => ({ name, claude: { state: key === 'done' ? 'needs-you' : 'working', label: name, status: { key: key === 'done' ? 'idle' : key, agents: 0, commands: 0, queued: 0 }, ...cl } });
 const boot = () => {
   const live = { textContent: '' };
-  const ctx = vm.createContext({ S: { runtime: { sessions: [] } }, TERM: { open: false, active: null }, $: () => live, sessTitle: s => s.name });
+  const ctx = vm.createContext({ signalOf, S: { runtime: { sessions: [] } }, TERM: { open: false, active: null }, $: () => live, sessTitle: s => s.name });
   vm.runInContext([line('plural'), words, app.match(/^const announced = .*$/m)?.[0], fn('announce')].join('\n'), ctx);
   return { ctx, live, say: (...sessions) => { live.textContent = ''; ctx.S.runtime.sessions = sessions; vm.runInContext('announce()', ctx); return live.textContent; } };
 };
@@ -27,26 +29,27 @@ test('a chat that starts to need the user is announced once', () => {
   assert.strictEqual(say(chat('claude-a', 'permission')), '');
 });
 
-test('a chat in the background is silent, the open one is announced', () => {
+test('work in the background is silent, a chat that finished is announced', () => {
   const { ctx, say } = boot();
   say(chat('claude-a', 'working'), chat('claude-b', 'working'));
+  assert.strictEqual(say(chat('claude-a', 'working'), chat('claude-b', 'command')), '');
+  assert.strictEqual(say(chat('claude-a', 'done'), chat('claude-b', 'command')), 'claude-a: Done');
   Object.assign(ctx.TERM, { open: true, active: 'claude-b' });
-  assert.strictEqual(say(chat('claude-a', 'done'), chat('claude-b', 'working')), '');
-  assert.strictEqual(say(chat('claude-a', 'done'), chat('claude-b', 'done')), 'claude-b: Done');
+  assert.strictEqual(say(chat('claude-a', 'done'), chat('claude-b', 'limit')), 'claude-b: Usage limit');
 });
 
 test('the title bar pill fades in only when the status of its chat changed', () => {
   const faded = [];
   const ctx = vm.createContext({
-    FEAT: {}, S: { wip: { roots: [] } }, IS_PHONE: false, Date, ago: () => '1m', ico: () => null, stateBadge: () => null,
+    FEAT: {}, SHARED_CHAT, signalOf, S: { wip: { roots: [] } }, IS_PHONE: false, isPhone: () => false, Date, ico: () => null, document: { addEventListener() {} }, setTimeout: () => 1, clearTimeout() {},
     h: (tag, attrs, ...kids) => ({ tag, ...attrs, kids }), fadeIn: el => faded.push(el.class),
   });
-  vm.runInContext([line('plural'), words, read('f-status.js')].join('\n'), ctx);
+  vm.runInContext([line('plural'), words, read('f-signal.js'), read('f-status.js')].join('\n'), ctx);
   const title = key => ctx.FEAT.status.titleLine('claude-a', chat('claude-a', key).claude);
   title('working'); title('working');
   assert.deepStrictEqual(faded, []);
   title('permission');
-  assert.deepStrictEqual(faded, ['st s-perm']);
+  assert.deepStrictEqual(faded, ['sgp sig-you sig-tag sig-bold']);
   title('permission');
   assert.strictEqual(faded.length, 1);
 });

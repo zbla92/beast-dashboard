@@ -1,12 +1,9 @@
 .tline { display: grid; grid-template-columns: auto minmax(0, max-content) auto; align-items: center; color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
 .tline > * + * { margin-left: 12px; }
-.tline > .st, .tline > .cst { grid-column: 1; }
+.tline > .sgp, .tline > .sgpw { grid-column: 1; }
 .tline > .task { grid-column: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
 .tline > .git { grid-column: 3; display: inline-flex; align-items: center; gap: 5px; }
 .tline .task b { font-weight: 600; }
-.tline .st { font-weight: 600; }
-.tline .st:not(.s-perm, .s-input) { color: var(--t); background: none; box-shadow: none; }
-.tline .st.s-perm, .tline .st.s-input { padding: 3px 8px; border-radius: 999px; }
 .tline .git .ico { flex: none; }
 .tline .dirty .ico { color: var(--amber); }
 .tline .ahead .ico { color: var(--accent); }
@@ -20,10 +17,13 @@
   .termbar .msess .r1 .nm { flex: 0 1 auto; }
   #term-bar:has(.two) { gap: 4px; }
   #term-bar > .msess:has(.two) { padding-right: 6px; }
+  .msess:has(.sgp) .two { gap: 1px; }
+  .msess:has(.sgp) .r1 { line-height: 15px; }
   .msess .tline { grid-template-columns: auto 0 minmax(0, max-content); font-size: var(--fs-2xs); font-weight: 500; }
   .msess .tline > .git { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .msess .tline .sgp { gap: 4px; height: 18px; padding: 0 7px; font-size: var(--fs-2xs); }
+  .msess .tline .sgp svg { width: 11px; height: 11px; }
+  .msess .tline .sgp.quiet { height: auto; padding: 0; }
   .msess .tline > * + * { margin-left: 4px; }
   .msess .tline > * + .git::before { content: '·'; margin-right: 4px; color: var(--dim); }
-  .msess .tline > .s-perm + .git::before, .msess .tline > .s-input + .git::before { content: none; }
-  .msess .tline .st.s-perm, .msess .tline .st.s-input { padding: 1px 5px; }
 }
