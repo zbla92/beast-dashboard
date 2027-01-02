@@ -27,8 +27,8 @@
 .rrow:active, .titem:not(.gs-row):active { transform: scale(.985); }
 .rrow.on, .titem.on { background: var(--chip); box-shadow: var(--chip-edge); }
 .rnm { flex: 1; display: flex; align-items: baseline; gap: 7px; min-width: 0; overflow: hidden; line-height: 18px; white-space: nowrap; }
-.rnm b { flex: 0 1 auto; min-width: 28px; overflow: hidden; color: #dfe1e5; font-size: 13px; font-weight: 450; text-overflow: ellipsis; }
-.rnm em { flex: 0 99 auto; min-width: 0; overflow: hidden; color: var(--dim); font-size: var(--fs-xs); font-style: normal; text-overflow: ellipsis; }
+.rnm b { flex: none; max-width: 100%; overflow: hidden; color: #dfe1e5; font-size: 13px; font-weight: 450; text-overflow: ellipsis; }
+.rnm em { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--dim); font-size: var(--fs-xs); font-style: normal; text-overflow: ellipsis; }
 :is(.rrow.need, .rrow.st-working, .rrow.on) .rnm b { color: var(--text); font-weight: 600; }
 .rrow.settled .rnm b, .titem.settled .tn { color: var(--dim); }
 .rrow.settled:is(:hover, .on) .rnm b, .titem.settled:is(:hover, .on) .tn { color: var(--text); }

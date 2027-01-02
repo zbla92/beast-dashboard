@@ -15,7 +15,7 @@
     .cfield > .cline { display: contents; }
     .cline > .creply, .cline > .recbar { grid-area: 3 / 1 / 4 / -1; }
     .cline > .recbar { margin-bottom: 12px; }
-    .cline > .creply { width: 100%; min-height: 56px; padding: 4px 6px 8px; }
+    .cline > .creply { width: 100%; min-height: 56px; padding: 7px 6px 8px; }
     .cline > .ckeys { grid-area: 4 / 1; padding: 0; }
     .cline > .cacts { grid-area: 4 / 3; align-self: center; padding: 0; }
     .cfield > .cfoot { grid-area: 4 / 2; margin: 0; }
