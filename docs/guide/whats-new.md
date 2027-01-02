@@ -1,5 +1,10 @@
 # What's new
 
+## 4.40.17
+
+- **Buttons in the Android app take a slower press.** A press that lasted over 0.4 seconds, or where the thumb slid a
+  little, did nothing, also on *Restart now* under Updates. The phone gets this by itself from your dashboard.
+
 ## 4.40.16
 
 - **The caret in the message box has the right height in Safari.** From the second row on it was taller than the text.
