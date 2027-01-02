@@ -1,5 +1,13 @@
 # What's new
 
+## 4.40.12
+
+- **A background agent's question waits for your answer.** When an agent asked for permission and the chat finished its own
+  turn, the card vanished and the agent waited forever. The card now stays until you answer or stop the agent.
+- **Not delivered in Codex chats too.** When Codex stops or can't start while your message waits, the message says *Not
+  delivered* with *Send again*. Before, it stayed in the queue as if it would still be sent.
+- Chats that are already open get both after their next restart.
+
 ## 4.40.11
 
 - **An answer no longer vanishes when you reply at once.** When you sent a message within 3 seconds of an answer, that
