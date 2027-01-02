@@ -1,7 +1,7 @@
 'use strict';
 FEAT.phonelist = (() => {
   const AUTO = /^\s*<task-notification>/;
-  const MAX = 120;
+  const MAX = 120, TAP_SLOP = 8;
 
   function plain(text) {
     const t = String(text || '')
@@ -16,49 +16,53 @@ FEAT.phonelist = (() => {
     return t.length > MAX ? t.slice(0, MAX - 1) + '…' : t;
   }
 
-  const asked = prompt => {
-    const text = prompt && !AUTO.test(prompt) ? plain(FEAT.problems ? FEAT.problems.previewOf(prompt) : prompt) : '';
-    return text ? 'You: ' + text : '';
-  };
+  const own = text => text && !AUTO.test(text) ? plain(FEAT.problems ? FEAT.problems.previewOf(text) : text) : '';
 
   function preview(it, kind) {
     const where = FEAT.railflat.names(it, kind).where;
     if (kind !== 'claude') return { word: '', css: '', text: where };
     const cl = it.claude;
-    const key = statusKey(cl);
-    const quiet = key === 'idle' || key === 'unknown';
-    const asks = cardWaits(cl);
-    const plan = !asks && quiet && !!FEAT.plan2?.planOf(it.name)?.waiting.length;
-    const own = key === 'permission' ? cl.ask?.what
-      : key === 'question' ? plain(cl.ask?.questions?.[0]?.question)
-      : key === 'limit' ? plain(cl.limitText)
-      : key === 'working' ? quietText(cl) || asked(cl.lastPrompt) || plain(cl.lastMessage)
-      : plain(cl?.lastMessage);
-    const word = asks ? 'Needs you' : plan ? 'Plan question' : quiet ? '' : statusWord(cl, true);
-    return { word, css: asks ? 'rst rask' : plan ? 'rst rplan' : 'rst', text: own || asked(cl?.lastPrompt) || where };
+    const sig = FEAT.signal.of(it.name, cl);
+    const plan = sig.id === 'rest' && !!FEAT.plan2?.planOf(it.name)?.waiting.length;
+    return { word: plan ? 'Plan question' : sig.long, css: plan ? 'rst rplan' : 'rst sgw', text: (statusKey(cl) === 'permission' ? sig.detail : own(sig.detail)) || plain(cl?.lastMessage) || where };
   }
 
   function lines(it, kind) {
     const n = FEAT.railflat.names(it, kind);
     const p = preview(it, kind);
-    const cl = it.claude;
-    const since = statusKey(cl) !== 'unknown' && cl.since;
+    const sig = it.claude && FEAT.signal.of(it.name, it.claude);
     const name = kind === 'claude' && n.name === it.project && n.where ? `${n.name} ${n.where}` : n.name;
-    const working = p.word && statusKey(cl) === 'working';
-    const word = working ? [FEAT.railflat.dots(), since ? h('span', null, `${p.word} `, FEAT.railflat.age(since)) : p.word] : p.word;
     return [
-      h('div', { class: 'tl' }, h('div', { class: 'tn' }, name), since && !working ? FEAT.railflat.age(since, 'rage') : null),
-      h('div', { class: 'ts' }, p.word ? h('span', { class: p.css }, word) : null, p.text ? h('em', null, p.text) : null, kind === 'claude' ? FEAT.plan2?.termItem(it.name) : null),
+      h('div', { class: 'tl' }, h('div', { class: 'tn' }, name), FEAT.signal.chip(it.load), sig && !sig.going ? FEAT.signal.time(sig.since, 'row') : null),
+      h('div', { class: 'ts' }, p.word ? h('span', { class: p.css }, p.word) : null, p.text ? h('em', null, p.text) : null, kind === 'claude' ? FEAT.plan2?.termItem(it.name) : null),
     ];
+  }
+
+  function button(it) {
+    if (!it.claude) return null;
+    const F = FEAT.signal, sig = F.of(it.name, it.claude);
+    let from = null;
+    return h('button', {
+      type: 'button', class: 'sgb', 'aria-label': `${FEAT.railflat.names(it, 'claude').name}, ${F.title(it.name, it.claude, it.load)}`,
+      onpointerdown: ev => { from = [ev.clientX, ev.clientY]; },
+      onclick: ev => {
+        ev.stopPropagation();
+        const moved = from ? Math.hypot(ev.clientX - from[0], ev.clientY - from[1]) : 0;
+        from = null;
+        if (moved <= TAP_SLOP) FEAT.glance.sheet(it.name);
+      },
+    }, F.glyph(sig), sig.going ? F.time(sig.since, 'going') : null);
   }
 
   let only = null, scroll = false, top = 0;
 
+  const signal = it => FEAT.signal.of(it.name, it.claude);
   const waiting = () => termSessions().claude.filter(it => needsYou(it.claude));
+  const listed = () => { const list = waiting(); return list.length ? [...list, ...termSessions().claude.filter(it => !signal(it).fill && !signal(it).dim)].map(it => it.name) : null; };
 
   function shown(S3) {
     if (!only) return S3;
-    const claude = S3.claude.filter(it => only.has(it.name));
+    const claude = only.map(name => S3.claude.find(it => it.name === name)).filter(Boolean);
     if (claude.length) return { ...S3, claude, dev: [], other: [] };
     only = null;
     return S3;
@@ -66,18 +70,15 @@ FEAT.phonelist = (() => {
 
   function opening() {
     scroll = true;
-    if (!only) return;
-    const names = waiting().map(it => it.name);
-    only = names.length ? new Set(names) : null;
+    if (only) only = listed();
   }
 
   const all = () => { only = null; };
 
   function toggle() {
     const list = $('#term-list');
-    const names = waiting().map(it => it.name);
-    if (only) only = null;
-    else if (names.length) { top = list.scrollTop; only = new Set(names); }
+    only = only ? null : listed();
+    if (only) top = list.scrollTop;
     renderTermPanel(true);
     list.scrollTop = only ? 0 : top;
   }
@@ -90,9 +91,9 @@ FEAT.phonelist = (() => {
     if (!only && !n) { pill?.remove(); return; }
     if (!pill) bar.append(pill = h('button', { type: 'button', onclick: toggle }));
     pill.className = only ? 'btn waitpill on' : 'btn waitpill';
-    pill.textContent = only ? 'Show all' : `${n} waiting`;
+    pill.replaceChildren(...only ? ['Show all'] : [FEAT.signal.shape('bang'), n === 1 ? '1 needs you' : `${n} need you`]);
     pill.setAttribute('aria-pressed', String(!!only));
-    pill.setAttribute('aria-label', only ? 'Show all sessions' : n === 1 ? 'Show only the chat that waits' : `Show only the ${n} chats that wait`);
+    pill.setAttribute('aria-label', only ? 'Show all sessions' : n === 1 ? 'Show only the chat that needs you' : `Show only the ${n} chats that need you`);
   }
 
   function termRows() {
@@ -102,11 +103,11 @@ FEAT.phonelist = (() => {
     if (TERM.active) [...document.querySelectorAll('#term-list .titem')].find(el => el.dataset.session === TERM.active)?.scrollIntoView({ block: 'nearest' });
   }
 
-  const key = S3 => JSON.stringify([only && [...only], S3.claude.filter(it => needsYou(it.claude)).length, S3.claude.map(it => {
+  const key = S3 => JSON.stringify([only, FEAT.signal.offline(), S3.claude.filter(it => needsYou(it.claude)).length, S3.claude.map(it => {
     const p = preview(it, 'claude');
     const plan = FEAT.plan2?.planOf(it.name);
-    return [p.word, p.text, plan?.pct, plan?.complete, plan?.waiting.length];
+    return [it.claude && FEAT.signal.key(it.name, it.claude), it.load, p.word, p.text, plan?.pct, plan?.complete, plan?.waiting.length];
   })]);
 
-  return { plain, preview, lines, key, waiting, shown, opening, all, termRows };
+  return { plain, preview, lines, button, key, waiting, shown, opening, all, termRows };
 })();

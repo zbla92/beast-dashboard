@@ -3,9 +3,10 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const SHARED_CHAT = require('../public/shared-chat.js');
 
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
-const app = read('app.js'), railflat = read('f-railflat.js'), phonelist = read('f-phonelist.js');
+const app = read('app.js'), railflat = read('f-signal.js') + read('f-railflat.js'), phonelist = read('f-phonelist.js');
 const part = (from, to) => app.slice(app.indexOf(from), app.indexOf(to));
 const line = name => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 const fn = name => app.match(new RegExp(`^function ${name}\\(.*?^\\}$`, 'ms'))?.[0] || '';
@@ -32,8 +33,9 @@ const boot = ({ narrow = false } = {}) => {
   const media = { matches: narrow };
   const pills = ['all', 'active', 'inactive'].map(show => Object.assign(new El('button'), { className: 'segb', dataset: { show } }));
   const ctx = vm.createContext({
+    SHARED_CHAT, signalOf: SHARED_CHAT.signalOf, signalTitle: SHARED_CHAT.signalTitle, setTimeout: () => 1, clearTimeout() {},
     FEAT: {}, UI: { railShow: 'all' }, S: { settings: {}, projects: [], runtime: { sessions: [] } }, TERM: { open: false, active: null, focus: false, showList: true }, PHONE_MQ: media, matchMedia: () => media,
-    document: { createElement: t => new El(t), createTextNode: text => ({ text }), querySelectorAll: () => pills }, $: s => s === '#rail-list' ? rail : list,
+    document: { createElement: t => new El(t), createTextNode: text => ({ text }), addEventListener() {}, querySelectorAll: s => s.startsWith('.sgt') ? [] : pills }, $: s => s === '#rail-list' ? rail : list,
     isNewChat: () => false, chatTitle: cl => cl.label, instOf: () => ({ wt: null, n: null }), home: p => p, ago: () => '1m', rowAge: () => '1m', withoutLeadingPaths: s => s, orgGroups: items => [{ org: '', items }],
     ico: () => new El('svg'), avatar: () => new El('span'), feat: () => [], openTerm: name => { ctx.opened.push(name); }, railMenu() {}, openMenu() {}, plusClaude() {}, renameDialog() {}, multiAcct: () => false, sessCount: () => ctx.S.runtime.sessions.length, opened: [],
     termSessions: () => { const claude = ctx.S.runtime.sessions.map(s => ({ name: s.name, pid: 'p', project: 'proj', ports: [], claude: s.claude })); return { claude, dev: [], other: [], all: claude }; },
@@ -45,6 +47,7 @@ const boot = ({ narrow = false } = {}) => {
   const chat = (name, key, label = name) => ({ name, claude: { label, state: 'working', since: 1, status: { key, agents: 0, commands: 0, queued: 0 } } });
   return { ctx, rail, list, pills, chat, show: (...sessions) => { ctx.S.runtime.sessions = sessions; vm.runInContext('renderRail()', ctx); } };
 };
+const rowsOf = card => card.children.filter(c => c.className.split(' ').includes('titem'));
 const rows = box => box.children.filter(c => c.className.split(' ').includes('rrow'));
 
 test('a changed chat leaves the other rows and its own unchanged parts in place', () => {
@@ -59,7 +62,7 @@ test('a changed chat leaves the other rows and its own unchanged parts in place'
   assert.strictEqual(b.children[0], icon);
   assert.strictEqual(b.children[1], nameOfB);
   assert.notStrictEqual(b.children[2], status);
-  assert.match(b.className, /st-permission/);
+  assert.match(b.className, /sig-you/);
 });
 
 test('only a new row or a really changed status fades in', () => {
@@ -94,7 +97,7 @@ test('rows follow the given order, leave with their chat and open it', () => {
 test('the filter above the rail keeps only the chats it names and marks its button', () => {
   const { ctx, rail, pills, show, chat } = boot();
   const old = chat('claude-b', 'idle'); Object.assign(old.claude, { state: 'idle', workedAt: 1 });
-  const seen = filter => { ctx.UI.railShow = filter; show(chat('claude-a', 'working'), old); return [rows(rail).map(r => r.title.split(' ')[0]), pills.filter(p => p.classList.includes('on')).map(p => p.dataset.show)]; };
+  const seen = filter => { ctx.UI.railShow = filter; show(chat('claude-a', 'working'), old); return [rows(rail).map(r => r.attrs['data-session']), pills.filter(p => p.classList.includes('on')).map(p => p.dataset.show)]; };
   assert.deepStrictEqual(seen('all'), [['claude-a', 'claude-b'], ['all']]);
   assert.deepStrictEqual(seen('active'), [['claude-a'], ['active']]);
   assert.deepStrictEqual(seen('inactive'), [['claude-b'], ['inactive']]);
@@ -125,7 +128,7 @@ test('a swiped row of the session list keeps its buttons through an update', () 
   assert.strictEqual(list.children[0], card);
   assert.strictEqual(card.children[0], row);
   assert.strictEqual(row.children.at(-1), swiped);
-  assert.match(row.className, /st-permission.* gs-row/);
+  assert.match(row.className, /sig-you.* gs-row/);
 });
 
 test('a new last message replaces only the text of that one row of the session list', () => {
@@ -136,14 +139,26 @@ test('a new last message replaces only the text of that one row of the session l
   const [a, b] = list.children[0].children;
   assert.strictEqual(b.querySelector('.tmore'), null);
   const swiped = new El('div'); swiped.className = 'gs-acts'; b.append(swiped);
-  const inside = [...a.children], [icon, text] = b.children;
+  const inside = [...a.children], [icon, text, button] = b.children;
   draw(said('claude-a', 'one'), said('claude-b', 'three'));
   assert.deepStrictEqual(list.children[0].children, [a, b]);
   assert.deepStrictEqual(a.children, inside);
   assert.strictEqual(b.children[0], icon);
   assert.notStrictEqual(b.children[1], text);
-  assert.strictEqual(b.children[2], swiped);
+  assert.strictEqual(b.children[2], button);
+  assert.strictEqual(b.children[3], swiped);
   assert.match(b.children[1].outerHTML, /three/);
+});
+
+test('a group keeps its counts of all its chats while the list shows only the waiting ones', () => {
+  const { ctx, list, chat } = boot({ narrow: true });
+  ctx.orgGroups = items => [{ org: 'acme', items }];
+  ctx.FEAT.phonelist.shown = S3 => ({ ...S3, claude: S3.claude.slice(0, 1) });
+  ctx.S.runtime.sessions = [chat('claude-a', 'permission'), chat('claude-b', 'working'), chat('claude-c', 'done')];
+  vm.runInContext('renderSessionList(termSessions())', ctx);
+  const [head, card] = list.children;
+  assert.strictEqual(rowsOf(card).length, 1);
+  assert.deepStrictEqual(head.querySelector('.sgr').children.map(c => c.attrs['aria-label']), ['1 needs you', '1 done', '1 working']);
 });
 
 test('the session list is drawn only while it shows on a narrow screen', () => {

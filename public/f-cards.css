@@ -40,7 +40,7 @@
   --card-blur: none;
 }
 
-.tile, .hm-now, .hm-mach, .hm-cl, .an, .runwrap, .tunnels, .wtx-card, .fp2-qrow, .fp2-lr, .fp2-it,.chfile, .ibx-row, .sa-row, .sa-result, .rail-card, .ban, .tcard, .hp-ver, .su-card, .pr-offer, .fr-card, .fp2-auto, .nc-set, .nc-list, .nc-find, .nx, .sugline, .kcard, .cfield, .qlist, .qchip-list, .ccold-card, .sp-home, .bt-row, .bot-call, .sax-card, .sax-pill {
+.tile, .hm-now, .hm-mach, .hm-cl, .an, .runwrap, .tunnels, .wtx-card, .fp2-qrow, .fp2-lr, .fp2-it,.chfile, .ibx-row, .sa-row, .sa-result, .rail-card, .ban, .tcard, .hp-ver, .su-card, .pr-offer, .fr-card, .fp2-auto, .nc-set, .nc-list, .nc-find, .nx, .sugline, .kcard, .cfield, .qlist, .qchip-list, .ccold-card, .sp-home, .bt-row, .bot-call, .sax-card, .sax-pill, .glance, .glance-sheet {
   background: var(--card-fill); border-color: var(--card-edge); box-shadow: var(--card-rim), var(--card-lift);
   backdrop-filter: var(--card-blur); -webkit-backdrop-filter: var(--card-blur);
 }
@@ -136,7 +136,6 @@
   #term-bar { align-items: flex-start; padding: calc(4px + env(safe-area-inset-top, 0px)) 8px 0; overflow: visible; }
   #term-bar > .sp { flex: 1 1 0; }
   #term-bar > .msess { flex: 0 1 auto; min-width: 40px; max-width: 52%; padding: 0 12px 0 6px; overflow: hidden; font-size: var(--fs-md); }
-  .termbar .msess .cst { flex: none; padding: 0; background: none; font-size: var(--fs-xs); }
 
   .maincol > .top { padding: calc(6px + env(safe-area-inset-top, 0px)) 8px 6px; gap: 8px; }
   .maincol > .top > .mbrand { flex: 0 1 auto; gap: 8px; padding: 0 16px 0 5px; }

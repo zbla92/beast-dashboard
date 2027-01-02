@@ -3,8 +3,10 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const SHARED_CHAT = require('../public/shared-chat.js');
+const fixture = require('./fixtures/signals-state.json');
 
-const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'f-railflat.js'), 'utf8');
+const src = ['f-signal.js', 'f-railflat.js'].map(f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8')).join('\n');
 const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
 const pathsLine = app.match(/^const withoutLeadingPaths = .*$/m)[0];
 const words = app.match(/^const plural = .*$/m)[0] + '\n' + app.slice(app.indexOf('const STATUS_WORDS'), app.indexOf('// which Claude on a project'));
@@ -12,14 +14,15 @@ const words = app.match(/^const plural = .*$/m)[0] + '\n' + app.slice(app.indexO
 const boot = () => {
   const FEAT = {};
   const ctx = {
-    FEAT,
+    FEAT, SHARED_CHAT, signalOf: SHARED_CHAT.signalOf, TERM: {}, setTimeout: () => 1, clearTimeout() {},
+    document: { addEventListener() {}, querySelectorAll: () => [] },
     isNewChat: name => /^claude-chat-/.test(name),
     chatTitle: cl => cl.label || cl.title || 'New chat',
     instOf: it => it.inst || { wt: null, n: null },
     home: p => p.replace('/home/me/', '~/'),
     rowAge: ts => ts ? ts + 'm' : '',
     orgGroups: list => [{ org: '', items: list.filter(x => !x.org) }, { org: 'acme', items: list.filter(x => x.org) }],
-    h: (tag, attrs, ...kids) => ({ tag, attrs, kids }),
+    h: (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat().filter(Boolean) }),
     avatar: pid => pid,
   };
   vm.runInNewContext(pathsLine + '; this.withoutLeadingPaths = withoutLeadingPaths;\n' + words + '\n' + src, ctx);
@@ -63,17 +66,54 @@ test('a chat outside every project keeps its title and says no project', () => {
   assert.deepStrictEqual(names(item('claude-chat-1', { title: 'Chat' }, { pid: null, project: 'me' })), { name: 'Chat', where: '' });
 });
 
-test('a chat that works while a card waits keeps its dots and says Needs you', () => {
-  const { status, css } = boot();
-  const it = (key, needs) => item('a', { state: 'working', since: 4, status: { key, needs } });
-  const el = status(it('working', true));
-  assert.strictEqual(el.attrs.class, 'rst rask');
-  assert.strictEqual(el.attrs.title, 'Needs you · Working');
-  assert.strictEqual(el.kids[0].attrs.class, 'rwk');
-  assert.strictEqual(el.kids[1], 'Needs you');
-  assert.match(css(it('working', true), 'claude', false), / st-working need asks$/);
-  assert.doesNotMatch(css(it('working', false), 'claude', false), /need|asks/);
-  assert.strictEqual(status(it('permission', true)).kids[0], 'Allow');
+const find = (el, cls) => !el?.attrs ? null : el.attrs.class?.split(' ').includes(cls) ? el : el.kids.map(k => find(k, cls)).find(Boolean) || null;
+const glyph = mark => find(mark, 'rwk') ? 'dots' : find(mark, 'sgl')?.attrs.class.match(/g-(\w+)/)[1] || '';
+const word = mark => find(mark, 'sgw')?.kids[0] || '';
+
+test('a chat that works while a card waits says Needs you', () => {
+  const it = (key, needs) => item('a', { state: 'working', status: { key, needs, since: 4 } });
+  const mark = boot().status(it('working', true))[1];
+  assert.deepStrictEqual([glyph(mark), word(mark), find(mark, 'sgt')], ['bang', 'Needs you', null]);
+  assert.match(boot().css(it('working', true), 'claude', false), / sig-you sig-tag sig-bold$/);
+  assert.match(boot().css(it('working', false), 'claude', false), / sig-working$/);
+  assert.strictEqual(word(boot().status(it('permission', true))[1]), 'Allow');
+});
+
+test('every signal has its own mark in the rail, and only a working chat has the dots', () => {
+  const looks = {
+    'needs you: allow': ['bang', 'Allow'], 'needs you: answer': ['bang', 'Answer'], 'needs you: sudo password': ['bang', 'Needs you'],
+    failed: ['tri', 'Failed'], 'failed, read': ['triOpen', 'Failed'], limit: ['bars', 'Limit'],
+    question: ['ask', 'Question'], 'question, read': ['askOpen', 'Question'], done: ['check', 'Done'],
+    'working, hot CPU': ['dots', ''], 'working, under a minute': ['dots', ''], 'working, compacting': ['dots', ''],
+    quiet: ['dash', 'Quiet'], 'no signal': ['dash', 'No signal'], 'background, several kinds': ['ring', '3 tasks'],
+    rest: ['', ''], 'rest, a server burns CPU': ['', ''], 'rest, never used': ['', ''], 'question, read and snoozed': ['askOpen', 'Question'],
+  };
+  assert.deepStrictEqual(fixture.map(f => f.label).sort(), Object.keys(looks).sort());
+  for (const { label, claude, load } of fixture) {
+    const { css, status } = boot(), it = item('a', claude, { load }), sig = SHARED_CHAT.signalOf(claude);
+    const classes = css(it, 'claude', false).split(' '), [chip, mark] = status(it);
+    assert.deepStrictEqual([glyph(mark), word(mark)], looks[label], label);
+    assert.deepStrictEqual(['sig-tag', 'sig-bold', 'sig-read', 'sig-dim'].map(c => classes.includes(c)), [sig.tag, sig.bold, !sig.fill, sig.dim], label);
+    assert.deepStrictEqual(chip ? [chip.attrs.class, chip.kids.at(-1)] : null, load?.chip ? [load.hot ? 'sgc hot' : 'sgc', `${load.pct}%`] : null, label);
+    assert.strictEqual(find(mark, 'sgt')?.attrs['data-since'] || null, ['working', 'quiet', 'rest'].includes(sig.id) ? sig.since : null, label);
+  }
+});
+
+test('the dots stay for a moment when the next signal is a pause, and not when the chat is done', () => {
+  const { css } = boot();
+  const now = key => css(item('a', { status: { key, agents: 1 }, lastMessage: 'x' }), 'claude', false);
+  assert.match(now('working'), /sig-working/);
+  assert.match(now('agents'), /sig-working/);
+  assert.match(now('done'), /sig-done/);
+});
+
+test('a group says how many need you, are done and work, and nothing when it is quiet', () => {
+  const { title } = boot();
+  const all = fixture.map((f, i) => item('c' + i, f.claude));
+  const [name, sum] = title({ title: 'acme', items: all });
+  assert.strictEqual(name, 'acme');
+  assert.deepStrictEqual(sum.kids.map(k => k.attrs['aria-label']), ['5 need you', '1 done', '6 working']);
+  assert.strictEqual(title({ title: 'acme', items: [item('a', { status: { key: 'idle' } })] })[1], null);
 });
 
 test('a link at the start of a title is left out when words follow it', () => {
@@ -101,23 +141,13 @@ test('dev servers show their script and port, shells their folder', () => {
   assert.deepStrictEqual(names(item('sh', null, { cwd: '/home/me/x' }), 'other'), { name: 'sh', where: '~/x' });
 });
 
-test('the right side says what to do, or how long it has been', () => {
-  const { status } = boot();
-  const says = (key, since, more) => status(item('a', { since, status: { key, agents: 0, commands: 0, queued: 0, ...more } }));
-  assert.deepStrictEqual([...says('permission', 1).kids], ['Allow']);
-  assert.deepStrictEqual([...says('question', 1).kids], ['Answer']);
-  assert.deepStrictEqual([...says('error', 1).kids], ['Failed']);
-  assert.deepStrictEqual([...says('agents', 1, { agents: 2 }).kids], ['2 agents']);
-  assert.deepStrictEqual([...says('command', 1, { commands: 1 }).kids], ['Command']);
-  const working = says('working', 4);
-  assert.deepStrictEqual([working.attrs.title, working.kids[0].attrs.class, working.kids[0].kids.length, [...working.kids[1].kids]], ['Working 4m', 'rwk', 3, ['4m']]);
-  assert.deepStrictEqual([working.kids[1].attrs.class, working.kids[1].attrs['data-since'], working.kids[1].attrs['data-fmt']], ['wtimer', 4, 'row']);
-  assert.deepStrictEqual([says('working').attrs.title, says('working').kids[1]], ['Working', '']);
-  assert.deepStrictEqual([says('idle', 4).attrs.class, ...says('idle', 4).kids], ['rage wtimer', '4m']);
-  assert.deepStrictEqual([...says('ended', 4).kids], ['Ended']);
-  assert.strictEqual(says('unknown', 4), null);
-  assert.strictEqual(status(item('a', { state: 'working', since: 4 })), null);
-  assert.strictEqual(status(item('a', null)), null);
+test('a chat of an older server keeps the meaning it has today', () => {
+  const says = cl => word(boot().status(item('a', cl))[1]);
+  const old = (key, more) => ({ state: 'x', since: 4, status: { key, agents: 0, commands: 0, queued: 0, ...more } });
+  assert.deepStrictEqual([says(old('permission')), says(old('question')), says(old('error')), says(old('done')), says(old('limit')), says(old('agents', { agents: 2 }))], ['Allow', 'Answer', 'Failed', 'Done', 'Limit', '2 agents']);
+  assert.strictEqual(glyph(boot().status(item('a', old('working')))[1]), 'dots');
+  assert.strictEqual(boot().status(item('a', { status: { key: 'unknown' } }))[1], null);
+  assert.strictEqual(boot().status(item('a', null)), null);
 });
 
 test('sections: one per company, then dev servers and shells, none of them empty', () => {
