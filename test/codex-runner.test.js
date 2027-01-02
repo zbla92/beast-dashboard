@@ -275,6 +275,48 @@ test('a failed start with a queued message ends the runner under --exit-after-re
   assert.strictEqual(r.sent().filter(m => m.method === 'thread/start').length, 1);
 });
 
+test('dropped: a message waiting when Codex exits is told with the reason, and the same id sends it once', async t => {
+  const r = runner(t, null); const k = await client(t, r.sock);
+  await idle(k);
+  await k.op({ op: 'send', text: 'crash' });
+  const ack = await k.op({ op: 'send', text: 'lost one', msgId: 'one' });
+  const told = await k.until(e => e.ev === 'inbox' && e.dropped.length);
+  const { at, ...rest } = told.dropped[0];
+  assert.deepStrictEqual(rest, { id: ack.id, msgId: 'one', text: 'lost one', why: 'codex exited' });
+  assert.deepStrictEqual(told.inbox, []);
+  await k.until(e => e.ev === 'state' && e.state === 'exited');
+  k.clear(); k.c.write('{"op":"hello"}\n');
+  assert.deepStrictEqual((await k.until(e => e.ev === 'snapshot')).dropped, told.dropped);
+  k.clear();
+  const again = await k.op({ op: 'send', text: 'lost one', msgId: 'one' });
+  assert.strictEqual(again.repeat, undefined);
+  assert.deepStrictEqual(k.evs.find(e => e.ev === 'inbox').dropped, []);
+  await k.until(e => e.ev === 'result' && e.text === 'ok');
+  assert.strictEqual((await k.op({ op: 'send', text: 'lost one', msgId: 'one' })).repeat, true);
+  assert.strictEqual(r.sent().filter(m => m.method === 'turn/start' && m.params.input[0].text === 'lost one').length, 1);
+});
+
+test('dropped: an automatic message leaves the notice, a new one of yours removes it', async t => {
+  const r = runner(t, null, 'new', [], workdir(), { BD_HL_SEEN_MS: '1' }); const k = await client(t, r.sock);
+  await idle(k);
+  await k.op({ op: 'send', text: 'crash' }); await k.op({ op: 'send', text: 'lost one', msgId: 'one' });
+  await k.until(e => e.ev === 'state' && e.state === 'exited');
+  await new Promise(res => setTimeout(res, 20));
+  const say = async more => {
+    k.clear(); await k.op({ op: 'send', text: 'next', ...more }); await k.until(e => e.ev === 'result');
+    k.clear(); k.c.write('{"op":"hello"}\n'); return (await k.until(e => e.ev === 'snapshot')).dropped.map(d => d.msgId);
+  };
+  assert.deepStrictEqual(await say({ msgId: 'job', steer: false }), ['one']);
+  assert.deepStrictEqual(await say({ msgId: 'two' }), []);
+});
+
+test('dropped: a message waiting for a first start that fails is told', async t => {
+  const r = runner(t, null, 'new', [], workdir(), { FAKE_CODEX_FAIL_START: '1', FAKE_CODEX_INIT_DELAY_MS: '300' }); const k = await client(t, r.sock);
+  await k.op({ op: 'send', text: 'hi', msgId: 'one' });
+  const told = await k.until(e => e.ev === 'inbox' && e.dropped.length);
+  assert.deepStrictEqual(told.dropped.map(d => [d.msgId, d.text, d.why]), [['one', 'hi', 'thread/start refused']]);
+});
+
 test('a send after a failed first start is refused, not restarted in a loop', async t => {
   const r = runner(t, null, 'new', [], workdir(), { FAKE_CODEX_FAIL_START: '1' }); const k = await client(t, r.sock);
   k.c.write('{"op":"hello"}\n');

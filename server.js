@@ -258,7 +258,7 @@ const codexAnswered = name => { try { return fs.readFileSync(claude.get(name).tr
 async function rollCodexChats() {
   if (settings.get().chatAutoUpgrade === false || SWITCHING.size) return;
   const s = snapshot.sessions.find(({ name, codexRuns }) => codexRuns === 0 && !codexRolled.has(name) && isChat(name) && !isBotSession(name) && headless.oldCodexRunner(headless.live(name))
-    && quietChat(name) && !(headless.live(name).inbox || []).length && !(headless.live(name).shells || []).length && codexAnswered(name));
+    && quietChat(name) && !(headless.live(name).inbox || []).length && !(headless.live(name).dropped || []).length && !(headless.live(name).shells || []).length && codexAnswered(name));
   if (!s) return;
   codexRolled.add(s.name);
   const r = await restartChat(s.name);

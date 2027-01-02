@@ -1925,7 +1925,7 @@ function renderConversation(box, name, t, o) {
 function pendingTurn(conv, name, pm, C) {
   const again = pm.dropped || (pm.lost && FEAT.outbox.offered(name, pm)), state = pm.sent ? ' sent' : !pm.lost ? ' sending…' : pm.dropped ? 'Not delivered' : again ? 'Not confirmed' : 'Not confirmed · checking…';
   const had = [...conv.children].find(x => x._state === state && (x._pm === pm || (pm.dropped && x._pm.uid === pm.uid))); if (had) return had;
-  const el = h('div', { class: 'turn user pending' + (pm.lost ? ' unsure' : '') }, h('div', { class: 'who' }, gl('❯ you'), h('span', { class: 'dim', title: pm.dropped ? 'Claude stopped before it took this message in' : pm.lost ? 'The connection dropped before an answer came back, so this may or may not have arrived' : '' }, state)), userBody(pm.text),
+  const el = h('div', { class: 'turn user pending' + (pm.lost ? ' unsure' : '') }, h('div', { class: 'who' }, gl('❯ you'), h('span', { class: 'dim', title: pm.dropped ? 'The chat stopped before it took this message in' : pm.lost ? 'The connection dropped before an answer came back, so this may or may not have arrived' : '' }, state)), userBody(pm.text),
     again ? h('div', { class: 'unacts' }, pm.dropped ? null : h('button', { class: 'btn sm ghost', title: 'forget this message', onclick: () => C.discard(pm) }, 'Discard'), h('button', { class: 'btn sm primary', title: 'it is not in the chat, so send it once more', onclick: () => C.again(pm) }, 'Send again')) : null);
   return Object.assign(el, { _pm: pm, _state: state });
 }

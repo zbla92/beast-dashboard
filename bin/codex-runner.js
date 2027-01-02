@@ -39,7 +39,7 @@ if (!SOCK || !UUID.test(SID || '') || !['new', 'resume'].includes(START) || !pat
 }
 
 const MAX_LINE = 4 * 1024 * 1024, MAX_TEXT = 200 * 1024, MAX_SEND = 100000, MAX_OUTPUT = 30000;
-const EXIT_MS = +process.env.BD_HL_EXIT_MS || 2000;
+const EXIT_MS = +process.env.BD_HL_EXIT_MS || 2000, SEEN_MS = +process.env.BD_HL_SEEN_MS || 10000;
 const MIN_VERSION = [0, 164, 0], NEXT_VERSION = [0, 165, 0];
 const INTERRUPTED = '[Request interrupted by user]';
 const READ_ONLY_ACTIONS = ['read', 'listFiles', 'search'];
@@ -49,7 +49,7 @@ const S = { state: 'starting', since: Date.now(), turn: null, rate: null, ctx: n
 const clients = new Set();
 const calls = new Map();
 const pending = new Map();
-const inbox = [];
+const inbox = [], dropped = [];
 const run = { child: null, acc: { env: {}, prompt: null, error: null }, files: new Map(), checking: new Set(), blocked: new Map(), subagents: new Map(), threadId: null, turnId: null, stoppedTurn: null, itemId: null, sid: SID, last: null, seq: 0, rpc: 0, childAt: 0, tail: '', restarting: false, stopAsked: false, stopping: false, exitTimer: null, sockIno: 0 };
 
 const dim = s => `\x1b[2m${s}\x1b[0m`;
@@ -91,11 +91,13 @@ const versionOf = userAgent => (/\/(\d+)\.(\d+)\.(\d+)/.exec(userAgent || '') ||
 const older = (a, b) => { const i = b.findIndex((n, k) => a[k] !== n); return i >= 0 && a[i] < b[i]; };
 
 function snapshot() {
-  return { ev: 'snapshot', v: 4, sessionId: run.sid, state: S.state, since: S.since, turn: S.turn, pending: [...pending.values()].map(p => p.req), inbox: inboxList(),
+  return { ev: 'snapshot', v: 4, sessionId: run.sid, state: S.state, since: S.since, turn: S.turn, pending: [...pending.values()].map(p => p.req), inbox: inboxList(), dropped: droppedList(),
     rate: S.rate, ctx: S.ctx, model: S.model, effort: S.effort, version: S.version, claude: null, provider: 'codex', app: pkg.version, childAt: run.childAt, caps: [], error: S.error, shells: shells.list(), addDirs: [...ADD_DIRS],
     tasks: [], wake: null, lastResult: S.lastResult, stopTask: false, msgIds: true };
 }
 const inboxList = () => inbox.map(m => ({ id: m.id, text: m.text, at: m.at }));
+const droppedList = () => dropped.map(d => ({ id: d.id, msgId: d.msgId, text: d.text, at: d.at, why: d.why }));
+const emitInbox = () => emit({ ev: 'inbox', inbox: inboxList(), dropped: droppedList() });
 function emit(o) { const l = JSON.stringify(o) + '\n'; for (const c of clients) c.write(l); }
 function setState(state) { if (S.state === state) return; S.state = state; S.since = Date.now(); emit({ ev: 'state', state, since: S.since }); }
 function setCtx(ctx) {
@@ -220,6 +222,7 @@ function ended(reason) {
   line(dim(`[${clock()}] codex exited (${reason})`) + (S.error ? '  ' + S.error : ''));
   dropRequests(() => true);
   endTurn('exited', reason, true);
+  if (!run.stopping && !EXIT_AFTER_RESULT) dropQueued(S.error || 'codex exited');
   setState('exited');
   emit(snapshot());
   if (run.stopping) finish();
@@ -594,17 +597,36 @@ async function clearThread() {
 
 const ready = () => run.threadId && !S.turn && !run.restarting && !run.stopping;
 const isClear = text => text.trim() === '/clear';
-function begin(m) { if (isClear(m.text)) clearThread(); else startTurn(m); }
+function begin(m) {
+  if (m.typed && dropped.length) { forget(d => m.at > d.lostAt + SEEN_MS); emitInbox(); }
+  if (isClear(m.text)) clearThread(); else startTurn(m);
+}
 function drain() {
   if (!ready() || !inbox.length) return;
   const m = inbox.shift();
-  emit({ ev: 'inbox', inbox: inboxList() });
+  emitInbox();
   begin(m);
 }
-function send(text) {
-  const m = { id: `m-${++run.seq}`, text, at: Date.now(), blocks: isClear(text) ? [] : shells.take() };
-  if (ready()) begin(m);
-  else { inbox.push(m); emit({ ev: 'inbox', inbox: inboxList() }); }
+function forget(over) {
+  const gone = dropped.filter(over);
+  for (const d of gone) dropped.splice(dropped.indexOf(d), 1);
+  return gone;
+}
+function dropQueued(why) {
+  if (!inbox.length) return;
+  for (const m of inbox.splice(0)) {
+    taken.drop(m.msgId);
+    dropped.push({ ...m, msgId: m.msgId || m.id, why, lostAt: Date.now() });
+    line(dim(`[${clock()}] not sent (${brief(why)}): ${brief(m.text)}`));
+  }
+  emitInbox();
+}
+function send(text, steer, msgId) {
+  const again = dropped.some(d => d.msgId === msgId);
+  const gone = forget(d => again ? d.msgId === msgId : d.text === text);
+  const m = { id: `m-${++run.seq}`, text, at: Date.now(), blocks: isClear(text) ? [] : [...gone.flatMap(d => d.blocks), ...shells.take()], msgId, typed: !!msgId && steer !== false && !again };
+  if (ready()) { if (gone.length) emitInbox(); begin(m); }
+  else { inbox.push(m); emitInbox(); }
   return m.id;
 }
 
@@ -673,7 +695,7 @@ function failQueued() {
   const reason = S.error || 'codex is not running';
   line(dim(`[${clock()}] ${inbox.length} queued message(s) not sent: ${brief(reason)}`));
   inbox.length = 0;
-  emit({ ev: 'inbox', inbox: [] });
+  emitInbox();
   emit({ ev: 'result', subtype: 'error_during_execution', reason, ms: 0, tools: 0, text: '', truncated: false, isError: true, end: 'turn', interrupted: false, wake: null });
   S.lastResult = { at: Date.now(), end: 'turn', interrupted: false, isError: true, subtype: 'error_during_execution', reason, wakeOutcome: null };
 }
@@ -704,7 +726,7 @@ function onClientOp(c, m) {
       if (!text.trim() || text.length > MAX_SEND) return fail(`text must be 1..${MAX_SEND} chars`);
       if (S.state === 'exited' && !recordedThread()) return fail(S.error || 'codex is not running');
       clearTimeout(run.exitTimer);
-      const id = send(text);
+      const id = send(text, m.steer, m.msgId);
       taken.add(m.msgId, id);
       if (S.state === 'exited') { restart(); if (EXIT_AFTER_RESULT) exitWhenQuiet(); }
       return ack({ id });
