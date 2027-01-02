@@ -44,7 +44,7 @@ const boot = ({ phone = false } = {}) => {
   const sessions = ['claude-a', 'claude-b', 'claude-c'].map(name => ({ name, claude: { label: name, lastPrompt: 'make it green', status: { key: 'working', since: now - 60000 } } }));
   const rows = Object.fromEntries(sessions.map(s => [s.name, h('div', { class: 'rrow', 'data-session': s.name }, h('span', { class: 'rname' }))]));
   const ctx = vm.createContext({
-    FEAT: {}, SHARED_CHAT, h, $: () => h('div', { id: 'rail' }), hm: () => '14:02', rowAge: () => '1m', sessTitle: s => s.claude.label,
+    FEAT: {}, SHARED_CHAT, h, $: () => h('div', { id: 'rail' }), hm: () => '14:02', rowAge: () => '1m', sessTitle: s => s.claude.label, instNum: (s, name) => s.copies ? s.copies.indexOf(name) + 1 : null,
     Date: { now: () => now }, AbortController, encodeURIComponent, innerWidth: 1400, innerHeight: 900,
     setTimeout: (f, ms) => { timers.set(++ids, { f, at: now + ms }); return ids; }, clearTimeout: id => timers.delete(id),
     document: { body, documentElement: h('html'), activeElement: null, hidden: false, addEventListener: listen, querySelectorAll: () => [] }, addEventListener: listen,
@@ -149,6 +149,42 @@ test('a finger, a held button and an open menu open no card', () => {
   over('claude-a');
   pass(1000);
   assert.strictEqual(shown(), false);
+});
+
+test('the card closes when a dialog or the palette opens over it, and the phone sheet stays', () => {
+  const { ctx, glance, over, pass, shown } = boot();
+  over('claude-a');
+  pass(350);
+  ctx.PAL.open = true;
+  glance.onState();
+  assert.strictEqual(shown(), false);
+  ctx.PAL.open = false;
+  glance.sheet('claude-a');
+  glance.onState();
+  assert.strictEqual(glance.sheetOpen(), true);
+});
+
+test('a hidden tab asks nothing, and asks at once when it is shown again', async () => {
+  const { ctx, fire, over, pass, settle, sent } = boot();
+  over('claude-a');
+  pass(350);
+  sent[0].reply(200, { now: null, steps: [], agents: [], commands: [], servers: [] });
+  await settle();
+  ctx.document.hidden = true;
+  fire('visibilitychange');
+  pass(60000);
+  assert.strictEqual(sent.length, 1);
+  ctx.document.hidden = false;
+  fire('visibilitychange');
+  assert.strictEqual(sent.length, 2);
+});
+
+test('the card of one of several copies says which one it is', () => {
+  const { ctx, over, pass, name } = boot();
+  ctx.S.runtime.sessions[1].copies = ['claude-a', 'claude-b'];
+  over('claude-b');
+  pass(350);
+  assert.strictEqual(name(), 'claude-b #2');
 });
 
 test('the open card follows its chat, and closes when the chat has ended', () => {

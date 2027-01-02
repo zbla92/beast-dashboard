@@ -28,8 +28,8 @@ FEAT.glance = (() => {
   }
 
   function fill(box, s) {
-    const sig = SHARED_CHAT.signalOf(s.claude), F = FEAT.signal;
-    const head = h('div', { class: 'glance-h ' + F.css(sig) }, h('b', null, sessTitle(s)),
+    const sig = SHARED_CHAT.signalOf(s.claude), F = FEAT.signal, n = instNum(s, s.name);
+    const head = h('div', { class: 'glance-h ' + F.css(sig) }, h('b', null, sessTitle(s), n ? h('span', { class: 'grp' }, ' #' + n) : null),
       h('span', { class: 'mk' }, F.glyph(sig), F.word(sig, sig.long), sig.going ? F.time(sig.since, 'going') : null));
     const old = box.firstElementChild, same = old?._look === (head._look = head.outerHTML);
     const rows = rowsOf(s).map(r => h('div', { class: 'glance-r' }, h('u', null, r.label), r.kind === 'wait' ? h('span', null, h('i', { class: 'glance-sk' }), h('i', { class: 'glance-sk' })) : h('span', { class: r.kind }, r.text)));
@@ -68,6 +68,7 @@ FEAT.glance = (() => {
     stop();
     ui.off = FEAT.signal.offline();
     if (ui.off) { paint(); return; }
+    if (document.hidden) return;
     const name = ui.name, ctl = ui.ask = new AbortController();
     let data = null, missing = false;
     try {
@@ -172,6 +173,7 @@ FEAT.glance = (() => {
   for (const type of ['pointerdown', 'contextmenu', 'dragstart']) document.addEventListener(type, hide, true);
   document.addEventListener('scroll', ev => { if (ev.target.id !== 'rail-list') return; if (ui.focused && ui.anchor) place(); else close(true); }, true);
   addEventListener('resize', () => close(true));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (ui.name) ask(); });
   document.addEventListener('focusin', ev => {
     const hit = ev.target.closest?.(`${ROW}, ${PILL}`);
     if (!hit || !hit.matches(':focus-visible') || PHONE_MQ.matches || busy()) return;
@@ -210,6 +212,7 @@ FEAT.glance = (() => {
     sheetOpen: () => ui.sheet,
     onState() {
       if (!ui.name) return;
+      if (!ui.sheet && busy()) { close(true); return; }
       if (!ui.sheet && !ui.anchor.isConnected) {
         const was = ui.anchor;
         ui.anchor = was.matches('.sgp') && TERM.open && TERM.active === ui.name ? $(PILL) : null;

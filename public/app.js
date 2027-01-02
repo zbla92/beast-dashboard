@@ -2702,6 +2702,7 @@ function writeEntry(name, push) {   // the entry at LAYERS.depth, carrying the p
 // back once the first state is in (firstState)
 if (isEntry(history.state)) { LAYERS.depth = history.state.depth; LAYERS.hist[LAYERS.depth] = history.state; LAYERS.boot = history.state; } else writeEntry('base', false);
 function pushLayer(name) {
+  if (name !== 'glance') FEAT.glance?.close();
   if (LAYERS.restoring) return;   // putting an entry's place back: that entry is already there
   if (LAYERS.modal && !modalOpen()) { LAYERS.modal = false; writeEntry(name, false); return; }   // close(); openTerm(x) in one tick: the dialog's entry becomes this one
   if (busy()) { LAYERS.queue.push(name); return; }        // a history step is on its way: settleLayers() pushes after it lands
