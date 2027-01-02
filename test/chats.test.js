@@ -139,10 +139,11 @@ const bootGlue = (over = {}) => {
   };
   const api = over.api || (async () => ({ turns: [] }));
   const box = { replaceChildren() {}, dataset: { chat: 'x' } };
-  const ctx = { window: { CHATS }, CHATS, api, MY_VER: 'ver' };
+  const clock = { now: 1e12 };
+  const ctx = { window: { CHATS }, CHATS, api, MY_VER: 'ver', Date: { now: () => clock.now } };
   vm.createContext(ctx);
   vm.runInContext(cacheGlue, ctx);
-  return { ctx, log, box };
+  return { ctx, log, box, clock };
 };
 
 test('fetchTranscript saves only the first page', async () => {
@@ -160,6 +161,37 @@ test('two reads of a page that is still on its way share one request', async () 
   assert.deepStrictEqual(asked, ['transcript/a?n=40', 'transcript/a?n=80']);
   await t.ctx.fetchTranscript('a', 40);
   assert.strictEqual(asked.length, 3);
+});
+
+test('a forced read shares a request that has just left, and replaces one that hangs; a late older answer does not replace the newer one', async () => {
+  const asked = [];
+  const t = bootGlue({ api: path => new Promise(done => asked.push({ path, done })) });
+  const old = t.ctx.fetchTranscript('a', 40);
+  t.clock.now += 999;
+  assert.strictEqual(t.ctx.fetchTranscript('a', 40, true), old);
+  t.clock.now += 1;
+  const forced = t.ctx.fetchTranscript('a', 40, true);
+  assert.strictEqual(asked.length, 2);
+  assert.strictEqual(t.ctx.fetchTranscript('a', 40), forced);
+  asked[1].done({ ver: 'new', turns: [] });
+  await forced;
+  asked[0].done({ ver: 'old', turns: [] });
+  await old;
+  assert.strictEqual(t.log.saved.length, 1);
+  t.ctx.fetchTranscript('a', 40);
+  assert.match(asked[2].path, /&v=new$/);
+});
+
+test('an older read that ends first leaves the forced one in place', async () => {
+  const asked = [];
+  const t = bootGlue({ api: () => new Promise(done => asked.push(done)) });
+  const old = t.ctx.fetchTranscript('a', 40);
+  t.clock.now += 5000;
+  const forced = t.ctx.fetchTranscript('a', 40, true);
+  asked[0]({ ver: 'old', turns: [] });
+  await old;
+  assert.strictEqual(t.ctx.fetchTranscript('a', 40), forced);
+  assert.strictEqual(asked.length, 2);
 });
 
 test('a failed read is not shared with the next one', async () => {

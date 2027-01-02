@@ -181,7 +181,7 @@ test('a patch the page cannot apply reconnects once at once, then waits longer e
   const ctx = vm.createContext({
     EventSource, applyOps, structuredClone, UI: { es: null }, feat: nothing, renderLiveDot: nothing, renderHeader: nothing, clearStale: nothing, applyState: nothing, firstState: nothing, saveState: nothing, pruneChats: nothing,
     setTimeout: (f, ms) => timers.push({ f, ms }), clearTimeout: nothing,
-    LOADING: new Map(),
+    LOADING: new Map(), TREQ: new Map(), TERM: { chatEv: {} },
   });
   vm.runInContext(glue + '\nconnect();', ctx);
   const send = (name, data) => streams.at(-1).on[name]({ data: JSON.stringify(data) });

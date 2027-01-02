@@ -431,7 +431,7 @@ async function renderChatPane(force) {
   if (TERM.chatEv.inflight && !force && !arriving) return;
   const req = TERM.chatEv.req = (TERM.chatEv.req || 0) + 1; TERM.chatEv.inflight = req;
   const run = cachedFirst(pane, name, opening ? TERM.chatN : 0, () => TERM.active === name && pane.dataset.name === name, ct => renderConversation(pane, name, ct, { n: TERM.chatN, more: () => { TERM.chatN = Math.min(200, TERM.chatN * 2); renderChatPane(true); }, refresh: () => renderChatPane(false) }));
-  const t = await transcriptOf(name, TERM.chatN);
+  const t = await transcriptOf(name, TERM.chatN, force);
   run.open = false;
   if (TERM.chatEv.inflight === req) TERM.chatEv.inflight = 0;
   if (req !== TERM.chatEv.req || TERM.active !== name) return;
@@ -1739,17 +1739,22 @@ const loadDraft = n => { try { return FEAT.keys.back(n, localStorage.getItem(dra
 const saveDraft = (n, v) => { try { const safe = FEAT.keys.keep(n, v || ''); if (safe.trim()) localStorage.setItem(draftKey(n), safe); else localStorage.removeItem(draftKey(n)); } catch {} };
 const NO_TRANSCRIPT = { total: 0, turns: [], size: 0, pending: null, empty: true };
 const CHAT_FIRST_N = 40, CHAT_READ_CAP_MS = 300;
-const TVER = new Map(), TVER_MAX = 10, READ_AT = new Map(), TREQ = new Map();
-function fetchTranscript(name, n) {
+const TVER = new Map(), TVER_MAX = 10, READ_AT = new Map(), TREQ = new Map(), TREQ_JOIN_MS = 1000;
+function fetchTranscript(name, n, force) {
   const k = name + '|' + n;
-  if (!TREQ.has(k)) TREQ.set(k, readTranscript(name, n).finally(() => TREQ.delete(k)));
-  return TREQ.get(k);
+  const held = TREQ.get(k), own = { at: Date.now() };
+  if (held && (!force || own.at - held.at < TREQ_JOIN_MS)) return held.read;
+  const newest = () => TREQ.get(k) === own;
+  TREQ.set(k, own);
+  own.read = readTranscript(name, n, newest).finally(() => { if (newest()) TREQ.delete(k); });
+  return own.read;
 }
-async function readTranscript(name, n) {
+async function readTranscript(name, n, newest) {
   const k = name + '|' + n; const had = TVER.get(k), asked = Date.now();
   const t = await api(`transcript/${encodeURIComponent(name)}?n=${n}${had ? '&v=' + encodeURIComponent(had.ver) : ''}`);
   const got = t.same ? had : t;
   if (!Array.isArray(got.turns)) throw new Error('the conversation did not arrive whole');
+  if (!newest()) return got;
   READ_AT.set(name, asked);
   TVER.delete(k);
   if (got.ver) TVER.set(k, got);
@@ -1771,8 +1776,8 @@ function cachedFirst(box, name, n, still, paint) {
 }
 const cachedDone = () => { if (window.CHATS) CHATS.barOff(); };
 const updateFailed = box => { if (window.CHATS) CHATS.barOn(box, "couldn't update", 6000); };
-async function transcriptOf(name, n) {
-  try { return await fetchTranscript(name, n); } catch (e) { return e.status && e.status < 500 ? NO_TRANSCRIPT : null; }
+async function transcriptOf(name, n, force) {
+  try { return await fetchTranscript(name, n, force); } catch (e) { return e.status && e.status < 500 ? NO_TRANSCRIPT : null; }
 }
 function chatOffline(box, on) {
   const was = box.querySelector('.coff'); if (!on) { was?.remove(); return; } if (was) return;
@@ -3113,7 +3118,7 @@ function hideKilled(runtime) {
   for (const [name, timer] of KILLING) if (!runtime.sessions.some(s => s.name === name)) { clearTimeout(timer); KILLING.delete(name); }
   runtime.sessions = runtime.sessions.filter(s => !KILLING.has(s.name));
 }
-function reconnect() { feat('reconnect'); LOADING.clear(); try { UI.es && UI.es.close(); } catch {} clearTimeout(LIVE.timer); LIVE.timer = null; LIVE.connected = false; LIVE.base = null; LIVE.seq = null; LIVE.lastMsg = Date.now(); connect(); }
+function reconnect() { feat('reconnect'); LOADING.clear(); TREQ.clear(); TERM.chatEv.inflight = 0; try { UI.es && UI.es.close(); } catch {} clearTimeout(LIVE.timer); LIVE.timer = null; LIVE.connected = false; LIVE.base = null; LIVE.seq = null; LIVE.lastMsg = Date.now(); connect(); }
 function refusePatch() { if (!LIVE.refused++) return reconnect(); UI.es.close(); liveDown(); LIVE.retry = LIVE.refused - 2; retryLive(); }
 function connect() {
   const es = new EventSource('/api/events');

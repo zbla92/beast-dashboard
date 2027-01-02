@@ -176,7 +176,7 @@ test('app.js reconnect while the stream is live: the bar shows connecting, then 
     document: { hidden: false, body: { append() {} }, addEventListener() {} },
     setInterval: f => timers.push(f), addEventListener() {}, setTimeout() {}, clearTimeout() {},
     UI: { es: null }, renderHeader() {}, renderLiveDot() {}, connect: () => streams.push(now),
-    LOADING: new Map(),
+    LOADING: new Map(), TREQ: new Map([['a|40', 'hung']]), TERM: { chatEv: { inflight: 3 } },
     feat: (hook, ...a) => { for (const f of Object.values(FEAT)) if (f && typeof f[hook] === 'function') f[hook](...a); },
   });
   vm.runInContext(glue, ctx);
@@ -187,6 +187,7 @@ test('app.js reconnect while the stream is live: the bar shows connecting, then 
   assert.strictEqual(bar.classList.on, false);
   vm.runInContext('reconnect()', ctx);
   assert.strictEqual(streams.length, 1);
+  assert.deepStrictEqual([ctx.TREQ.size, ctx.TERM.chatEv.inflight], [0, 0]);
   advance(1500);
   assert.strictEqual(bar.dataset.kind, 'connecting');
   vm.runInContext('liveUp()', ctx);
