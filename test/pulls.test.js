@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 const pulls = require('../lib/pulls');
 
 const MINUTE = 60000;
@@ -136,4 +137,12 @@ test('the real command is run as gh, found on PATH', async t => {
   process.env.PATH = `${dir}:${before}`;
   pulls.init();
   assert.deepStrictEqual((await pulls.get('acme/shop', '7')).pull, { repo: 'acme/shop', number: 7, title: 'Real', author: 'bo', state: 'merged' });
+});
+
+test('a chat asks for as many pull requests at once as the server reads', () => {
+  const asked = [], on = () => {};
+  const ctx = vm.createContext({ FEAT: {}, esc: String, api: url => { asked.push(url); return new Promise(() => {}); }, document: { addEventListener: on } });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'f-pulls.js'), 'utf8'), ctx);
+  for (const number of [1, 2, 3, 4, 5]) ctx.FEAT.pulls.link({ kind: 'pull', repo: 'acme/shop', number }, true);
+  assert.strictEqual(asked.length, 3);
 });

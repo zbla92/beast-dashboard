@@ -1,6 +1,6 @@
 'use strict';
 FEAT.pulls = (() => {
-  const FRESH = 120000, AT_ONCE = 2, DELAY = 250;
+  const FRESH = 120000, AT_ONCE = 3, DELAY = 250;
   const known = new Map(), waiting = [];
   let running = 0, shown = null, timer = null;
 
