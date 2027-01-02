@@ -1,0 +1,116 @@
+[
+  {
+    "label": "needs you: allow",
+    "claude": { "state": "permission", "since": 1799999880000, "lastEventAt": 1799999880000, "title": null, "label": "checkout-flow", "firstPrompt": "clean the build folder", "lastPrompt": "clean the build folder", "lastMessage": null, "limitText": null, "model": null, "effort": null, "account": "personal", "mode": "chat", "unseen": false, "doneAt": 0, "lastTool": null, "sessionId": null, "ask": { "rid": "r1", "kind": "permission", "tool": "Bash", "what": "rm -rf dist", "at": 1799999880000, "input": { "command": "rm -rf dist" } }, "status": { "since": 1799999880000, "agents": 0, "commands": 0, "servers": 0, "queued": 0, "needs": false, "needsKind": null, "quietSince": null, "asks": null, "open": null, "stale": false, "heardAt": null, "key": "permission" } },
+    "load": null,
+    "glance": { "now": "Running rm -rf dist", "nowAt": 1799999880000, "steps": [ "Read package.json", "Edit build.ts", "Bash: bun run build" ], "turnAt": 1799999700000, "agents": [], "commands": [], "servers": [] }
+  },
+  {
+    "label": "needs you: answer",
+    "claude": { "state": "permission", "since": 1799999160000, "lastEventAt": 1799999160000, "title": null, "label": "billing-sync", "firstPrompt": "migrate the invoices", "lastPrompt": "migrate the invoices", "lastMessage": null, "limitText": null, "model": null, "effort": null, "account": "personal", "mode": "chat", "unseen": false, "doneAt": 0, "lastTool": null, "sessionId": null, "ask": { "rid": "r2", "kind": "question", "tool": "AskUserQuestion", "what": "Which database should I migrate? Staging, or staging and production?", "at": 1799999160000, "questions": [ { "question": "Which database should I migrate? Staging, or staging and production?", "options": [ { "label": "Staging" }, { "label": "Staging and production" } ] } ] }, "status": { "since": 1799999160000, "agents": 0, "commands": 0, "servers": 0, "queued": 0, "needs": false, "needsKind": null, "quietSince": null, "asks": null, "open": null, "stale": false, "heardAt": null, "key": "question" } },
+    "load": null,
+    "glance": null
+  },
+  {
+    "label": "needs you: sudo password",
+    "claude": { "state": "working", "since": 1799999940000, "lastEventAt": 1799999940000, "title": null, "label": "infra-setup", "firstPrompt": "set up the new machine", "lastPrompt": "set up the new machine", "lastMessage": null, "limitText": null, "model": null, "effort": null, "account": "personal", "mode": "chat", "unseen": false, "doneAt": 0, "lastTool": null, "sessionId": null, "ask": null, "status": { "since": 1799999940000, "agents": 0, "commands": 0, "servers": 0, "queued": 0, "needs": true, "needsKind": "sudo", "quietSince": null, "asks": null, "open": null, "stale": false, "heardAt": null, "key": "working" } },
+    "load": null,
+    "glance": { "now": "Bash: apt-get install", "nowAt": 1799999940000, "steps": [], "turnAt": 1799999940000, "agents": [], "commands": [], "servers": [] }
+  },
+  {
+    "label": "failed",
+    "claude": { "state": "error", "since": 1799999640000, "lastEventAt": 1799999640000, "title": null, "label": "import-tool", "firstPrompt": "import the old customers", "lastPrompt": "import the old customers", "lastMessage": "API error: overloaded. The turn stopped after 3 tries.", "limitText": null, "model": null, "effort": null, "account": "personal", "mode": "chat", "unseen": true, "doneAt": 1799999640000, "lastTool": null, "sessionId": null, "ask": null, "status": { "since": 1799999640000, "agents": 0, "commands": 0, "servers": 0, "queued": 0, "needs": false, "needsKind": null, "quietSince": null, "asks": null, "open": null, "stale": false, "heardAt": null, "key": "error" } },
+    "load": null,
+    "glance": { "now": null, "nowAt": null, "steps": [], "turnAt": 1799999100000, "agents": [], "commands": [], "servers": [] }
+  },
+  {
+    "label": "failed, read",
+    "claude": { "state": "error", "since": 1799989200000, "lastEventAt": 1799989200000, "title": null, "label": "import-tool", "firstPrompt": "import the old customers", "lastPrompt": "import the old customers", "lastMessage": "API error: overloaded. The turn stopped after 3 tries.", "limitText": null, "model": null, "effort": null, "account": "personal", "mode": "chat", "unseen": false, "doneAt": 1799989200000, "lastTool": null, "sessionId": null, "ask": null, "status": { "since": 1799989200000, "agents": 0, "commands": 0, "servers": 0, "queued": 0, "needs": false, "needsKind": null, "quietSince": null, "asks": null, "open": "failed", "stale": false, "heardAt": null, "key": "idle" } },
+    "load": null,
+    "glance": null
+  },
+  {
+    "label": "limit",
+    "claude": { "state": "limit", "since": 1799998680000, "lastEventAt": 1799998680000, "title": null, "label": "docs-site", "firstPrompt": "write the install page", "lastPrompt": "write the install page", "lastMessage": "Usage limit reached. Resets at 15:00.", "limitText": "Usage limit reached. Resets at 15:00.", "model": null, "effort": null, "account": "personal", "mode": "chat", "unseen": false, "doneAt": 0, "lastTool": "Edit nav.ts", "sessionId": null, "ask": null, "status": { "since": 1799998680000, "agents": 0, "commands": 0, "servers": 0, "queued": 0, "needs": false, "needsKind": null, "quietSince": null, "asks": null, "open": null, "stale": false, "heardAt": null, "key": "limit" } },
+    "load": null,
+    "glance": null
+  },
+  {
+    "label": "question",
+    "claude": { "state": "needs-you", "since": 1799999760000, "lastEventAt": 1799999760000, "title": null, "label": "search-index", "firstPrompt": "rebuild the search index", "lastPrompt": "rebuild the search index", "lastMessage": "The new index is built and the search reads from it. The old one still takes 2 GB.", "limitText": null, "model": null, "effort": null, "account": "personal", "mode": "chat", "unseen": true, "doneAt": 1799999760000, "lastTool": null, "sessionId": null, "ask": null, "status": { "since": 1799999760000, "agents": 0, "commands": 0, "servers": 0, "queued": 0, "needs": false, "needsKind": null, "quietSince": null, "asks": "Should I also delete the old index?", "open": null, "stale": false, "heardAt": null, "key": "done" } },
+    "load": null,
+    "glance": null
+  },
+  {
+    "label": "question, read",
+    "claude": { "state": "needs-you", "since": 1799992800000, "lastEventAt": 1799992800000, "title": null, "label": "search-index", "firstPrompt": "rebuild the search index", "lastPrompt": "rebuild the search index", "lastMessage": "The new index is built and the search reads from it. The old one still takes 2 GB.", "limitText": null, "model": null, "effort": null, "account": "personal", "mode": "chat", "unseen": false, "doneAt": 1799992800000, "lastTool": null, "sessionId": null, "ask": null, "status": { "since": 1799992800000, "agents": 0, "commands": 0, "servers": 0, "queued": 0, "needs": false, "needsKind": null, "quietSince": null, "asks": "Should I also delete the old index?", "open": "question", "stale": false, "heardAt": null, "key": "idle" } },
+    "load": null,
+    "glance": null
+  },
+  {
+    "label": "done",
+    "claude": { "state": "needs-you", "since": 1799999460000, "lastEventAt": 1799999460000, "title": null, "label": "api-tests", "firstPrompt": "fix the failing tests", "lastPrompt": "fix the failing tests", "lastMessage": "All 212 tests pass; pushed to the branch. The flaky one was a timer and is fixed.", "limitText": null, "model": null, "effort": null, "account": "personal", "mode": "chat", "unseen": true, "doneAt": 1799999460000, "lastTool": null, "sessionId": null, "ask": null, "status": { "since": 1799999460000, "agents": 0, "commands": 0, "servers": 0, "queued": 0, "needs": false, "needsKind": null, "quietSince": null, "asks": null, "open": null, "stale": false, "heardAt": null, "key": "done" } },
+    "load": null,
+    "glance": { "now": null, "nowAt": null, "steps": [], "turnAt": 1799997600000, "agents": [], "commands": [], "servers": [] }
+  },
+  {
+    "label": "working, hot CPU",
+    "claude": { "state": "working", "since": 1799999760000, "lastEventAt": 1799999760000, "title": null, "label": "worker-api", "firstPrompt": "run the whole suite and fix what fails", "lastPrompt": "run the whole suite and fix what fails", "lastMessage": null, "limitText": null, "model": null, "effort": null, "account": "personal", "mode": "chat", "unseen": false, "doneAt": 0, "lastTool": "vitest run", "sessionId": null, "ask": null, "status": { "since": 1799999760000, "agents": 0, "commands": 0, "servers": 0, "queued": 0, "needs": false, "needsKind": null, "quietSince": null, "asks": null, "open": null, "stale": false, "heardAt": 1799999999000, "key": "working" } },
+    "load": { "pct": 58, "top": "vitest", "n": 14, "chip": true, "hot": true },
+    "glance": { "now": "Running vitest run", "nowAt": 1799999880000, "steps": [ "Edit queue.ts", "Edit retry.ts", "Read vitest.config.ts" ], "turnAt": 1799999760000, "agents": [], "commands": [], "servers": [] }
+  },
+  {
+    "label": "working, under a minute",
+    "claude": { "state": "working", "since": 1799999962000, "lastEventAt": 1799999962000, "title": null, "label": "web-shop", "firstPrompt": "make the cart total update live", "lastPrompt": "make the cart total update live", "lastMessage": null, "limitText": null, "model": null, "effort": null, "account": "personal", "mode": "chat", "unseen": false, "doneAt": 0, "lastTool": "Edit cart.ts", "sessionId": null, "ask": null, "status": { "since": 1799999962000, "agents": 0, "commands": 0, "servers": 0, "queued": 0, "needs": false, "needsKind": null, "quietSince": null, "asks": null, "open": null, "stale": false, "heardAt": 1799999999000, "key": "working" } },
+    "load": null,
+    "glance": { "now": "Editing cart.ts", "nowAt": null, "steps": [ "Read cart.ts", "Grep \"total\"" ], "turnAt": 1799999962000, "agents": [], "commands": [], "servers": [] }
+  },
+  {
+    "label": "working, compacting",
+    "claude": { "state": "working", "since": 1799996160000, "lastEventAt": 1799996160000, "title": null, "label": "report-export", "firstPrompt": "export the yearly report as PDF", "lastPrompt": "export the yearly report as PDF", "lastMessage": null, "limitText": null, "model": null, "effort": null, "account": "personal", "mode": "chat", "unseen": false, "doneAt": 0, "lastTool": null, "sessionId": null, "ask": null, "status": { "since": 1799996160000, "agents": 0, "commands": 0, "servers": 0, "queued": 0, "needs": false, "needsKind": null, "quietSince": null, "asks": null, "open": null, "stale": false, "heardAt": 1799999999000, "key": "working" } },
+    "load": null,
+    "glance": { "now": "Compacting the conversation", "nowAt": null, "steps": [], "turnAt": 1799996160000, "agents": [], "commands": [], "servers": [] }
+  },
+  {
+    "label": "quiet",
+    "claude": { "state": "working", "since": 1799998140000, "lastEventAt": 1799998140000, "title": null, "label": "map-tiles", "firstPrompt": "rebuild the tiles for zoom 12", "lastPrompt": "rebuild the tiles for zoom 12", "lastMessage": null, "limitText": null, "model": null, "effort": null, "account": "personal", "mode": "chat", "unseen": false, "doneAt": 0, "lastTool": "scripts/build.sh", "sessionId": null, "ask": null, "status": { "since": 1799998140000, "agents": 0, "commands": 0, "servers": 0, "queued": 0, "needs": false, "needsKind": null, "quietSince": 1799999280000, "asks": null, "open": null, "stale": false, "heardAt": 1799999280000, "key": "working" } },
+    "load": null,
+    "glance": { "now": "Running scripts/build.sh", "nowAt": 1799998140000, "steps": [], "turnAt": 1799998140000, "agents": [], "commands": [], "servers": [] }
+  },
+  {
+    "label": "no signal",
+    "claude": { "state": "working", "since": 1799999520000, "lastEventAt": 1799999520000, "title": null, "label": "mail-queue", "firstPrompt": "retry the failed sends", "lastPrompt": "retry the failed sends", "lastMessage": null, "limitText": null, "model": null, "effort": null, "account": "personal", "mode": "chat", "unseen": false, "doneAt": 0, "lastTool": "Bash: node send.js", "sessionId": null, "ask": null, "status": { "since": 1799999520000, "agents": 0, "commands": 0, "servers": 0, "queued": 0, "needs": false, "needsKind": null, "quietSince": null, "asks": null, "open": null, "stale": true, "heardAt": 1799999820000, "key": "working" } },
+    "load": null,
+    "glance": { "now": null, "nowAt": null, "steps": [], "turnAt": null, "agents": [], "commands": [], "servers": [] }
+  },
+  {
+    "label": "background, several kinds",
+    "claude": { "state": "needs-you", "since": 1799997600000, "lastEventAt": 1799997600000, "title": null, "label": "design-sys", "firstPrompt": "review the tokens and the buttons", "lastPrompt": "review the tokens and the buttons", "lastMessage": "Waiting for the two reviews.", "limitText": null, "model": null, "effort": null, "account": "personal", "mode": "chat", "unseen": false, "doneAt": 1799997600000, "lastTool": null, "sessionId": null, "ask": null, "status": { "since": 1799997600000, "agents": 2, "commands": 1, "servers": 0, "queued": 0, "needs": false, "needsKind": null, "quietSince": null, "asks": null, "open": null, "stale": false, "heardAt": null, "key": "agents" } },
+    "load": { "pct": 12, "top": "tsc", "n": 2, "chip": true, "hot": false },
+    "glance": { "now": null, "nowAt": null, "steps": [], "turnAt": null, "agents": [ "review tokens", "review buttons" ], "commands": [ { "what": "tsc --watch", "at": 1799997600000 } ], "servers": [] }
+  },
+  {
+    "label": "rest",
+    "claude": { "state": "needs-you", "since": 1799989200000, "lastEventAt": 1799989200000, "title": null, "label": "notes-app", "firstPrompt": "merge the fix", "lastPrompt": "merge the fix", "lastMessage": "Merged the fix; nothing else is open.", "limitText": null, "model": null, "effort": null, "account": "personal", "mode": "chat", "unseen": false, "doneAt": 1799989200000, "lastTool": null, "sessionId": null, "ask": null, "status": { "since": 1799989200000, "agents": 0, "commands": 0, "servers": 0, "queued": 0, "needs": false, "needsKind": null, "quietSince": null, "asks": null, "open": null, "stale": false, "heardAt": null, "key": "idle" } },
+    "load": null,
+    "glance": null
+  },
+  {
+    "label": "rest, a server burns CPU",
+    "claude": { "state": "needs-you", "since": 1799913600000, "lastEventAt": 1799913600000, "title": null, "label": "landing-page", "firstPrompt": "start a preview", "lastPrompt": "start a preview", "lastMessage": "Preview is on :5173.", "limitText": null, "model": null, "effort": null, "account": "personal", "mode": "chat", "unseen": false, "doneAt": 1799913600000, "lastTool": null, "sessionId": null, "ask": null, "status": { "since": 1799913600000, "agents": 0, "commands": 0, "servers": 1, "queued": 0, "needs": false, "needsKind": null, "quietSince": null, "asks": null, "open": null, "stale": false, "heardAt": null, "key": "idle" } },
+    "load": { "pct": 30, "top": "esbuild", "n": 8, "chip": true, "hot": false },
+    "glance": { "now": null, "nowAt": null, "steps": [], "turnAt": null, "agents": [], "commands": [], "servers": [ { "what": "vite", "port": 5173 } ] }
+  },
+  {
+    "label": "rest, never used",
+    "claude": { "state": "idle", "since": 1799996400000, "lastEventAt": 1799996400000, "title": null, "label": "scratch", "firstPrompt": null, "lastPrompt": null, "lastMessage": null, "limitText": null, "model": null, "effort": null, "account": "personal", "mode": "chat", "unseen": false, "doneAt": 0, "lastTool": null, "sessionId": null, "ask": null, "status": { "since": 1799996400000, "agents": 0, "commands": 0, "servers": 0, "queued": 0, "needs": false, "needsKind": null, "quietSince": null, "asks": null, "open": null, "stale": false, "heardAt": null, "key": "idle" } },
+    "load": null,
+    "glance": null
+  },
+  {
+    "label": "question, read and snoozed",
+    "claude": { "state": "needs-you", "since": 1799827200000, "lastEventAt": 1799827200000, "title": null, "label": "old-migration", "firstPrompt": "move the last table", "lastPrompt": "move the last table", "lastMessage": "The last table is moved.", "limitText": null, "model": null, "effort": null, "account": "personal", "mode": "chat", "unseen": false, "doneAt": 1799827200000, "lastTool": null, "sessionId": null, "ask": null, "settled": { "at": 1799913600000 }, "status": { "since": 1799827200000, "agents": 0, "commands": 0, "servers": 0, "queued": 0, "needs": false, "needsKind": null, "quietSince": null, "asks": "Want me to open a follow-up?", "open": "question", "stale": false, "heardAt": null, "key": "idle" } },
+    "load": null,
+    "glance": null
+  }
+]

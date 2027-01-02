@@ -449,6 +449,181 @@ const SHARED_CHAT = (() => {
     return { working, since: working ? page.since || null : null };
   }
 
-  return { workOf, MAKE_PLAN, planContinue, planUpdate, planClearing, planRunsIn, planRun, PACE_LEN, pace, toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, eventText, lastAnswer, opensAt, undelivered, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard, REASKS, reask, longChat, CONTINUE_FRESH };
+  const SIGNALS = ['you', 'failed', 'limit', 'question', 'done', 'working', 'quiet', 'background', 'rest'];
+  const SEEN_DWELL_MS = 4000, HOLD_MS = 1500;
+  const GLANCE_OPEN_MS = 350, GLANCE_WARM_MS = 500, GLANCE_CLOSE_MS = 100, GLANCE_POLL_MS = 3000;
+  const SIGNAL_LOOKS = { you: ['perm', 'bang'], failed: ['err', 'tri'], limit: ['limit', 'bars'], question: ['need', 'ask'], done: ['done', 'check'], working: ['work', 'dots'], quiet: ['wait', 'dash'], background: ['bg', 'ring'], rest: ['idle', 'none'] };
+  const NEEDS = { sudo: 'sudo password', secret: 'a secret', delete: 'Mac delete', login: 'sign in' };
+  const NEEDS_ROW = { sudo: 'Your sudo password', secret: 'A secret', delete: 'Mac delete', login: 'Sign in' };
+  const counted = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
+
+  function backgroundWords({ agents = 0, commands = 0, queued = 0 }) {
+    const kinds = [agents && counted(agents, 'agent'), commands && counted(commands, 'command'), queued && 'queued'].filter(Boolean);
+    const long = kinds.join(' · ') || 'queued';
+    return { word: kinds.length > 1 ? `${agents + commands + queued} tasks` : long, long };
+  }
+
+  const neverUsed = cl => !cl.lastMessage && !cl.lastPrompt;
+  function restText(cl) {
+    if (neverUsed(cl)) return 'New chat';
+    return [cl.interrupted && 'Stopped', cl.lastMessage].filter(Boolean).join(' · ');
+  }
+
+  function signalOf(claude) {
+    const cl = claude || {}, st = cl.status || {}, ask = cl.ask, dim = !!cl.settled;
+    const ended = cl.doneAt || st.since, behind = ['agents', 'command', 'waiting'].includes(st.key);
+    const signal = (id, word, detail, since, { long = word, read = false } = {}) => {
+      const fill = !read, tag = fill && ['you', 'failed', 'question'].includes(id), [tone, shape] = SIGNAL_LOOKS[id];
+      return { id, word, long, detail: detail || '', tone, shape, fill, tag, bold: tag || id === 'done', counts: tag, going: ['you', 'working', 'quiet', 'background'].includes(id), since: since || null, dim };
+    };
+    if (st.key === 'permission') return signal('you', 'Allow', ask?.what, ask?.at || st.since);
+    if (st.key === 'question') return signal('you', 'Answer', ask?.questions?.[0]?.question || ask?.what, ask?.at || st.since);
+    if (st.needs) return signal('you', 'Needs you', NEEDS[st.needsKind], st.since);
+    if (st.key === 'error' || st.open === 'failed') return signal('failed', 'Failed', cl.lastMessage, ended, { read: st.key !== 'error' });
+    if (st.key === 'limit') return signal('limit', 'Limit', cl.limitText, st.since);
+    if (st.open === 'question') return signal('question', 'Question', st.asks, ended, { read: true });
+    if (st.asks && (st.key === 'done' || behind)) return signal('question', 'Question', st.asks, ended, { read: dim });
+    if (st.key === 'done' && !dim) return signal('done', 'Done', cl.lastMessage, ended);
+    if (st.key === 'working' && st.stale) return signal('quiet', 'No signal', cl.lastPrompt, st.heardAt);
+    if (st.key === 'working' && st.quietSince) return signal('quiet', 'Quiet', cl.lastPrompt, st.quietSince);
+    if (st.key === 'working') return signal('working', '', cl.lastPrompt, st.since, { long: 'Working' });
+    if (behind) {
+      const { word, long } = backgroundWords(st);
+      return signal('background', word, cl.lastMessage, st.since, { long });
+    }
+    return signal('rest', '', claude ? restText(cl) : '', claude && !neverUsed(cl) ? ended : null);
+  }
+
+  function spanOf(ms) {
+    const s = Math.floor(Math.max(0, ms) / 1000), m = Math.floor(s / 60), h = Math.floor(m / 60);
+    return { s, m, h, d: Math.floor(h / 24), rest: m % 60, padded: String(m % 60).padStart(2, '0') };
+  }
+  function spanText(ms) {
+    if (!(ms >= 0)) return '';
+    const { s, m, h, d, padded } = spanOf(ms);
+    return s < 60 ? `${s}s` : m < 60 ? `${m}m` : h < 24 ? `${h}h ${padded}m` : `${d}d`;
+  }
+  function spanRow(ms, whole) {
+    const { s, m, h, d, padded } = spanOf(ms);
+    return s < 60 ? `${s} s` : m < 60 ? `${m} min` : h < 24 ? whole ? `${h} h ${padded} min` : `${h} h` : counted(d, 'day');
+  }
+  function spanSpoken(ms, whole) {
+    const { s, m, h, d, rest } = spanOf(ms);
+    return s < 60 ? counted(s, 'second') : m < 60 ? counted(m, 'minute') : h < 24 ? counted(h, 'hour') + (whole && rest ? ` ${counted(rest, 'minute')}` : '') : counted(d, 'day');
+  }
+
+  function signalTitle(sig, now, load) {
+    const word = sig.long.toLowerCase().replace(/ · /g, ', '), span = sig.since ? spanSpoken(now - sig.since, sig.going) : '';
+    const state = sig.id === 'rest' ? (span ? `${span} ago` : sig.detail.toLowerCase())
+      : sig.id === 'you' ? word + (span && `, waiting for ${span}`)
+      : word + (span && (sig.going ? ` for ${span}` : ` ${span} ago`));
+    return [state, !sig.fill && !sig.dim && 'read', sig.dim && 'snoozed', load?.chip && `using ${load.pct} percent of the CPU`].filter(Boolean).join(', ');
+  }
+
+  const loadText = (load, narrow) => load?.chip ? `${narrow ? '' : 'CPU '}${load.pct}%` : '';
+  const topText = ({ top, n }) => top ? top + (n > 1 ? ` ×${n}` : '') : '';
+
+  function cpuLine(cpuBy) {
+    if (!cpuBy) return '';
+    const { used, chats, other } = cpuBy;
+    if (!chats.length) return `${used}% used, no chat is busy: ${other.top || 'many small processes'}`;
+    const [first, ...rest] = chats.map(chat => `${chat.title} ${chat.pct}%`), top = topText(chats[0]);
+    const parts = [first + (top && ` (${top})`), ...rest];
+    if (chats.reduce((sum, chat) => sum + chat.pct, 0) * 2 < used) parts.push(`not a chat ${other.pct}%${other.top ? ` (${other.top.replace(/ \d+%/g, '')})` : ''}`);
+    return `${used}% used: ${parts.join(', ')}`;
+  }
+
+  function glanceOf(claude, load, glance, now) {
+    const sig = signalOf(claude), cl = claude || {}, st = cl.status || {}, rows = [];
+    const row = (label, text, kind = 'plain') => { if (text) rows.push({ label, text, kind }); };
+    const since = (at, whole = true) => at ? spanRow(now - at, whole) : '';
+    const ago = at => at ? `${since(at, false)} ago` : '';
+    const named = (names, count) => names?.length ? names.join(' · ') : count ? `${count} running` : '';
+    const nowRow = () => row('Now', [glance?.now, glance?.now && since(glance.nowAt)].filter(Boolean).join(' · '), 'big');
+    const before = () => row('Before', glance?.steps.join(' · '), 'steps');
+    const agents = kind => row('Agents', named(glance?.agents, st.agents), kind);
+    const commands = kind => row('Commands', glance?.commands.map(c => [c.what, since(c.at)].filter(Boolean).join(' · ')).join(', ') || named(null, st.commands), kind);
+    const cpu = () => row('CPU', load?.pct >= 5 ? [`${load.pct}% of the machine`, topText(load)].filter(Boolean).join(' · ') : '');
+    const turn = () => row('Turn', since(glance?.turnAt || st.since));
+    const endedRow = after => row('Ended', sig.since ? ago(sig.since) + after : '');
+    const took = glance?.turnAt && sig.since > glance.turnAt ? `, after ${spanRow(sig.since - glance.turnAt, true)}` : '';
+
+    if (sig.id === 'you') {
+      row(...{ Allow: ['Wants', sig.detail], Answer: ['Asks', sig.detail], 'Needs you': ['Needs', NEEDS_ROW[st.needsKind]] }[sig.word], 'big');
+      if ((st.key === 'working' || cl.ask?.async) && glance?.now) row('Now', `Still working: ${glance.now}`);
+      row('Waiting', sig.since ? `for you, ${since(sig.since)}` : 'for you');
+      before();
+      cpu();
+    } else if (sig.id === 'failed') {
+      row('Error', cl.lastMessage, 'big');
+      endedRow(took);
+      cpu();
+    } else if (sig.id === 'limit') {
+      row('Limit', cl.limitText, 'big');
+      row('Stopped', [ago(sig.since), cl.lastTool && `in the middle of: ${cl.lastTool}`].filter(Boolean).join(', '));
+      cpu();
+    } else if (sig.id === 'question') {
+      row('Asks', st.asks, 'big');
+      if (cl.lastMessage !== st.asks) row('Said', cl.lastMessage);
+      agents();
+      commands();
+      endedRow(st.open === 'question' ? ' · you read it, no reply yet' : '');
+      cpu();
+    } else if (sig.id === 'done') {
+      row('Said', cl.lastMessage, 'big');
+      endedRow(took);
+      cpu();
+    } else if (sig.id === 'working') {
+      if (glance && !glance.now && glance.turnAt) row('Now', 'Writing', 'big');
+      else nowRow();
+      before();
+      agents();
+      commands();
+      cpu();
+      turn();
+    } else if (sig.word === 'No signal') {
+      const doing = glance?.now || cl.lastTool;
+      row('Signal', `The chat process has not answered${sig.since ? ` for ${since(sig.since)}` : ''}.${doing ? ` Last seen working on: ${doing}` : ''}`, 'warn');
+      cpu();
+    } else if (sig.id === 'quiet') {
+      nowRow();
+      row('Quiet', `No output for ${since(sig.since)}${load === null || load?.pct < 5 ? ' and almost no CPU' : ''}. It may be stuck, or waiting on something slow.`, 'warn');
+      if (load === null) row('CPU', 'under 1%');
+      else cpu();
+      turn();
+    } else if (sig.id === 'background') {
+      agents('big');
+      commands(rows.length ? 'plain' : 'big');
+      cpu();
+      row('Said', cl.lastMessage);
+    } else if (claude && neverUsed(cl)) {
+      row('', 'New chat. Nothing sent yet.');
+    } else {
+      const servers = glance?.servers.map(s => s.port ? `${s.what} on :${s.port}` : s.what).join(', ');
+      row('Servers', servers || st.servers ? [`${st.servers || glance.servers.length} running`, servers].filter(Boolean).join(' · ') : '', 'big');
+      cpu();
+      row('Said', cl.lastMessage);
+      endedRow('');
+    }
+    return { sig, rows };
+  }
+
+  function rollupOf(claudes) {
+    const out = { you: 0, fresh: 0, machine: 0, open: 0 };
+    for (const { id, counts, fill, dim } of claudes.map(signalOf)) {
+      if (counts) out.you++;
+      else if (id === 'done') out.fresh++;
+      else if (['working', 'quiet', 'background'].includes(id)) out.machine++;
+      else if (!fill && !dim) out.open++;
+    }
+    return out;
+  }
+
+  function holdSignal(prev, next, now) {
+    const held = prev?.sig.id === 'working' && ['background', 'rest'].includes(next.id) && now - prev.at < HOLD_MS;
+    return held ? prev.sig : next;
+  }
+
+  return { SIGNALS, SEEN_DWELL_MS, HOLD_MS, GLANCE_OPEN_MS, GLANCE_WARM_MS, GLANCE_CLOSE_MS, GLANCE_POLL_MS, signalOf, glanceOf, rollupOf, spanText, signalTitle, loadText, cpuLine, holdSignal, workOf, MAKE_PLAN,planContinue, planUpdate, planClearing, planRunsIn, planRun, PACE_LEN, pace, toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, eventText, lastAnswer, opensAt, undelivered, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, misnamed, pullCard, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard, REASKS, reask, longChat, CONTINUE_FRESH };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;
