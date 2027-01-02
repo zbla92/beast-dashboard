@@ -15,6 +15,8 @@
   on Home says which chats share the load.
 - **A project heading counts its chats:** how many need you, are done and work.
 - **A chat loads again at once when the phone wakes up.** It could wait up to 30 seconds for a request from before.
+- **Less to download after an update, and pull request cards fill in sooner.** Over HTTPS the page is about a fifth smaller,
+  and a chat with many pull request links asks for three at a time instead of two.
 
 ## 4.40.18
 
