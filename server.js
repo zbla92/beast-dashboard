@@ -77,6 +77,7 @@ const settle = require('./lib/settle');
 const longchat = require('./lib/longchat');
 const statelog = require('./lib/statelog');
 const { statusOf } = require('./lib/chatstatus');
+const glance = require('./lib/glance');
 const eventlog = require('./lib/eventlog');
 const diagnostics = require('./lib/diagnostics');
 const side = require('./lib/side');
@@ -688,7 +689,7 @@ async function decorateClaude(snap, now) {
   claude.reconcile(names, now);
   forgetDoneState();
   claude.refreshTitles();
-  for (const s of snap.sessions) if (isClaude(s)) { if (watching.watched(s.name)) claude.autoSeen(s.name); s.claude = claude.info(s.name); s.claude.usage = usage.bySession(s.claude.sessionId); s.claude.ctx = ctxOf(s); liveModel(s); s.claude.cache = usage.cacheOf(s.claude); Object.assign(s.claude, await whereIs(s)); if (s.claudeVersion) s.claude.version = s.claudeVersion; s.claude.waitingOn = waitsFor(claude.get(s.name), s.claude.mode === 'chat' ? headless.live(s.name) : terminalRoster(claude.get(s.name))); s.claude.status = statusOf(s.claude, s.claude.mode === 'chat' ? headless.live(s.name) : null, s.claude.waitingOn, { heardAt: headless.heardAt(s.name), needs: cardWaits(s.name) }); if (s.claude.mode !== 'chat') rosterChanged(s.name); if (s.claude.state === 'needs-you' && holds(s.claude.waitingOn)) s.claude.needsYou = false; const long = longchat.of(s.name, s.claude, analytics.compactsOf(s.claude.sessionId), isBotSession(s.name)); if (long) s.claude.long = long; const st = settle.of(s.name); if (st && !settle.wake(s.name, s.claude.state, s.claude.doneAt || s.claude.since || 0)) { s.claude.settled = st; s.claude.needsYou = false; } }
+  for (const s of snap.sessions) if (isClaude(s)) { if (watching.watched(s.name)) claude.autoSeen(s.name); s.claude = claude.info(s.name); s.claude.usage = usage.bySession(s.claude.sessionId); s.claude.ctx = ctxOf(s); liveModel(s); s.claude.cache = usage.cacheOf(s.claude); Object.assign(s.claude, await whereIs(s)); if (s.claudeVersion) s.claude.version = s.claudeVersion; s.claude.waitingOn = waitsFor(claude.get(s.name), s.claude.mode === 'chat' ? headless.live(s.name) : terminalRoster(claude.get(s.name))); s.claude.status = statusOf(s.claude, s.claude.mode === 'chat' ? headless.live(s.name) : null, s.claude.waitingOn, { heardAt: headless.heardAt(s.name), ...cardWaits(s.name) }); if (s.claude.mode !== 'chat') rosterChanged(s.name); if (s.claude.state === 'needs-you' && holds(s.claude.waitingOn)) s.claude.needsYou = false; const long = longchat.of(s.name, s.claude, analytics.compactsOf(s.claude.sessionId), isBotSession(s.name)); if (long) s.claude.long = long; const st = settle.of(s.name); if (st && !settle.wake(s.name, s.claude.state, s.claude.doneAt || s.claude.since || 0)) { s.claude.settled = st; s.claude.needsYou = false; } }
   if (Date.now() - lastUsageScan > 30000) { lastUsageScan = Date.now(); usage.scan(Object.values(claude.all()).map(r => r.transcriptPath)).then(() => pushState(false)); }
 }
 // Where a Claude session actually works: its branch, and whether that is a git worktree apart from the project
@@ -779,7 +780,12 @@ function chatAskPush(name, req) {
   if (pushClear('permission', name)) pushOrHold(name, { who, session: name, kind: 'permission', gate: 'permission', push: { title, ...shown, url: `/?term=${encodeURIComponent(name)}`, tag: name, session: name, since: req.at, ...push.askOf(req) }, check: { type: 'ask', session: name, rid: req.rid, at: req.at } });
   broadcast('ding', { tmux: name, state: 'permission', title });
 }
-const cardWaits = name => secrets.pending().some(c => c.session === name) || problems.unseen().some(p => p.session === name && (p.login || p.access));
+const CARD_KINDS = { sudo: 'sudo', secret: 'secret', mac: 'delete' };
+function cardWaits(name) {
+  const card = secrets.pending().find(c => c.session === name);
+  const needsKind = card ? CARD_KINDS[card.kind] || null : problems.unseen().some(p => p.session === name && (p.login || p.access)) ? 'login' : null;
+  return { needs: !!card || !!needsKind, needsKind };
+}
 function secretAsked(card) {
   const who = whoOf({ ...(claude.get(card.session) || {}), tmux: card.session });
   const title = `${{ sudo: 'Needs your sudo password', mac: 'Wants to delete on your Mac' }[card.kind] || 'Needs a secret'} · ${who}`;
@@ -1241,6 +1247,11 @@ async function api(req, res, url, device) {
     const name = decodeSeg(parts[1]); if (name === null || !SAFE_NAME.test(name)) return json(res, 400, { error: 'bad name' });
     const text = await actions.paneText(name); if (text === null) return json(res, 404, { error: 'no such session' });
     return json(res, 200, { text });
+  }
+  if (m === 'GET' && parts[0] === 'glance' && parts[1]) {
+    const name = decodeSeg(parts[1]); if (name === null || !SAFE_NAME.test(name)) return json(res, 400, { error: 'bad name' });
+    const s = snapshot.sessions.find(x => x.name === name && x.claude); if (!s) return json(res, 404, { error: 'no such chat' });
+    return json(res, 200, glance.read(name, { info: s.claude, live: isChat(name) ? headless.live(name) : null, ports: [...new Set(s.ports.filter(p => !p.ephemeral).map(p => p.port))] }));
   }
   if (m === 'POST' && parts[0] === 'git' && parts[1] && parts[2] === 'op' && parts.length === 3) {
     const b = await body(req, 1e6);
@@ -1774,7 +1785,8 @@ async function api(req, res, url, device) {
     }
     case 'claude-seen': { const r = claude.seen(String(b.session || '')); setTimeout(tick, 100); return json(res, 200, r); }
     case 'claude-unread': { const r = claude.markUnread(String(b.session || '')); if (r.ok) setTimeout(tick, 100); return json(res, r.ok ? 200 : 409, r); }
-    case 'watching': { const r = watching.report(b.id, b.session, Date.now(), b.active === true, b.detector === true); if (r.ok && b.session && claude.autoSeen(b.session)) pushState(true); return json(res, r.ok ? 200 : 400, r); }   // the chat this tab is reading, or null
+    case 'claude-handled': { const r = claude.handled(String(b.session || '')); if (r.ok) setTimeout(tick, 100); return json(res, r.ok ? 200 : 409, r); }
+    case 'watching': { const r = watching.report(b.id, b.session, Date.now(), b.active === true, b.detector === true); if (r.ok && b.session && watching.watched(b.session) && claude.autoSeen(b.session)) pushState(true); return json(res, r.ok ? 200 : 400, r); }   // the chat this tab is reading, or null
     case 'savefile': { // editor save; refuses if the file changed since it was loaded
       const p = await roots.rootOf(b.id); if (!p) return json(res, 404, { error: 'no project' });
       if (typeof b.path !== 'string' || typeof b.text !== 'string') return json(res, 400, { error: 'path + text' });

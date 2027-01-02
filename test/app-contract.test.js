@@ -180,7 +180,7 @@ const CHAT = [
   { type: 'ai-title', aiTitle: 'Work in the shop' },
 ];
 
-let tmp, app, home, base, port, proc, quiet, local, token, log = '';
+let tmp, app, home, base, port, proc, quiet, busy, local, token, log = '';
 const seen = new Set(), problems = new Set(), streams = [], replies = {};
 const tmux = (...args) => execFileSync('tmux', ['-S', path.join(tmp, 'tmux', `tmux-${process.getuid()}`, 'default'), ...args], { env: { ...process.env, HOME: home, TMUX: '', TMUX_PANE: '' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -234,9 +234,9 @@ function patched(state, ops) {
   return next;
 }
 
-function silentRunner(name, dir) {
+function silentRunner(name, dir, more) {
   const tasks = [{ id: 'b1', kind: 'shell', description: 'Run the tests', startedAt: Date.now(), progress: '12 of 30', owed: false }];
-  const snapshot = { ev: 'snapshot', v: 4, sessionId: uuid(3), state: 'idle', since: Date.now(), turn: null, pending: [], inbox: [], error: null, shells: [], tasks, stopTask: true };
+  const snapshot = { ev: 'snapshot', v: 4, sessionId: uuid(3), state: 'idle', since: Date.now(), turn: null, pending: [], inbox: [], error: null, shells: [], tasks, stopTask: true, ...more };
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   return net.createServer(s => {
     s.on('error', () => {});
@@ -296,12 +296,17 @@ async function boot() {
     personal: { plan: 'max', session: window(12, now + 3600e3), weekly: window(40, now - 1000), scoped: [{ ...window(5, now + 86400e3), name: 'Demo model' }, { ...window(6, now - 1000), name: 'Other model' }], fetchedAt: now, error: null },
     work: { plan: 'pro', session: null, weekly: null, scoped: [], fetchedAt: now, error: 'token expired' } }, lastFetch: now, lastCodexFetch: now });
   const before = transcript(uuid(1), [user('First question'), says(text('First answer'))], shop), after = transcript(uuid(2), CHAT, shop);
-  write('claude-sessions.json', { 'claude-shop-old': record('claude-shop-old', 2, { transcriptPath: after, pastTranscripts: [before] }), 'claude-shop-quiet': record('claude-shop-quiet', 3) });
+  write('claude-sessions.json', { 'claude-shop-old': record('claude-shop-old', 2, { transcriptPath: after, pastTranscripts: [before] }), 'claude-shop-quiet': record('claude-shop-quiet', 3),
+    'claude-shop-busy': record('claude-shop-busy', 5, { state: 'working', lastPrompt: 'Look around' }), 'claude-shop-lost': record('claude-shop-lost', 6, { state: 'working', lastPrompt: 'Go on', lastEventAt: now }),
+    'claude-shop-term': record('claude-shop-term', 7, { mode: undefined, state: 'working', lastPrompt: 'Go on', lastEventAt: now - 11 * 60000 }) });
   write('analytics.json', { v: 1, backfilled: true, scannedAt: now, files: {}, days: {}, sessions: { [uuid(3)]: { account: 'personal', autoCompacts: 4 } }, subs: {} });
   quiet = silentRunner('claude-shop-quiet',at('run', `beast-dash-test-${port}`));
-  for (const name of ['claude-shop-old', 'claude-shop-quiet']) tmux('-f', '/dev/null', 'new-session', '-d', '-s', name, '-c', shop, 'sleep 600');
+  busy = silentRunner('claude-shop-busy', at('run', `beast-dash-test-${port}`), { sessionId: uuid(5), state: 'working', since: now,
+    turn: { startedAt: now, text: '', tools: [{ id: 't1', name: 'Read', what: 'Read a.txt', done: true, at: now }, { id: 't2', name: 'Bash', what: 'bun test', done: false, at: now }] },
+    tasks: [{ id: 'a1', kind: 'agent', description: 'Look around', startedAt: now, awaited: true }, { id: 'b2', kind: 'shell', description: 'Run the tests', startedAt: now, awaited: true }] });
+  for (const name of ['claude-shop-old', 'claude-shop-quiet', 'claude-shop-busy', 'claude-shop-lost', 'claude-shop-term']) tmux('-f', '/dev/null', 'new-session', '-d', '-s', name, '-c', shop, 'sleep 600');
 
-  const env = { ...process.env, HOME: home, PATH: at('bin') + ':' + process.env.PATH, TMUX_TMPDIR: at('tmux'), XDG_RUNTIME_DIR: at('run'), BD_TEST: '1', BD_PROBE: 'node', BD_FAKE_CLAUDE: at('bin', 'claude'), BEAST_PLANS_DIR: plans, BD_SPECIALISTS_DIR: at('specialists'), BD_SKILLS_HOME: home, BD_PROVIDERS_FILE: at('providers.json'), FAKE_AUTH_DIR: at('fake-auth'), FAKE_CODEX_LOG: at('codex.log') };
+  const env = { ...process.env, HOME: home, PATH: at('bin') + ':' + process.env.PATH, TMUX_TMPDIR: at('tmux'), XDG_RUNTIME_DIR: at('run'), BD_TEST: '1', BD_STALE_MS: '1000', BD_PROBE: 'node', BD_FAKE_CLAUDE: at('bin', 'claude'), BEAST_PLANS_DIR: plans, BD_SPECIALISTS_DIR: at('specialists'), BD_SKILLS_HOME: home, BD_PROVIDERS_FILE: at('providers.json'), FAKE_AUTH_DIR: at('fake-auth'), FAKE_CODEX_LOG: at('codex.log') };
   for (const k of ['TMUX', 'TMUX_PANE', 'CLAUDE_CONFIG_DIR', 'BD_COMPANY_DIR', 'BD_CODEX']) delete env[k];
   proc = spawn(process.execPath, ['server.js'], { cwd: app, env, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const out of [proc.stdout, proc.stderr]) out.on('data', d => { log += d; });
@@ -355,6 +360,23 @@ async function walkThrough() {
   await until('the end of a turn', () => chat(old)?.lastMessage === 'All done');
   await call('GET state');
   await call('POST claude-seen', { body: { session: old } });
+  await call('POST claude-handled', { body: { session: old }, status: 409 });
+  await hook('Stop', { last_assistant_message: 'All done. Shall I go on?' });
+  await until('a question', () => chat(old).status.asks === 'Shall I go on?' && chat(old).unseen);
+  replies.glance = await call('GET glance/:session', { params: { session: old } });
+  await call('GET state');
+  replies.afterGlance = chat(old).unseen;
+  await call('POST claude-seen', { body: { session: old } });
+  await until('a question that was read', () => chat(old).status.open === 'question');
+  await call('GET state');
+  await call('POST claude-handled', { body: { session: old } });
+  await until('no reply needed', () => chat(old).status.open === null && chat(old).status.asks === null);
+  await until('the chat without a runner', () => chat('claude-shop-lost').status.stale);
+  await until('the quiet chat in a terminal', () => chat('claude-shop-term').status.quietSince);
+  replies.busy = await call('GET glance/:session', { params: { session: 'claude-shop-busy' } });
+  await call('GET glance/:session', { params: { session: 'claude-nobody' }, status: 404 });
+  await call('GET glance/:session', { params: { session: '../state' }, status: 400 });
+  replies.strangers = await Promise.all([{}, { authorization: `Bearer ${token}`, 'sec-fetch-site': 'cross-site' }].map(headers => fetch(`${base}/api/glance/${old}`, { headers }).then(r => r.status)));
   await call('POST clientlog', { body: { ua: 'Beast Dash app', msg: 'Error: a', where: 'Chats' } });
   await hook('StopFailure', { error: 'rate_limit', last_assistant_message: "You've hit your limit" });
   await until('a limit', () => chat(old)?.state === 'limit');
@@ -524,7 +546,7 @@ test.after(async () => {
   if (!tmp) return;
   for (const s of streams) s.close();
   if (proc) proc.kill('SIGKILL');
-  quiet?.close();
+  quiet?.close(); busy?.close();
   try { for (const name of tmux('list-sessions', '-F', '#{session_name}').split('\n').filter(Boolean)) tmux('kill-session', '-t', '=' + name); } catch {}
   await sleep(200);
   fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -536,6 +558,13 @@ test('every reply and every event has what the app reads', REAL, () => {
 
 test('everything in the list came with a value, or the list says why not', REAL, () => {
   assert.deepStrictEqual(missed(LIST, seen), []);
+});
+
+test('a glance names what runs, marks nothing seen and is closed to strangers', REAL, () => {
+  const { now, steps, agents, commands } = replies.busy;
+  assert.deepStrictEqual([now, steps, agents, commands.map(c => c.what)], ['Running bun test', ['Read a.txt'], ['Look around'], ['Run the tests']]);
+  assert.deepStrictEqual([replies.glance.now, replies.afterGlance], [null, true]);
+  assert.deepStrictEqual(replies.strangers, [401, 403]);
 });
 
 test('the words the app compares with are the words of the server', REAL, () => {

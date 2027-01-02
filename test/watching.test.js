@@ -1,32 +1,34 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { createWatching, TTL } = require('../lib/watching');
+const { SEEN_DWELL_MS } = require('../public/shared-chat');
 
 test('a chat counts as watched while its tab keeps reporting, and stops after the TTL', () => {
   const w = createWatching();
   assert.strictEqual(w.watched('claude-chat-1', 0), false);
-  w.report('tab-aaaaaa', 'claude-chat-1', 0);
-  assert.strictEqual(w.watched('claude-chat-1', 1000), true);
-  assert.strictEqual(w.watched('claude-chat-2', 1000), false);
+  w.report('tab-aaaaaa', 'claude-chat-1', 0, true);
+  assert.strictEqual(w.watched('claude-chat-1', 5000), true);
+  assert.strictEqual(w.watched('claude-chat-2', 5000), false);
   assert.strictEqual(w.watched('claude-chat-1', TTL + 1), false);
 });
 
 test('null clears that tab only; another tab on the same chat still counts', () => {
   const w = createWatching();
-  w.report('tab-aaaaaa', 'claude-chat-1', 0);
-  w.report('tab-bbbbbb', 'claude-chat-1', 0);
-  w.report('tab-aaaaaa', null, 100);
-  assert.strictEqual(w.watched('claude-chat-1', 200), true);
-  w.report('tab-bbbbbb', null, 300);
-  assert.strictEqual(w.watched('claude-chat-1', 400), false);
+  w.report('tab-aaaaaa', 'claude-chat-1', 0, true);
+  w.report('tab-bbbbbb', 'claude-chat-1', 0, true);
+  w.report('tab-aaaaaa', null, 5000);
+  assert.strictEqual(w.watched('claude-chat-1', 5100), true);
+  w.report('tab-bbbbbb', null, 5200);
+  assert.strictEqual(w.watched('claude-chat-1', 5300), false);
 });
 
 test('a tab that moves to another chat stops watching the first', () => {
   const w = createWatching();
-  w.report('tab-aaaaaa', 'claude-chat-1', 0);
-  w.report('tab-aaaaaa', 'claude-chat-2', 100);
-  assert.strictEqual(w.watched('claude-chat-1', 200), false);
-  assert.strictEqual(w.watched('claude-chat-2', 200), true);
+  w.report('tab-aaaaaa', 'claude-chat-1', 0, true);
+  w.report('tab-aaaaaa', 'claude-chat-2', 5000, true);
+  assert.strictEqual(w.watched('claude-chat-1', 5100), false);
+  assert.strictEqual(w.watched('claude-chat-2', 5100), false);
+  assert.strictEqual(w.watched('claude-chat-2', 9000), true);
 });
 
 test('bad ids and session names are refused; the number of tabs is capped', () => {
@@ -57,7 +59,7 @@ test('a tab that is no longer active stops counting; a watching tab without acti
   assert.strictEqual(w.active(100), true);
   w.report('tab-aaaaaa', 'claude-chat-1', 200, false);
   assert.strictEqual(w.active(300), false);
-  assert.strictEqual(w.watched('claude-chat-1', 300), true);
+  assert.strictEqual(w.watched('claude-chat-1', 9000), false);
   w.report('tab-aaaaaa', null, 400, true);
   assert.strictEqual(w.watched('claude-chat-1', 500), false);
   assert.strictEqual(w.active(500), true);
@@ -117,4 +119,46 @@ test('onChange fires when someone becomes active and when the last one stops, by
   assert.deepStrictEqual(seen, [[true, 0], [false, 30], [true, 100], [false, 101 + TTL]]);
   w.check(200 + TTL);
   assert.strictEqual(seen.length, 4);
+});
+
+test('a chat is watched after four seconds of looking, not before', () => {
+  const w = createWatching();
+  w.report('tab-aaaaaa', 'claude-chat-1', 0, true);
+  assert.strictEqual(SEEN_DWELL_MS, 4000);
+  assert.strictEqual(w.watched('claude-chat-1', 3900), false);
+  assert.strictEqual(w.watched('claude-chat-1', 4000), true);
+  w.report('tab-aaaaaa', 'claude-chat-1', 10000, true);
+  assert.strictEqual(w.watched('claude-chat-1', 10001), true);
+});
+
+test('going to another chat and back, looking away or a gap in the reports starts the four seconds again', () => {
+  const again = between => {
+    const w = createWatching();
+    w.report('tab-aaaaaa', 'claude-chat-1', 0, true);
+    between(w);
+    w.report('tab-aaaaaa', 'claude-chat-1', 30000, true);
+    return [w.watched('claude-chat-1', 33900), w.watched('claude-chat-1', 34000)];
+  };
+  assert.deepStrictEqual(again(w => w.report('tab-aaaaaa', 'claude-chat-2', 20000, true)), [false, true]);
+  assert.deepStrictEqual(again(w => w.report('tab-aaaaaa', 'claude-chat-1', 20000, false)), [false, true]);
+  assert.deepStrictEqual(again(w => w.report('tab-aaaaaa', null, 20000, true)), [false, true]);
+  assert.deepStrictEqual(again(w => w.report('tab-aaaaaa', null, 20000)), [false, true]);
+  assert.deepStrictEqual(again(() => {}), [false, true]);
+  assert.deepStrictEqual(again(w => w.report('tab-aaaaaa', 'claude-chat-1', 20000, true)), [true, true]);
+});
+
+test('a report that the idle detector keeps alive does not bridge a gap', () => {
+  const w = createWatching();
+  w.report('tab-aaaaaa', 'claude-chat-1', 0, true, true);
+  w.report('tab-aaaaaa', 'claude-chat-1', TTL + 1, true, true);
+  assert.strictEqual(w.watched('claude-chat-1', TTL + 2), false);
+});
+
+test('two devices that each look for a moment do not add up', () => {
+  const w = createWatching();
+  w.report('tab-aaaaaa', 'claude-chat-1', 0, true);
+  w.report('tab-aaaaaa', null, 2500);
+  w.report('phone-aaaa', 'claude-chat-1', 2500, true);
+  assert.strictEqual(w.watched('claude-chat-1', 5000), false);
+  assert.strictEqual(w.watched('claude-chat-1', 6500), true);
 });

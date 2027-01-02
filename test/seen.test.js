@@ -143,3 +143,78 @@ test('seen, autoSeen and mark unread ignore names that are not own records', () 
   assert.strictEqual(({}).seenAt, undefined);
   assert.strictEqual(Object.prototype.unreadAt, undefined);
 });
+
+const ask = (name, at, body) => { hookOf(name)({ hook_event_name: 'UserPromptSubmit', prompt: 'do it' }, at - 500); hookOf(name)({ hook_event_name: 'Stop', last_assistant_message: 'All green.\n\nShould I merge it?', ...body }, at); };
+
+test('a question at the end of a turn is kept until the next prompt', () => {
+  const name = 'claude-seen-q';
+  ask(name, 10000);
+  assert.strictEqual(claude.info(name).asks, 'Should I merge it?');
+  hookOf(name)({ hook_event_name: 'UserPromptSubmit', prompt: 'yes' }, 11000);
+  assert.strictEqual(claude.info(name).asks, null);
+  ask(name, 20000);
+  hookOf(name)({ hook_event_name: 'StopFailure', error: 'boom' }, 21000);
+  assert.strictEqual(claude.info(name).asks, null);
+});
+
+test('the question is read from the whole message, not from the cut one', () => {
+  const name = 'claude-seen-long';
+  ask(name, 10000, { last_assistant_message: 'word '.repeat(300) + '\n\nShould I merge it?' });
+  assert.ok(claude.info(name).lastMessage.length <= 400);
+  assert.strictEqual(claude.info(name).asks, 'Should I merge it?');
+});
+
+test('no reply needed is for a chat that was read and is still open', () => {
+  const name = 'claude-seen-h', closed = { ok: false, error: 'nothing is open in this chat' };
+  ask(name, 10000);
+  assert.deepStrictEqual(claude.handled(name, 10500), closed);
+  claude.seen(name, 11000);
+  assert.deepStrictEqual(claude.handled(name, 12000), { ok: true, handledAt: 12000 });
+  assert.strictEqual(claude.info(name).handledAt, 12000);
+  assert.deepStrictEqual(claude.handled(name, 13000), closed);
+  ask(name, 20000);
+  claude.seen(name, 21000);
+  assert.strictEqual(claude.handled(name, 22000).ok, true);
+  finish(name, 30000);
+  claude.seen(name, 31000);
+  assert.deepStrictEqual(claude.handled(name, 32000), closed);
+  for (const nobody of ['claude-seen-nope', '__proto__', '']) assert.deepStrictEqual(claude.handled(nobody), closed);
+  assert.strictEqual(({}).handledAt, undefined);
+});
+
+test('no reply needed also closes a failed turn that was read', () => {
+  const name = 'claude-seen-x';
+  hookOf(name)({ hook_event_name: 'UserPromptSubmit', prompt: 'go' }, 1000);
+  hookOf(name)({ hook_event_name: 'StopFailure', error: 'boom' }, 2000);
+  assert.strictEqual(claude.handled(name, 2500).ok, false);
+  claude.seen(name, 3000);
+  assert.strictEqual(claude.handled(name, 4000).ok, true);
+});
+
+test('a question beside running agents is read by watching, and the end of the work is unseen again', () => {
+  const name = 'claude-seen-bg', background_tasks = [{ id: 'a1', type: 'local_agent', status: 'running' }];
+  ask(name, 10000, { background_tasks });
+  assert.strictEqual(claude.info(name).unseen, false);
+  assert.strictEqual(claude.autoSeen(name, 11000), true);
+  assert.strictEqual(claude.autoSeen(name, 12000), false);
+  hookOf(name)({ hook_event_name: 'Stop', background_tasks: [] }, 20000);
+  assert.strictEqual(claude.info(name).unseen, true);
+  finish('claude-seen-bg2', 10000);
+  hookOf('claude-seen-bg2')({ hook_event_name: 'Stop', background_tasks }, 20000);
+  assert.strictEqual(claude.autoSeen('claude-seen-bg2', 21000), false);
+});
+
+test('a chat takes the question from its runner too, and an interrupted turn asks nothing', () => {
+  const name = 'claude-seen-run';
+  claude.markChat(name, { cwd: tmp, account: 'personal', sessionId: '11111111-2222-4333-8444-555555555558' });
+  hookOf(name)({ hook_event_name: 'UserPromptSubmit', prompt: 'go' }, 1000);
+  const end = o => { claude.onRunner(name, { ev: 'result', subtype: 'success', end: 'turn', interrupted: false, isError: false, text: 'Should I merge it?', ...o }); return claude.info(name).asks; };
+  assert.strictEqual(end(), 'Should I merge it?');
+  assert.strictEqual(end({ text: null }), 'Should I merge it?');
+  assert.strictEqual(end({ text: 'Should I', truncated: true }), 'Should I merge it?');
+  assert.strictEqual(end({ text: 'All done.' }), null);
+  end();
+  assert.strictEqual(end({ subtype: 'error_during_execution', interrupted: true }), null);
+  assert.strictEqual(end({ interrupted: true }), null);
+  assert.strictEqual(end({ isError: true }), null);
+});

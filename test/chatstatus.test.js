@@ -11,7 +11,7 @@ process.env.XDG_RUNTIME_DIR = tmp;
 fs.writeFileSync(path.join(tmp, 'claude-sessions.json'), '{}');
 const claude = require('../lib/claude');
 const { waitingOn } = require('../lib/donepush');
-const { statusOf, KEYS, QUIET } = require('../lib/chatstatus');
+const { statusOf, KEYS, QUIET, STALE_MS, OPEN_MS } = require('../lib/chatstatus');
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 const agent = { id: 'a1', kind: 'agent' };
@@ -147,4 +147,83 @@ test('an error that was seen or interrupted does not hide agents and commands th
   assert.strictEqual(key({ state: 'error', unseen: false }, { shells: [shell] }), 'command');
   assert.strictEqual(key({ state: 'error', unseen: true }, w, live({ lastResult: { interrupted: true } })), 'agents');
   assert.strictEqual(key({ state: 'error', unseen: true }, w), 'error');
+});
+
+test('a tool that hangs is quiet when the chat uses no CPU', () => {
+  const l = live({ state: 'working', turn: { tools: [{ done: false }] } });
+  const quiet = cores => statusOf(info({ state: 'working', mode: 'chat' }), l, {}, { heardAt: 1, now: QUIET + 1, cores }).quietSince;
+  assert.deepStrictEqual([0, 0.01, 0.05, 3, null, undefined].map(quiet), [1, 1, null, null, null, null]);
+});
+
+test('a terminal chat is quiet from its last hook, and is never without a signal', () => {
+  const term = (more, cores) => statusOf(info({ state: 'working', lastEventAt: 5, lastTool: null, ...more }), null, {}, { now: QUIET + 5, cores });
+  assert.strictEqual(term().quietSince, 5);
+  assert.strictEqual(term({ lastEventAt: 6 }).quietSince, null);
+  assert.strictEqual(term({ lastTool: 'bun test' }).quietSince, null);
+  assert.strictEqual(term({ lastTool: 'bun test' }, 0.01).quietSince, 5);
+  assert.strictEqual(term({ state: 'needs-you' }).quietSince, null);
+  assert.strictEqual(statusOf(info({ state: 'working', lastEventAt: 5 }), null, {}, { now: Date.now() + OPEN_MS }).stale, false);
+});
+
+test('a working chat whose runner is silent for 90 s has no signal, and is not quiet as well', () => {
+  const at = Date.now();
+  const s = (ms, l, more) => { const { stale, heardAt, quietSince } = statusOf(info({ state: 'working', mode: 'chat', ...more }), l, {}, { heardAt: at, now: at + ms }); return [stale, heardAt, quietSince]; };
+  assert.strictEqual(STALE_MS, 90000);
+  assert.deepStrictEqual(s(STALE_MS - 1, live({ stale: true })), [false, null, null]);
+  assert.deepStrictEqual(s(STALE_MS, live({ stale: true })), [true, at, null]);
+  assert.deepStrictEqual(s(QUIET, live({ stale: true })), [true, at, null]);
+  assert.deepStrictEqual(s(STALE_MS, live({ state: 'working' })), [false, null, null]);
+  assert.deepStrictEqual(s(STALE_MS, live({ stale: true }), { state: 'needs-you' }), [false, null, null]);
+});
+
+const outcome = (more, l = live(), at = 1000) => { const { key, asks, open } = statusOf(info({ asks: 'Should I merge it?', askedAt: 50, seenAt: 0, handledAt: 0, ...more }), l, {}, { now: at }); return [key, asks, open]; };
+const READ = { unseen: false, seenAt: 200 };
+
+test('a question is unread first and open once it was read', () => {
+  assert.deepStrictEqual(outcome({}), ['done', 'Should I merge it?', null]);
+  assert.deepStrictEqual(outcome(READ), ['idle', 'Should I merge it?', 'question']);
+  assert.deepStrictEqual(outcome({ ...READ, asks: null }), ['idle', null, null]);
+});
+
+test('a failed turn stays open once it was read', () => {
+  assert.deepStrictEqual(outcome({ state: 'error', asks: null }), ['error', null, null]);
+  assert.deepStrictEqual(outcome({ ...READ, state: 'error', asks: null }), ['idle', null, 'failed']);
+});
+
+test('what is open closes with a prompt, with no reply needed, after seven days and for an interrupted turn', () => {
+  for (const more of [READ, { ...READ, state: 'error' }]) {
+    for (const closed of [{ askedAt: 150 }, { handledAt: 150 }, { doneAt: 0 }]) assert.deepStrictEqual(outcome({ ...more, ...closed }).slice(1), [null, null]);
+    assert.strictEqual(outcome(more, live(), 100 + OPEN_MS - 1)[2] !== null, true);
+    assert.deepStrictEqual(outcome(more, live(), 100 + OPEN_MS).slice(1), [null, null]);
+    assert.deepStrictEqual(outcome(more, stopped).slice(1), [null, null]);
+  }
+  assert.deepStrictEqual(outcome({}, stopped), ['stopped', null, null]);
+});
+
+test('a question beside running agents is read and handled too', () => {
+  const beside = { state: 'background', doneAt: 0, unseen: false, stopAt: 100 };
+  assert.deepStrictEqual(outcome(beside).slice(1), ['Should I merge it?', null]);
+  assert.deepStrictEqual(outcome({ ...beside, seenAt: 200 }).slice(1), ['Should I merge it?', 'question']);
+  assert.deepStrictEqual(outcome({ ...beside, seenAt: 200, handledAt: 300 }).slice(1), [null, null]);
+  assert.deepStrictEqual(outcome({ ...beside, state: 'working' }).slice(1), [null, null]);
+});
+
+test('the kind of the card is passed on', () => {
+  assert.strictEqual(statusOf(info(), live(), {}, { needs: true, needsKind: 'sudo' }).needsKind, 'sudo');
+  assert.strictEqual(statusOf(info(), live(), {}).needsKind, null);
+});
+
+test('after a restart a working chat keeps working until its runner had 90 s to answer, and nobody is told', t => {
+  const name = 'claude-status-restart';
+  claude.markChat(name, { cwd: '/tmp', account: 'personal', sessionId: '11111111-2222-3333-4444-555555555556', transcriptPath: null });
+  hook(name, { hook_event_name: 'UserPromptSubmit', prompt: 'go' }, 1000);
+  t.after(() => fs.rmSync(path.join(tmp, 'fresh.js')));
+  fs.writeFileSync(path.join(tmp, 'claude-sessions.json'), JSON.stringify({ [name]: { ...claude.get(name) } }));
+  fs.writeFileSync(path.join(tmp, 'fresh.js'), `
+const claude = require(${JSON.stringify(require.resolve('../lib/claude'))}), { statusOf } = require(${JSON.stringify(require.resolve('../lib/chatstatus'))});
+let told = 0; claude.onChange(() => told++);
+const at = ms => { const s = statusOf(claude.info('${name}'), null, {}, { heardAt: 0, now: Date.now() + ms }); return [s.key, s.stale, s.heardAt, s.quietSince]; };
+console.log(JSON.stringify([at(0), at(85000), at(91000), told]));`);
+  const out = require('node:child_process').execFileSync(process.execPath, [path.join(tmp, 'fresh.js')], { encoding: 'utf8' });
+  assert.deepStrictEqual(JSON.parse(out), [['working', false, null, null], ['working', false, null, null], ['working', true, 1000, null], 0]);
 });
