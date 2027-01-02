@@ -302,8 +302,7 @@ function onChildLine(l, old) {
     const ms = S.turn ? Date.now() - S.turn.startedAt : o.duration_ms || 0;
     const tools = S.turn ? S.turn.tools.length : 0;
     S.turn = null;
-    for (const rid of pending.keys()) emit({ ev: 'resolved', rid });
-    pending.clear();
+    for (const [rid, p] of pending) if (!p.agent) { pending.delete(rid); emit({ ev: 'resolved', rid }); }
     line(dim(`[${clock()}] done (${o.subtype}${o.terminal_reason && o.terminal_reason !== 'completed' ? ', ' + o.terminal_reason : ''}, ${Math.round(ms / 100) / 10}s)`));
     if (wakeEnd && !bg.wakeSince) wake({ at: Date.now(), taskId: null, kind: null, outcome: 'updated', summary: cap(text, 300) });
     const interrupted = /^aborted/.test(o.terminal_reason || '') || bg.interrupted;
@@ -488,7 +487,7 @@ function onControl(o) {
   const req = { rid: o.request_id, kind: question ? 'question' : 'permission', tool: r.tool_name, what: describeTool(r.tool_name, input), input,
     questions: question && Array.isArray(input.questions) ? input.questions : undefined,
     grant: question ? undefined : sessionGrant(r.permission_suggestions), at: Date.now() };
-  pending.set(o.request_id, { req, input });
+  pending.set(o.request_id, { req, input, agent: r.agent_id });
   emit({ ev: 'pending', req });
   if (question) for (const q of req.questions || []) line(clean(`? ${q.question}  [${(q.options || []).map(x => x.label).join(' | ')}]`));
   else line(clean(`? allow ${req.what}`));

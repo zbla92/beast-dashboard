@@ -174,6 +174,18 @@ test('a permission denied with a message reaches claude as the tool error', asyn
   assert.ok(k.evs.some(e => e.ev === 'tool-done' && e.error));
 });
 
+test('the end of a turn takes down its own requests, the one of a background agent waits for the answer', async t => {
+  const r = runner(t); const k = await client(t, r.sock);
+  await k.op({ op: 'send', text: 'agentperm' });
+  const own = await k.until(e => e.ev === 'pending' && e.req.tool === 'Write'), agent = await k.until(e => e.ev === 'pending' && e.req.tool === 'Bash');
+  await k.until(e => e.ev === 'state' && e.state === 'idle');
+  assert.deepStrictEqual(k.evs.filter(e => e.ev === 'resolved').map(e => e.rid), [own.req.rid]);
+  assert.deepStrictEqual((await snap(t, r)).pending.map(p => p.rid), [agent.req.rid]);
+  assert.strictEqual((await k.op({ op: 'answer', rid: agent.req.rid, decision: 'allow' })).ev, 'ack');
+  await k.until(() => k.text() === 'agent: allow');
+  assert.deepStrictEqual((await snap(t, r)).pending, []);
+});
+
 test('allow for this chat hands claude its own suggestion, always with the session as destination', async t => {
   const r = runner(t, 'new', { FAKE_SUGGEST: JSON.stringify([{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm test' }], behavior: 'allow', destination: 'localSettings' }]) }); const k = await client(t, r.sock);
   await k.op({ op: 'send', text: 'perm' });

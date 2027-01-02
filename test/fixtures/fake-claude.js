@@ -150,6 +150,11 @@ async function turn(text, uuid, content = text) {
     await say(r.behavior === 'allow' ? 'plan approved' : 'keep planning: ' + r.message);
     return done();
   }
+  if (text === 'agentperm') {
+    ask({ tool_name: 'Bash', display_name: 'Bash', tool_use_id: 'ta', agent_id: 'a1', input: { command: 'touch x' } }).then(r => say('agent: ' + r.behavior));
+    ask({ tool_name: 'Write', display_name: 'Write', tool_use_id: 'tm', input: { file_path: '/tmp/x.txt', content: 'hi' } });
+    return done();
+  }
   if (text === 'perm') {
     const r = await ask({ tool_name: 'Write', display_name: 'Write', tool_use_id: 'tw', input: { file_path: '/tmp/x.txt', content: 'hi' }, permission_suggestions: process.env.FAKE_SUGGEST ? JSON.parse(process.env.FAKE_SUGGEST) : [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] });
     tool('tw', 'Write', { file_path: '/tmp/x.txt', content: 'hi' });
