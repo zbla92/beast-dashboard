@@ -12,10 +12,11 @@ const boot = sessions => {
   const opened = [];
   const ctx = vm.createContext({
     FEAT: { signal: { glyph: sig => sig.shape } }, SHARED_CHAT, h: node, S: { runtime: { sessions, idle: {}, external: [], containers: [] }, settings: {} },
-    localStorage: { getItem: () => null }, isSpecRun: () => false, sessTitle: x => x.claude.label, statusKey: cl => cl.status.key, needCount: () => 0, openTerm: name => opened.push(name), plural: (n, w) => `${n} ${w}s`,
+    localStorage: { getItem: () => null }, isSpecRun: () => false, sessTitle: x => x.claude.label, openTerm: name => opened.push(name), plural: (n, w) => `${n} ${w}s`,
   });
   vm.runInContext(src, ctx);
-  return { opened, card: cpuBy => ctx.FEAT.home.homeNow({ cpuBy })[1] };
+  const now = cpuBy => ctx.FEAT.home.homeNow({ cpuBy });
+  return { opened, now, card: cpuBy => now(cpuBy)[1] };
 };
 const session = label => ({ name: `claude-${label}`, claude: states.find(s => s.label === label).claude });
 const sessions = states.map(s => session(s.label));
@@ -39,7 +40,12 @@ test('a line opens the first chat of its kind, with the glyph of the signal feat
   const first = id => sessions.find(s => SHARED_CHAT.signalOf(s.claude).id === id).name;
   assert.strictEqual(opened[1], first('done'));
   assert.strictEqual(opened[2], first('working'));
-  assert.deepStrictEqual(buttons.map(b => b.kids[0].kids[0]), ['bang', 'check', 'dots', 'tri']);
+  assert.deepStrictEqual(buttons.map(b => b.kids[0].kids[0]), ['bang', 'check', 'dots', 'ask']);
+});
+
+test('the counts stand in the card alone, and a page with no numbers to show has no empty row', () => {
+  const { now } = boot(sessions);
+  assert.strictEqual(now()[0], null);
 });
 
 test('with nothing open the card says All quiet, and the CPU line shows only for a busy chat', () => {

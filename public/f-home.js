@@ -10,7 +10,6 @@ FEAT.home = (() => {
       h('span', { class: 'hm-nk' }, label), h('b', { class: 'hm-nv' }, v), h('span', { class: 'hm-ns' }, sub), bar != null ? h('i', { class: 'hm-bar' }, h('b', { style: `width:${Math.min(100, bar)}%` })) : null);
   }
   const chats = () => S.runtime.sessions.filter(x => !isSpecRun(x) && x.claude);
-  function openWaiting() { const x = S.runtime.sessions.find(c => needsYou(c.claude)); if (x) openTerm(x.name); }
   function stoppingSoon(now) {
     const hours = S.settings?.idleStopHours; const idle = S.runtime.idle || {}; if (!hours) return null;
     const limit = hours * 3600e3; const keep = S.settings.idleKeep || []; const groups = new Map();
@@ -36,7 +35,7 @@ FEAT.home = (() => {
       you.length ? line(you, signalOf({ status: { key: 'permission' } }), you.length === 1 ? 'needs you' : 'need you') : null,
       fresh.length ? line(fresh, signalOf({ status: { key: 'done' } }), 'new') : null,
       head ? line(head.cs, head.cs[0].sig, head.word, more.length ? more.map(p => `${p.cs.length} ${p.word}`).join(' · ') : names(head.cs)) : null,
-      open.length ? line(open, open[0].sig, 'unanswered') : null,
+      open.length ? line(open, (open.find(c => c.sig.id === 'question') || open[0]).sig, 'unanswered') : null,
     ].filter(Boolean);
   }
   function chatsNow(s) {
@@ -56,20 +55,17 @@ FEAT.home = (() => {
   }
   function homeNow(s) {
     const now = Date.now(); const sess = chats();
-    const working = sess.filter(x => statusKey(x.claude) === 'working'); const need = needCount();
     const agents = sess.flatMap(x => (x.claude.bgTasks || []).filter(t => t.status === 'running').map(t => `${t.description || t.type} · ${sessTitle(x)}`));
     const u = S.claude?.usage; const today = u ? dayTotals(u).at(-1) : null; const usual = u ? usualDay(u) : null;
     const soon = stoppingSoon(now); const wip = FEAT.wip?.total(); const closing = FEAT.plan2?.closing();
     const cells = [
-      need ? cell('chats', 'warn', 'Chats working', working.length, `${need} need${need === 1 ? 's' : ''} you`, 'open the first chat that waits for you', openWaiting)
-        : cell('chats', working.length ? 'live' : '', 'Chats working', working.length, `${sess.length} open`, working.map(x => sessTitle(x)).join('\n') || 'no chat is working'),
       agents.length ? cell('agents', 'live', 'Agents running', agents.length, 'in the background', agents.join('\n')) : null,
       today != null ? cell('spent', usual && today > usual ? 'warn' : '', 'Spent today', usd(today), usual ? `usual ${usd(usual)}` : 'at API prices', `Spent today ${usd(today)} (API-equivalent)` + (usual ? ` · a usual day is ${usd(usual)}, the average of the last days you used Claude` : ''), null, usual ? today / usual * 100 : null) : null,
       wip ? cell('wip', '', wip.files ? 'Uncommitted' : 'Unpushed', wip.files || wip.ahead, plural(wip.repos, 'repo') + (wip.files && wip.ahead ? ` · ↑${wip.ahead} unpushed` : ''), 'every repo with pending changes or unpushed commits, open in Code', () => FEAT.code.open({ overview: true })) : null,
       closing ? cell('plans', 'warn', closing.n === 1 ? 'Plan to close' : 'Plans to close', closing.n, closing.finished ? `${closing.finished} finished` : 'left behind', 'Finished plans waiting to be archived and plans nobody works on', () => FEAT.plan2.openAll(null, true)) : null,
       soon ? cell('soon', 'warn', 'Stopping soon', soon.rows.length, `unused for ${soon.hours} h`, soon.rows.map(r => `${r.name} · idle ${fmtDur(r.idle)}`).join('\n'), jump('running')) : null,
     ].filter(Boolean);
-    return [h('div', { class: 'hm-now' }, cells), chatsNow(s)];
+    return [cells.length ? h('div', { class: 'hm-now' }, cells) : null, chatsNow(s)];
   }
 
   function meter(label, w, kind, L, what) {
