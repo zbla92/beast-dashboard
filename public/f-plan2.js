@@ -1408,7 +1408,7 @@
   function termItem(name) {
     if (!enabled()) return null;
     const p = planFor(ST.sums, name);
-    return p ? h('span', { class: 'fp2-rail', title: `${planLabel(p)} — ${p.done}/${p.total}${p.waiting.length ? ' · waiting on you' : ''}` }, ring(p, 26)) : null;
+    return p ? h('span', { class: 'fp2-rail' + (p.waiting.length ? ' ask' : p.complete ? ' full' : ''), title: `${planLabel(p)} — ${p.done}/${p.total}${p.waiting.length ? ' · waiting on you' : ''}`, html: ringMarkup(p.pct, 18) }) : null;
   }
 
   function live() { load(); }

@@ -33,7 +33,7 @@ const boot = () => {
   vm.runInContext(['const FEAT = {};', part('const h = (tag', 'const esc ='), words, read('f-railflat.js'), read('f-phonelist.js')].join('\n'), ctx);
   const FEAT = vm.runInContext('FEAT', ctx);
   FEAT.problems = { previewOf: t => t.replace(/^\[away\] /, '') };
-  FEAT.plan2 = { planOf: name => plans[name] };
+  FEAT.plan2 = { planOf: name => plans[name], termItem: name => plans[name] ? new El('ring') : null };
   return { ...FEAT.phonelist, plans };
 };
 
@@ -91,6 +91,20 @@ test('an idle chat with an open plan question says so', () => {
   assert.strictEqual(pl.preview(chat('done'), 'claude').word, 'Done');
   pl.plans['claude-shop'] = { waiting: [] };
   assert.strictEqual(pl.preview(chat('idle'), 'claude').word, '');
+});
+
+test('a chat with a plan has its ring at the end of the second line, and the list is drawn again when the plan moves', () => {
+  const pl = boot();
+  const second = (it, kind = 'claude') => pl.lines(it, kind)[1].childNodes.map(n => n.tag);
+  const keyNow = () => pl.key({ claude: [chat('idle')] });
+  assert.ok(!second(chat('idle')).includes('ring'));
+  const without = keyNow();
+  pl.plans['claude-shop'] = { pct: 25, complete: false, waiting: [] };
+  assert.strictEqual(second(chat('idle', { lastMessage: 'Phase done' })).at(-1), 'ring');
+  const started = keyNow();
+  assert.notStrictEqual(started, without);
+  pl.plans['claude-shop'] = { pct: 50, complete: false, waiting: [] };
+  assert.notStrictEqual(keyNow(), started);
 });
 
 test('a row is the name and age over the word and text, dev servers only say where', () => {

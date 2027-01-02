@@ -41,13 +41,13 @@
 .rwk i:nth-child(3) { animation-delay: .32s; }
 @keyframes rwk { 0%, 60%, 100% { opacity: .25; transform: none; } 30% { opacity: 1; transform: translateY(-1.5px); } }
 @media (prefers-reduced-motion: reduce) { .rwk i { opacity: 1; animation: none; } }
-.rrow .fp2-rail { position: relative; flex: none; display: grid; place-items: center; width: 14px; height: 14px; }
-.rrow .fp2-rail svg { width: 14px; height: 14px; }
-.rrow .fp2-ring circle { stroke-width: 3.6; }
-.rrow .fp2-ring .t { stroke: rgba(255,255,255,.16); }
-.rrow .fp2-ring .a { stroke: var(--muted); }
-.rrow .fp2-ring.full .a { stroke: var(--green); }
-.rrow .fp2-dot { top: -3px; right: -3px; width: 6px; height: 6px; box-shadow: none; }
+.fp2-rail { --ring: var(--accent); flex: none; width: 18px; height: 18px; }
+.fp2-rail.ask { --ring: var(--amber); }
+.fp2-rail.full { --ring: var(--green); }
+.fp2-rail svg { display: block; width: 100%; height: 100%; }
+.fp2-rail circle { fill: none; stroke: var(--ring); stroke-width: 4.5; }
+.fp2-rail .t { opacity: .25; }
+.fp2-rail .a { stroke-linecap: round; }
 .rsec { padding: 14px 8px 4px; color: var(--dim); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 
 .tcard { margin-bottom: 10px; padding: 4px; border: 1px solid var(--card-edge); border-radius: var(--r-lg); }
@@ -66,6 +66,8 @@
 .titem .rwk i { width: 5px; height: 5px; }
 .titem .ts, .titem .tl { align-items: baseline; }
 .titem .rst.rplan { color: var(--signal); }
+.titem .ts:has(.fp2-rail) { height: 22px; margin-top: 0; line-height: 22px; }
+.titem .fp2-rail { align-self: center; width: 22px; height: 22px; margin-left: auto; }
 
 @media (max-width: 900px) {
   .termpanel.showlist { background: transparent; box-shadow: none; }

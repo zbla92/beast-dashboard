@@ -47,7 +47,7 @@ FEAT.phonelist = (() => {
     const word = working ? [FEAT.railflat.dots(), since ? h('span', null, `${p.word} `, FEAT.railflat.age(since)) : p.word] : p.word;
     return [
       h('div', { class: 'tl' }, h('div', { class: 'tn' }, name), since && !working ? FEAT.railflat.age(since, 'rage') : null),
-      h('div', { class: 'ts' }, p.word ? h('span', { class: p.css }, word) : null, p.text ? h('em', null, p.text) : null),
+      h('div', { class: 'ts' }, p.word ? h('span', { class: p.css }, word) : null, p.text ? h('em', null, p.text) : null, kind === 'claude' ? FEAT.plan2?.termItem(it.name) : null),
     ];
   }
 
@@ -103,7 +103,8 @@ FEAT.phonelist = (() => {
 
   const key = S3 => JSON.stringify([only && [...only], S3.claude.filter(it => needsYou(it.claude)).length, S3.claude.map(it => {
     const p = preview(it, 'claude');
-    return [p.word, p.text];
+    const plan = FEAT.plan2?.planOf(it.name);
+    return [p.word, p.text, plan?.pct, plan?.complete, plan?.waiting.length];
   })]);
 
   return { plain, preview, lines, key, waiting, shown, opening, all, termRows };

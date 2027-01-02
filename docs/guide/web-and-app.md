@@ -80,6 +80,7 @@ or it gets a row here that says why not.** Change the row in the same change as 
 | Secret cards, also with the value of another project or for all projects | yes | yes | |
 | Problem and access cards | yes | partly: shows the text, opens the browser to answer | not built yet |
 | Plans: see progress, answer open questions | yes | yes | |
+| Plans: a ring with the progress in the list of chats | yes | yes | |
 | Plans: make a new one from a chat | yes | yes | |
 | Plans: archive a plan, with an undo | yes | yes, by a swipe in Mission Control | |
 | Plans: run to the end, clear and continue, update a plan | yes | yes | |
