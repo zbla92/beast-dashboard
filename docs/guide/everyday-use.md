@@ -70,24 +70,33 @@ pin again. Dev servers inside chats and processes without a port are never stopp
 ## The session list
 
 On a laptop it is always on the left. On the phone it is the **Sessions** tab. Every session is one line: the project's
-icon, the name, and either a word or how long it has been in that state.
+icon, the name, and one mark that says what the chat is doing.
 
 | You see | It means |
 |---|---|
-| **Answer** or **Allow** | Claude has a question, or needs your yes |
-| **Done** | finished, and you have not looked yet |
-| **Failed** or **Limit** | it stopped: something failed, or the usage limit was reached |
-| three breathing dots (with **Working** on the phone) | Claude is working, and for how long |
-| **2 agents** or **Command** | its turn ended and it still waits for subagents or a command |
-| **Queued** | a message of yours is waiting to go out |
-| **Waiting** | its turn ended and it goes on by itself later, for example in a loop |
-| no dot, only the time | quiet |
+| orange **Allow**, **Answer** or **Needs you** | Claude needs your yes, has a question card, or waits for a secret, a password or a login |
+| red **Failed** | it stopped on an error |
+| **Limit** | the usage limit was reached |
+| yellow **Question** | its last message asks you something. A hollow mark: you read it and have not answered |
+| a green check, **Done** | finished, and you have not looked yet |
+| three moving dots and a time | Claude is working, and for how long |
+| **Quiet** | it works, but nothing has come from it for a while, often a long command |
+| **No signal** | it should be working, but nothing is heard from it |
+| **2 agents**, **1 command** or **3 tasks** | its turn ended and it still waits for subagents or commands |
+| **queued** | a message of yours is waiting to go out |
+| only the age | at rest, nothing for you to do |
+| **CPU 34%** | its commands use that much of the processor |
 | a small ring that fills up (laptop), green when the plan is complete | how far the chat's plan is; an amber dot on it means the plan waits for you |
-| **Plan question** (phone) | the chat is quiet, and its plan waits for your answer |
 
-On the phone a session has two lines: the name and the time, then the word and what matters now, such as what needs
-your yes, the question, or the last message. When chats wait for you, **3 waiting** stands at the top right. Tap it
-to see only those, and **Show all** to go back.
+**See more without opening the chat.** Rest the mouse on a row, or tap the mark at the right of the row on the phone. A
+card says what the chat does now, what it did before, for how long, and which subagents, commands and servers it has.
+Looking there does not mark the chat as read. A question that needs no answer goes away with **No reply needed**: on the
+phone in that card, on the laptop in a right-click on the row.
+
+The heading of a project counts its chats: how many need you, are done and work. On the phone a session has two lines:
+the name and the age, then the word and what matters now, such as what needs your yes, the question, or the last
+message. When chats need you, **3 need you** stands at the top right. Tap it to see only those, and **Show all** to go
+back.
 
 The order never changes, so a session is always in the same place. Right-click one to rename it,
 mute it or put it aside; on the phone open it first and press the sliders button at the top, or swipe its row for

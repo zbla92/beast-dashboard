@@ -93,9 +93,13 @@ or it gets a row here that says why not.** Change the row in the same change as 
 
 | Feature | Web | App | Why one side does not have it |
 |---|---|---|---|
-| Chat list, fixed order, which chats wait for you | yes | yes | |
+| Chat list, fixed order, one mark for what each chat is doing, counts per project | yes | yes | |
+| What a chat is doing, without opening it | yes, rest the mouse on the row or tap the mark at phone width | yes, tap the mark | |
+| No reply needed, for a question that needs no answer | yes | yes | |
+| The processor share of a chat | yes | yes | |
 | Jump to the next chat that waits | yes, at phone width | yes | the row over the composer is made for a phone; a wide window has no button for it |
-| Mute, mark unread, folders, snooze | yes | no | not built yet |
+| Mark unread | yes | yes | |
+| Mute, folders, snooze | yes | no | not built yet |
 | Rename, Kill | yes | yes | |
 | New chat: project and account, opens an empty chat | yes | yes | |
 | New chat: model and effort, continue an old chat, guess the project | yes | no | not built yet |

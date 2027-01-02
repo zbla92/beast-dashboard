@@ -1,5 +1,21 @@
 # What's new
 
+## 4.41.0
+
+- **Every chat shows one mark for what it is doing.** Orange *Allow*, *Answer* or *Needs you* means it waits for you, red
+  *Failed* that it stopped, a question mark that it asked something, a green check that it is done. Three moving dots
+  and a time mean it works. A chat with only its age is at rest. The same marks are in the list, on Home, in the bar of
+  the chat and in the phone app.
+- **Rest the mouse on a chat to see what it is doing, without opening it.** A card beside the list says what runs now,
+  what came before, for how long, and its subagents, commands and servers. On the phone, tap the mark at the right of
+  the row. Looking does not mark the chat as read.
+- **A question stays until you answer it.** Reading it is not enough any more: the mark turns hollow and stays. When it
+  needs no answer, press *No reply needed*.
+- **See which chat eats the processor.** A chat whose commands use a lot shows *CPU 34%* in its row, and the machine card
+  on Home says which chats share the load.
+- **A project heading counts its chats:** how many need you, are done and work.
+- **A chat loads again at once when the phone wakes up.** It could wait up to 30 seconds for a request from before.
+
 ## 4.40.18
 
 - **A chat is no longer named after a message from another chat.** When another chat wrote first, the name in the list was
