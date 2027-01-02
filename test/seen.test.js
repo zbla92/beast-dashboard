@@ -10,6 +10,7 @@ process.env.BD_MIRROR = tmp;
 process.env.XDG_RUNTIME_DIR = tmp;
 fs.writeFileSync(path.join(tmp, 'claude-sessions.json'), '{}');
 const claude = require('../lib/claude');
+const { openOf } = require('../lib/chatstatus');
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 const hookOf = name => (body, ts) => claude.onHook({ 'x-tmux-session': name, 'x-ts': String(ts) }, body);
@@ -180,6 +181,57 @@ test('no reply needed is for a chat that was read and is still open', () => {
   assert.deepStrictEqual(claude.handled(name, 32000), closed);
   for (const nobody of ['claude-seen-nope', '__proto__', '']) assert.deepStrictEqual(claude.handled(nobody), closed);
   assert.strictEqual(({}).handledAt, undefined);
+});
+
+test('a chat marked unread is read again by a look that starts after the mark', () => {
+  const name = 'claude-seen-again';
+  finish(name, 10000);
+  claude.seen(name, 11000);
+  claude.markUnread(name, 12000);
+  assert.strictEqual(claude.autoSeen(name, 20000, 11500), false);
+  assert.strictEqual(claude.info(name).unseen, true);
+  assert.strictEqual(claude.autoSeen(name, 20000, 13000), true);
+  assert.strictEqual(claude.info(name).unseen, false);
+});
+
+const WAKE = '<task-notification>\n<task-id>a1</task-id>\n</task-notification>';
+const agentEnds = (name, at, last_assistant_message) => { hookOf(name)({ hook_event_name: 'UserPromptSubmit', prompt: WAKE }, at - 500); hookOf(name)({ hook_event_name: 'Stop', last_assistant_message }, at); };
+const open = name => openOf(claude.info(name), null, 50000);
+
+test('a question stays open when an agent reports back, until the user writes', () => {
+  const name = 'claude-seen-wake';
+  ask(name, 10000);
+  agentEnds(name, 20000, 'The agent finished, all green.');
+  assert.strictEqual(claude.info(name).asks, 'Should I merge it?');
+  claude.seen(name, 21000);
+  assert.strictEqual(open(name), 'question');
+  agentEnds(name, 30000, 'Should I delete it?');
+  assert.strictEqual(claude.info(name).asks, 'Should I delete it?');
+  hookOf(name)({ hook_event_name: 'UserPromptSubmit', prompt: 'yes' }, 31000);
+  assert.strictEqual(claude.info(name).asks, null);
+});
+
+test('a question that needs no reply does not come back with the report of an agent, a new one does', () => {
+  const name = 'claude-seen-wake2';
+  ask(name, 10000);
+  claude.seen(name, 11000);
+  assert.strictEqual(claude.handled(name, 12000).ok, true);
+  agentEnds(name, 20000, 'All green.');
+  claude.seen(name, 21000);
+  assert.strictEqual(open(name), null);
+  agentEnds(name, 30000, 'Should I merge it?');
+  claude.seen(name, 31000);
+  assert.strictEqual(open(name), 'question');
+});
+
+test('a read question beside agents stays read when the chat goes idle', () => {
+  const name = 'claude-seen-idle', background_tasks = [{ id: 'a1', type: 'local_agent', status: 'running' }];
+  ask(name, 10000, { background_tasks });
+  claude.seen(name, 11000);
+  hookOf(name)({ hook_event_name: 'Notification', notification_type: 'idle_prompt' }, 20000);
+  assert.strictEqual(claude.info(name).state, 'needs-you');
+  assert.strictEqual(claude.info(name).unseen, false);
+  assert.strictEqual(open(name), 'question');
 });
 
 test('no reply needed also closes a failed turn that was read', () => {

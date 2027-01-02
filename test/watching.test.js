@@ -161,4 +161,7 @@ test('two devices that each look for a moment do not add up', () => {
   w.report('phone-aaaa', 'claude-chat-1', 2500, true);
   assert.strictEqual(w.watched('claude-chat-1', 5000), false);
   assert.strictEqual(w.watched('claude-chat-1', 6500), true);
+  w.report('tab-bbbbbb', 'claude-chat-1', 3000, true);
+  assert.strictEqual(w.watchedSince('claude-chat-1', 6900), 2500);
+  assert.strictEqual(w.watchedSince('claude-chat-1', 7000), 3000);
 });
