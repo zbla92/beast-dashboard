@@ -1,5 +1,13 @@
 # What's new
 
+## 4.40.18
+
+- **A chat is no longer named after a message from another chat.** When another chat wrote first, the name in the list was
+  a raw `<cross-session-message` tag. Now it is the text of that message, and your own first message replaces it. A chat
+  that already has such a name gets a proper one with your next message in it.
+- **Messages from other chats show in the chat again.** You saw the answer but not what it answered. Press the line
+  *Message from …* to read the message.
+
 ## 4.40.17
 
 - **Buttons in the Android app take a slower press.** A press that lasted over 0.4 seconds, or where the thumb slid a

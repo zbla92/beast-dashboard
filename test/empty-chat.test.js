@@ -114,6 +114,27 @@ test('forkChat: a chat with no conversation yet is refused, with the reason', as
   assert.deepStrictEqual(r, { ok: false, error: 'no conversation to fork was found for this session' });
 });
 
+test('a message from another chat names a chat only until you write in it', () => {
+  const name = 'claude-chat-peer-test';
+  const say = prompt => claude.onHook({ 'x-tmux-session': name }, { hook_event_name: 'UserPromptSubmit', prompt });
+  const peer = text => '<cross-session-message from="uds:/run/x.sock" from-name="shop-04" from-mode="bypass">\n' + text + '\n</cross-session-message>';
+  const names = () => { const r = claude.get(name); return [r.firstPrompt, r.lastPrompt || null]; };
+  claude.markChat(name, { cwd: tmp, account: 'personal', sessionId: '44444444-4444-4444-8444-444444444444' });
+  say(peer('The API is merged.'));
+  assert.deepStrictEqual(names(), ['The API is merged.', null]);
+  say('fix the login');
+  assert.deepStrictEqual(names(), ['fix the login', 'fix the login']);
+  say(peer('Pull first.'));
+  assert.deepStrictEqual(names(), ['fix the login', 'fix the login']);
+});
+
+test('a chat that was named after the raw tag takes its name from your next message', () => {
+  const name = 'claude-chat-raw-tag-test';
+  claude.markChat(name, { cwd: tmp, account: 'personal', sessionId: '55555555-5555-4555-8555-555555555555', firstPrompt: '<cross-session-message from="uds:/run/x.sock" from-name="shop-04"> The API' });
+  claude.onHook({ 'x-tmux-session': name }, { hook_event_name: 'UserPromptSubmit', prompt: 'port the parser' });
+  assert.strictEqual(claude.get(name).firstPrompt, 'port the parser');
+});
+
 test('an empty chat takes its title from the first message it gets', () => {
   const name = 'claude-chat-title-test';
   claude.markChat(name, { cwd: tmp, account: 'personal', sessionId: '22222222-2222-4222-8222-222222222222' });

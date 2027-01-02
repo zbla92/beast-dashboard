@@ -78,6 +78,15 @@ test('a message from another chat names the chat and keeps its text apart', () =
   assert.deepStrictEqual(users(t), ['start']);
 });
 
+test('a message from another chat that starts a turn is shown', () => {
+  const text = 'Another Claude session sent a message:\n<cross-session-message from="uds:/run/x.sock" from-name="shop-04" from-mode="bypass">\nThe API is merged.\n</cross-session-message>\n\nThis came from another Claude session — not typed by your user.';
+  const peer = { ...user('u1', null, text, 0), isMeta: true, origin: { kind: 'peer', name: 'shop-04' } };
+  const t = tail(file([peer, said('a1', 'u1', 'ok', 1), { ...user('u2', 'a1', 'a system note', 2), isMeta: true }]));
+  const events = t.turns.filter(x => x.role === 'event');
+  assert.deepStrictEqual(events.map(x => [x.text, x.body]), [['Message from shop-04', 'The API is merged.']]);
+  assert.deepStrictEqual(users(t), []);
+});
+
 test('an interrupted turn says how long it ran', () => {
   const t = tail(file([
     user('u1', null, 'long job', 0), said('a1', 'u1', 'working on it', 5),
