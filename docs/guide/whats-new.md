@@ -1,5 +1,11 @@
 # What's new
 
+## 4.40.13
+
+- **You see which chats have a plan.** The ring of the plan in the list of chats is bigger and in colour: blue while the
+  plan runs, amber when it waits for your answer, green when every step is done. It is now also in the list on a phone
+  and in the app.
+
 ## 4.40.12
 
 - **A background agent's question waits for your answer.** When an agent asked for permission and the chat finished its own
