@@ -1,7 +1,7 @@
 .ctxm .ccache { color: var(--dim); font-variant-numeric: tabular-nums; }
 .ctxm .ccache:empty { display: none; }
 .ctxm .ccache-warn { color: var(--amber); }
-.ccold { flex: none; container-type: inline-size; padding: 4px max(20px, 3vw); }
+.ccold, .lc-ban { flex: none; container-type: inline-size; padding: 4px max(20px, 3vw); }
 .ccold-card { display: flex; align-items: center; gap: 12px; box-sizing: border-box; max-width: var(--chat-col); margin: 0 auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 22px; }
 .ccold-ring { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: color-mix(in srgb, var(--amber) 10%, transparent); color: var(--amber); }
 .ccold-ring::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--amber) calc(var(--p) * 1%), color-mix(in srgb, var(--amber) 22%, transparent) 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); }
@@ -18,4 +18,4 @@
   .ccold-acts { flex: 1 1 100%; }
   .ccold-acts .btn { flex: 1 1 0; min-width: 0; height: 36px; padding: 0 8px; }
 }
-@media (max-width: 900px) { .ccold { padding: 4px 8px; } }
+@media (max-width: 900px) { .ccold, .lc-ban { padding: 4px 8px; } }

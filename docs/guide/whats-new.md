@@ -14,6 +14,8 @@
   value and without the paths. The phone gets this by itself from your dashboard.
 - **A notification starts with what is needed.** The name of the chat came first, and a long one hid the rest. Now it is
   *Needs permission · chat name*, and a delete on the Mac also says what it is for.
+- **The notice *This chat is long* is a card like the others.** It was a bar over the whole width with one big button. Now it
+  lines up with the message box, and *Dismiss* is written out.
 
 ## 4.40.17
 

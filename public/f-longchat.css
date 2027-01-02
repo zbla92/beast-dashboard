@@ -1,5 +1,0 @@
-.lc-ban { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; flex: none; padding: 8px max(20px, 3vw); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--amber) 9%, var(--bg)); font-size: var(--fs-md); color: var(--text); }
-.lc-ban-t { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; }
-.lc-ban-go { min-height: 44px; padding: 0 20px; }
-.lc-ban-x { min-width: 44px; min-height: 44px; }
-@media (max-width: 900px) { .lc-ban { padding: 8px 10px; } }

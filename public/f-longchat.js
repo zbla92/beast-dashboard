@@ -22,10 +22,12 @@ FEAT.longchat = (() => {
   function bannerFor(name) {
     const chat = claudeOf(name), card = longChat(chat);
     if (!card || signInCard(S.claude && S.claude.auth, name, chat)) return null;
-    return { key: card.text, el: () => h('div', { class: 'lc-ban', role: 'status' },
-      h('span', { class: 'lc-ban-t' }, h('b', null, card.title), h('span', { class: 'dim' }, card.text)),
-      h('button', { type: 'button', class: 'btn primary lc-ban-go', onclick: () => fresh(name) }, 'Continue fresh'),
-      h('button', { type: 'button', class: 'btn ghost lc-ban-x', title: 'Dismiss', 'aria-label': 'Dismiss', onclick: () => dismiss(name) }, ico('x', 14))) };
+    return { key: card.text, el: () => h('div', { class: 'lc-ban', role: 'status' }, h('div', { class: 'ccold-card' },
+      h('span', { class: 'ccold-ring', style: '--p:100' }, ico('layers', 16)),
+      h('div', { class: 'ccold-t' }, h('b', null, card.title), h('span', null, card.text)),
+      h('div', { class: 'ccold-acts' },
+        h('button', { type: 'button', class: 'btn sm ghost lc-ban-x', onclick: () => dismiss(name) }, 'Dismiss'),
+        h('button', { type: 'button', class: 'btn sm primary lc-ban-go', onclick: () => fresh(name) }, 'Continue fresh')))) };
   }
 
   function paintBox(box) {

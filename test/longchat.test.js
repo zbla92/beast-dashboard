@@ -56,7 +56,8 @@ const build = ({ claude, state = 'sent', auth = {} }) => {
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'f-longchat.js'), 'utf8'), sandbox);
   sandbox.FEAT.longchat.composerShown(box);
-  const button = cls => box.row.kids.find(k => (k.attrs.class || '').includes(cls)).attrs.onclick;
+  const all = el => [el, ...el.kids.filter(k => k.tag).flatMap(all)];
+  const button = cls => all(box.row).find(k => (k.attrs.class || '').includes(cls)).attrs.onclick;
   return { sent, calls, toasts, box, button };
 };
 const long = { mode: 'chat', sessionId: 's1', long: { compacts: 4 } };
