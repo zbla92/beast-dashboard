@@ -85,3 +85,19 @@ test('the stream of a chat is compressed and groups the text without losing any 
   assert.strictEqual(got.map(e => e.ev === 'delta' ? e.data.text : `<${e.ev}>`).join(''), words.slice(0, 100).join('') + '<block>' + words.slice(100).join('') + '<result>');
   assert.ok(got.length <= 20, `${got.length} events`);
 });
+
+test('the page is sent with brotli once that copy is ready, and with gzip until then or to a browser without it', async () => {
+  const get = (encodings, file = '/f-all.js') => new Promise((resolve, reject) => { http.get({ host: '127.0.0.1', port, path: file, agent: false, headers: encodings ? { 'accept-encoding': encodings } : {} }, res => { const chunks = []; res.on('data', d => chunks.push(d)).on('end', () => resolve({ headers: res.headers, body: Buffer.concat(chunks) })); }).on('error', reject); });
+  const first = await get('gzip, br');
+  assert.strictEqual(first.headers['content-encoding'], 'gzip');
+  const plain = (await get('')).body;
+  assert.deepStrictEqual(zlib.gunzipSync(first.body), plain);
+  const br = await until('the brotli copy', async () => { const r = await get('gzip, deflate, br, zstd'); return r.headers['content-encoding'] === 'br' && r; });
+  assert.strictEqual(br.headers.vary, 'accept-encoding');
+  assert.deepStrictEqual(zlib.brotliDecompressSync(br.body), plain);
+  assert.ok(br.body.length < first.body.length * 0.9, `${br.body.length} of ${first.body.length}`);
+  assert.strictEqual((await get('gzip')).headers['content-encoding'], 'gzip');
+
+  fs.appendFileSync(path.join(tmp, 'app', 'public', 'app.js'), '\nwindow.released = 999;\n');
+  await until('the brotli copy of the next version', async () => { await get('', '/api/version'); const r = await get('br'); return r.headers['content-encoding'] === 'br' && zlib.brotliDecompressSync(r.body).includes('window.released = 999;'); });
+});

@@ -1060,6 +1060,7 @@ function sameOrigin(req, path) {
 }
 const GZIP_TYPE = /^(text\/|application\/(json|manifest\+json)|image\/svg)/;
 function wantsGzip(req) { return !!req && /\bgzip\b/.test(req.headers['accept-encoding'] || ''); }
+function wantsBrotli(req) { return /\bbr\b/.test(req.headers['accept-encoding'] || ''); }
 function send(res, code, headers, body, level = 1) {
   const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body));
   if (buf.length > 1400 && GZIP_TYPE.test(headers['content-type'] || '') && wantsGzip(res.req)) {
@@ -1102,14 +1103,27 @@ if (!process.env.BD_TEST) whisper.stopOrphan().catch(e => console.error('whisper
 // themselves (when idle) once it changes, so a phone never runs an old index.html against a new app.js.
 const bundle = createBundle(PUBLIC), bundled = new Map(), uiVersion = bundle.version;
 const deviceCache = () => (readJson(path.join(STATE, 'settings.json'), {}, false) || {}).deviceCache !== false;
+function bundleOf(f, v) {
+  let c = bundled.get(f);
+  if (c && c.v === v) return c;
+  const raw = Buffer.from(bundle.read(f));
+  c = { v, raw, gz: zlib.gzipSync(raw, { level: 9 }) }; bundled.set(f, c);
+  zlib.brotliCompress(raw, (err, br) => { if (!err) c.br = br; });
+  return c;
+}
+function warmBundles(files) {
+  const v = uiVersion();
+  for (const f of files) try { bundleOf(f, v); } catch {}
+}
+if (!process.env.BD_TEST) warmBundles(bundle.files);
 function sendBundle(req, res, f, url) {
   const v = uiVersion(), etag = `W/"${v}"`;
   const headers = { 'content-type': MIME[path.extname(f)], 'cache-control': url.searchParams.get('v') === v ? 'private, max-age=31536000, immutable' : 'no-cache', etag };
   if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
-  let c = bundled.get(f);
-  if (!c || c.v !== v) { const raw = Buffer.from(bundle.read(f)); c = { v, raw, gz: zlib.gzipSync(raw, { level: 9 }) }; bundled.set(f, c); }
-  if (!wantsGzip(req)) return send(res, 200, headers, c.raw);
-  res.writeHead(200, { ...headers, 'content-encoding': 'gzip', vary: 'accept-encoding', 'content-length': c.gz.length }); res.end(c.gz);
+  const c = bundleOf(f, v), br = wantsBrotli(req) && c.br;
+  if (!br && !wantsGzip(req)) return send(res, 200, headers, c.raw);
+  const z = br || c.gz;
+  res.writeHead(200, { ...headers, 'content-encoding': br ? 'br' : 'gzip', vary: 'accept-encoding', 'content-length': z.length }); res.end(z);
 }
 // ~/Downloads on the server, browsed with the same file explorer as a project's Files tab (id "_downloads")
 const DOWNLOADS = { id: '_downloads', name: 'downloads', path: path.join(require('os').homedir(), 'Downloads'), isGit: false, parent: null, rel: '' };
@@ -1549,7 +1563,7 @@ async function api(req, res, url, device) {
     ws.on('error', () => { try { json(res, 500, { error: 'write failed' }); } catch {} });
     return;
   }
-  if (m === 'GET' && parts[0] === 'version') return json(res, 200, { v: uiVersion(), deviceCache: deviceCache(), api: API, apiMin: API_MIN });
+  if (m === 'GET' && parts[0] === 'version') { warmBundles(bundled.keys()); return json(res, 200, { v: uiVersion(), deviceCache: deviceCache(), api: API, apiMin: API_MIN }); }
   if (parts[0] === 'pair') return pairApi(req, res, parts, device);
   if (m === 'GET' && parts[0] === 'mac' && !parts[1]) return json(res, 200, macSetup.info());
   if (m === 'POST' && parts[0] === 'mac' && ['connect', 'disconnect', 'ask'].includes(parts[1])) {
