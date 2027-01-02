@@ -1,5 +1,11 @@
 # What's new
 
+## 4.40.16
+
+- **The caret in the message box has the right height in Safari.** From the second row on it was taller than the text.
+- **Short chat names are no longer cut off in the list of chats.** The text next to the name shrinks first, and a name is
+  cut only when it is wider than the whole row.
+
 ## 4.40.15
 
 - **See how many installs of Beast Code are in use.** Home shows the number for today, this week and this month, with a
