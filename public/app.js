@@ -1746,8 +1746,13 @@ const loadDraft = n => { try { return FEAT.keys.back(n, localStorage.getItem(dra
 const saveDraft = (n, v) => { try { const safe = FEAT.keys.keep(n, v || ''); if (safe.trim()) localStorage.setItem(draftKey(n), safe); else localStorage.removeItem(draftKey(n)); } catch {} };
 const NO_TRANSCRIPT = { total: 0, turns: [], size: 0, pending: null, empty: true };
 const CHAT_FIRST_N = 40, CHAT_READ_CAP_MS = 300;
-const TVER = new Map(), TVER_MAX = 10, READ_AT = new Map();
-async function fetchTranscript(name, n) {
+const TVER = new Map(), TVER_MAX = 10, READ_AT = new Map(), TREQ = new Map();
+function fetchTranscript(name, n) {
+  const k = name + '|' + n;
+  if (!TREQ.has(k)) TREQ.set(k, readTranscript(name, n).finally(() => TREQ.delete(k)));
+  return TREQ.get(k);
+}
+async function readTranscript(name, n) {
   const k = name + '|' + n; const had = TVER.get(k), asked = Date.now();
   const t = await api(`transcript/${encodeURIComponent(name)}?n=${n}${had ? '&v=' + encodeURIComponent(had.ver) : ''}`);
   const got = t.same ? had : t;

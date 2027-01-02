@@ -1476,7 +1476,7 @@ async function api(req, res, url, device) {
   if (m === 'GET' && parts[0] === 'icon' && parts[1]) {
     let id; try { id = decodeURIComponent(parts[1]); } catch { return json(res, 400, { error: 'bad id' }); }
     const f = icons.file(id); if (!f) return json(res, 404, { error: 'no icon' });
-    res.writeHead(200, { 'content-type': f.type, ...icons.HEADERS }); return fs.createReadStream(f.file).on('error', () => res.destroy()).pipe(res);
+    res.writeHead(200, { 'content-type': f.type, ...icons.headers(url.searchParams) }); return fs.createReadStream(f.file).on('error', () => res.destroy()).pipe(res);
   }
   if (m === 'GET' && parts[0] === 'site-icon' && !parts[1]) {
     const r = await siteicons.get(url.searchParams.get('host') || ''); if (r.status !== 200) return json(res, r.status, { error: r.error });

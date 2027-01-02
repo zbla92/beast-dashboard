@@ -360,6 +360,15 @@ test('nothing opens when nothing is pending', async () => {
   assert.deepStrictEqual(paths(), ['whats-new']);
 });
 
+test('a version already seen is not asked for', async () => {
+  const calls = [];
+  const env = boot({ current: setupData(idleScan()) }, calls, { host: { version: '4.3.0', test: false } });
+  env.S.settings = { seenVersion: '4.3.0' };
+  env.FEAT.setup.onState();
+  await settle();
+  assert.deepStrictEqual(calls, []);
+});
+
 test('a test copy never opens it, and nothing is asked before the first state', async () => {
   const copy = await autoBoot({ host: { version: '4.3.0', test: true } });
   assert.deepStrictEqual(copy.paths(), []);

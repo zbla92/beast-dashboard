@@ -152,6 +152,24 @@ test('fetchTranscript saves only the first page', async () => {
   assert.deepStrictEqual(t.log.saved, [['a', 'ver']]);
 });
 
+test('two reads of a page that is still on its way share one request', async () => {
+  const asked = [];
+  const t = bootGlue({ api: async path => { asked.push(path); return { turns: [] }; } });
+  const [a, b] = await Promise.all([t.ctx.fetchTranscript('a', 40), t.ctx.fetchTranscript('a', 40), t.ctx.fetchTranscript('a', 80)]);
+  assert.strictEqual(a, b);
+  assert.deepStrictEqual(asked, ['transcript/a?n=40', 'transcript/a?n=80']);
+  await t.ctx.fetchTranscript('a', 40);
+  assert.strictEqual(asked.length, 3);
+});
+
+test('a failed read is not shared with the next one', async () => {
+  let asks = 0;
+  const t = bootGlue({ api: async () => { if (!asks++) throw new Error('down'); return { turns: [] }; } });
+  await assert.rejects(t.ctx.fetchTranscript('a', 40), /down/);
+  await t.ctx.fetchTranscript('a', 40);
+  assert.strictEqual(asks, 2);
+});
+
 test('cachedFirst paints the cached page and shows the updating bar', async () => {
   const t = bootGlue();
   const run = t.ctx.cachedFirst(t.box, 'a', 40, () => true, ct => t.log.painted.push(ct));

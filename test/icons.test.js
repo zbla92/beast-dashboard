@@ -108,6 +108,13 @@ const REALPNG = n => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g"/></defs><rect fill="url(#g)" width="512" height="512"/><use href="#g"/></svg>';
 const touch = (f, ms) => { const t = new Date(ms); fs.utimesSync(f, t, t); };
 
+test('a versioned icon URL is cached for good, a bare one for an hour', () => {
+  const versioned = icons.headers(new URLSearchParams('v=1'));
+  assert.strictEqual(versioned['cache-control'], 'private, max-age=31536000, immutable');
+  assert.strictEqual(versioned['content-security-policy'], icons.HEADERS['content-security-policy']);
+  assert.strictEqual(icons.headers(new URLSearchParams())['cache-control'], 'max-age=3600');
+});
+
 test('custom icon wins over the auto one, newest custom wins, removal falls back', t => {
   const { dev, out, put } = setup(t);
   put('a/one/app/icon.png', PNG(10));

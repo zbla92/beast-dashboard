@@ -215,6 +215,7 @@ FEAT.setup = (() => {
   const blocked = () => LINKED || document.body.classList.contains('recording') || Object.values(OVERLAY_OPEN).some(isOpen => isOpen());
 
   async function autoOpen() {
+    if (S.settings?.seenVersion === S.host.version) return;
     const wn = await api('whats-new');
     if (!wn.pending || blocked()) return;
     FEAT.help.open('whats-new', () => api('whats-new/seen', {}).catch(e => toast(e.message, 'err')));
