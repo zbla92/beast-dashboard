@@ -299,9 +299,10 @@ async function boot() {
   write('claude-sessions.json', { 'claude-shop-old': record('claude-shop-old', 2, { transcriptPath: after, pastTranscripts: [before] }), 'claude-shop-quiet': record('claude-shop-quiet', 3) });
   write('analytics.json', { v: 1, backfilled: true, scannedAt: now, files: {}, days: {}, sessions: { [uuid(3)]: { account: 'personal', autoCompacts: 4 } }, subs: {} });
   quiet = silentRunner('claude-shop-quiet',at('run', `beast-dash-test-${port}`));
-  for (const name of ['claude-shop-old', 'claude-shop-quiet']) tmux('-f', '/dev/null', 'new-session', '-d', '-s', name, '-c', shop, 'sleep 600');
+  for (const [name, command] of [['claude-shop-old', 'sleep 600'], ['claude-shop-quiet', `timeout 15 sh -c 'while :; do :; done'; sleep 600`]]) tmux('-f', '/dev/null', 'new-session', '-d', '-s', name, '-c', shop, command);
+  fs.writeFileSync(at('one-cpu.js'), `const os = require('node:os'), all = os.cpus(); os.cpus = () => all.slice(0, 1);`);
 
-  const env = { ...process.env, HOME: home, PATH: at('bin') + ':' + process.env.PATH, TMUX_TMPDIR: at('tmux'), XDG_RUNTIME_DIR: at('run'), BD_TEST: '1', BD_PROBE: 'node', BD_FAKE_CLAUDE: at('bin', 'claude'), BEAST_PLANS_DIR: plans, BD_SPECIALISTS_DIR: at('specialists'), BD_SKILLS_HOME: home, BD_PROVIDERS_FILE: at('providers.json'), FAKE_AUTH_DIR: at('fake-auth'), FAKE_CODEX_LOG: at('codex.log') };
+  const env = { ...process.env, HOME: home, PATH: at('bin') + ':' + process.env.PATH, TMUX_TMPDIR: at('tmux'), XDG_RUNTIME_DIR: at('run'), BD_TEST: '1', BD_PROBE: 'node', NODE_OPTIONS: `--require ${at('one-cpu.js')}`, BD_FAKE_CLAUDE: at('bin', 'claude'), BEAST_PLANS_DIR: plans, BD_SPECIALISTS_DIR: at('specialists'), BD_SKILLS_HOME: home, BD_PROVIDERS_FILE: at('providers.json'), FAKE_AUTH_DIR: at('fake-auth'), FAKE_CODEX_LOG: at('codex.log') };
   for (const k of ['TMUX', 'TMUX_PANE', 'CLAUDE_CONFIG_DIR', 'BD_COMPANY_DIR', 'BD_CODEX']) delete env[k];
   proc = spawn(process.execPath, ['server.js'], { cwd: app, env, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const out of [proc.stdout, proc.stderr]) out.on('data', d => { log += d; });
@@ -506,6 +507,7 @@ async function walkThrough() {
   await call('GET pull', { query: { repo: 'acme/shop', number: '12' } });
   await call('GET app-update');
   await Promise.all([dash.next('stats'), dash.next('history'), dash.next('patch')]);
+  await until('the load of a chat', () => seen.has('ChatLoad.pct') && seen.has('CpuChat.pct'));
 
   const quietLive = await open('GET hl-live/:session', { session: quietChat });
   await quietLive.next('snapshot');

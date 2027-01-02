@@ -23,6 +23,7 @@ const gitops = require('./lib/gitops');
 const rt = require('./lib/runtime');
 const sys = require('./lib/sys');
 const hogs = require('./lib/hogs');
+const chatload = require('./lib/chatload');
 const probe = require('./lib/probe');
 const { detachHelpers, protectChats } = require('./lib/detach');
 // a process's cwd -> the project it runs in (deepest matching project path)
@@ -688,7 +689,7 @@ async function decorateClaude(snap, now) {
   claude.reconcile(names, now);
   forgetDoneState();
   claude.refreshTitles();
-  for (const s of snap.sessions) if (isClaude(s)) { if (watching.watched(s.name)) claude.autoSeen(s.name); s.claude = claude.info(s.name); s.claude.usage = usage.bySession(s.claude.sessionId); s.claude.ctx = ctxOf(s); liveModel(s); s.claude.cache = usage.cacheOf(s.claude); Object.assign(s.claude, await whereIs(s)); if (s.claudeVersion) s.claude.version = s.claudeVersion; s.claude.waitingOn = waitsFor(claude.get(s.name), s.claude.mode === 'chat' ? headless.live(s.name) : terminalRoster(claude.get(s.name))); s.claude.status = statusOf(s.claude, s.claude.mode === 'chat' ? headless.live(s.name) : null, s.claude.waitingOn, { heardAt: headless.heardAt(s.name), needs: cardWaits(s.name) }); if (s.claude.mode !== 'chat') rosterChanged(s.name); if (s.claude.state === 'needs-you' && holds(s.claude.waitingOn)) s.claude.needsYou = false; const long = longchat.of(s.name, s.claude, analytics.compactsOf(s.claude.sessionId), isBotSession(s.name)); if (long) s.claude.long = long; const st = settle.of(s.name); if (st && !settle.wake(s.name, s.claude.state, s.claude.doneAt || s.claude.since || 0)) { s.claude.settled = st; s.claude.needsYou = false; } }
+  for (const s of snap.sessions) if (isClaude(s)) { if (watching.watched(s.name)) claude.autoSeen(s.name); s.claude = claude.info(s.name); s.claude.usage = usage.bySession(s.claude.sessionId); s.claude.ctx = ctxOf(s); liveModel(s); s.claude.cache = usage.cacheOf(s.claude); Object.assign(s.claude, await whereIs(s)); if (s.claudeVersion) s.claude.version = s.claudeVersion; s.claude.waitingOn = waitsFor(claude.get(s.name), s.claude.mode === 'chat' ? headless.live(s.name) : terminalRoster(claude.get(s.name))); s.claude.status = statusOf(s.claude, s.claude.mode === 'chat' ? headless.live(s.name) : null, s.claude.waitingOn, { heardAt: headless.heardAt(s.name), needs: cardWaits(s.name), cores: chatload.coresOf(s.name) }); if (s.claude.mode !== 'chat') rosterChanged(s.name); if (s.claude.state === 'needs-you' && holds(s.claude.waitingOn)) s.claude.needsYou = false; const long = longchat.of(s.name, s.claude, analytics.compactsOf(s.claude.sessionId), isBotSession(s.name)); if (long) s.claude.long = long; const st = settle.of(s.name); if (st && !settle.wake(s.name, s.claude.state, s.claude.doneAt || s.claude.since || 0)) { s.claude.settled = st; s.claude.needsYou = false; } }
   if (Date.now() - lastUsageScan > 30000) { lastUsageScan = Date.now(); usage.scan(Object.values(claude.all()).map(r => r.transcriptPath)).then(() => pushState(false)); }
 }
 // Where a Claude session actually works: its branch, and whether that is a git worktree apart from the project
@@ -954,7 +955,14 @@ claude.onChange((ev, r, prev) => {
   setTimeout(tick, 150);
 });
 
-async function statsTick() { try { const s = await sys.sample(); try { const table = await probe.procs(); s.hogs = hogs.sample(Date.now(), table, sys.gpuProcs()); } catch (e) { s.hogs = []; } sys.tempsSample(s); systemAlerts(s); broadcast('stats', s); } catch (e) { console.error('stats failed', e); } }
+async function statsTick() { try { const s = await sys.sample(); let table = null; try { table = await probe.procs(); s.hogs = hogs.sample(Date.now(), table, sys.gpuProcs()); } catch (e) { s.hogs = []; } loadOfChats(s, table); sys.tempsSample(s); systemAlerts(s); broadcast('stats', s); } catch (e) { console.error('stats failed', e); } }
+function loadOfChats(s, table) {
+  try {
+    const sessions = snapshot.sessions.filter(x => x.name.startsWith('claude-') || claude.get(x.name)).map(({ name }) => ({ name, title: whoOf({ ...claude.get(name), tmux: name }), panes: rt.panesOf(n => n === name) }));
+    chatload.sample(Date.now(), { sessions, table, ncpu: s.cpu.count });
+    s.cpuBy = chatload.cpuBy(s.cpu.pct);
+  } catch (e) { console.error('chat load', e); }
+}
 // Phone buzz when the machine itself is in trouble: CPU too hot, memory nearly gone, a process pinning many cores for
 // a long time, the battery running low. Each alert at most once per 30 min (per process: once per its life; battery:
 // at 25 % and 10 % once per discharge, lib/batalert.js), under the 'system' toggle and its quiet hours.
@@ -964,12 +972,12 @@ function systemAlerts(s) {
   const now = Date.now(); const once = (key, gap, fn) => { if (now - (sysAlertAt.get(key) || 0) < gap) return; sysAlertAt.set(key, now); if (pushAllowed('system')) fn(); };
   const t = s.cpu.temp; hotSince = t >= 90 ? (hotSince || now) : null;
   const host = settings.get().serverName || require('os').hostname();
-  if (hotSince && now - hotSince > 60000) once('temp', 30 * 60e3, () => push.notify({ title: `🔥 ${host} CPU ${t.toFixed(0)}°C`, body: oneLine((s.hogs[0] ? 'Top: ' + s.hogs[0].name + ' · ' + s.hogs[0].cpu + '% CPU' : 'no single process to blame'), 80), url: '/?view=home', tag: 'sys-temp' }).catch(() => {}));
+  if (hotSince && now - hotSince > 60000) once('temp', 30 * 60e3, () => push.notify({ title: `🔥 ${host} CPU ${t.toFixed(0)}°C`, body: chatload.alertBody(s.cpuBy), url: '/?view=home', tag: 'sys-temp' }).catch(() => {}));
   const availPct = s.mem.total ? (s.mem.total - s.mem.used) / s.mem.total * 100 : 100;
   if (availPct < 6) once('mem', 30 * 60e3, () => push.notify({ title: `🧠 ${host} memory ${Math.round(100 - availPct)}% used`, body: oneLine(s.hogs.slice().sort((a, b) => b.rss - a.rss).slice(0, 2).map(x => x.name + ' ' + (x.rss / 2 ** 30).toFixed(1) + ' GB').join(' · ') || 'check Home', 80), url: '/?view=home', tag: 'sys-mem' }).catch(() => {}));
   const b = s.battery, left = b?.minsLeft ? (b.minsLeft < 60 ? b.minsLeft + ' min' : Math.floor(b.minsLeft / 60) + ' h' + (b.minsLeft % 60 ? ' ' + b.minsLeft % 60 + ' min' : '')) + ' left · ' : '';
   if (batAlert.check(b) && pushAllowed('system')) push.notify({ title: `🪫 ${host} battery ${b.pct}%`, body: left + (b.ac ? 'the charger can\'t keep up' : 'plug it in'), url: '/?view=home', tag: 'sys-battery' }).catch(() => {});   // in quiet hours the push is skipped, not saved for later
-  for (const hg of s.hogs) if (hg.cpu >= 300 && hg.heavyFor > 10 * 60e3) once('hog-' + hg.pid, 24 * 3600e3, () => push.notify({ title: `🐷 ${hg.name} · ${hg.cpu}% CPU`, body: oneLine(`busy for ${Math.round(hg.heavyFor / 60e3)} min` + (hg.tip ? ' — ' + hg.tip : ''), 100), url: '/?view=home', tag: 'hog-' + hg.pid }).catch(() => {}));
+  for (const hg of s.hogs) if (hg.cpu >= 300 && hg.heavyFor > 10 * 60e3) once('hog-' + hg.pid, 24 * 3600e3, () => push.notify({ title: `🐷 ${hg.name} · ${hg.cpu}% CPU`, body: oneLine(chatload.hogBody(hg), 160), url: '/?view=home', tag: 'hog-' + hg.pid }).catch(() => {}));
 }
 
 // ---- pace: full speed only while someone is watching ----
