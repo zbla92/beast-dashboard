@@ -6,7 +6,7 @@ const net = require('node:net');
 const path = require('node:path');
 const http = require('node:http');
 const zlib = require('node:zlib');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 const { freePort } = require('./helpers');
 
 const ROOT = path.join(__dirname, '..');
@@ -37,6 +37,10 @@ test.before(async () => {
   fs.writeFileSync(path.join(bin, 'tmux'), `#!/bin/sh\n[ "$1" = list-panes ] && printf '${CHAT}\\t1\\t1\\t${tmp}\\tclaude\\t0\\t1\\n'\nexit 0\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(app, 'state', 'settings.json'), JSON.stringify({ port, autoExpose: false, devRoot: path.join(home, 'dev') }));
   fs.writeFileSync(path.join(app, 'state', 'claude-sessions.json'), JSON.stringify({ [CHAT]: { tmux: CHAT, mode: 'chat', account: 'personal', cwd: tmp, sessionId: SID, state: 'idle', since: Date.now(), firstSeen: Date.now() } }));
+  const shop = path.join(home, 'dev', 'web-shop');
+  fs.mkdirSync(shop);
+  fs.writeFileSync(path.join(shop, 'package.json'), JSON.stringify({ name: 'web-shop' }));
+  execFileSync('git', ['init', '-q', shop]);
   const conns = new Set();
   runner = net.createServer(c => {
     conns.add(c);
@@ -100,4 +104,14 @@ test('the page is sent with brotli once that copy is ready, and with gzip until 
 
   fs.appendFileSync(path.join(tmp, 'app', 'public', 'app.js'), '\nwindow.released = 999;\n');
   await until('the brotli copy of the next version', async () => { await get('', '/api/version'); const r = await get('br'); return r.headers['content-encoding'] === 'br' && zlib.brotliDecompressSync(r.body).includes('window.released = 999;'); });
+});
+
+test('the state leaves out what only the server uses', async () => {
+  const state = await until('the project and its work in progress', async () => { const s = await fetch(`http://127.0.0.1:${port}/api/state`).then(r => r.json()); return s.projects.length && s.wip.roots.length && s; });
+  const has = (row, ...fields) => fields.filter(f => f in row);
+  const [project] = state.projects, [root] = state.wip.roots;
+  assert.deepStrictEqual([project.name, root.name, root.untracked], ['web-shop', 'web-shop', 1]);
+  assert.deepStrictEqual(has(project, 'pkgName', 'setName', 'iconCustom', 'orgIconCustom'), []);
+  assert.deepStrictEqual(has(root, 'repoPath', 'oldest', 'editors'), []);
+  for (const c of state.runtime.containers) assert.deepStrictEqual(has(c, 'composeDir', 'composeFiles', 'networks'), []);
 });
